@@ -13,6 +13,9 @@ side:
   ``mdata.uns["drug_graphs"]``.
 
 Dense views come back as float32 rows aligned to the requested IDs, NaN rows for unknown IDs.
+A sample view stored as a modality may carry further matrices of the same shape as layers, such
+as the raw ``counts`` behind ``gene_expression``; :meth:`FeatureSource.layers` lists them and
+``view(name, ids, layer=...)`` reads one.
 
 A view written by :func:`drevalpy.data.precompute.precompute` has the settings it was computed
 with recorded under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` in ``mdata.uns``;
@@ -34,6 +37,7 @@ from drevalpy.types.data.views import (
     DRUG_GRAPH_VIEW,
     DRUG_GRAPHS_KEY,
     EXPRESSION_UNIT_KEY,
+    LAYER_UNITS_KEY,
     SMILES_COLUMN,
     TARGET_GENES_COLUMN,
     TISSUE_IDENTIFIER,
@@ -130,13 +134,27 @@ class FeatureSource:
             return DRUG_GRAPHS_KEY in self._dataset.mdata.uns
         return self._dense(name) is not None
 
-    def view(self, name: str, ids: np.ndarray) -> np.ndarray:
+    def layers(self, name: str) -> tuple[str, ...]:
+        """Return the layers of sample view *name*, the matrices ``view(name, ids, layer=...)`` reads.
+
+        :param name: View name.
+        :returns: Layer names, sorted; empty for a drug view, a view stored outside a modality, or an
+            absent view.
+        """
+        stored = None if self.side == "drug" else find_view(name, self._dataset.mdata.mod)
+        if stored is None:
+            return ()
+        return tuple(sorted(str(key) for key in self._dataset.mdata.mod[stored].layers.keys() if key is not None))
+
+    def view(self, name: str, ids: np.ndarray, *, layer: str | None = None) -> np.ndarray:
         """Return the ``(len(ids), n_features)`` float32 matrix of dense view *name*.
 
         :param name: View name.
         :param ids: Entity IDs, in row order; an ID the view lacks gets a NaN row and a warning.
+        :param layer: A layer of the view to read instead of the view itself, such as ``"counts"``;
+            see :meth:`layers`. Its columns are the view's :meth:`feature_names`.
         :returns: One row per ID.
-        :raises KeyError: If this side has no dense view *name*.
+        :raises KeyError: If this side has no dense view *name*, or the view has no such *layer*.
         :raises InvalidInputError: If the drug view is an object array of per-drug arrays (such as ragged
             MolGNet node features), which has no matrix form.
         """
@@ -148,6 +166,14 @@ class FeatureSource:
                 f"{self.side.capitalize()} view '{name}' not found. Available: {self._available_dense_views()}"
             )
         index, data, _ = found
+        if layer is not None:
+            if layer not in self.layers(name):
+                raise KeyError(
+                    f"{self.side.capitalize()} view '{name}' has no layer '{layer}'. Available: "
+                    f"{list(self.layers(name))}"
+                )
+            layers = self._dataset.mdata.mod[str(find_view(name, self._dataset.mdata.mod))].layers or {}
+            data = layers[layer]
         data = np.asarray(to_dense(data))
         if data.dtype == object:
             try:
@@ -181,12 +207,16 @@ class FeatureSource:
         """
         return precomputed_views(self._dataset.mdata).get(self.side, {}).get(name)
 
-    def expression_unit(self, name: str) -> str | None:
-        """Return the ``expression_unit`` recorded in the ``uns`` of sample view *name*.
+    def expression_unit(self, name: str, layer: str | None = None) -> str | None:
+        """Return the unit of sample view *name*, or of one of its layers.
+
+        The view's unit is ``expression_unit`` in the view's ``uns``; a layer's is its entry in
+        ``uns["layer_units"]``, such as ``rsem_expected_count`` for ``counts``.
 
         Requires a sample source (raises ``ValueError`` on a drug source).
 
         :param name: View name.
+        :param layer: Layer whose unit to return; ``None`` returns the view's.
         :returns: The unit, or ``None`` when the view is absent or records none.
         """
         self._require_side(Side.SAMPLE)
@@ -195,7 +225,8 @@ class FeatureSource:
         stored = find_view(name, self._dataset.mdata.mod)
         if stored is None:
             return None
-        unit = self._dataset.mdata.mod[stored].uns.get(EXPRESSION_UNIT_KEY)
+        uns = self._dataset.mdata.mod[stored].uns
+        unit = uns.get(EXPRESSION_UNIT_KEY) if layer is None else (uns.get(LAYER_UNITS_KEY) or {}).get(layer)
         return None if unit is None else str(unit)
 
     def smiles(self, ids: np.ndarray) -> np.ndarray | None:

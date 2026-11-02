@@ -67,6 +67,10 @@ the target genes of each drug, drug graphs, tissue labels and dataset-level payl
 ``target_genes`` returns one ``frozenset`` of gene symbols per drug, parsed from the curated
 ``target_gene_all`` annotation (Probes & Drugs), with a complex such as ``MAP2K1,MAP2K2`` split
 into its genes and an empty set for a drug without an annotation.
+A sample view stored as a modality can carry layers, such as the raw ``counts`` behind
+``gene_expression``: ``source.layers(view)`` lists them, ``source.view(view, ids, layer="counts")``
+reads one with the view's column names (as does ``view_matrix(..., layer="counts")``), and
+``source.expression_unit(view, layer="counts")`` gives its unit.
 
 Model training calls both methods only with usable entity IDs: it drops the entities whose
 input row is entirely NaN (``valid_mask``) beforehand and pads NaN rows back in afterwards. The

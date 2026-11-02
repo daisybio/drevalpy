@@ -45,6 +45,8 @@ def view_matrix(
     view: str,
     ids: np.ndarray,
     fitted_names: tuple[str, ...] | None,
+    *,
+    layer: str | None = None,
 ) -> np.ndarray:
     """Return the rows of *view* for *ids*, with columns in fitted order.
 
@@ -55,10 +57,11 @@ def view_matrix(
     :param view: View to read.
     :param ids: Entity IDs, in row order.
     :param fitted_names: Feature names recorded at fit; ``None`` keeps the source's columns.
+    :param layer: A layer of *view* to read instead, such as ``"counts"``; it has the view's columns.
     :returns: Matrix with one row per ID.
     :raises FeatureMismatchError: If a fitted feature is absent from the source view.
     """
-    matrix = source.view(view, ids)
+    matrix = source.view(view, ids) if layer is None else source.view(view, ids, layer=layer)
     if fitted_names is None:
         return matrix
     names = source.feature_names(view)

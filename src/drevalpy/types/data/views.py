@@ -40,6 +40,8 @@ PATHWAYS_GMT_KEY: Final = "pathways_gmt"
 SPARSEGO_KEY: Final = "sparsego"
 #: Key in the ``uns`` of an expression modality naming its unit, such as ``log2_tpm_plus_1``.
 EXPRESSION_UNIT_KEY: Final = "expression_unit"
+#: Key in the ``uns`` of a modality mapping each layer to its unit, such as ``{"counts": "rsem_expected_count"}``.
+LAYER_UNITS_KEY: Final = "layer_units"
 #: ``mdata.uns`` key of the settings of precomputed views, a JSON object ``{side: {view: settings}}``.
 PRECOMPUTED_VIEWS_KEY: Final = "precomputed_views"
 #: Separates the study from the source sample ID in the sample IDs of a concatenated dataset;
