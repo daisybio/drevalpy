@@ -34,21 +34,21 @@ def _checkpoint_path(model_dir: UPath) -> UPath:
 def predict_cmd(
     model_dir: Annotated[str, typer.Argument(help="Model directory written by 'drevalpy final-model'.")],
     dataset: Annotated[
-        str, typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; every observed pair is predicted.")
+        str, typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; every sample-drug pair is predicted.")
     ],
     output: Annotated[str, typer.Option("--output", "-o", help="Output path for the predictions .npz file.")],
 ) -> None:
-    """Predict every observed pair of a dataset with a saved model."""
-    from drevalpy._predict import predict_observed
-    from drevalpy.data import load
+    """Predict every sample-drug pair of a dataset with a saved model, measured or not."""
+    from drevalpy._predict import predict
     from drevalpy.models import DRPModel
 
     checkpoint = _checkpoint_path(UPath(model_dir))
-    data = load(dataset)
-    result = predict_observed(DRPModel.load(checkpoint), data)
+    result = predict(DRPModel.load(checkpoint), dataset)
 
     out = UPath(output if output.endswith(".npz") else f"{output}.npz")
     out.parent.mkdir(parents=True, exist_ok=True)
     result.save(out)
-    pairs = len(result.predictions)
-    typer.echo(f"Predictions: {result.model_name} on {result.dataset_name} ({result.measure}), {pairs} pairs -> {out}")
+    typer.echo(
+        f"Predictions: {result.model_name} on {result.dataset_name} ({result.measure}), "
+        f"{len(result.predictions)} pairs, {result.n_scored} scored -> {out}"
+    )

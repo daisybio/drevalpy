@@ -9,7 +9,7 @@ import pytest
 from upath import UPath
 
 import drevalpy
-from drevalpy._predict import predict_observed
+from drevalpy import predict
 from drevalpy.data import CurveQuality, split, synthetic
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec
@@ -134,15 +134,17 @@ class TestFittedModel:
         assert DRPModel.load(UPath(tmp_path) / "model.zip").measure == "AUC"
 
     def test_predicting_compares_against_the_model_s_measure(self, model: DRPModel, dataset: Dataset) -> None:
-        result = predict_observed(model, dataset)
+        result = predict(model, dataset)
 
         assert result.measure == "AUC"
-        assert len(result.predictions) == int(np.isfinite(dataset.get_response_layer("AUC")).sum())
+        auc = dataset.get_response_layer("AUC")
+        assert len(result.predictions) == auc.size
+        assert int(np.isfinite(result.ground_truth).sum()) == int(np.isfinite(auc).sum())
 
     def test_another_measure_set_on_the_dataset_is_rejected(self, model: DRPModel, dataset: Dataset) -> None:
         with pytest.raises(InvalidInputError, match="trained on 'AUC', but the dataset is set to 'pEC50'"):
-            predict_observed(model, dataset.with_measure("pEC50"))
+            predict(model, dataset.with_measure("pEC50"))
 
     def test_an_untrained_model_cannot_predict(self, dataset: Dataset) -> None:
         with pytest.raises(InvalidInputError, match="must be trained or loaded"):
-            predict_observed(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)
+            predict(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)

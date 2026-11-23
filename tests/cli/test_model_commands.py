@@ -15,7 +15,7 @@ from drevalpy.cli.predict import _checkpoint_path
 from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InputNotFoundError
 from drevalpy.evaluation import Metric
-from drevalpy.types import Fold, SelectionMask
+from drevalpy.types import Dataset, Fold, SelectionMask
 from drevalpy.types.results.run import RunResult
 from tests.cli._helpers import HELP_ENV, FakeDataset, Recorder, make_runner, patch_worker, plain
 
@@ -289,7 +289,7 @@ def model_dir(dataset_file: str, tmp_path_factory: pytest.TempPathFactory) -> UP
     return directory
 
 
-def test_final_model_then_predict_writes_a_run_file_for_every_observed_pair(
+def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
     out = tmp_path / "predictions.npz"
@@ -298,10 +298,12 @@ def test_final_model_then_predict_writes_a_run_file_for_every_observed_pair(
     assert result.exit_code == 0, result.output
     assert f"-> {out}" in result.output
     predictions = RunResult.load(out)
-    assert len(predictions.predictions) == len(predictions.ground_truth) == 456
-    assert np.isfinite(predictions.ground_truth).all()
+    grid = Dataset.load(dataset_file).response_matrix
+    assert len(predictions.predictions) == len(predictions.ground_truth) == grid.size
+    assert np.isfinite(predictions.ground_truth).sum() == np.isfinite(grid).sum() < grid.size
     assert np.isfinite(predictions.predictions).all()
-    assert abs(predictions.predictions.mean() - predictions.ground_truth.mean()) < 0.5
+    assert predictions.n_scored == np.isfinite(grid).sum()
+    assert abs(predictions.predictions.mean() - np.nanmean(predictions.ground_truth)) < 0.5
     assert predictions.model_name == "NaiveSampleMeanPredictor"
     assert predictions.dataset_name == "SYNTHETIC"
     assert predictions.metrics

@@ -11,7 +11,8 @@ import pytest
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from drevalpy import Tuning, run
+import drevalpy
+from drevalpy import Tuning, robustness, run
 from drevalpy.data import split
 from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError, NaNPredictionError
@@ -557,3 +558,68 @@ class TestWandbTracking:
             )
 
         assert fake_wandb.runs[0].exit_code == 1
+
+
+class TestStressTestRuns:
+    """``run(original=...)``: a stress-test run reuses the best hyperparameters of its original run."""
+
+    ORIGINAL_ALPHA = {"predictor.elasticNet.alpha": 0.2}
+
+    @pytest.fixture
+    def original(self, synthetic_dataset, folds, stub_model, tuner) -> RunResult:
+        return run(stub_model.recipe, synthetic_dataset, folds[0], tuning=Tuning())
+
+    def test_the_hyperparameters_of_the_original_reach_the_fit_and_nothing_is_tuned(
+        self, synthetic_dataset, folds, stub_model, tuner, original
+    ) -> None:
+        copy = robustness(folds[0], 1)[0]
+        assert original.best_hyperparameters == self.ORIGINAL_ALPHA
+
+        result = run(stub_model.recipe, synthetic_dataset, copy, original=original, tuning=None)
+
+        assert tuner["tuning"] is None
+        assert stub_model.instances[-1].received_hyperparameters == self.ORIGINAL_ALPHA
+        assert result.best_hyperparameters == self.ORIGINAL_ALPHA
+        assert result.trials is None
+        assert result.robustness_repeat == 0
+
+    def test_a_tuning_together_with_an_original_is_refused(
+        self, synthetic_dataset, folds, stub_model, original
+    ) -> None:
+        with pytest.raises(InvalidInputError, match="tuning=None"):
+            run(stub_model.recipe, synthetic_dataset, folds[0], original=original)
+
+    @pytest.mark.parametrize(
+        ("change", "field"),
+        [
+            ({"model_name": "Other"}, "model_name"),
+            ({"fold_index": 3}, "fold_index"),
+            ({"fold_id": "other"}, "fold_id"),
+            ({"split_mode": "LDO"}, "split_mode"),
+            ({"randomization": ("SVRC", "gene_expression")}, "randomization"),
+            ({"fold_metadata": {"robustness_repeat": 0}}, "robustness_repeat"),
+        ],
+    )
+    def test_an_original_that_is_not_the_original_run_of_the_fold_is_refused(
+        self, synthetic_dataset, folds, stub_model, original, change, field
+    ) -> None:
+        with pytest.raises(InvalidInputError, match=f"its {field} is"):
+            run(stub_model.recipe, synthetic_dataset, folds[0], original=replace(original, **change), tuning=None)
+
+    @pytest.mark.slow
+    def test_a_robustness_run_matches_the_one_of_an_experiment(self, synthetic_dataset) -> None:
+        tuning = Tuning(n_trials=2)
+        experiment = drevalpy.experiment(
+            ["ElasticNet"], synthetic_dataset, "LSO", n_splits=2, robustness_repeats=1, tuning=tuning
+        )
+        runs = experiment.models[0].runs
+        original = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat is None)
+        expected = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat == 0)
+        fold = split(synthetic_dataset, "LSO", n_splits=2, random_state=42)[0]
+
+        result = run("ElasticNet", synthetic_dataset, robustness(fold, 1)[0], original=original, tuning=None)
+
+        assert result.best_hyperparameters == original.best_hyperparameters
+        np.testing.assert_array_equal(result.predictions, expected.predictions)
+        np.testing.assert_array_equal(result.sample_ids, expected.sample_ids)
+        assert result.metrics == expected.metrics

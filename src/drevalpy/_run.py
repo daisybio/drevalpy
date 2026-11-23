@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data._resolve import resolve_dataset
+from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
+from drevalpy.execution._stress import stress_spec
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold
@@ -32,6 +34,7 @@ def run(
     seed: int = 42,
     wandb_project: str | None = None,
     n_jobs: int = 1,
+    original: RunResult | None = None,
 ) -> RunResult:
     """Train a single model on a single fold and predict on the test set.
 
@@ -48,10 +51,21 @@ def run(
         tracking.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
         final fit; ``-1`` uses all CPUs. The result does not depend on it, and other models ignore it.
+    :param original: The original run of *model* on the original fold, which makes this a stress-test run: *dataset* is
+        a randomized copy and *fold* may be a robustness copy. The run is fitted with the best hyperparameters of
+        *original* and not tuned, as :func:`drevalpy.experiment` does it. Pass ``tuning=None`` with it.
     :returns: RunResult with predictions, ground truth, and metrics.
+    :raises InvalidInputError: If *original* comes with a *tuning*, or is not the original run of *model* on *fold*.
     """
     check_n_jobs(n_jobs)
+    if original is not None and tuning is not None:
+        raise InvalidInputError(
+            "A stress-test run reuses the hyperparameters of its original run and is not tuned: "
+            "pass tuning=None together with original"
+        )
     model_spec = resolve_model(model)
+    if original is not None:
+        model_spec = stress_spec(model_spec, original, fold)
     ds = resolve_dataset(dataset)
     fold_measure = fold.metadata.get("measure")
     if fold_measure is not None and fold_measure != ds.measure:

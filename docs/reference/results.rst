@@ -220,17 +220,19 @@ Predictions file
 ----------------
 
 ``drevalpy predict MODEL_DIR -d DATASET -o OUT`` applies a model saved by ``drevalpy final-model`` to
-every pair of the dataset that has an observed value of the model's response measure. It writes a run file, so ``RunResult.load``
+every sample-drug pair of the dataset, measured or not; ``drevalpy.predict`` is the Python function. It writes a run file, so ``RunResult.load``
 reads it and the arrays are those of `Run file`_. The differences are in the content:
 
 - ``predictions``, ``ground_truth``, ``sample_ids`` and ``drug_ids`` hold one entry for each
-  observed pair of the dataset, in the row-major order of the response matrix. Predictions are in
+  pair of the dataset's sample by drug grid, in the row-major order of the response matrix.
+  ``ground_truth`` is ``NaN`` for a pair without an observed value of the model's response measure. Predictions are in
   the units of the response, because the model inverts its response transformation. A pair the model
   cannot predict, for example because its features are missing, has ``NaN``.
 - ``model_name`` is the model, ``dataset_name`` is the dataset that was predicted, which need not be
   the dataset the model was trained on, and ``best_hyperparameters`` are the model's
   hyperparameters.
-- ``metrics`` score the predictions against the observed responses of the same pairs. For the
+- ``metrics`` score the predictions against the observed responses, on the pairs that have both a
+  finite prediction and a finite ground truth. For the
   dataset the model was trained on they are in-sample scores.
 - ``split_mode`` and ``fold_id`` are empty, ``fold_index`` is ``0``, ``fold_metadata`` holds only
   the ``measure`` of the model, and ``trials`` is empty. The file is not a fold of an experiment,

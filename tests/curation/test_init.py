@@ -29,9 +29,12 @@ class TestCurationSurface(DeclaredSurface):
         "Source": "drevalpy.curation._fit",
         "Status": "drevalpy.curation._fit",
         "build_anndata": "drevalpy.curation._anndata",
+        "collect": "drevalpy.curation._steps",
+        "fit_chunk": "drevalpy.curation._steps",
+        "plan": "drevalpy.curation._steps",
     }
     unpinned_names = ("DEFAULT_FIT_SPEED", "FIT_SPEEDS", "SUPPORTED_FIT_TYPES", "curate")
-    callable_names = ("build_anndata", "curate")
+    callable_names = ("build_anndata", "collect", "curate", "fit_chunk", "plan")
 
 
 class TestFitOptionValidation:

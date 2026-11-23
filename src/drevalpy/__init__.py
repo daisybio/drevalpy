@@ -3,14 +3,22 @@
 The entry points that train models are named after what they return: :func:`experiment` returns an
 experiment, :func:`run` a run (one model trained and evaluated on one fold) and :func:`final_model` a
 final model, trained on every usable pair of a dataset for use on new data.
+
+Each task has one name, the same in Python and on the command line: every top-level function is also a
+``drevalpy <name>`` command with the same parameters.
 """
 
 from importlib.metadata import version
 
 from . import registry as registry
+from ._aggregate import aggregate as aggregate
+from ._describe import describe as describe
 from ._experiment import experiment as experiment
 from ._final_model import final_model as final_model
+from ._predict import predict as predict
+from ._report import report as report
 from ._run import run as run
+from .data import concat as concat
 from .data import split as split
 from .data import synthetic as synthetic
 from .data.datasets import load as load

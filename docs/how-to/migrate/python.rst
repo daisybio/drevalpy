@@ -116,7 +116,7 @@ Map imports and objects
      - ``evaluate(dataset.predictions, dataset.response, metric)`` takes the two arrays.
    * - ``drevalpy.visualization.*`` classes such as ``Violin`` and
        ``Heatmap``, and ``drevalpy.pipeline_function``
-     - ``drevalpy.visualization.create_report(result, output_dir)``, or the
+     - ``drevalpy.report(experiment, output_dir)``, or the
        ``drevalpy report`` command. Plots are visualization components; see
        :doc:`/how-to/make_report`.
    * - ``--version`` on the command line
@@ -251,9 +251,9 @@ The report that 1.x wrote as ``index.html`` is built from the saved result:
 
 .. code-block:: python
 
-   from drevalpy.visualization import create_report
+   import drevalpy
 
-   create_report(reloaded, "report", reference_model="NaiveMeanEffectsPredictor")
+   drevalpy.report(reloaded, "report", reference_model="NaiveMeanEffectsPredictor")
 
 Run one model on one fold
 -------------------------

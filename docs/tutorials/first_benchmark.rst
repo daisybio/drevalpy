@@ -262,9 +262,9 @@ The report gathers the tables and plots of an experiment in one HTML file.
 
       .. code-block:: python
 
-         from drevalpy.visualization.report import create_report
+         import drevalpy
 
-         create_report(results, "report")
+         drevalpy.report(results, "report")
 
 Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. These sections
 matter most for this experiment:

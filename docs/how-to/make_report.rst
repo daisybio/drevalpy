@@ -40,20 +40,19 @@ next section explains what that does. Leave ``--reference-model`` out to report 
    .. tab-item:: Python
       :sync: python
 
-      ``create_report`` takes the result object itself, so there is no need to save it first.
+      ``drevalpy.report`` takes the result object itself, so there is no need to save it first.
       To report on results from disk, load them with ``ExperimentResult.load("results")``.
 
       .. code-block:: python
 
          import drevalpy
          from drevalpy import ModelSpec
-         from drevalpy.visualization import create_report
 
          dataset = drevalpy.synthetic()
          names = ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor", "Ridge"]
          models = [ModelSpec.from_name(name) for name in names]
          results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
-         create_report(results, "report", reference_model="NaiveMeanEffectsPredictor")
+         drevalpy.report(results, "report", reference_model="NaiveMeanEffectsPredictor")
 
 Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. The report is a
 single file, next to a ``_data`` directory with the tables behind it. The file name follows the

@@ -1,4 +1,4 @@
-"""Tests for the final model (:mod:`drevalpy._final_model`) and predicting observed pairs (:mod:`drevalpy._predict`)."""
+"""Tests for the final model (:mod:`drevalpy._final_model`) and predicting a dataset (:mod:`drevalpy._predict`)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
 import drevalpy
-from drevalpy import Tuning
-from drevalpy._predict import predict_observed
+from drevalpy import Tuning, predict
 from drevalpy.data import CurveQuality, synthetic
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.evaluation import Metric
+from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types import SelectionMask
 from drevalpy.types.results.run import RunResult
@@ -206,18 +205,18 @@ def trained(synthetic_dataset) -> DRPModel:
     )
 
 
-def test_one_prediction_per_observed_pair_next_to_its_response(trained: DRPModel, synthetic_dataset) -> None:
-    result = predict_observed(trained, synthetic_dataset)
+def test_one_prediction_per_pair_of_the_grid_next_to_its_response(trained: DRPModel, synthetic_dataset) -> None:
+    result = predict(trained, synthetic_dataset)
     matrix = synthetic_dataset.response_matrix
 
-    assert len(result.predictions) == int(np.isfinite(matrix).sum())
-    assert np.isfinite(result.ground_truth).all()
+    assert len(result.predictions) == matrix.size
+    assert int(np.isfinite(result.ground_truth).sum()) == int(np.isfinite(matrix).sum())
     sample_index = {sample: i for i, sample in enumerate(synthetic_dataset.sample_ids)}
     drug_index = {drug: j for j, drug in enumerate(synthetic_dataset.drug_ids)}
     for sample, drug, truth in zip(result.sample_ids[:20], result.drug_ids[:20], result.ground_truth[:20], strict=True):
-        assert matrix[sample_index[sample], drug_index[drug]] == truth
+        np.testing.assert_array_equal(matrix[sample_index[sample], drug_index[drug]], truth)
     np.testing.assert_array_equal(
-        result.predictions, trained.predict(synthetic_dataset, SelectionMask(np.isfinite(matrix)))
+        result.predictions, trained.predict(synthetic_dataset, SelectionMask(np.ones_like(matrix, dtype=bool)))
     )
     assert abs(np.nanmean(result.predictions) - np.nanmean(result.ground_truth)) < 0.5
     assert result.model_name == "NaiveSampleMeanPredictor"
@@ -226,13 +225,41 @@ def test_one_prediction_per_observed_pair_next_to_its_response(trained: DRPModel
     assert result.best_hyperparameters == trained.hyperparameters
 
 
+def test_an_unmeasured_pair_gets_a_prediction_and_no_score(trained: DRPModel, synthetic_dataset) -> None:
+    result = predict(trained, synthetic_dataset)
+    unmeasured = np.isnan(result.ground_truth)
+
+    assert unmeasured.any()
+    assert np.isfinite(result.predictions[unmeasured]).all()
+    assert result.n_scored == int((~unmeasured).sum())
+    assert result.metrics == evaluate(result.predictions[~unmeasured], result.ground_truth[~unmeasured])
+    assert result.metrics != evaluate(result.predictions, np.nan_to_num(result.ground_truth))
+
+
+def test_a_pair_without_features_is_predicted_as_nan_and_not_scored() -> None:
+    dataset = synthetic(n_samples=20, seed=1)
+    model = drevalpy.final_model("ElasticNet", dataset, tuning=None)
+    features = dataset.mdata["gene_expression"]
+    matrix = np.asarray(features.X, dtype=float)
+    matrix[0, :] = np.nan
+    features.X = matrix
+
+    result = predict(model, dataset)
+
+    featureless = result.sample_ids == dataset.sample_ids[0]
+    assert featureless.sum() == dataset.response_matrix.shape[1]
+    assert np.isnan(result.predictions[featureless]).all()
+    assert np.isfinite(result.predictions[~featureless]).all()
+    assert result.n_scored == int(np.isfinite(result.ground_truth[~featureless]).sum())
+
+
 def test_applies_to_another_dataset(trained: DRPModel) -> None:
     other = synthetic(name="OTHER", n_samples=10, seed=7)
 
-    result = predict_observed(trained, other)
+    result = predict(trained, other)
 
     assert result.dataset_name == "OTHER"
-    assert len(result.predictions) == int(np.isfinite(other.response_matrix).sum())
+    assert len(result.predictions) == other.response_matrix.size
 
 
 def test_a_loaded_checkpoint_predicts_the_same_and_the_result_saves_as_a_run_file(
@@ -240,9 +267,9 @@ def test_a_loaded_checkpoint_predicts_the_same_and_the_result_saves_as_a_run_fil
 ) -> None:
     trained.save(tmp_path / "model")
     loaded = DRPModel.load(tmp_path / "model.zip")
-    expected = predict_observed(trained, synthetic_dataset)
+    expected = predict(trained, synthetic_dataset)
 
-    result = predict_observed(loaded, synthetic_dataset)
+    result = predict(loaded, synthetic_dataset)
     result.save(tmp_path / "predictions.npz")
     reloaded = RunResult.load(tmp_path / "predictions.npz")
 

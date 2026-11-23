@@ -5,7 +5,8 @@ dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair
 (:mod:`drevalpy.curation._fit`), optionally fits every series on its own
 (:mod:`drevalpy.curation._replicate_fits`), and pivots the metrics into an
 :class:`~anndata.AnnData`. The fits run in chunks, here in local processes and, through
-``drevalpy curate``, as separate jobs (:mod:`drevalpy.curation._plan`).
+``drevalpy curate``, as separate jobs: :func:`plan`, :func:`fit_chunk` and :func:`collect`
+(:mod:`drevalpy.curation._steps`, file formats in :mod:`drevalpy.curation._plan`).
 
 Fitting is identifier-agnostic - CurveCurator groups by dose range and treats
 ``sample``/``drug`` purely as labels - and :func:`curate` keys the returned
@@ -23,6 +24,7 @@ from drevalpy.curation._anndata import build_anndata
 from drevalpy.curation._fit import DEFAULT_FIT_SPEED, FIT_SPEEDS, SUPPORTED_FIT_TYPES, FitOptions, Source, Status
 from drevalpy.curation._replicate_fits import METRICS
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
+from drevalpy.curation._steps import collect, fit_chunk, plan
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -39,7 +41,10 @@ __all__ = [
     "Source",
     "Status",
     "build_anndata",
+    "collect",
     "curate",
+    "fit_chunk",
+    "plan",
 ]
 
 
@@ -96,8 +101,9 @@ def curate(
         ``front_error``/``back_error``. No quality filtering is applied. With
         *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series.
     """
-    from drevalpy.curation._plan import assemble, plan, run_chunks
+    from drevalpy.curation._plan import assemble, run_chunks
+    from drevalpy.curation._plan import plan as plan_chunks
 
     options = FitOptions(normalize=normalize, fit_type=fit_type, fit_speed=fit_speed, max_chunk_size=max_chunk_size)
-    work = plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=options)
+    work = plan_chunks(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=options)
     return assemble(work, run_chunks(work.chunks, max_workers))

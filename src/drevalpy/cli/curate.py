@@ -7,7 +7,8 @@ columns it was given, a pipeline can curate on native identifiers and remap the 
 later, cheap stage.
 
 ``plan``, ``fit-chunk`` and ``collect`` run the same curation as separate steps, so a workflow
-manager can fit the chunks as parallel jobs on a cluster (:mod:`drevalpy.curation._plan`).
+manager can fit the chunks as parallel jobs on a cluster (:func:`drevalpy.curation.plan`, ``fit_chunk``
+and ``collect``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ import typer
 
 from drevalpy.curation import DEFAULT_FIT_SPEED, FIT_SPEEDS, FitOptions
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
+from drevalpy.curation._steps import collect, fit_chunk, plan, read_table
+from drevalpy.errors import InvalidInputError
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -52,23 +55,16 @@ _MaxChunkSize = Annotated[
 
 
 def _read_frame(input_path: str) -> pd.DataFrame:
-    """Read a long-form dose-response table from CSV or Parquet.
+    """Read a long-form dose-response table, reporting an unsupported format as a usage error.
 
     :param input_path: Path to a ``.csv``, ``.parquet`` or ``.pq`` file.
     :returns: The parsed frame.
     :raises typer.BadParameter: If the suffix is not a supported format.
     """
-    import pandas as pd
-    from upath import UPath
-
-    path = UPath(input_path)
-    suffix = path.suffix.lower()
-    if suffix == ".csv":
-        return pd.read_csv(path)
-    if suffix in (".parquet", ".pq"):
-        return pd.read_parquet(path)
-    msg = f"Unsupported file format: {suffix}. Use .csv or .parquet."
-    raise typer.BadParameter(msg)
+    try:
+        return read_table(input_path)
+    except InvalidInputError as error:
+        raise typer.BadParameter(str(error)) from error
 
 
 @curate_app.command("run")
@@ -114,18 +110,16 @@ def plan_cmd(
     max_chunk_size: _MaxChunkSize = FitOptions.max_chunk_size,
 ) -> None:
     """Split a curation into chunks of curves, written as PLAN_DIR/chunks/<name>.parquet."""
-    from upath import UPath
-
-    from drevalpy.curation._plan import plan, write_plan
-
-    work = plan(
-        _read_frame(input_path),
+    plan(
+        input_path,
+        plan_dir,
         replicate_fits=replicate_fits,
         min_doses=min_doses,
         metadata=tuple(metadata or ()),
-        options=FitOptions(normalize=normalize, fit_speed=fit_speed.value, max_chunk_size=max_chunk_size),
+        normalize=normalize,
+        fit_speed=fit_speed.value,
+        max_chunk_size=max_chunk_size,
     )
-    write_plan(work, UPath(plan_dir))
 
 
 @curate_app.command("fit-chunk")
@@ -134,11 +128,7 @@ def fit_chunk_cmd(
     output: Annotated[str, typer.Argument(help="Output Parquet file with the chunk's fitted curves.")],
 ) -> None:
     """Fit the curves of one chunk, on one core."""
-    from upath import UPath
-
-    from drevalpy.curation._plan import read_chunk, write_fitted
-
-    write_fitted(read_chunk(UPath(chunk)).run(), UPath(output))
+    fit_chunk(chunk, output)
 
 
 @curate_app.command("collect")
@@ -150,15 +140,4 @@ def collect_cmd(
     output: Annotated[str, typer.Argument(help="Output .h5ad file path.")],
 ) -> None:
     """Assemble the fitted chunks of a plan into the curve AnnData."""
-    from upath import UPath
-
-    from drevalpy.curation._plan import assemble, read_fitted, read_plan
-    from drevalpy.errors import InvalidInputError
-
-    work = read_plan(UPath(plan_dir))
-    fitted_root = UPath(fitted_dir)
-    missing = [chunk.name for chunk in work.chunks if not (fitted_root / f"{chunk.name}.parquet").exists()]
-    if missing:
-        raise InvalidInputError(f"{len(missing)} chunk(s) have no fit in {fitted_dir}: {missing[:5]}")
-    fitted = {chunk.name: read_fitted(fitted_root / f"{chunk.name}.parquet") for chunk in work.chunks}
-    assemble(work, fitted).write_h5ad(UPath(output))
+    collect(plan_dir, fitted_dir, output)

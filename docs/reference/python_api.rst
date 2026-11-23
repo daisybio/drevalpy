@@ -15,11 +15,16 @@ else is imported from the subpackages in the next section.
    :nosignatures:
 
    drevalpy.experiment
-   drevalpy.experiment
    drevalpy.final_model
+   drevalpy.predict
+   drevalpy.run
+   drevalpy.aggregate
+   drevalpy.report
+   drevalpy.describe
    drevalpy.load
-   drevalpy.split
    drevalpy.synthetic
+   drevalpy.concat
+   drevalpy.split
    drevalpy.randomization
    drevalpy.robustness
 
@@ -50,7 +55,7 @@ Subpackages
    * - ``drevalpy.testing``
      - Synthetic fixtures and conformance checks for plugin test suites
    * - ``drevalpy.visualization``
-     - Plots and ``create_report``
+     - Plots and the report generator ``create_report``
    * - ``drevalpy.plugin``
      - The import surface for third-party plugins
 

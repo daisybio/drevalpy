@@ -113,7 +113,7 @@ Use the plot in a report
 
 ``applicable(experiment)`` from ``drevalpy.registry.visualization`` returns the registered
 classes whose requirements an experiment satisfies. The report generator
-(``drevalpy.visualization.report.create_report``, which needs the ``multiqc`` extra) runs every
+(``drevalpy.report``, which needs the ``multiqc`` extra) runs every
 applicable plot. The plot has to be registered in the process that builds the report, so to see
 yours from the command line, load it with ``-e`` before the subcommand, as in
 ``drevalpy -e my_extensions report ...``. :doc:`load_extensions` explains the flag, and

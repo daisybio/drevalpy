@@ -24,6 +24,7 @@ from rich.markup import escape
 from drevalpy.errors import OriginalRunFailedError
 from drevalpy.execution._fit import fit
 from drevalpy.execution._randomization import randomization
+from drevalpy.execution._stress import stress_spec
 from drevalpy.log import get_logger
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning import Tuning
@@ -175,12 +176,12 @@ class ExperimentRuns:
             # The first pair is the original dataset on the original fold, and the only one tuned.
             fold, run_ds = next(pairs)
             original = self._add(_identity(name, dataset_name, fold, None), model, run_ds, fold, tuning)
-            stress_spec = None
+            stress = None
             if original is not None:
-                stress_spec = model.with_hyperparameters(original.best_hyperparameters, check_values=False)
+                stress = stress_spec(model, original, fold)
             # Every other pair is a stress test, fitted with the best hyperparameters of the original run.
             for fold, run_ds in pairs:
-                self._add(_identity(name, dataset_name, fold, run_ds.randomization), stress_spec, run_ds, fold, None)
+                self._add(_identity(name, dataset_name, fold, run_ds.randomization), stress, run_ds, fold, None)
 
     def finish(self) -> ExperimentResult:
         """Record the failures in the store and return the experiment.

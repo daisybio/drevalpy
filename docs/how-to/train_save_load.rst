@@ -33,8 +33,8 @@ predictions are in the units of the response.
       directory ``MODEL_DIR``. It holds ``model.zip``, the archive that ``DRPModel.save`` writes,
       and ``metadata.json``, which records the model, the dataset, the response measure, the seed,
       the response transformation and the version of DrEvalPy. ``drevalpy predict MODEL_DIR
-      --dataset DATASET --output PREDICTIONS`` loads the archive and predicts every pair of the
-      dataset that has an observed value of the model's measure.
+      --dataset DATASET --output PREDICTIONS`` loads the archive and predicts every sample-drug pair of the
+      dataset, measured or not. ``drevalpy.predict(model, dataset)`` does the same in Python.
 
       .. code-block:: bash
 
