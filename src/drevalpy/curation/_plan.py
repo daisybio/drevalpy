@@ -3,7 +3,7 @@
 :func:`plan` numbers the series of a well table and splits the pooled fit (and, with replicate
 fits, the per-series fit) into chunks; :meth:`Chunk.run` fits one chunk; :func:`assemble`
 turns the fitted chunks into the curve AnnData. :func:`drevalpy.curation.curate` runs the three
-steps in one process. A workflow manager runs them as separate jobs through ``drevalpy curate
+steps in one process. A workflow manager runs them as separate jobs through ``drevalpy curation
 plan``, ``fit-chunk`` and ``collect``, with the files :func:`write_plan`, :func:`write_chunk`
 and :func:`write_fitted` produce in between.
 

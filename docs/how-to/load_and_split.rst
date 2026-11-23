@@ -25,15 +25,15 @@ this out. ``GDSC1``, ``CTRPv2`` and the other screens are much larger.
    .. tab-item:: CLI
       :sync: cli
 
-      The command writes the loaded dataset to a file, which you can pass to any command as
-      ``--dataset``. You can also pass the name itself to ``experiment`` and the other commands that
-      take ``--dataset``.
+      The command writes the loaded dataset to a file, which you can pass to any command
+      that takes a dataset. You can also pass the name itself to ``experiment`` and the other commands that
+      take one.
 
       .. snippet: network
 
       .. code-block:: bash
 
-         drevalpy data load TOYv1 toyv1.h5mu
+         drevalpy load TOYv1 --output toyv1.h5mu
 
       The command prints:
 
@@ -90,9 +90,10 @@ and then loads that file.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
+         drevalpy synthetic --output toy.h5mu
 
-      Every command that takes a dataset accepts the path as ``--dataset toy.h5mu``.
+      Every command that takes a dataset accepts the path as its dataset argument, such as
+      ``drevalpy split toy.h5mu LPO --output splits``.
 
    .. tab-item:: Python
       :sync: python
@@ -162,11 +163,11 @@ Split a dataset into folds
 --------------------------
 
 A split mode decides what is held out together; see :doc:`/reference/split_modes`. This example
-holds out whole samples (``LSO``) in 5 folds. ``--mode`` takes ``LPO``, ``LSO``, ``LDO`` or
+holds out whole samples (``LSO``) in 5 folds. The mode argument takes ``LPO``, ``LSO``, ``LDO`` or
 ``LTO``; ``--n-splits`` and ``--validation-ratio`` change the number of folds and the share of
 validation data; ``drevalpy experiment`` takes the same ``--n-splits`` and ``--validation-ratio`` (see
 :doc:`/how-to/run_experiment`).
-The default ``random_state`` (``--seed`` on the command line) is 42, so repeating a split gives the same folds.
+The default ``seed`` (``--seed`` on the command line) is 42, so repeating a split gives the same folds.
 
 .. tab-set::
    :sync-group: interface
@@ -175,11 +176,11 @@ The default ``random_state`` (``--seed`` on the command line) is 42, so repeatin
       :sync: cli
 
       The command takes the path of a ``.h5mu`` file or a registered dataset name, like
-      ``run --dataset``.
+      ``run``.
 
       .. code-block:: bash
 
-         drevalpy data split toy.h5mu splits --mode LSO
+         drevalpy split toy.h5mu LSO --output splits
 
       It writes one file per fold to the ``splits`` directory and prints:
 
@@ -224,7 +225,7 @@ Each mask is a boolean matrix of the same shape as the response matrix: samples 
 three masks of a fold do not overlap. With the built-in split modes, only pairs that pass the curve-quality rule in
 :doc:`/reference/datasets` are in any mask, so the three counts can add up to less than the
 number of measured pairs. The rule is the default one unless you pass ``quality=`` to ``split``
-(``CurveQuality.off()`` keeps every measured pair). On the command line, ``drevalpy data split``
+(``CurveQuality.off()`` keeps every measured pair). On the command line, ``drevalpy split``
 has ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``.
 
 Only pairs that have the response measure are split, so the folds depend on it. ``--measure``
@@ -278,7 +279,7 @@ them:
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy data split`` already saved them. :doc:`/how-to/run_folds_in_parallel` passes
+      ``drevalpy split`` already saved them. :doc:`/how-to/run_folds_in_parallel` passes
       them to ``drevalpy run``.
 
    .. tab-item:: Python

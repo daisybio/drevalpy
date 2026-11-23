@@ -205,7 +205,7 @@ model is missing, or if a fold has no reference run.
 
 ``drevalpy experiment`` never adds a reference model; put ``NaiveMeanEffectsPredictor`` in the model
 list if you want one. ``drevalpy report`` normalizes only when ``--reference-model`` /
-``-r`` is given. Its ``--dataset`` option is accepted but has no effect.
+``-r`` is given.
 
 Response transformations
 ------------------------

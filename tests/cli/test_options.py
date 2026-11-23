@@ -12,14 +12,14 @@ from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 from drevalpy import Tuning
 from drevalpy.cli._options import (
     GroupByOption,
-    Hpo,
-    HpoMetric,
-    HpoNumTrials,
-    HpoRandomState,
     MinAbsFoldChange,
     MinRelevanceScore,
     NoQualityFilter,
     ResponseTransformationOption,
+    TuningMetric,
+    TuningOption,
+    TuningSeed,
+    TuningTrials,
     WandbProject,
     quality_from_cli,
     tuning_from_cli,
@@ -47,20 +47,20 @@ def _invoke_probe(*args: str) -> tuple[Any, dict[str, Any]]:
 
     @probe.command()
     def cmd(
-        hpo: Hpo = True,
-        hpo_metric: HpoMetric = Metric.RMSE,
-        hpo_num_trials: HpoNumTrials = 16,
-        hpo_random_state: HpoRandomState = None,
+        tuning: TuningOption = None,
+        tuning_metric: TuningMetric = None,
+        tuning_trials: TuningTrials = None,
+        tuning_seed: TuningSeed = None,
         response_transformation: ResponseTransformationOption = ResponseTransformation.NONE,
         group_by: GroupByOption = None,
         wandb_project: WandbProject = None,
         modes: Annotated[list[RandomizationMode] | None, typer.Option("--mode", case_sensitive=False)] = None,
     ) -> None:
         seen.update(
-            hpo=hpo,
-            hpo_metric=hpo_metric,
-            hpo_num_trials=hpo_num_trials,
-            hpo_random_state=hpo_random_state,
+            tuning=tuning,
+            tuning_metric=tuning_metric,
+            tuning_trials=tuning_trials,
+            tuning_seed=tuning_seed,
             response_transformation=response_transformation,
             group_by=group_by,
             wandb_project=wandb_project,
@@ -75,10 +75,10 @@ def test_the_defaults_are_the_documented_ones() -> None:
 
     assert result.exit_code == 0, result.output
     assert seen == {
-        "hpo": True,
-        "hpo_metric": "RMSE",
-        "hpo_num_trials": 16,
-        "hpo_random_state": None,
+        "tuning": None,
+        "tuning_metric": None,
+        "tuning_trials": None,
+        "tuning_seed": None,
         "response_transformation": ResponseTransformation.NONE,
         "group_by": None,
         "wandb_project": None,
@@ -88,18 +88,26 @@ def test_the_defaults_are_the_documented_ones() -> None:
 
 def test_the_tuning_and_tracking_options_are_parsed() -> None:
     _, seen = _invoke_probe(
-        "--no-hpo", "--hpo-metric", "Pearson", "--hpo-trials", "3", "--hpo-random-state", "7", "--wandb-project", "d"
+        "--no-tuning",
+        "--tuning-metric",
+        "Pearson",
+        "--tuning-trials",
+        "3",
+        "--tuning-seed",
+        "7",
+        "--wandb-project",
+        "d",
     )
 
-    assert seen["hpo"] is False
-    assert (seen["hpo_metric"], seen["hpo_num_trials"], seen["hpo_random_state"]) == ("Pearson", 3, 7)
+    assert seen["tuning"] is False
+    assert (seen["tuning_metric"], seen["tuning_trials"], seen["tuning_seed"]) == ("Pearson", 3, 7)
     assert seen["wandb_project"] == "d"
 
 
 @pytest.mark.parametrize(
     "args",
     [
-        pytest.param(["--hpo-trials", "many"], id="non-integer-trials"),
+        pytest.param(["--tuning-trials", "many"], id="non-integer-trials"),
         pytest.param(["--mode", "SVXX"], id="unknown-mode"),
         pytest.param(["--response-transformation", "logarithmic"], id="unknown-transformation"),
     ],
@@ -148,7 +156,8 @@ class TestResponseTransformation:
 def test_tuning_from_cli() -> None:
     assert tuning_from_cli(False, Metric.PEARSON, 3, 7) is None
     assert tuning_from_cli(True, Metric.PEARSON, 3, 7) == Tuning(Metric.PEARSON, 3, 7)
-    assert tuning_from_cli(True, Metric.RMSE, 16, None) == Tuning()
+    assert tuning_from_cli(None, None, None, None) == Tuning()
+    assert tuning_from_cli(True, None, 5, None) == Tuning(n_trials=5)
     with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
         tuning_from_cli(True, Metric.RMSE, 0, None)
 

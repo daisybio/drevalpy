@@ -32,7 +32,7 @@ a dataset takes it.
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy data concat`` takes the datasets (registered names or ``.h5mu`` paths) and the
+      ``drevalpy concat`` takes the datasets (registered names or ``.h5mu`` paths) and the
       output path. The command prints the name of the result, which is the input names joined
       by ``+``; ``--name`` overrides it.
 
@@ -41,9 +41,9 @@ a dataset takes it.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --name SCREEN_A --output screen_a.h5mu
-         drevalpy data synthetic --name SCREEN_B --seed 1 --output screen_b.h5mu
-         drevalpy data concat screen_a.h5mu screen_b.h5mu studies.h5mu
+         drevalpy synthetic --name SCREEN_A --output screen_a.h5mu
+         drevalpy synthetic --name SCREEN_B --seed 1 --output screen_b.h5mu
+         drevalpy concat screen_a.h5mu screen_b.h5mu --output studies.h5mu
 
       The registered studies are given by name:
 
@@ -51,7 +51,7 @@ a dataset takes it.
 
       .. code-block:: bash
 
-         drevalpy data concat GDSC2 CTRPv2 gdsc2_ctrpv2.h5mu
+         drevalpy concat GDSC2 CTRPv2 --output gdsc2_ctrpv2.h5mu
 
    .. tab-item:: Python
       :sync: python
@@ -129,7 +129,7 @@ some of the studies have is dropped with a warning. A unit mismatch still raises
 
       .. code-block:: bash
 
-         drevalpy data concat GDSC2 CTRPv2 gdsc2_ctrpv2_shared.h5mu --join inner
+         drevalpy concat GDSC2 CTRPv2 --output gdsc2_ctrpv2_shared.h5mu --join inner
 
    .. tab-item:: Python
       :sync: python
@@ -160,8 +160,8 @@ Leave one study out
 
 ``LStO`` makes one fold per study. The fold tests on every pair of that study and trains on the
 pairs of the other studies, so the number of folds is the number of studies. The validation set, used for tuning and
-early stopping, is a random share of the training pairs. Pass the combined dataset to ``experiment``, or
-pass several datasets and let ``experiment`` concatenate them:
+early stopping, is a random share of the training pairs. Pass the combined dataset to ``experiment``. In Python, you can
+also pass several datasets and let ``experiment`` concatenate them:
 
 .. tab-set::
    :sync-group: interface
@@ -169,21 +169,13 @@ pass several datasets and let ``experiment`` concatenate them:
    .. tab-item:: CLI
       :sync: cli
 
-      Repeat ``--dataset``. The datasets (registered names or ``.h5mu`` paths, such as
-      ``--dataset GDSC2 --dataset CTRPv2``) are concatenated with ``join="exact"`` before the split.
+      The command takes one dataset, so write the combined dataset with ``concat`` first, as above,
+      and give the file:
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset screen_a.h5mu --dataset screen_b.h5mu --split-mode LStO --no-hpo --output-dir results_lsto
-
-      To run on a file written by ``data concat`` (for example one with ``--join inner``), give the
-      file as the one ``--dataset``:
-
-      .. code-block:: bash
-
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset studies.h5mu --split-mode LStO --no-hpo --output-dir results_lsto_file
+         drevalpy experiment studies.h5mu LStO -m NaiveDrugMeanPredictor \
+             -m NaiveMeanEffectsPredictor --output results_lsto --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -265,9 +257,9 @@ the concatenated dataset:
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset studies.h5mu --split-mode LPO --no-hpo --group-by study \
-             --output-dir results_lpo_studies
+         drevalpy experiment studies.h5mu LPO -m NaiveDrugMeanPredictor \
+             -m NaiveMeanEffectsPredictor --output results_lpo_studies --no-tuning \
+             --group-by study
 
       The extra table has one row per model and, in brackets, the number of studies scored.
 

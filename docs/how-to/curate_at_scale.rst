@@ -3,19 +3,19 @@ Run the curve fits of a large screen as parallel jobs
 
 .. interface: both
 
-``drevalpy curate run`` and :func:`drevalpy.curation.curate` split the curves into chunks of up
+``drevalpy curation curate`` and :func:`drevalpy.curation.curate` split the curves into chunks of up
 to ``--max-chunk-size`` curves (``max_chunk_size``, default 2000) and fit the chunks in
-``--cores`` (``max_workers``) processes on one machine. A screen too large for one machine can be
+``--max-workers`` (``max_workers``) processes on one machine. A screen too large for one machine can be
 fitted as separate jobs instead, in three steps:
 
-``drevalpy curate plan``
+``drevalpy curation plan``
    Reads the well table and writes the chunks to fit.
-``drevalpy curate fit-chunk``
+``drevalpy curation fit-chunk``
    Fits one chunk, on one core. Each chunk is a job of its own.
-``drevalpy curate collect``
+``drevalpy curation collect``
    Assembles the fitted chunks into the ``.h5ad`` file.
 
-The result equals that of ``drevalpy curate run`` with the same options. To run the steps on a
+The result equals that of ``drevalpy curation curate`` with the same options. To run the steps on a
 cluster, use the Nextflow pipeline described at the end of this page. The table the steps read is
 described in :doc:`bring_your_own_data`.
 
@@ -72,19 +72,20 @@ Then plan, fit and collect:
 
       .. code-block:: bash
 
-         drevalpy curate plan wells.csv plan
-         drevalpy curate fit-chunk plan/chunks/pooled-00000.parquet fitted/pooled-00000.parquet
-         drevalpy curate collect plan fitted curves.h5ad
+         drevalpy curation plan wells.csv --output plan
+         drevalpy curation fit-chunk plan/chunks/pooled-00000.parquet --output fitted/pooled-00000.parquet
+         drevalpy curation collect plan fitted --output curves.h5ad
 
-      ``plan`` takes the fit options of ``curate run`` (``--replicate-fits``, ``--min-doses``,
+      ``plan`` takes the fit options of ``curate`` (``--replicate-fits``, ``--min-doses``,
       ``--metadata``, ``--max-chunk-size``, ``--fit-speed``, ``--normalize``); ``fit-chunk``
       and ``collect`` read them from the plan. ``curves.h5ad`` is the file that ``drevalpy
-      curate run wells.csv curves.h5ad`` writes.
+      curation curate wells.csv --output curves.h5ad`` writes.
 
    .. tab-item:: Python
       :sync: python
 
-      The steps are commands; in Python, ``curate`` runs all three in local processes:
+      Each step is a function of ``drevalpy.curation``, ``plan``, ``fit_chunk`` and ``collect``; ``curate`` runs all three in
+      local processes:
 
       .. code-block:: python
 
@@ -97,8 +98,8 @@ Then plan, fit and collect:
 
          (3, 2)
 
-      To fit the chunks as separate jobs, save the table with ``wells.to_parquet(...)`` and run
-      the commands of the CLI tab.
+      To fit the chunks as separate jobs, save the table with ``wells.to_parquet(...)`` and call
+      ``plan``, ``fit_chunk`` and ``collect`` with file paths, as the commands of the CLI tab do.
 
 ``plan`` writes the directory ``plan/``:
 
@@ -146,6 +147,6 @@ Pass it with ``-c``, together with the container profile:
 
 It writes ``results/curves.h5ad``. The fit options are the parameters ``--replicate_fits``,
 ``--min_doses``, ``--metadata`` (comma-separated), ``--max_chunk_size``, ``--fit_speed`` and
-``--normalize``, with the meaning of the ``curate run`` options. To fit several screens, run the
+``--normalize``, with the meaning of the ``curation curate`` options. To fit several screens, run the
 pipeline once per screen. The profiles and the other settings are documented in the pipeline's
 repository.

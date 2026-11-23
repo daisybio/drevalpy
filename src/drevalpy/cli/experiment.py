@@ -7,27 +7,26 @@ from typing import Annotated
 import typer
 from upath import UPath
 
-from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
 from drevalpy.types.enums import RandomizationMode, RandomizationType
 
 from ._options import (
     DrugFeaturizerOption,
     GroupByOption,
-    Hpo,
-    HpoMetric,
-    HpoNumTrials,
-    HpoRandomState,
     Measure,
     MinAbsFoldChange,
     MinRelevanceScore,
-    ModelsArgument,
+    ModelOption,
     NJobs,
     NoQualityFilter,
     NSplits,
     PredictorOption,
     ResponseTransformationOption,
     SampleFeaturizerOption,
+    TuningMetric,
+    TuningOption,
+    TuningSeed,
+    TuningTrials,
     ValidationRatio,
     WandbProject,
     quality_from_cli,
@@ -39,19 +38,16 @@ from ._summary import format_grouped_summary, resolve_group_by_dataset
 
 def experiment_cmd(
     dataset: Annotated[
-        list[str],
-        typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; repeat to concatenate several studies."),
+        str, typer.Argument(help="Dataset name or .h5mu path; `drevalpy concat` joins several studies.")
     ],
-    models: ModelsArgument = None,
-    split_mode: Annotated[
-        str, typer.Option("--split-mode", "-s", help="Split mode: LPO, LSO, LDO, LTO, LStO.")
-    ] = "LPO",
+    split_mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO, LStO.")],
+    model: ModelOption = None,
     n_splits: NSplits = 5,
     validation_ratio: ValidationRatio = 0.1,
-    output_dir: Annotated[
+    output: Annotated[
         str,
         typer.Option(
-            "--output-dir",
+            "--output",
             "-o",
             help="Output directory for results. Each run is saved when it finishes, and rerunning the same command "
             "resumes a killed run.",
@@ -61,21 +57,21 @@ def experiment_cmd(
         bool,
         typer.Option(
             "--overwrite",
-            help="Delete the drevalpy results in --output-dir first; needed when an experiment with other settings "
+            help="Delete the drevalpy results in --output first; needed when an experiment with other settings "
             "wrote them. Other files in the directory are kept.",
         ),
     ] = False,
-    hpo: Hpo = True,
-    hpo_metric: HpoMetric = Metric.RMSE,
-    hpo_num_trials: HpoNumTrials = 16,
+    tuning: TuningOption = None,
+    tuning_metric: TuningMetric = None,
+    tuning_trials: TuningTrials = None,
     seed: Annotated[
-        int, typer.Option("--seed", help="Root seed for splits, HPO, feature randomization, and model fits.")
+        int, typer.Option("--seed", help="Root seed for splits, tuning, feature randomization, and model fits.")
     ] = 42,
-    hpo_random_state: HpoRandomState = None,
-    randomization_mode: Annotated[
+    tuning_seed: TuningSeed = None,
+    randomization_modes: Annotated[
         list[RandomizationMode] | None,
         typer.Option(
-            "--randomization-mode", case_sensitive=False, help="Randomization mode(s): SVRC, SVCC, SVRD, SVCD."
+            "--randomization-modes", case_sensitive=False, help="Randomization mode(s): SVRC, SVCC, SVRD, SVCD."
         ),
     ] = None,
     randomization_type: Annotated[
@@ -102,9 +98,8 @@ def experiment_cmd(
     from drevalpy.types.results.failure import ExperimentFailedError
 
     transformer = get_response_transformation(response_transformation.value)
-    model_specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
-    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
-    group_dataset = resolve_group_by_dataset(group_by, dataset)
+    model_specs = resolve_model_specs(model or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
+    group_dataset = resolve_group_by_dataset(group_by, [dataset])
     data = dataset if group_dataset is None else group_dataset
     if measure is not None:
         data = resolve_dataset(data).with_measure(measure)
@@ -114,20 +109,20 @@ def experiment_cmd(
         split_mode=split_mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,
-        randomization_modes=randomization_mode or (),
+        randomization_modes=randomization_modes or (),
         randomization_type=randomization_type,
         seed=seed,
-        tuning=tuning,
+        tuning=tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
         robustness_repeats=robustness_repeats,
         response_transformation=transformer,
         quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),
         wandb_project=wandb_project,
         n_jobs=n_jobs,
-        output_dir=output_dir,
+        output_dir=output,
         overwrite=overwrite,
     )
 
-    typer.echo(f"Wrote experiment results to {UPath(output_dir)}")
+    typer.echo(f"Wrote experiment results to {UPath(output)}")
     typer.echo(repr(result))
     if group_by is not None:
         typer.echo(format_grouped_summary(result, group_by, group_dataset))

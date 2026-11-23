@@ -20,29 +20,29 @@ leave-cell-line-out mode, without tuning.
 
    drevalpy --run_id my_first_run --models ElasticNet RandomForest --baselines NaiveMeanEffectsPredictor --dataset_name GDSC1 --test_mode LCO --no_hyperparameter_tuning --path_out results
 
-The v2 call names the dataset file, one split mode and the output directory. The
+The v2 call names the dataset file, one split mode, each model and the output directory. The
 baselines are ordinary models in the same list. This version makes a synthetic
 dataset first, so it runs without a download:
 
 .. code-block:: bash
 
-   drevalpy data synthetic --output toy.h5mu
-   drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results/my_first_run
+   drevalpy synthetic --output toy.h5mu
+   drevalpy experiment toy.h5mu LSO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning --output results/my_first_run
 
-``--split-mode LCO`` is accepted as an alias of ``LSO``. To cover several split
+The split mode ``LCO`` is accepted as an alias of ``LSO``. To cover several split
 modes, as the 1.x ``--test_mode LPO LCO`` did, call ``experiment`` once per mode with
 its own output directory:
 
 .. code-block:: bash
 
-   drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor --dataset toy.h5mu --split-mode LPO --no-hpo --output-dir results/my_first_run_lpo
+   drevalpy experiment toy.h5mu LPO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning --output results/my_first_run_lpo
 
 Then write the report from one results directory. ``--reference-model`` plays
 the part of the 1.x ``NaiveMeanEffectsPredictor`` normalization:
 
 .. code-block:: bash
 
-   drevalpy report results/my_first_run --reference-model NaiveMeanEffectsPredictor --output-dir report
+   drevalpy report results/my_first_run --reference-model NaiveMeanEffectsPredictor --output report
 
 What changed in how a run behaves:
 
@@ -54,10 +54,10 @@ What changed in how a run behaves:
   :ref:`how-to/run_experiment:Resume a killed run`.
 - v2 does not add ``NaiveMeanEffectsPredictor`` for you, and the response
   transformation applies to every model you list.
-- ``--no-hpo`` trains each model with its default hyperparameters. 1.x used the
+- ``--no-tuning`` trains each model with its default hyperparameters. 1.x used the
   first entry of ``hyperparameters.yaml``.
-- With tuning on (``--hpo``, the default), each fold gets an Optuna search of
-  ``--hpo-trials`` trials (16 by default), not a full grid.
+- With tuning on (``--tuning``, the default), each fold gets an Optuna search of
+  ``--tuning-trials`` trials (16 by default), not a full grid.
 
 Map the ``drevalpy`` flags
 --------------------------
@@ -69,45 +69,45 @@ Map the ``drevalpy`` flags
    * - 1.x flag
      - v2
    * - ``--run_id``
-     - Removed. Name the run with ``--output-dir``.
+     - Removed. Name the run with ``--output``.
    * - ``--path_data``
-     - Removed. Pass the dataset file with ``--dataset``. Datasets downloaded
+     - Removed. Pass the dataset file as the ``DATASET`` argument. Datasets downloaded
        by name are cached under ``DREVALPY_CACHE_DIR``
        (:doc:`/reference/environment`).
    * - ``--models``
-     - The positional ``MODELS`` arguments of ``experiment``. Names are in
+     - The repeatable ``--model`` (``-m``) option of ``experiment``. Names are in
        :ref:`how-to/migrate/index:Map 1.x model names to v2`.
    * - ``--baselines``
-     - Put the baseline in the same ``MODELS`` list.
+     - Add the baseline as another ``--model``.
    * - ``--test_mode``
-     - ``--split-mode`` (``-s``). One mode per call, default ``LPO``. See
+     - The ``SPLIT_MODE`` argument of ``experiment``. One mode per call. See
        :doc:`/reference/split_modes`.
    * - ``--randomization_mode``
-     - ``--randomization-mode``, with no short form. Repeat the flag for several modes:
-       ``--randomization-mode SVCC --randomization-mode SVRC``. A space-separated list is read
-       as model names.
+     - ``--randomization-modes``, with no short form. Repeat the flag for several modes:
+       ``--randomization-modes SVCC --randomization-modes SVRC``. A space-separated list is not read
+       as several modes.
    * - ``--randomization_type``
      - ``--randomization-type``. The default is unchanged.
    * - ``--n_trials_robustness``
      - ``--robustness-repeats``. The default is ``0``.
    * - ``--dataset_name``
-     - ``--dataset`` (``-d``), now required. It takes a ``.h5mu`` path, or the
+     - The ``DATASET`` argument of ``experiment``, now required. It takes a ``.h5mu`` path, or the
        name of a built-in dataset: ``BeatAML2``, ``CTRPv1``, ``CTRPv2``,
        ``GDSC1``, ``GDSC2``, ``PDX_Bruna`` or ``TOYv1``. See
        ``drevalpy list datasets``. There is no default dataset.
    * - ``--cross_study_datasets``
-     - Repeat ``--dataset`` and use ``--split-mode LStO``, which concatenates the datasets and
-       tests on one study per fold; ``drevalpy data concat`` writes the combined dataset. See
+     - Combine the datasets with ``drevalpy concat`` and use the split mode ``LStO``, which tests
+       on one study per fold. See
        :doc:`/how-to/run_cross_study`.
    * - ``--path_out``
-     - ``--output-dir`` (``-o``), default ``results``.
+     - ``--output`` (``-o``), default ``results``.
    * - ``--no_refitting``
      - Removed. Nothing replaces it.
    * - ``--curve_curator_cores``, ``--curve_curator_normalize``
-     - ``drevalpy curate run --cores`` and ``--normalize``. See
+     - ``drevalpy curation curate --max-workers`` and ``--normalize``. See
        `Fit your own raw data`_.
    * - ``--measure``
-     - ``--measure`` on ``experiment``, ``final-model``, ``run`` and ``data split``. The default
+     - ``--measure`` on ``experiment``, ``final-model``, ``run`` and ``split``. The default
        is still ``LN_IC50`` (``LN_IC50_curvecurator`` in 1.6); ``--measure pEC50`` trains on
        the measure ``X`` holds. See
        :ref:`how-to/run_experiment:Choose the response measure`.
@@ -117,11 +117,11 @@ Map the ``drevalpy`` flags
        refuses a directory of other files. Without it, ``experiment`` resumes a directory of the
        same run and refuses one of another run. See above.
    * - ``--optim_metric``
-     - ``--hpo-metric``, default ``RMSE``.
+     - ``--tuning-metric``, default ``RMSE``.
    * - ``--wandb_project``
      - ``--wandb-project`` on ``experiment`` and ``run``. See :doc:`/how-to/run_experiment`.
    * - ``--n_cv_splits``
-     - ``--n-splits`` (``-n``) on ``experiment`` and ``data split``, default 5 instead of 7.
+     - ``--n-splits`` (``-n``) on ``experiment`` and ``split``, default 5 instead of 7.
    * - ``--response_transformation``
      - ``--response-transformation`` with ``none`` (default), ``standard``,
        ``minmax``, ``robust``, ``drug_mean`` or ``drug_tissue_mean``. See
@@ -139,7 +139,7 @@ Map the ``drevalpy`` flags
    * - ``--final_model_on_full_data``
      - ``drevalpy final-model`` and ``drevalpy predict``. See `Replace the pipeline scripts`_.
    * - ``--no_hyperparameter_tuning``
-     - ``--no-hpo``. The default is ``--hpo``.
+     - ``--no-tuning``. The default is ``--tuning``.
    * - ``--custom_splitter_path``, ``--custom_split_name``
      - Removed. Register a splitter in an extension file and load it with
        ``drevalpy -e DIR``. See :doc:`/how-to/extend/write_splitter`.
@@ -151,7 +151,7 @@ Map the ``drevalpy`` flags
      - ``drevalpy --version`` prints ``drevalpy <version>``. ``-v`` is now ``--verbose``.
 
 New options that 1.x did not have: ``--seed`` (default ``42``)
-and ``--hpo-random-state``.
+and ``--tuning-seed``.
 
 Replace the pipeline scripts
 ----------------------------
@@ -169,16 +169,16 @@ command covers the job.
    * - 1.x script
      - v2
    * - ``drevalpy-report``
-     - ``drevalpy report EXPERIMENT_DIR``. It takes the directory ``experiment`` or
+     - ``drevalpy report EXPERIMENT``. It takes the directory ``experiment`` or
        ``aggregate`` wrote, not ``--run_id``, ``--dataset_name`` and
        ``--path_data``. See `Read the results`_.
    * - ``drevalpy-viability-preprocess``, ``drevalpy-viability-postprocess``
-     - ``drevalpy curate run``. See `Fit your own raw data`_.
+     - ``drevalpy curation curate``. See `Fit your own raw data`_.
    * - ``drevalpy-load-response``
-     - ``drevalpy data load`` reads a dataset. ``drevalpy data concat`` builds a cross-study
+     - ``drevalpy load`` reads a dataset. ``drevalpy concat`` builds a cross-study
        dataset (:doc:`/how-to/run_cross_study`). There is no responder filter.
    * - ``drevalpy-make-cv-pkls``
-     - ``drevalpy data split DATASET OUTPUT_DIR --mode MODE``. It writes
+     - ``drevalpy split DATASET MODE --output OUTPUT_DIR``. It writes
        ``fold_N.npz`` files, not pickles. ``--validation_ratio`` is
        ``--validation-ratio`` there and on ``experiment``, default 0.1 as before; the 1.x
        ``drevalpy`` command had no such flag.
@@ -186,18 +186,18 @@ command covers the job.
      - Removed. Tuning runs inside ``experiment`` and ``run``; see
        :doc:`/how-to/tune_hyperparameters`.
    * - ``drevalpy-train-cv``, ``drevalpy-test-cv``
-     - ``drevalpy run MODEL DATASET SPLIT OUTPUT``, which trains, tunes and
+     - ``drevalpy run MODEL DATASET FOLD --output FILE``, which trains, tunes and
        scores one model on one fold.
    * - ``drevalpy-make-randomization-yamls``
-     - ``drevalpy data randomization MODEL DATASET OUTPUT_DIR`` writes
+     - ``drevalpy randomization MODEL DATASET MODES... --output OUTPUT_DIR`` writes
        the randomized datasets.
    * - ``drevalpy-make-final-split-pkls``, ``drevalpy-tune-final-model``,
        ``drevalpy-train-final-model``
-     - ``drevalpy final-model MODEL --dataset DATASET --output MODEL_DIR`` trains on all
+     - ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains on all
        pairs of the dataset. It tunes on a random 10% validation slice, sets aside
        the early-stopping set that a run uses and applies
        ``--response-transformation``, so no split or hyperparameter files are
-       needed. ``drevalpy predict MODEL_DIR --dataset DATASET --output FILE``
+       needed. ``drevalpy predict MODEL_DIR DATASET --output FILE``
        applies the saved model. See :doc:`/how-to/train_save_load`.
    * - ``drevalpy-consolidate-single-drug``
      - Removed. A single-drug model is one model in v2 and needs no
@@ -205,7 +205,7 @@ command covers the job.
    * - ``drevalpy-evaluate-test``
      - Removed. ``experiment`` and ``run`` score the test fold themselves.
    * - ``drevalpy-collect-results``
-     - ``drevalpy aggregate RESULTS... --output-dir experiment_results``.
+     - ``drevalpy aggregate RUNS... --output experiment_results``.
    * - ``drevalpy-make-pipeline-report``
      - ``drevalpy report``.
 
@@ -218,17 +218,17 @@ This example uses three folds of leave-sample-out on the synthetic dataset:
 
 .. code-block:: bash
 
-   drevalpy data split toy.h5mu splits --mode LSO --n-splits 3
-   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_0.npz out/f0.npz --no-hpo
-   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_1.npz out/f1.npz --no-hpo
-   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_2.npz out/f2.npz --no-hpo
-   drevalpy aggregate out/f0.npz out/f1.npz out/f2.npz --output-dir experiment_results
+   drevalpy split toy.h5mu LSO --output splits --n-splits 3
+   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_0.npz --output out/f0.npz --no-tuning
+   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_1.npz --output out/f1.npz --no-tuning
+   drevalpy run NaiveTissueMeanPredictor toy.h5mu splits/fold_2.npz --output out/f2.npz --no-tuning
+   drevalpy aggregate out/f0.npz out/f1.npz out/f2.npz --output experiment_results
 
-``run`` has the same ``--hpo``, ``--hpo-metric``, ``--hpo-trials``,
+``run`` has the same ``--tuning``, ``--tuning-metric``, ``--tuning-trials``,
 ``--seed`` and ``--response-transformation`` options as ``experiment``. It has no
-option for a hyperparameter file; ``--no-hpo`` uses the preset's defaults.
+option for a hyperparameter file; ``--no-tuning`` uses the preset's defaults.
 :doc:`/how-to/run_folds_in_parallel` shows how to hand these commands to a
-scheduler. The stress tests have their own commands, covered in
+scheduler. The stress tests have their own commands, ``robustness`` and ``randomization``, covered in
 :doc:`/how-to/run_stress_tests`.
 
 Fit your own raw data
@@ -236,7 +236,7 @@ Fit your own raw data
 
 The 1.x raw-data scripts read a CSV with the columns ``dose``, ``response``,
 ``sample``, ``drug`` and an optional ``replicate``, with doses in µM. ``drevalpy
-curate run`` reads a table with one row per well and the columns ``drug``,
+curation curate`` reads a table with one row per well and the columns ``drug``,
 ``sample``, ``concentration`` and ``intensity``, again in µM, and optional
 columns for the replicates. A 1.x ``replicate`` numbered extra measurements of
 one curve; in v2 it labels one dose series, such as a plate. It fits a

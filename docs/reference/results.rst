@@ -103,7 +103,7 @@ model, dataset, measure, split mode, fold, randomization and robustness repeat. 
 depend on the order the runs finished in, and saving a result again writes the same files.
 ``ExperimentResult.save`` also removes the run files of runs that the result no longer holds.
 
-For example, take two models, five folds, ``--robustness-repeats 1`` and ``--randomization-mode SVRC --randomization-mode SVCC``.
+For example, take two models, five folds, ``--robustness-repeats 1`` and ``--randomization-modes SVRC --randomization-modes SVCC``.
 A model with one sample view gets 5 folds x 2 splits x 2 datasets = 20 files: the original
 dataset and the ``SVRC`` dataset. ``SVCC`` would randomize nothing when there is a single view,
 so it is skipped with a warning and gives no dataset. A model with two sample views gets both
@@ -251,14 +251,14 @@ The model directory that ``drevalpy final-model`` writes holds ``model.zip``, th
 Split file
 ----------
 
-``drevalpy data split`` writes fold files (and ``fold_<i>_repeat_<r>.npz`` robustness folds
-when ``--robustness-repeats`` is positive) with the
+``drevalpy split`` writes fold files, and ``drevalpy robustness`` writes the ``fold_<i>_repeat_<r>.npz``
+robustness copies of one, with the
 arrays ``train``, ``test`` and ``val`` and the JSON entries ``pair_seeds`` and
 ``_metadata``. They are the input of ``drevalpy run``. :doc:`split_modes` describes the contents.
 
 Report
 ------
 
-``drevalpy report EXPERIMENT_DIR -o DIR`` reads an experiment directory and writes a MultiQC
+``drevalpy report EXPERIMENT -o DIR`` reads an experiment directory and writes a MultiQC
 report into ``DIR``, which defaults to ``report``. It never reads the dataset, so it has no
 ``--dataset`` option.

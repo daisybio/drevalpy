@@ -44,13 +44,22 @@ def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
 
 
 def _invoke_final_model(tmp_path: UPath, *extra: str):
-    return runner.invoke(app, ["final-model", "ElasticNet", "-d", "toy.h5mu", "-o", str(tmp_path / "model"), *extra])
+    return runner.invoke(app, ["final-model", "ElasticNet", "toy.h5mu", "-o", str(tmp_path / "model"), *extra])
 
 
 def test_help_lists_the_options() -> None:
     output = plain(runner.invoke(app, ["final-model", "-h"], env=HELP_ENV).output)
 
-    for option in ("--dataset", "--output", "--hpo", "--seed", "--response-transformation", "--no-quality-filter"):
+    for option in (
+        "--output",
+        "--tuning",
+        "--tuning-metric",
+        "--tuning-trials",
+        "--tuning-seed",
+        "--seed",
+        "--response-transformation",
+        "--no-quality-filter",
+    ):
         assert option in output
 
 
@@ -72,7 +81,7 @@ class TestFinalModelForwarding:
 
     def test_forwards_overridden_options(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
         _invoke_final_model(
-            tmp_path, "--hpo-metric", "Pearson", "--hpo-trials", "2", "--hpo-random-state", "9",
+            tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
             "--seed", "3", "--response-transformation", "standard", "--min-abs-fold-change", "1.5",
         )  # fmt: skip
 
@@ -98,7 +107,7 @@ class TestFinalModelOutput:
     def test_saves_the_checkpoint_the_training_record_and_echoes_the_destination(
         self, final_model_worker: Recorder, tmp_path: UPath
     ) -> None:
-        result = _invoke_final_model(tmp_path, "--no-hpo", "--seed", "5", "--response-transformation", "minmax")
+        result = _invoke_final_model(tmp_path, "--no-tuning", "--seed", "5", "--response-transformation", "minmax")
 
         assert final_model_worker.return_value.saved == [str(tmp_path / "model" / "model.zip")]
         record = json.loads((tmp_path / "model" / "metadata.json").read_text())
@@ -114,7 +123,7 @@ class TestFinalModelOutput:
 
 class TestFinalModelErrors:
     def test_an_unknown_model_fails_before_the_dataset_is_read(self, tmp_path: UPath) -> None:
-        result = runner.invoke(app, ["final-model", "NoSuchModel", "-d", "missing.h5mu", "-o", str(tmp_path / "m")])
+        result = runner.invoke(app, ["final-model", "NoSuchModel", "missing.h5mu", "-o", str(tmp_path / "m")])
 
         assert result.exit_code == 1
         assert "Error: " in result.output
@@ -122,9 +131,7 @@ class TestFinalModelErrors:
         assert "Traceback" not in result.output
 
     def test_an_unknown_dataset_is_an_error_line(self, tmp_path: UPath) -> None:
-        result = runner.invoke(
-            app, ["final-model", "NaivePredictor", "-d", "no_such_dataset", "-o", str(tmp_path / "m")]
-        )
+        result = runner.invoke(app, ["final-model", "NaivePredictor", "no_such_dataset", "-o", str(tmp_path / "m")])
 
         assert result.exit_code == 1
         assert "Error: Cannot locate .h5mu for dataset 'no_such_dataset'" in result.output
@@ -151,7 +158,7 @@ def _write_fold(path: UPath, *, metadata: dict[str, object] | None = None) -> No
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
-        metadata=dict(metadata or {"fold_index": 3}),
+        metadata=dict(metadata or {"fold_index": 3, "split_mode": "LPO"}),
     ).save(path)
 
 
@@ -178,7 +185,7 @@ def run_worker(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Recorde
 
 def _invoke_run(fold_file: UPath, tmp_path: UPath, *extra: str):
     out = tmp_path / "out" / "result.npz"
-    return runner.invoke(app, ["run", "ElasticNet", str(tmp_path / "ds.h5mu"), str(fold_file), str(out), *extra])
+    return runner.invoke(app, ["run", "ElasticNet", str(tmp_path / "ds.h5mu"), str(fold_file), "-o", str(out), *extra])
 
 
 class TestRunForwarding:
@@ -199,13 +206,13 @@ class TestRunForwarding:
             "seed": 42,
             "wandb_project": None,
             "n_jobs": 1,
+            "original": None,
         }
 
     def test_forwards_overridden_options(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
         _invoke_run(
-            fold_file, tmp_path, "--hpo-metric", "Pearson", "--hpo-trials", "2", "--hpo-random-state", "9",
-            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project", "--split-mode", "LSO",
-            "--measure", "AUC",
+            fold_file, tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
+            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project", "--measure", "AUC",
         )  # fmt: skip
 
         assert run_worker.args[1].measure == "AUC"
@@ -215,6 +222,7 @@ class TestRunForwarding:
             "wandb_project": "my-project",
             "n_jobs": 2,
             "response_transformation": None,
+            "original": None,
         }
 
     def test_a_response_transformation_is_forwarded_unfitted_and_unknown_ones_rejected(
@@ -230,29 +238,88 @@ class TestRunForwarding:
         assert run_worker.call_count == 1
 
 
-class TestSplitModeInjection:
-    """``--split-mode`` is a fallback: it fills the gap, it does not override."""
+class TestFoldSplitMode:
+    """The fold file records its split mode; ``run`` neither guesses nor rewrites it."""
 
-    @pytest.mark.parametrize(
-        ("flags", "stored", "expected"),
-        [
-            pytest.param(["--split-mode", "LSO"], None, "LSO", id="injected-when-absent"),
-            pytest.param(["--split-mode", "LCO"], None, "LSO", id="lco-alias-injected-as-lso"),
-            pytest.param([], None, "LPO", id="default-lpo"),
-            pytest.param(["--split-mode", "LSO"], "LDO", "LDO", id="existing-metadata-wins"),
-            pytest.param([], "LCO", "LSO", id="stored-lco-read-as-lso"),
-        ],
-    )
-    def test_the_split_mode_in_the_metadata(
-        self, run_worker: Recorder, tmp_path: UPath, flags: list[str], stored: str | None, expected: str
+    def test_the_fold_is_forwarded_as_written(self, run_worker: Recorder, tmp_path: UPath) -> None:
+        fold_file = tmp_path / "fold.npz"
+        _write_fold(fold_file, metadata={"fold_index": 3, "split_mode": "LCO"})
+
+        _invoke_run(fold_file, tmp_path)
+
+        assert run_worker.args[2].metadata == {"fold_index": 3, "split_mode": "LCO"}
+
+    def test_a_fold_without_a_split_mode_fails_before_anything_runs(
+        self, run_worker: Recorder, tmp_path: UPath
     ) -> None:
         fold_file = tmp_path / "fold.npz"
-        _write_fold(fold_file, metadata={"fold_index": 3, **({"split_mode": stored} if stored else {})})
+        _write_fold(fold_file, metadata={"fold_index": 3})
 
-        _invoke_run(fold_file, tmp_path, *flags)
+        result = _invoke_run(fold_file, tmp_path)
 
-        assert run_worker.args[2].metadata["split_mode"] == expected
-        assert run_worker.args[2].metadata["fold_index"] == 3
+        assert result.exit_code == 1
+        assert "records no split_mode" in plain(result.output)
+        assert run_worker.call_count == 0
+
+    def test_the_removed_split_mode_option_is_a_usage_error(
+        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath
+    ) -> None:
+        assert _invoke_run(fold_file, tmp_path, "--split-mode", "LSO").exit_code == 2
+
+
+class TestRunOriginal:
+    """``--original`` makes the run a stress test: the original run is passed on, and nothing is tuned."""
+
+    @pytest.fixture()
+    def original_file(self, tmp_path: UPath) -> UPath:
+        from tests.synthetic import make_run_result
+
+        path = tmp_path / "original.npz"
+        make_run_result().save(str(path))
+        return path
+
+    def test_the_run_file_is_loaded_and_passed_without_tuning(
+        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath
+    ) -> None:
+        result = _invoke_run(fold_file, tmp_path, "--original", str(original_file))
+
+        assert result.exit_code == 0, result.output
+        assert isinstance(run_worker.kwargs["original"], RunResult)
+        assert run_worker.kwargs["tuning"] is None
+
+    def test_no_tuning_is_accepted_beside_it(
+        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath
+    ) -> None:
+        result = _invoke_run(fold_file, tmp_path, "--original", str(original_file), "--no-tuning")
+
+        assert result.exit_code == 0, result.output
+        assert run_worker.kwargs["tuning"] is None
+
+    @pytest.mark.parametrize(
+        "flags",
+        [
+            ["--tuning"],
+            ["--tuning-metric", "Pearson"],
+            ["--tuning-trials", "3"],
+            ["--tuning-seed", "1"],
+        ],
+        ids=["tuning", "metric", "trials", "seed"],
+    )
+    def test_a_tuning_option_is_a_usage_error(
+        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath, flags: list[str]
+    ) -> None:
+        result = _invoke_run(fold_file, tmp_path, "--original", str(original_file), *flags)
+
+        assert result.exit_code == 2
+        assert "--original reuses the hyperparameters" in plain(result.output)
+        assert run_worker.call_count == 0
+
+    def test_a_missing_run_file_is_reported(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
+        result = _invoke_run(fold_file, tmp_path, "--original", str(tmp_path / "absent.npz"))
+
+        assert result.exit_code == 1
+        assert plain(result.output).startswith("Error: ")
+        assert run_worker.call_count == 0
 
 
 class TestRunOutput:
@@ -282,7 +349,7 @@ def model_dir(dataset_file: str, tmp_path_factory: pytest.TempPathFactory) -> UP
     directory = UPath(tmp_path_factory.mktemp("cli_model")) / "model"
     result = runner.invoke(
         app,
-        ["final-model", "NaiveSampleMeanPredictor", "-d", dataset_file, "-o", str(directory), "--no-hpo"]
+        ["final-model", "NaiveSampleMeanPredictor", dataset_file, "-o", str(directory), "--no-tuning"]
         + ["--response-transformation", "standard"],
     )
     assert result.exit_code == 0, result.output
@@ -293,7 +360,7 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
     out = tmp_path / "predictions.npz"
-    result = runner.invoke(app, ["predict", str(model_dir), "-d", dataset_file, "-o", str(out)])
+    result = runner.invoke(app, ["predict", str(model_dir), dataset_file, "-o", str(out)])
 
     assert result.exit_code == 0, result.output
     assert f"-> {out}" in result.output
@@ -312,11 +379,9 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
 def test_a_missing_npz_suffix_is_added_and_the_checkpoint_file_itself_is_accepted(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
-    suffixless = runner.invoke(
-        app, ["predict", str(model_dir), "-d", dataset_file, "-o", str(tmp_path / "sub" / "out")]
-    )
+    suffixless = runner.invoke(app, ["predict", str(model_dir), dataset_file, "-o", str(tmp_path / "sub" / "out")])
     from_file = runner.invoke(
-        app, ["predict", str(model_dir / "model.zip"), "-d", dataset_file, "-o", str(tmp_path / "out.npz")]
+        app, ["predict", str(model_dir / "model.zip"), dataset_file, "-o", str(tmp_path / "out.npz")]
     )
 
     assert suffixless.exit_code == 0, suffixless.output
@@ -326,7 +391,7 @@ def test_a_missing_npz_suffix_is_added_and_the_checkpoint_file_itself_is_accepte
 
 class TestPredictErrors:
     def test_a_missing_model_directory(self, dataset_file: str, tmp_path: UPath) -> None:
-        result = runner.invoke(app, ["predict", str(tmp_path / "nope"), "-d", dataset_file, "-o", str(tmp_path / "o")])
+        result = runner.invoke(app, ["predict", str(tmp_path / "nope"), dataset_file, "-o", str(tmp_path / "o")])
 
         assert result.exit_code == 1
         assert f"Error: Model directory not found: {tmp_path / 'nope'}" in result.output
@@ -337,7 +402,7 @@ class TestPredictErrors:
     def test_a_directory_without_a_checkpoint(self, dataset_file: str, tmp_path: UPath) -> None:
         (tmp_path / "empty").mkdir()
 
-        result = runner.invoke(app, ["predict", str(tmp_path / "empty"), "-d", dataset_file, "-o", str(tmp_path / "o")])
+        result = runner.invoke(app, ["predict", str(tmp_path / "empty"), dataset_file, "-o", str(tmp_path / "o")])
 
         assert result.exit_code == 1
         assert "Error: No model.zip in" in result.output

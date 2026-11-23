@@ -26,7 +26,7 @@ features per sample. About 5 % of the sample-drug combinations are missing, as i
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
+         drevalpy synthetic --output toy.h5mu
 
       The command writes the dataset to ``toy.h5mu`` and prints:
 
@@ -94,7 +94,7 @@ An experiment evaluates the models over all folds of one split mode. You use lea
 in Python) changes the number.
 
 ``ElasticNet`` has hyperparameters, so DrEvalPy tunes them on a validation part of each
-training set before the final fit. ``--hpo-trials 4`` tries 4 configurations per fold; the
+training set before the final fit. ``--tuning-trials 4`` tries 4 configurations per fold; the
 default is 16. Keep tuning on for ``ElasticNet``: with its default hyperparameters it already
 learns, but tuning lowers its RMSE over all pairs from 0.778 to 0.743 on this dataset.
 
@@ -106,8 +106,8 @@ learns, but tuning lowers its RMSE over all pairs from 0.778 to 0.743 on this da
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor ElasticNet \
-             --dataset toy.h5mu --split-mode LPO --hpo-trials 4 --group-by drug
+         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+             -m ElasticNet --tuning-trials 4 --group-by drug
 
       Tuning logs one line per trial and fold while it runs. The command ends with this
       output:
@@ -249,7 +249,7 @@ The report gathers the tables and plots of an experiment in one HTML file.
 
       .. code-block:: bash
 
-         drevalpy report results --output-dir report
+         drevalpy report results --output report
 
       The command prints the progress of the plots and ends with:
 
@@ -291,7 +291,7 @@ the command line, ``reference_model=`` in Python); see :doc:`/how-to/make_report
 What you learned
 ----------------
 
-- ``drevalpy data synthetic`` and ``drevalpy.synthetic()`` give an offline dataset that behaves
+- ``drevalpy synthetic`` and ``drevalpy.synthetic()`` give an offline dataset that behaves
   like a real screen.
 - ``drevalpy experiment`` and ``drevalpy.experiment`` evaluate several models over the folds of one split mode.
 - A pooled score is dominated by drug potency. Read the within-drug scores, and compare a model

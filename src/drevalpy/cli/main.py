@@ -10,14 +10,19 @@ from typer.core import TyperGroup
 
 from drevalpy.cli.aggregate import aggregate_cmd
 from drevalpy.cli.catalog import list_app
-from drevalpy.cli.curate import curate_app
-from drevalpy.cli.data import data_app
+from drevalpy.cli.concat import concat_cmd
+from drevalpy.cli.curation import curation_app
 from drevalpy.cli.describe import describe_cmd
 from drevalpy.cli.experiment import experiment_cmd
 from drevalpy.cli.final_model import final_model_cmd
+from drevalpy.cli.load import load_cmd
 from drevalpy.cli.predict import predict_cmd
+from drevalpy.cli.randomization import randomization_cmd
 from drevalpy.cli.report import report_cmd
+from drevalpy.cli.robustness import robustness_cmd
 from drevalpy.cli.run import run_cmd
+from drevalpy.cli.split import split_cmd
+from drevalpy.cli.synthetic import synthetic_cmd
 from drevalpy.errors import DrEvalError
 
 
@@ -97,16 +102,21 @@ def main_callback(
         load_extensions(directories=extensions_dir)
 
 
-app.add_typer(data_app, name="data")
 app.add_typer(list_app, name="list")
-app.command("experiment")(experiment_cmd)
-app.command("run")(run_cmd)
+app.add_typer(curation_app, name="curation")
+app.command("load")(load_cmd)
+app.command("synthetic")(synthetic_cmd)
+app.command("concat")(concat_cmd)
 app.command("describe")(describe_cmd)
+app.command("split")(split_cmd)
+app.command("robustness")(robustness_cmd)
+app.command("randomization")(randomization_cmd)
+app.command("run")(run_cmd)
+app.command("aggregate")(aggregate_cmd)
+app.command("report")(report_cmd)
+app.command("experiment")(experiment_cmd)
 app.command("final-model")(final_model_cmd)
 app.command("predict")(predict_cmd)
-app.command("aggregate")(aggregate_cmd)
-app.add_typer(curate_app, name="curate")
-app.command("report")(report_cmd)
 
 
 def cli_main() -> None:

@@ -86,7 +86,7 @@ normalize them against a baseline. The fold records how it was made, including t
 it was split on.
 
 ```{code-cell} ipython3
-folds = drevalpy.split(dataset, "LSO", n_splits=2, random_state=42)
+folds = drevalpy.split(dataset, "LSO", n_splits=2, seed=42)
 
 print(len(folds), "folds")
 print({key: folds[0].metadata[key] for key in ("split_mode", "fold_index", "random_state", "measure")})

@@ -161,8 +161,8 @@ curation into three stages:
    {py:class}`~anndata.AnnData`.
 
 Locally, `curate()` runs all three stages in one process. On a cluster, you can drive them
-separately with `drevalpy curate plan`, `drevalpy curate fit-chunk`, and `drevalpy curate collect`
-({py:mod}`drevalpy.cli.curate`), using {py:func}`~drevalpy.curation._plan.write_plan`,
+separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `drevalpy curation collect`
+({py:mod}`drevalpy.cli.curation`), using {py:func}`~drevalpy.curation._plan.write_plan`,
 {py:func}`~drevalpy.curation._plan.write_chunk`, and
 {py:func}`~drevalpy.curation._plan.write_fitted` between jobs.
 

@@ -31,8 +31,8 @@ and runs the rest. A featurizer that needs a view takes it in brackets, as in
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_grid \
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LSO --output results_grid --no-tuning \
              -S "view[gene_expression]" -S tissue -D fingerprints -P ridge -P naiveTissueMean
 
       The command names each skipped combination and the reason, then runs the others and prints
@@ -128,8 +128,8 @@ for several; both can be mixed on one command line, and a model that appears twi
 
       .. code-block:: bash
 
-         drevalpy experiment "view[gene_expression]:fingerprints:ridge" NaiveDrugMeanPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_recipe
+         drevalpy experiment toy.h5mu LSO -m "view[gene_expression]:fingerprints:ridge" \
+             -m NaiveDrugMeanPredictor --output results_recipe --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -171,8 +171,8 @@ The model below asks for a methylation view that the simulated dataset does not 
 
       .. code-block:: bash
 
-         drevalpy experiment "view[methylation]:fingerprints:ridge" NaivePredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_failed
+         drevalpy experiment toy.h5mu LSO -m "view[methylation]:fingerprints:ridge" \
+             -m NaivePredictor --output results_failed --no-tuning
 
       ``NaivePredictor`` is scored and saved. The failures are listed on standard error after the
       summary:

@@ -5,7 +5,9 @@ experiment, :func:`run` a run (one model trained and evaluated on one fold) and 
 final model, trained on every usable pair of a dataset for use on new data.
 
 Each task has one name, the same in Python and on the command line: every top-level function is also a
-``drevalpy <name>`` command with the same parameters.
+``drevalpy <name>`` command (``_`` is ``-``), and a command group is a subpackage, so ``drevalpy curation plan``
+is ``drevalpy.curation.plan``. The command reads its file arguments, calls the function with the same
+parameters and writes what it returns to ``--output``; ``tests/cli/test_surface.py`` checks the names.
 """
 
 from importlib.metadata import version

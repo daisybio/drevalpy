@@ -1,6 +1,6 @@
-"""``drevalpy curate`` command group: dose-response curve curation.
+"""``drevalpy curation`` command group: dose-response curve curation, one command per :mod:`drevalpy.curation` function.
 
-``curate run`` reads a well-level dose-response table and writes the AnnData a full curation
+``curate`` reads a well-level dose-response table and writes the AnnData a full curation
 produces - see :mod:`drevalpy.curation`. The ``.h5ad`` is the only output: because
 :func:`drevalpy.curation.curate` keys ``obs_names``/``var_names`` from the ``sample``/``drug``
 columns it was given, a pipeline can curate on native identifiers and remap the indices in a
@@ -30,8 +30,8 @@ FitSpeed = StrEnum("FitSpeed", {speed.upper(): speed for speed in FIT_SPEEDS}, m
 FitSpeed.__doc__ = "Values of ``--fit-speed``, one per level in :data:`drevalpy.curation.FIT_SPEEDS`."
 _DEFAULT_FIT_SPEED = FitSpeed(DEFAULT_FIT_SPEED)
 
-curate_app = typer.Typer(
-    name="curate",
+curation_app = typer.Typer(
+    name="curation",
     help="Fit dose-response curves, in one process or as separate steps.",
     no_args_is_help=True,
 )
@@ -67,11 +67,11 @@ def _read_frame(input_path: str) -> pd.DataFrame:
         raise typer.BadParameter(str(error)) from error
 
 
-@curate_app.command("run")
-def run_cmd(
+@curation_app.command("curate")
+def curate_cmd(
     input_path: _Input,
-    output: Annotated[str, typer.Argument(help="Output .h5ad file path.")],
-    cores: Annotated[int, typer.Option("--cores", "-c", help="Number of CPU cores.")] = 4,
+    output: Annotated[str, typer.Option("--output", "-o", help="Output .h5ad file path.")],
+    max_workers: Annotated[int, typer.Option("--max-workers", help="Number of worker processes.")] = 4,
     normalize: _Normalize = False,
     fit_speed: _FitSpeedOption = _DEFAULT_FIT_SPEED,
     replicate_fits: _ReplicateFits = False,
@@ -93,15 +93,15 @@ def run_cmd(
         normalize=normalize,
         fit_speed=fit_speed.value,
         max_chunk_size=max_chunk_size,
-        max_workers=cores,
+        max_workers=max_workers,
     )
     adata.write_h5ad(UPath(output))
 
 
-@curate_app.command("plan")
+@curation_app.command("plan")
 def plan_cmd(
     input_path: _Input,
-    plan_dir: Annotated[str, typer.Argument(help="Directory to write the plan and its chunks/ to.")],
+    output: Annotated[str, typer.Option("--output", "-o", help="Directory to write the plan and its chunks/ to.")],
     normalize: _Normalize = False,
     fit_speed: _FitSpeedOption = _DEFAULT_FIT_SPEED,
     replicate_fits: _ReplicateFits = False,
@@ -112,7 +112,7 @@ def plan_cmd(
     """Split a curation into chunks of curves, written as PLAN_DIR/chunks/<name>.parquet."""
     plan(
         input_path,
-        plan_dir,
+        output,
         replicate_fits=replicate_fits,
         min_doses=min_doses,
         metadata=tuple(metadata or ()),
@@ -122,22 +122,22 @@ def plan_cmd(
     )
 
 
-@curate_app.command("fit-chunk")
+@curation_app.command("fit-chunk")
 def fit_chunk_cmd(
-    chunk: Annotated[str, typer.Argument(help="A chunk file written by `drevalpy curate plan`.")],
-    output: Annotated[str, typer.Argument(help="Output Parquet file with the chunk's fitted curves.")],
+    chunk: Annotated[str, typer.Argument(help="A chunk file written by `drevalpy curation plan`.")],
+    output: Annotated[str, typer.Option("--output", "-o", help="Output Parquet file with the chunk's fitted curves.")],
 ) -> None:
     """Fit the curves of one chunk, on one core."""
     fit_chunk(chunk, output)
 
 
-@curate_app.command("collect")
+@curation_app.command("collect")
 def collect_cmd(
-    plan_dir: Annotated[str, typer.Argument(help="Directory written by `drevalpy curate plan`.")],
+    plan_dir: Annotated[str, typer.Argument(help="Directory written by `drevalpy curation plan`.")],
     fitted_dir: Annotated[
         str, typer.Argument(help="Directory holding `<chunk name>.parquet` from `fit-chunk` for every chunk.")
     ],
-    output: Annotated[str, typer.Argument(help="Output .h5ad file path.")],
+    output: Annotated[str, typer.Option("--output", "-o", help="Output .h5ad file path.")],
 ) -> None:
     """Assemble the fitted chunks of a plan into the curve AnnData."""
     collect(plan_dir, fitted_dir, output)

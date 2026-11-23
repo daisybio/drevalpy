@@ -56,7 +56,7 @@ mean to replace it, so one package cannot quietly change another package's split
 
 Pass ``aliases=("OLD_NAME",)`` to keep a renamed mode reachable under its former name. An alias
 resolves to the canonical mode wherever a mode is looked up (``drevalpy.split``,
-``drevalpy list splitters``, ``--split-mode``), while results and file names always carry the
+``drevalpy list splitters``, the split mode of ``drevalpy experiment`` and ``drevalpy split``), while results and file names always carry the
 canonical name. An alias that collides with an existing mode or alias raises. The built-in ``LSO``
 is itself registered with an alias for its former name.
 
@@ -104,8 +104,8 @@ and gets the canonical mode back.
    assert folds[0].metadata["split_mode"] == "EVEN_ODD_LSO"
 
 For the command line, put the function in a ``.py`` file in an extension directory and pass it
-with ``-e``; :doc:`load_extensions` shows how. The mode then works with ``--split-mode`` and
-with ``drevalpy data split --mode``.
+with ``-e``; :doc:`load_extensions` shows how. The mode then works as the split mode of ``drevalpy experiment`` and
+``drevalpy split``.
 
 Filter on curve quality
 -----------------------

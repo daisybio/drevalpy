@@ -5,7 +5,7 @@ dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair
 (:mod:`drevalpy.curation._fit`), optionally fits every series on its own
 (:mod:`drevalpy.curation._replicate_fits`), and pivots the metrics into an
 :class:`~anndata.AnnData`. The fits run in chunks, here in local processes and, through
-``drevalpy curate``, as separate jobs: :func:`plan`, :func:`fit_chunk` and :func:`collect`
+``drevalpy curation``, as separate jobs: :func:`plan`, :func:`fit_chunk` and :func:`collect`
 (:mod:`drevalpy.curation._steps`, file formats in :mod:`drevalpy.curation._plan`).
 
 Fitting is identifier-agnostic - CurveCurator groups by dose range and treats

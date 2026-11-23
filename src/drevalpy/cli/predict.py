@@ -32,17 +32,17 @@ def _checkpoint_path(model_dir: UPath) -> UPath:
 
 
 def predict_cmd(
-    model_dir: Annotated[str, typer.Argument(help="Model directory written by 'drevalpy final-model'.")],
-    dataset: Annotated[
-        str, typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; every sample-drug pair is predicted.")
+    model: Annotated[
+        str, typer.Argument(help="Model directory written by 'drevalpy final-model', or its model.zip file.")
     ],
+    dataset: Annotated[str, typer.Argument(help="Dataset name or .h5mu path; every sample-drug pair is predicted.")],
     output: Annotated[str, typer.Option("--output", "-o", help="Output path for the predictions .npz file.")],
 ) -> None:
     """Predict every sample-drug pair of a dataset with a saved model, measured or not."""
     from drevalpy._predict import predict
     from drevalpy.models import DRPModel
 
-    checkpoint = _checkpoint_path(UPath(model_dir))
+    checkpoint = _checkpoint_path(UPath(model))
     result = predict(DRPModel.load(checkpoint), dataset)
 
     out = UPath(output if output.endswith(".npz") else f"{output}.npz")

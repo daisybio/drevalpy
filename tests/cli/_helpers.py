@@ -111,9 +111,9 @@ def write_synthetic_fold(runner: CliRunner, directory: UPath) -> tuple[UPath, UP
     from drevalpy.cli.main import app
 
     dataset = directory / "synthetic.h5mu"
-    assert runner.invoke(app, ["data", "synthetic", "--output", str(dataset)]).exit_code == 0
+    assert runner.invoke(app, ["synthetic", "-o", str(dataset)]).exit_code == 0
     folds = directory / "folds"
-    assert runner.invoke(app, ["data", "split", str(dataset), str(folds), "-n", "2"]).exit_code == 0
+    assert runner.invoke(app, ["split", str(dataset), "LPO", "-o", str(folds), "-n", "2"]).exit_code == 0
     return dataset, folds / "fold_0.npz"
 
 

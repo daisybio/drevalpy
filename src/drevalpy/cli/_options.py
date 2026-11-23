@@ -1,9 +1,9 @@
 """Typer option definitions shared by several commands, and the values they resolve to.
 
-The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), hyperparameter tuning (``--hpo``,
-``--hpo-metric``, ``--hpo-trials``, ``--hpo-random-state``, ``--wandb-project``), ``--response-transformation``,
-``--n-jobs``, ``--group-by`` and the curve-quality rule (``--no-quality-filter``, ``--min-relevance-score``,
-``--min-abs-fold-change``).
+The groups: the models (the MODELS argument, the ``--model`` option and the ``-S/-D/-P`` grid), hyperparameter
+tuning (``--tuning``, ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``, ``--wandb-project``),
+``--response-transformation``, ``--n-jobs``, ``--group-by`` and the curve-quality rule (``--no-quality-filter``,
+``--min-relevance-score``, ``--min-abs-fold-change``).
 """
 
 from __future__ import annotations
@@ -27,6 +27,12 @@ if TYPE_CHECKING:
 ModelsArgument = Annotated[
     list[str] | None, typer.Argument(help="Zoo name(s) or recipe(s), such as pca[gene_expression]:elasticNet.")
 ]
+ModelOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--model", "-m", help="Zoo name or recipe, such as pca[gene_expression]:elasticNet; repeat for several models."
+    ),
+]
 SampleFeaturizerOption = Annotated[
     list[str] | None,
     typer.Option("--sample-featurizer", "-S", help="Sample featurizer recipe for a grid; repeatable."),
@@ -47,10 +53,18 @@ ResponseTransformationOption = Annotated[
         help="Response transformation fitted on the training scope.",
     ),
 ]
-Hpo = Annotated[bool, typer.Option("--hpo/--no-hpo", help="Enable hyperparameter tuning.")]
-HpoMetric = Annotated[Metric, typer.Option("--hpo-metric", help="Metric to optimize.")]
-HpoNumTrials = Annotated[int, typer.Option("--hpo-trials", help="Number of HPO trials.")]
-HpoRandomState = Annotated[int | None, typer.Option("--hpo-random-state", help="HPO sampler seed (default: --seed).")]
+_DEFAULT_TUNING = Tuning()
+TuningOption = Annotated[
+    bool | None,
+    typer.Option("--tuning/--no-tuning", help="Tune the hyperparameters; a model without a search space is not tuned."),
+]
+TuningMetric = Annotated[
+    Metric | None, typer.Option("--tuning-metric", help=f"Metric to optimize (default: {_DEFAULT_TUNING.metric}).")
+]
+TuningTrials = Annotated[
+    int | None, typer.Option("--tuning-trials", help=f"Number of trials (default: {_DEFAULT_TUNING.n_trials}).")
+]
+TuningSeed = Annotated[int | None, typer.Option("--tuning-seed", help="Sampler seed (default: --seed).")]
 WandbProject = Annotated[
     str | None,
     typer.Option("--wandb-project", help="Weights & Biases project to log the trials and the final fit to."),
@@ -113,7 +127,7 @@ def resolve_model_specs(
 
     Every grid combination that is skipped as incompatible is noted on stderr.
 
-    :param models: Zoo names or recipes given as MODEL arguments.
+    :param models: Zoo names or recipes given as models.
     :param sample: Sample featurizer recipes of the grid.
     :param drug: Drug featurizer recipes of the grid.
     :param predictors: Predictors of the grid.
@@ -124,7 +138,7 @@ def resolve_model_specs(
     from drevalpy.models import ModelSpec, combinations
 
     if not models and not predictors:
-        raise typer.BadParameter("Give at least one MODEL or one --predictor/-P.")
+        raise typer.BadParameter("Give at least one model or one --predictor/-P.")
     if (sample or drug) and not predictors:
         raise typer.BadParameter("--sample-featurizer/-S and --drug-featurizer/-D need at least one --predictor/-P.")
     specs = [ModelSpec.from_name(m) for m in models]
@@ -140,21 +154,24 @@ def resolve_model_specs(
 
 
 def tuning_from_cli(
-    hpo: bool,
-    metric: Metric,
-    trials: int,
-    random_state: int | None,
+    tuning: bool | None,
+    metric: Metric | None,
+    trials: int | None,
+    seed: int | None,
 ) -> Tuning | None:
     """Build the tuning the command-line options ask for.
 
-    :param hpo: ``--hpo/--no-hpo``: whether to tune.
-    :param metric: ``--hpo-metric``: metric to optimize.
-    :param trials: ``--hpo-trials``: number of trials.
-    :param random_state: ``--hpo-random-state``: sampler seed, or ``None`` for the root seed.
-    :returns: The tuning, or ``None`` for ``--no-hpo``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
+    :param tuning: ``--tuning/--no-tuning``: whether to tune; ``None`` (neither given) tunes.
+    :param metric: ``--tuning-metric``, or ``None`` for the default metric of :class:`~drevalpy.Tuning`.
+    :param trials: ``--tuning-trials``, or ``None`` for the default number of trials.
+    :param seed: ``--tuning-seed``, or ``None`` for the root seed.
+    :returns: The tuning, or ``None`` for ``--no-tuning``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
         trial.
     """
-    return Tuning(metric=metric, n_trials=trials, seed=random_state) if hpo else None
+    if tuning is False:
+        return None
+    given = {"metric": metric, "n_trials": trials, "seed": seed}
+    return Tuning(**{name: value for name, value in given.items() if value is not None})
 
 
 def quality_from_cli(

@@ -89,11 +89,11 @@ deleted and downloaded again; a cached file that matches is used without network
 The cache directory is set by ``DREVALPY_CACHE_DIR``; see :doc:`environment`. A cached file for a
 registered dataset is deleted and downloaded again if it cannot be parsed or fails its SHA-256
 check. Direct paths are always taken at face value and never deleted. DrEvalPy has no loader for CSV
-or other formats; ``drevalpy curate run`` fits dose-response curves and writes an ``.h5ad`` file
+or other formats; ``drevalpy curation curate`` fits dose-response curves and writes an ``.h5ad`` file
 instead.
 
-``drevalpy data load NAME OUTPUT`` writes a loaded dataset to an ``.h5mu`` file.
-``drevalpy.synthetic`` and ``drevalpy data synthetic`` build a small simulated dataset that
+``drevalpy load NAME -o FILE`` writes a loaded dataset to an ``.h5mu`` file.
+``drevalpy.synthetic`` and ``drevalpy synthetic`` build a small simulated dataset that
 needs no download.
 
 File layout
@@ -131,7 +131,7 @@ The file must have a modality named ``response``; without it loading raises ``Ke
      - Optional. The curve fitted to each dose series on its own, one row per series; see
        `Replicate-fits table`_
 
-Layers written by ``drevalpy curate run``:
+Layers written by ``drevalpy curation curate``:
 
 .. list-table::
    :header-rows: 1
@@ -155,9 +155,9 @@ while training: a pair whose curve goes down is in its sensitive class.
 Replicate-fits table
 ~~~~~~~~~~~~~~~~~~~~
 
-``drevalpy curate run --replicate-fits`` and ``curate(..., replicate_fits=True)`` write
+``drevalpy curation curate --replicate-fits`` and ``curate(..., replicate_fits=True)`` write
 ``uns["replicate_fits"]``: a table with one row per dose series of a pair, a series being the
-wells of one ``replicate`` label within one ``experiment`` of the input. ``drevalpy curate collect``
+wells of one ``replicate`` label within one ``experiment`` of the input. ``drevalpy curation collect``
 writes the same table for a plan made with ``--replicate-fits``. Text columns are categoricals and the metrics are
 ``float32``. The columns, in order:
 
@@ -345,10 +345,10 @@ columns can be used as a grouping for per-group scores, for example ``group_by="
 Concatenated datasets
 ---------------------
 
-``drevalpy.data.concat(datasets, *, join="exact", name=None)`` and
-``drevalpy data concat DATASETS... OUTPUT [--join exact|inner] [--name NAME]`` join the
-datasets of several studies into one ordinary dataset; ``drevalpy experiment`` does the same when it is
-given several ``--dataset`` options. How to use it is in :doc:`/how-to/run_cross_study`.
+``drevalpy.concat(datasets, *, join="exact", name=None)`` and
+``drevalpy concat DATASETS... -o FILE [--join exact|inner] [--name NAME]`` join the
+datasets of several studies into one ordinary dataset; ``drevalpy.experiment`` does the same when it is
+given several datasets. How to use it is in :doc:`/how-to/run_cross_study`.
 
 .. list-table::
    :header-rows: 1
@@ -429,7 +429,7 @@ and ``min_pec50`` and ``max_pec50`` read pEC50 whatever the measure is.
 
 A rule that needs a response layer the dataset lacks raises ``UnknownNameError`` (a ``KeyError``). A dataset without the
 quality layers, such as one with only a pEC50 matrix, therefore needs ``CurveQuality.off()``
-(``--no-quality-filter``). ``experiment`` and ``data split`` accept the three options above; ``run``
+(``--no-quality-filter``). ``experiment`` and ``split`` accept the three options above; ``run``
 reads the folds it is given and has none. ``--no-quality-filter`` cannot be combined with
 ``--min-relevance-score`` or ``--min-abs-fold-change``.
 
@@ -476,7 +476,7 @@ same underlying screen, and different seeds permute the drug effects.
    * - ``extra_layers``
      - Response layers derived from the pEC50 matrix, from ``AUC`` and ``IC50``
 
-``drevalpy data synthetic --output FILE`` writes the default dataset: 60 samples named
+``drevalpy synthetic --output FILE`` writes the default dataset: 60 samples named
 ``SYNTH-000`` onward, 8 drugs with IDs from ``100000``, 456 measured pairs and only a
 ``gene_expression`` modality with every gene of the shipped expression gene lists. Its ``obs`` has only the ``tissue`` column. The command
 has the options ``--seed``, ``--n-samples``, ``--n-drugs``, ``--n-tissues`` and ``--name``

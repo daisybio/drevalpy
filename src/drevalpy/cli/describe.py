@@ -51,27 +51,28 @@ def describe_cmd(
     sample_featurizer: SampleFeaturizerOption = None,
     drug_featurizer: DrugFeaturizerOption = None,
     predictor: PredictorOption = None,
-    tsv: Annotated[
-        str | None, typer.Option("--tsv", help="Also write the rows as TSV to FILE ('-' for stdout).", metavar="FILE")
+    output: Annotated[
+        str | None,
+        typer.Option("--output", "-o", help="Also write the rows as TSV to FILE ('-' for stdout).", metavar="FILE"),
     ] = None,
 ) -> None:
     """Describe models: their components, whether they use an accelerator, early stopping and licenses.
 
-    The ``--tsv`` output is meant for pipelines such as Nextflow, to route the models that use an accelerator to
+    The ``--output`` TSV is meant for pipelines such as Nextflow, to route the models that use an accelerator to
     GPU nodes.
     """
     from upath import UPath
 
     specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
     rows = describe(specs)
-    if tsv == "-":
+    if output == "-":
         # Keep stdout clean TSV; rich's console writes to whatever sys.stdout is at print time.
         with redirect_stdout(sys.stderr):
             _render_table(rows)
         _write_tsv(rows, sys.stdout)
         return
     _render_table(rows)
-    if tsv is not None:
-        with UPath(tsv).open("w", encoding="utf-8", newline="") as stream:
+    if output is not None:
+        with UPath(output).open("w", encoding="utf-8", newline="") as stream:
             _write_tsv(rows, stream)
-        typer.echo(f"Wrote {len(rows)} model(s) to {tsv}")
+        typer.echo(f"Wrote {len(rows)} model(s) to {output}")

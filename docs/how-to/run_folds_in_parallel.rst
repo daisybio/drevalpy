@@ -28,11 +28,11 @@ The fold files are small and hold only masks over the pairs of the dataset; see
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy data split toy.h5mu splits --mode LPO
+         drevalpy synthetic --output toy.h5mu
+         drevalpy split toy.h5mu LPO --output splits
 
       The command writes ``splits/fold_0.npz`` to ``splits/fold_4.npz``. Instead of the file it
-      accepts a registered dataset name, as ``run --dataset`` and ``run`` do.
+      accepts a registered dataset name, as ``run`` does.
 
    .. tab-item:: Python
       :sync: python
@@ -53,8 +53,10 @@ The fold files are small and hold only masks over the pairs of the dataset; see
 Train one model on one fold
 ---------------------------
 
-One ``run`` call trains one model on one fold and returns one run. Its options match the
-ones of ``experiment`` that apply to a single fit: ``--hpo-trials``, ``--hpo-metric``,
+One ``run`` call trains one model on one fold and returns one run. ``--original RUN`` makes a run a stress
+test of the original run in the file ``RUN``: it reuses that run's best hyperparameters and is not tuned,
+so it takes no ``--tuning`` option. Its options match the
+ones of ``experiment`` that apply to a single fit: ``--tuning-trials``, ``--tuning-metric``,
 ``--response-transformation`` and ``--seed``; see :doc:`/how-to/tune_hyperparameters`. Keep the
 default seed unless you also change it in the comparison runs, because the seed and the fold
 decide the result. The normalization reference ``NaiveMeanEffectsPredictor`` always trains on
@@ -67,16 +69,21 @@ the untransformed response, in ``run`` as in ``experiment``, so pass every job t
    .. tab-item:: CLI
       :sync: cli
 
-      The command takes the model, the dataset file, a fold file and the file to write. Each of
+      The command takes the model, the dataset file and a fold file, and writes the run to ``--output``. Each of
       the five calls is independent and can run on its own machine:
 
       .. code-block:: bash
 
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_0.npz runs/NaiveMeanEffectsPredictor_0.npz --no-hpo
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_1.npz runs/NaiveMeanEffectsPredictor_1.npz --no-hpo
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_2.npz runs/NaiveMeanEffectsPredictor_2.npz --no-hpo
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_3.npz runs/NaiveMeanEffectsPredictor_3.npz --no-hpo
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_4.npz runs/NaiveMeanEffectsPredictor_4.npz --no-hpo
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_0.npz \
+             --output runs/NaiveMeanEffectsPredictor_0.npz --no-tuning
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_1.npz \
+             --output runs/NaiveMeanEffectsPredictor_1.npz --no-tuning
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_2.npz \
+             --output runs/NaiveMeanEffectsPredictor_2.npz --no-tuning
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_3.npz \
+             --output runs/NaiveMeanEffectsPredictor_3.npz --no-tuning
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_4.npz \
+             --output runs/NaiveMeanEffectsPredictor_4.npz --no-tuning
 
       Each call ends with the path of the run it wrote:
 
@@ -91,7 +98,8 @@ the untransformed response, in ``run`` as in ``experiment``, so pass every job t
       .. code-block:: bash
 
          for i in 0 1 2 3 4; do
-             drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_$i.npz runs/NaiveMeanEffectsPredictor_$i.npz --no-hpo &
+             drevalpy run NaiveMeanEffectsPredictor toy.h5mu splits/fold_$i.npz \
+                 --output runs/NaiveMeanEffectsPredictor_$i.npz --no-tuning &
          done
          wait
 
@@ -141,7 +149,7 @@ Route models to GPU nodes
 
 Some models use a GPU or another accelerator when one is available, and a few need one. On a
 cluster, send only those jobs to GPU nodes. ``describe`` prints, for each model, whether it uses
-an accelerator (``none``, ``optional`` or ``required``), and ``--tsv`` writes the same rows as a
+an accelerator (``none``, ``optional`` or ``required``), and ``--output`` writes the same rows as a
 tab-separated file for a workflow manager.
 
 .. tab-set::
@@ -152,7 +160,7 @@ tab-separated file for a workflow manager.
 
       .. code-block:: bash
 
-         drevalpy describe NaiveMeanEffectsPredictor SimpleNeuralNetwork --tsv models.tsv
+         drevalpy describe NaiveMeanEffectsPredictor SimpleNeuralNetwork --output models.tsv
 
       In this Nextflow workflow, the models that use an accelerator go to a process with the
       label ``gpu`` and the others to one with the label ``cpu``. Your ``nextflow.config`` sets
@@ -215,11 +223,10 @@ an annotation grouping, ``--dataset`` is not read.
 
       .. code-block:: bash
 
-         drevalpy aggregate \
-             runs/NaiveMeanEffectsPredictor_0.npz runs/NaiveMeanEffectsPredictor_1.npz \
-             runs/NaiveMeanEffectsPredictor_2.npz runs/NaiveMeanEffectsPredictor_3.npz \
-             runs/NaiveMeanEffectsPredictor_4.npz \
-             --output-dir agg --group-by drug
+         drevalpy aggregate runs/NaiveMeanEffectsPredictor_0.npz \
+             runs/NaiveMeanEffectsPredictor_1.npz runs/NaiveMeanEffectsPredictor_2.npz \
+             runs/NaiveMeanEffectsPredictor_3.npz runs/NaiveMeanEffectsPredictor_4.npz \
+             --output agg --group-by drug
 
       The command writes the experiment to ``agg`` and prints its summary:
 
@@ -256,7 +263,7 @@ an annotation grouping, ``--dataset`` is not read.
              Models: 1
                  NaiveMeanEffectsPredictor (5 folds): MSE=4.4532, RMSE=2.1055, MAE=1.6620, R^2=0.6851, Pearson=0.8298, Spearman=0.8409, Kendall=0.6466
 
-These are the numbers that ``drevalpy experiment NaiveMeanEffectsPredictor --dataset toy.h5mu --split-mode LPO --no-hpo``
+These are the numbers that ``drevalpy experiment toy.h5mu LPO -m NaiveMeanEffectsPredictor --no-tuning``
 prints for the same dataset and seed. The experiment directory loads with
 ``ExperimentResult.load`` and feeds ``drevalpy report`` as any other; see
 :doc:`/how-to/make_report`. Compare several models by passing the runs of all of them to one
@@ -266,8 +273,8 @@ Run the robustness test as separate jobs
 ----------------------------------------
 
 A robustness test repeats each fold with the order of the pairs shuffled; see
-:doc:`/how-to/run_stress_tests`. ``drevalpy data split --robustness-repeats`` writes the shuffled folds as
-fold files named ``fold_<i>_repeat_<j>.npz`` alongside ``fold_<i>.npz``. They go through the same ``run`` call. The runs
+:doc:`/how-to/run_stress_tests`. ``drevalpy robustness`` writes the shuffled folds of one fold file as
+fold files named ``fold_<i>_repeat_<j>.npz``. They go through the same ``run`` call. The runs
 join the others in ``aggregate``, which saves them with the experiment, and the summary still
 averages only the ordinary runs.
 
@@ -279,11 +286,11 @@ averages only the ordinary runs.
 
       .. code-block:: bash
 
-         drevalpy data split toy.h5mu rob --mode LPO --robustness-repeats 1
-         drevalpy run NaiveMeanEffectsPredictor toy.h5mu rob/fold_0_repeat_0.npz runs/rob_0.npz --no-hpo
+         drevalpy robustness splits/fold_0.npz 1 --output rob
+         drevalpy run NaiveMeanEffectsPredictor toy.h5mu rob/fold_0_repeat_0.npz --output runs/rob_0.npz --no-tuning
 
-      Train the other folds the same way, then pass all the run files to ``aggregate``. The
-      folds ``rob/fold_<i>_repeat_0.npz`` give the same runs as the first repeat of
+      Shuffle and train the other folds the same way, then pass all the run files to ``aggregate``.
+      The folds ``rob/fold_<i>_repeat_0.npz`` give the same runs as the first repeat of
       ``--robustness-repeats`` in ``experiment``.
 
    .. tab-item:: Python
@@ -297,7 +304,7 @@ Run the randomization test as separate jobs
 -------------------------------------------
 
 The randomization test trains the model on datasets whose views are shuffled, so the unit of
-work is a shuffled dataset and a fold. ``drevalpy data randomization`` and
+work is a shuffled dataset and a fold. ``drevalpy randomization`` and
 ``drevalpy.randomization`` build the shuffled datasets for a model and a mode, and ``run``
 trains on each. The run records the randomization it belongs to, and the record survives
 ``save`` and ``load``. ``aggregate`` keeps these runs apart from the ordinary ones, so the
@@ -313,13 +320,12 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
    .. tab-item:: CLI
       :sync: cli
 
-      ``data randomization`` takes the model, the dataset (a registered name or a file)
-      and a directory. It writes one file per shuffled dataset, named ``<MODE>__<view>.h5mu``.
-      The default mode is ``SVRC``, and ``--mode`` chooses others:
+      ``randomization`` takes the model, the dataset (a registered name or a file) and one or more
+      modes, and writes one file per shuffled dataset, named ``<MODE>__<view>.h5mu``, to ``--output``:
 
       .. code-block:: bash
 
-         drevalpy data randomization Ridge toy.h5mu rand
+         drevalpy randomization Ridge toy.h5mu SVRC --output rand
 
       The command writes ``rand/SVRC__gene_expression.h5mu`` and prints:
 
@@ -332,9 +338,10 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
 
       .. code-block:: bash
 
-         drevalpy run Ridge toy.h5mu splits/fold_0.npz runs/ridge_0.npz --no-hpo
-         drevalpy run Ridge rand/SVRC__gene_expression.h5mu splits/fold_0.npz runs/ridge_rand_0.npz --no-hpo
-         drevalpy aggregate runs/ridge_0.npz runs/ridge_rand_0.npz --output-dir agg_rand
+         drevalpy run Ridge toy.h5mu splits/fold_0.npz --output runs/ridge_0.npz --no-tuning
+         drevalpy run Ridge rand/SVRC__gene_expression.h5mu splits/fold_0.npz \
+             --output runs/ridge_rand_0.npz --no-tuning
+         drevalpy aggregate runs/ridge_0.npz runs/ridge_rand_0.npz --output agg_rand
 
       Train the other folds the same way. The experiment directory ``agg_rand`` holds both
       runs, and each run keeps its randomization.

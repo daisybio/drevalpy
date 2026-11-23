@@ -21,15 +21,20 @@ runner = make_runner()
 
 
 COMMANDS = (
-    "experiment",
-    "run",
+    "load",
+    "synthetic",
+    "concat",
     "describe",
+    "split",
+    "robustness",
+    "randomization",
+    "run",
+    "aggregate",
+    "report",
+    "experiment",
     "final-model",
     "predict",
-    "aggregate",
-    "curate",
-    "report",
-    "data",
+    "curation",
     "list",
 )
 
@@ -63,24 +68,41 @@ class TestHelp:
 MISSING_ARGUMENTS = [
     ["final-model"],
     ["final-model", "ElasticNet"],
-    ["final-model", "ElasticNet", "-d", "toy.h5mu"],
+    ["final-model", "ElasticNet", "toy.h5mu"],
     ["final-model", "ElasticNet", "-o", "model"],
     ["run"],
     ["run", "ElasticNet"],
     ["run", "ElasticNet", "ds.h5mu", "fold.npz"],
     ["predict"],
     ["predict", "model"],
-    ["predict", "model", "-d", "toy.h5mu"],
+    ["predict", "model", "toy.h5mu"],
     ["predict", "model", "-o", "out.npz"],
-    ["curate", "run"],
-    ["curate", "run", "in.csv"],
-    ["data", "load"],
-    ["data", "load", "TOYv1"],
-    ["data", "split"],
-    ["data", "split", "TOYv1"],
-    ["data", "randomization"],
-    ["data", "randomization", "ElasticNet"],
-    ["data", "randomization", "ElasticNet", "TOYv1"],
+    ["run", "ElasticNet", "ds.h5mu", "fold.npz", "--tuning"],
+    ["curation", "curate"],
+    ["curation", "curate", "in.csv"],
+    ["curation", "plan", "in.csv"],
+    ["curation", "fit-chunk", "chunk.parquet"],
+    ["curation", "collect", "plan", "fitted"],
+    ["load"],
+    ["load", "TOYv1"],
+    ["synthetic"],
+    ["concat", "-o", "out.h5mu"],
+    ["concat", "a.h5mu"],
+    ["split"],
+    ["split", "TOYv1"],
+    ["split", "TOYv1", "LPO"],
+    ["robustness"],
+    ["robustness", "fold.npz"],
+    ["robustness", "fold.npz", "2"],
+    ["randomization"],
+    ["randomization", "ElasticNet"],
+    ["randomization", "ElasticNet", "TOYv1"],
+    ["randomization", "ElasticNet", "TOYv1", "SVRC"],
+    ["experiment"],
+    ["experiment", "TOYv1"],
+    ["experiment", "TOYv1", "LPO"],
+    ["aggregate", "-o", "out"],
+    ["report"],
 ]
 
 
@@ -237,7 +259,7 @@ class TestErrorHandling:
         assert isinstance(result.exception, RuntimeError)
 
     def test_an_unknown_model_is_reported_by_the_real_app(self) -> None:
-        result = runner.invoke(app, ["experiment", "NoSuchModel", "-d", "x"], env=HELP_ENV)
+        result = runner.invoke(app, ["experiment", "x", "LPO", "-m", "NoSuchModel"], env=HELP_ENV)
 
         assert result.exit_code == 1
         assert plain(result.output).startswith("Error: 'NoSuchModel' is not a zoo name")

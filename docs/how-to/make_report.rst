@@ -26,10 +26,10 @@ next section explains what that does. Leave ``--reference-model`` out to report 
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor Ridge \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --output-dir results
-         drevalpy report results --reference-model NaiveMeanEffectsPredictor --output-dir report
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+             -m Ridge --output results --no-tuning
+         drevalpy report results --reference-model NaiveMeanEffectsPredictor --output report
 
       The report command prints the progress of the plots and ends with:
 
@@ -41,7 +41,7 @@ next section explains what that does. Leave ``--reference-model`` out to report 
       :sync: python
 
       ``drevalpy.report`` takes the result object itself, so there is no need to save it first.
-      To report on results from disk, load them with ``ExperimentResult.load("results")``.
+      To report on results from disk, pass the directory: ``drevalpy.report("results", "report")``.
 
       .. code-block:: python
 
@@ -58,9 +58,9 @@ Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. The r
 single file, next to a ``_data`` directory with the tables behind it. The file name follows the
 title, with spaces replaced by hyphens: a report called ``My title`` is
 ``My-title_multiqc_report.html``. Choose the title with ``--title`` (``-t``), or ``title=`` in
-Python, and the directory with ``--output-dir`` (``-o``).
+Python, and the directory with ``--output`` (``-o``).
 
-The report command reads only the predictions and metrics of the final models. It skips the
+Given a directory, ``report`` reads only the predictions and metrics of the final models. It skips the
 predictions of the tuning trials, which makes loading faster and uses less memory. It does not
 read the dataset either, so ``report`` has no ``--dataset`` option.
 

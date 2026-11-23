@@ -19,7 +19,7 @@ it applies the curve-quality rule to choose the usable pairs. A model that stops
 quarter of the slice as its early-stopping set and trains on every other pair; the other models
 train on all of them. A single-drug model fits one estimator per drug, as it does in a run.
 
-Without ``--no-hpo`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
+Without ``--no-tuning`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
 the validation slice. The fitted response transformation is part of the saved model, so the
 predictions are in the units of the response.
 
@@ -29,20 +29,20 @@ predictions are in the units of the response.
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy final-model MODEL --dataset DATASET --output MODEL_DIR`` trains the model and writes the
+      ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains the model and writes the
       directory ``MODEL_DIR``. It holds ``model.zip``, the archive that ``DRPModel.save`` writes,
       and ``metadata.json``, which records the model, the dataset, the response measure, the seed,
       the response transformation and the version of DrEvalPy. ``drevalpy predict MODEL_DIR
-      --dataset DATASET --output PREDICTIONS`` loads the archive and predicts every sample-drug pair of the
+      DATASET --output PREDICTIONS`` loads the archive and predicts every sample-drug pair of the
       dataset, measured or not. ``drevalpy.predict(model, dataset)`` does the same in Python.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy final-model ElasticNet --dataset toy.h5mu --output final_model --no-hpo
-         drevalpy predict final_model --dataset toy.h5mu --output predictions.npz
+         drevalpy synthetic --output toy.h5mu
+         drevalpy final-model ElasticNet toy.h5mu --output final_model --no-tuning
+         drevalpy predict final_model toy.h5mu --output predictions.npz
 
-      ``final-model`` takes the options ``--hpo-metric``, ``--hpo-trials``, ``--hpo-random-state``,
+      ``final-model`` takes the options ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``,
       ``--seed`` and ``--measure`` of ``experiment``, ``--response-transformation``, and the curve-quality options
       ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``. The dataset
       of ``predict`` can be another dataset than the one the model was trained on; it needs the
@@ -183,7 +183,7 @@ response. The model fits it on the training pairs and transforms the predictions
 
       .. code-block:: bash
 
-         drevalpy final-model ElasticNet --dataset toy.h5mu --output scaled_model --no-hpo --response-transformation standard
+         drevalpy final-model ElasticNet toy.h5mu --output scaled_model --no-tuning --response-transformation standard
 
    .. tab-item:: Python
       :sync: python

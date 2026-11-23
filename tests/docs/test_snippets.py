@@ -54,7 +54,7 @@ def isolated_drevalpy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     publish pEC50 values, and the default ``fit_speed="exhaustive"`` costs seconds per
     18-curve fit (``fast`` about ten times less), so ``curation._plan.plan`` and
     ``run_chunks`` are wrapped to plan every curation with ``fit_speed="fast"`` and to
-    fit its chunks in this process. Both ``curate(...)`` and ``drevalpy curate run`` go
+    fit its chunks in this process. Both ``curate(...)`` and ``drevalpy curation curate`` go
     through them; the chunks carry their options, so nothing else needs patching. The
     snippets assert no fitted values, only that the calls run.
     """

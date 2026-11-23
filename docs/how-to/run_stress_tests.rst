@@ -17,7 +17,7 @@ and so keeps the example fast.
 Run both tests
 --------------
 
-Add the randomization mode with ``--randomization-mode`` and the number of robustness repeats with
+Add the randomization mode with ``--randomization-modes`` and the number of robustness repeats with
 ``--robustness-repeats``. The tests belong to the experiment: a single ``experiment`` trains the
 model on the original data and on the shuffled data, for each fold and each repeat.
 
@@ -29,9 +29,9 @@ model on the original data and on the shuffled data, for each fold and each repe
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment Ridge --dataset toy.h5mu --split-mode LPO --no-hpo \
-             --randomization-mode SVRC --robustness-repeats 1 --output-dir results_stress
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LPO -m Ridge --output results_stress --no-tuning \
+             --randomization-modes SVRC --robustness-repeats 1
 
       The command ends with the summary of the ordinary runs:
 
@@ -91,7 +91,7 @@ Choose the randomization mode
 
 A model reads **views** of the dataset: the sample views such as ``gene_expression``, and the drug
 views it uses. The mode decides which views are shuffled in each randomized dataset. Repeat
-``--randomization-mode`` to run several modes.
+``--randomization-modes`` to run several modes.
 
 .. list-table::
    :header-rows: 1
@@ -133,9 +133,8 @@ loses the values. The shuffle is seeded by ``--seed``.
 
       .. code-block:: bash
 
-         drevalpy experiment Ridge --dataset toy.h5mu --split-mode LPO --no-hpo \
-             --randomization-mode SVRC --randomization-mode SVCC \
-             --randomization-type invariant --output-dir results_invariant
+         drevalpy experiment toy.h5mu LPO -m Ridge --output results_invariant --no-tuning \
+             --randomization-modes SVRC --randomization-modes SVCC --randomization-type invariant
 
    .. tab-item:: Python
       :sync: python
@@ -244,7 +243,7 @@ Run the tests as separate jobs
 ------------------------------
 
 ``experiment`` does everything in one process. To repeat the folds with shuffled pair order as separate
-jobs, write the shuffled folds with ``drevalpy data split --robustness-repeats`` and train each with
+jobs, write the shuffled folds with ``drevalpy robustness`` (or ``drevalpy.robustness`` in Python) and train each with
 ``drevalpy run``. To train the randomized datasets as separate jobs, write them with
-``drevalpy data randomization`` (or ``drevalpy.randomization`` in Python) and train each
-with ``run``. Both accept a registered dataset name or a file. :doc:`/how-to/run_folds_in_parallel` shows the steps.
+``drevalpy randomization`` (or ``drevalpy.randomization`` in Python) and train each
+with ``run``. ``randomization`` accepts a registered dataset name or a file. :doc:`/how-to/run_folds_in_parallel` shows the steps.

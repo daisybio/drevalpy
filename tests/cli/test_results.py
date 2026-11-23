@@ -1,4 +1,4 @@
-"""Tests for the commands that handle results and curation: ``aggregate``, ``report`` and ``curate``."""
+"""Tests for the commands that handle results and curation: ``aggregate``, ``report`` and ``curation``."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def run_files(tmp_path: UPath) -> list[UPath]:
 
 
 def _invoke(run_files: list[UPath], out_dir: UPath, *extra: str):
-    return runner.invoke(app, ["aggregate", *[str(p) for p in run_files], "--output-dir", str(out_dir), *extra])
+    return runner.invoke(app, ["aggregate", *[str(p) for p in run_files], "-o", str(out_dir), *extra])
 
 
 def test_missing_results_is_a_usage_error() -> None:
@@ -189,7 +189,7 @@ def test_supported_suffixes_are_read(
     else:
         dose_response_df.to_parquet(path)
 
-    result = runner.invoke(app, ["curate", "run", str(path), str(tmp_path / "out.h5ad")])
+    result = runner.invoke(app, ["curation", "curate", str(path), "-o", str(tmp_path / "out.h5ad")])
 
     assert result.exit_code == 0, result.output
     assert len(curate_worker.args[0]) == len(dose_response_df)
@@ -199,7 +199,7 @@ def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Recorde
     path = tmp_path / "input.tsv"
     path.write_text("drug\tsample\n")
 
-    result = runner.invoke(app, ["curate", "run", str(path), str(tmp_path / "out.h5ad")], env=HELP_ENV)
+    result = runner.invoke(app, ["curation", "curate", str(path), "-o", str(tmp_path / "out.h5ad")], env=HELP_ENV)
 
     assert result.exit_code == 2
     assert "Unsupported file format: .tsv" in plain(result.output)
@@ -220,11 +220,14 @@ _DEFAULT_CURATE_KWARGS = {
 def test_fit_option_defaults_and_overrides(curate_worker: Recorder, input_csv: UPath, tmp_path: UPath) -> None:
     out = str(tmp_path / "out.h5ad")
 
-    runner.invoke(app, ["curate", "run", str(input_csv), out])
+    runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out])
     assert curate_worker.kwargs == _DEFAULT_CURATE_KWARGS
 
     curate_worker.calls.clear()
-    runner.invoke(app, ["curate", "run", str(input_csv), out, "-c", "2", "--normalize", "--fit-speed", "fast"])
+    runner.invoke(
+        app,
+        ["curation", "curate", str(input_csv), "-o", out, "--max-workers", "2", "--normalize", "--fit-speed", "fast"],
+    )
     assert curate_worker.kwargs == {**_DEFAULT_CURATE_KWARGS, "max_workers": 2, "normalize": True, "fit_speed": "fast"}
 
 
@@ -232,7 +235,7 @@ def test_replicate_fit_options_reach_the_fitter(curate_worker: Recorder, input_c
     out = str(tmp_path / "out.h5ad")
     flags = ["--replicate-fits", "--min-doses", "3", "--metadata", "plate", "--metadata", "date"]
 
-    runner.invoke(app, ["curate", "run", str(input_csv), out, *flags, "--max-chunk-size", "50"])
+    runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out, *flags, "--max-chunk-size", "50"])
 
     assert curate_worker.kwargs == {
         **_DEFAULT_CURATE_KWARGS,
@@ -247,18 +250,22 @@ def test_replicate_fit_options_reach_the_fitter(curate_worker: Recorder, input_c
 def test_every_library_fit_speed_is_accepted_case_insensitively(
     curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, speed: str
 ) -> None:
-    runner.invoke(app, ["curate", "run", str(input_csv), str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()])
+    runner.invoke(
+        app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()]
+    )
 
     assert curate_worker.kwargs["fit_speed"] == speed
 
 
 @pytest.mark.parametrize(
-    "extra", [["--fit-speed", "slow"], ["--fit-type", "OLS"], ["--cores", "all"]], ids=["speed", "fit-type", "cores"]
+    "extra",
+    [["--fit-speed", "slow"], ["--fit-type", "OLS"], ["--cores", "2"], ["--max-workers", "all"]],
+    ids=["speed", "fit-type", "renamed-cores", "workers"],
 )
 def test_invalid_options_are_usage_errors_before_the_fitter(
     curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, extra: list[str]
 ) -> None:
-    result = runner.invoke(app, ["curate", "run", str(input_csv), str(tmp_path / "out.h5ad"), *extra])
+    result = runner.invoke(app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), *extra])
 
     assert result.exit_code == 2
     assert curate_worker.call_count == 0
@@ -273,7 +280,18 @@ def test_csv_to_h5ad_round_trip_with_the_real_fitter(tmp_path: UPath) -> None:
     handlers, level = list(logger.handlers), logger.level
     try:
         result = runner.invoke(
-            app, ["curate", "run", str(input_path), str(output_path), "--cores", "1", "--fit-speed", "fast"]
+            app,
+            [
+                "curation",
+                "curate",
+                str(input_path),
+                "-o",
+                str(output_path),
+                "--max-workers",
+                "1",
+                "--fit-speed",
+                "fast",
+            ],
         )
     finally:
         logger.handlers[:] = handlers
@@ -286,22 +304,39 @@ def test_csv_to_h5ad_round_trip_with_the_real_fitter(tmp_path: UPath) -> None:
 
 
 @pytest.mark.slow
-def test_plan_fit_chunk_and_collect_give_the_same_curves_as_run(tmp_path: UPath) -> None:
+def test_plan_fit_chunk_and_collect_give_the_same_curves_as_curate(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.parquet"
     build_replicated_wells().to_parquet(input_path)
     fit = ["--fit-speed", "fast", "--replicate-fits", "--metadata", "plate_date", "--max-chunk-size", "2"]
     logger = logging.getLogger("drevalpy")
     handlers, level = list(logger.handlers), logger.level
     try:
-        assert runner.invoke(app, ["curate", "run", str(input_path), str(tmp_path / "run.h5ad"), *fit]).exit_code == 0
-        assert runner.invoke(app, ["curate", "plan", str(input_path), str(tmp_path / "plan"), *fit]).exit_code == 0
+        assert (
+            runner.invoke(
+                app, ["curation", "curate", str(input_path), "-o", str(tmp_path / "run.h5ad"), *fit]
+            ).exit_code
+            == 0
+        )
+        assert (
+            runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / "plan"), *fit]).exit_code == 0
+        )
         chunks = sorted((tmp_path / "plan" / "chunks").iterdir())
         (tmp_path / "fitted").mkdir()
         for chunk in chunks:
-            result = runner.invoke(app, ["curate", "fit-chunk", str(chunk), str(tmp_path / "fitted" / chunk.name)])
+            result = runner.invoke(
+                app, ["curation", "fit-chunk", str(chunk), "-o", str(tmp_path / "fitted" / chunk.name)]
+            )
             assert result.exit_code == 0, result.output
         result = runner.invoke(
-            app, ["curate", "collect", str(tmp_path / "plan"), str(tmp_path / "fitted"), str(tmp_path / "steps.h5ad")]
+            app,
+            [
+                "curation",
+                "collect",
+                str(tmp_path / "plan"),
+                str(tmp_path / "fitted"),
+                "-o",
+                str(tmp_path / "steps.h5ad"),
+            ],
         )
     finally:
         logger.handlers[:] = handlers
@@ -318,11 +353,12 @@ def test_plan_fit_chunk_and_collect_give_the_same_curves_as_run(tmp_path: UPath)
 def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.parquet"
     build_dose_response_df().to_parquet(input_path)
-    runner.invoke(app, ["curate", "plan", str(input_path), str(tmp_path / "plan")])
+    runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / "plan")])
     (tmp_path / "fitted").mkdir()
 
     result = runner.invoke(
-        app, ["curate", "collect", str(tmp_path / "plan"), str(tmp_path / "fitted"), str(tmp_path / "out.h5ad")]
+        app,
+        ["curation", "collect", str(tmp_path / "plan"), str(tmp_path / "fitted"), "-o", str(tmp_path / "out.h5ad")],
     )
 
     assert result.exit_code == 1

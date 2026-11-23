@@ -33,8 +33,8 @@ not a result to report.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment ElasticNet --dataset toy.h5mu --split-mode LPO --n-splits 2 --hpo-trials 3
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LPO -m ElasticNet --n-splits 2 --tuning-trials 3
 
       The command logs one line per trial and fold, and ends with:
 
@@ -71,14 +71,14 @@ not a result to report.
              Models: 1
                  ElasticNet (2 folds): MSE=3.6657, RMSE=1.9145, MAE=1.5101, R^2=0.7422, Pearson=0.8672, Spearman=0.8763, Kendall=0.6876
 
-``--robustness-repeats`` and ``--randomization-mode`` add final fits but no tuning: the runs of
+``--robustness-repeats`` and ``--randomization-modes`` add final fits but no tuning: the runs of
 a stress test reuse the best hyperparameters of the original run on the same fold; see
 :doc:`/how-to/run_stress_tests`.
 
 Choose the tuning metric
 ------------------------
 
-The search minimizes ``RMSE`` by default. ``--hpo-metric`` (``tuning=Tuning(metric=...)`` in Python)
+The search minimizes ``RMSE`` by default. ``--tuning-metric`` (``tuning=Tuning(metric=...)`` in Python)
 takes any metric DrEvalPy computes: ``MSE``, ``RMSE`` and ``MAE`` are minimized, and ``R^2``,
 ``Pearson``, ``Spearman`` and ``Kendall`` are maximized. See :doc:`/reference/metrics`. Choose the
 metric that matches the question of the experiment, for example ``Pearson`` if you care about ranking
@@ -92,8 +92,8 @@ and not about the scale of the response.
 
       .. code-block:: bash
 
-         drevalpy experiment ElasticNet --dataset toy.h5mu --split-mode LPO --n-splits 2 --hpo-trials 3 \
-             --hpo-metric Pearson --output-dir results_pearson
+         drevalpy experiment toy.h5mu LPO -m ElasticNet --output results_pearson --n-splits 2 \
+             --tuning-trials 3 --tuning-metric Pearson
 
    .. tab-item:: Python
       :sync: python
@@ -143,8 +143,7 @@ logarithmic scale.
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment NarrowElasticNet \
-             --dataset toy.h5mu --split-mode LPO --n-splits 2 --hpo-trials 3
+         drevalpy -e my_models experiment toy.h5mu LPO -m NarrowElasticNet --n-splits 2 --tuning-trials 3
 
       See :doc:`/how-to/extend/load_extensions` for extension directories.
 
@@ -216,8 +215,7 @@ off. For a single fit with values of your choice, without any experiment, see
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment FixedElasticNet \
-             --dataset toy.h5mu --split-mode LPO --n-splits 2 --no-hpo
+         drevalpy -e my_models experiment toy.h5mu LPO -m FixedElasticNet --n-splits 2 --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -248,7 +246,7 @@ Reproduce a search
 ------------------
 
 The sampler of the search is seeded with ``--seed``, the root seed of the experiment, so the same
-command repeats the same trials. ``--hpo-random-state`` (``tuning=Tuning(seed=...)`` in Python) sets
+command repeats the same trials. ``--tuning-seed`` (``tuning=Tuning(seed=...)`` in Python) sets
 the seed of the sampler alone, to vary the search while the folds stay the same.
 
 .. tab-set::
@@ -259,8 +257,8 @@ the seed of the sampler alone, to vary the search while the folds stay the same.
 
       .. code-block:: bash
 
-         drevalpy experiment ElasticNet --dataset toy.h5mu --split-mode LPO --n-splits 2 --hpo-trials 3 \
-             --hpo-random-state 7 --output-dir results_hpo_seed7
+         drevalpy experiment toy.h5mu LPO -m ElasticNet --output results_hpo_seed7 --n-splits 2 \
+             --tuning-trials 3 --tuning-seed 7
 
    .. tab-item:: Python
       :sync: python

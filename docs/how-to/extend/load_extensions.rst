@@ -182,13 +182,13 @@ Run a model from the extension
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment`` takes preset names, so use the name from ``zoo.yaml``. ``--no-hpo``
+      ``drevalpy experiment`` takes preset names, so use the name from ``zoo.yaml``. ``--no-tuning``
       skips hyperparameter search to keep the run short.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy -e my_extensions experiment MeanBaseline --dataset toy.h5mu --split-mode LSO --no-hpo -o results
+         drevalpy synthetic --output toy.h5mu
+         drevalpy -e my_extensions experiment toy.h5mu LSO -m MeanBaseline --output results --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -226,7 +226,7 @@ extensions, and its directories are loaded **before** any ``-e`` directory.
       .. code-block:: bash
 
          export DREVALPY_EXTENSIONS_DIR=my_extensions
-         drevalpy experiment MeanBaseline --dataset toy.h5mu --split-mode LSO --no-hpo
+         drevalpy experiment toy.h5mu LSO -m MeanBaseline --no-tuning
 
    .. tab-item:: Python
       :sync: python

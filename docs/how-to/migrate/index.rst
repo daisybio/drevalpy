@@ -31,10 +31,10 @@ What changed
   data directory.
 - A model is a pair of components, a featurizer and a predictor, named by a zoo
   preset or a recipe. 1.x models were subclasses of ``DRPModel``.
-- The command line has the subcommands ``experiment``, ``run``, ``aggregate``,
-  ``curate``, ``report``, ``data``, ``experiments`` and ``list``. Bare
+- The command line has one subcommand for each task of the Python API, such as ``experiment``,
+  ``split``, ``run``, ``aggregate`` and ``report``, and the groups ``curation`` and ``list``. Bare
   ``drevalpy`` prints the help and does not run an experiment.
-- Hyperparameter tuning is an Optuna search of ``--hpo-trials`` trials per
+- Hyperparameter tuning is an Optuna search of ``--tuning-trials`` trials per
   fold. 1.x tried every combination of a grid in ``hyperparameters.yaml``.
 - A single-drug model, such as ``SingleDrugElasticNet``,
   ``SingleDrugRandomForest``, ``MOLIR`` or ``SuperFELTR``, still fits one model
@@ -66,7 +66,7 @@ checks when you try:
        so a CSV raises ``ValueError``. v2 has no CSV importer.
    * - Splits: ``cv_split_N_train.csv``, ``..._validation.csv``,
        ``..._test.csv``
-     - One ``fold_N.npz`` per fold from ``drevalpy data split``: boolean masks
+     - One ``fold_N.npz`` per fold from ``drevalpy split``: boolean masks
        over the samples-by-drugs response matrix.
      - Not readable. Create new splits, or write a splitter for your own fold
        logic (:doc:`/how-to/extend/write_splitter`).
@@ -100,12 +100,12 @@ Renamed terms
        ``load_cell_line_features``
      - ``sample_views``; the sample side of a featurizer. See :doc:`models`.
    * - ``--test_mode``, ``test_mode=``
-     - ``--split-mode``, ``split_mode=``
+     - the ``SPLIT_MODE`` argument, ``split_mode=``
    * - ``LCO`` (leave-cell-line-out)
      - ``LSO`` (leave-sample-out). ``LCO`` is still accepted as an alias and is
        always recorded as ``LSO``. See :doc:`/reference/split_modes`.
    * - ``--optim_metric``, ``hpam_optimization_metric=``
-     - ``--hpo-metric``, ``tuning=Tuning(metric=...)``
+     - ``--tuning-metric``, ``tuning=Tuning(metric=...)``
    * - ``--n_trials_robustness``, ``n_trials_robustness=``
      - ``--robustness-repeats``, ``robustness_repeats=``
    * - ``NaiveCellLineMeanPredictor``

@@ -237,17 +237,17 @@ functions draw each trial from the model's space with an Optuna ``TPESampler``.
    * - Option
      - Default
      - Meaning
-   * - ``tuning=Tuning(metric=...)`` / ``--hpo-metric``
+   * - ``tuning=Tuning(metric=...)`` / ``--tuning-metric``
      - ``RMSE``
      - Metric to optimize; minimized for MSE, RMSE and MAE, maximized for the others
-   * - ``tuning=Tuning(n_trials=...)`` / ``--hpo-trials``
+   * - ``tuning=Tuning(n_trials=...)`` / ``--tuning-trials``
      - ``16``
      - Number of trials
-   * - ``tuning=Tuning(seed=...)`` / ``--hpo-random-state``
+   * - ``tuning=Tuning(seed=...)`` / ``--tuning-seed``
      - the run seed
      - Seed of the sampler
-   * - ``tuning`` / ``--hpo/--no-hpo``
+   * - ``tuning`` / ``--tuning/--no-tuning``
      - ``Tuning()``, tuning on
-     - ``tuning=None`` / ``--no-hpo`` fits the recipe's own values
+     - ``tuning=None`` / ``--no-tuning`` fits the recipe's own values
 
 The values found are stored in each run's ``best_hyperparameters``; see :doc:`results`.

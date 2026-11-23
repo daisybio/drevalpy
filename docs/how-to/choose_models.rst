@@ -52,9 +52,9 @@ same holds for ``NaiveSampleMeanPredictor`` in ``LSO`` and ``NaiveTissueMeanPred
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment NaivePredictor NaiveDrugMeanPredictor \
-             --dataset toy.h5mu --split-mode LDO --no-hpo --output-dir results_baselines
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LDO -m NaivePredictor -m NaiveDrugMeanPredictor \
+             --output results_baselines --no-tuning
 
       The summary at the end shows identical scores:
 
@@ -181,8 +181,8 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
 
       .. code-block:: bash
 
-         drevalpy experiment NaivePredictor "pca[gene_expression]:fingerprints:ridge" \
-             --dataset toy.h5mu --split-mode LDO --no-hpo --output-dir results_recipe
+         drevalpy experiment toy.h5mu LDO -m NaivePredictor \
+             -m "pca[gene_expression]:fingerprints:ridge" --output results_recipe --no-tuning
 
       .. code-block:: text
 
@@ -210,8 +210,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment NaivePredictor PcaRidge \
-             --dataset toy.h5mu --split-mode LDO --no-hpo
+         drevalpy -e my_models experiment toy.h5mu LDO -m NaivePredictor -m PcaRidge --no-tuning
 
       See :doc:`/how-to/extend/load_extensions` for extension directories and
       :doc:`/reference/extension_files` for the file format. A zoo name may not reuse a built-in

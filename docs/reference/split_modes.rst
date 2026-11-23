@@ -5,7 +5,7 @@ Split modes
 -----------
 
 A split mode decides what is held out of training. ``drevalpy.split(dataset, mode)`` and
-``drevalpy data split`` produce one set of masks per fold. ``drevalpy data split`` takes a
+``drevalpy split`` produce one set of masks per fold. ``drevalpy split`` takes a
 registered dataset name or the path of a ``.h5mu`` file.
 
 .. list-table::
@@ -65,7 +65,7 @@ Folds
    * - Property
      - Value
    * - Signature
-     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, random_state=42, *, quality=None, measure=None)``
+     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, seed=42, *, quality=None, measure=None)``
    * - Fold assignment
      - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
        or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
@@ -87,7 +87,7 @@ Folds
    * - Returned value
      - A list of ``Fold``, each holding ``train``, ``test`` and ``val`` masks
    * - ``drevalpy experiment`` and ``drevalpy.experiment``
-     - Always ``n_splits=5``, ``random_state=seed``
+     - Always ``n_splits=5``, ``seed=seed``
 
 Each fold carries this metadata:
 
@@ -102,7 +102,7 @@ Each fold carries this metadata:
    * - ``fold_index``
      - Position of the fold in the list
    * - ``n_splits``, ``validation_ratio``, ``random_state``
-     - The arguments of ``split``
+     - The arguments of ``split``; ``seed`` is recorded as ``random_state``
    * - ``dataset``
      - The dataset name
    * - ``fold_id``
@@ -122,7 +122,7 @@ sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell lin
 two studies is two samples, one per study, and the test study's cell lines may appear in training
 under the other studies' prefixes.
 
-``drevalpy data split DATASET OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
+``drevalpy split DATASET MODE -o OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
 boolean arrays ``train``, ``test`` and ``val``, and two JSON entries: ``pair_seeds``, the pair-order seed of each mask, and
 ``_metadata``.
 
@@ -131,8 +131,8 @@ Randomization tests
 
 A randomization test trains a model on a copy of the dataset in which some of the model's
 views are shuffled, to show how much the model depends on them.
-``drevalpy.randomization(model_spec, dataset, randomization_mode, *, randomization_type="permutation",
-random_state=42)`` returns the randomized datasets; ``drevalpy experiment -r MODE`` runs them.
+``drevalpy.randomization(model, dataset, modes, *, randomization_type="permutation",
+seed=42)`` returns the randomized datasets; ``drevalpy experiment --randomization-modes MODE`` runs them.
 
 .. list-table::
    :header-rows: 1
@@ -183,13 +183,12 @@ applies the tests to every model it is given.
 Each randomized dataset has ``randomization = (mode, view)`` and
 ``uns["randomization_provenance"]``, which records ``root_seed``, ``effective_seed``, ``type``
 and ``views``. The effective seed is derived from the SHA-256 of
-``[random_state, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
-``random_state`` is ``--seed``.
+``[seed, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
+``seed`` is ``--seed``.
 
-``drevalpy data randomization MODEL DATASET OUTPUT_DIR`` takes a registered dataset
+``drevalpy randomization MODEL DATASET MODES... -o OUTPUT_DIR`` takes a registered dataset
 name or the path of a ``.h5mu`` file. It writes one file per randomized dataset with
-``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. Its default
-mode is ``SVRC``. When every test is skipped it writes 0 files and exits with status 0.
+``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. When every test is skipped it writes 0 files and exits with status 0.
 ``Dataset.load`` restores the ``randomization`` label of such a file, so ``drevalpy run``
 records it in the run and ``drevalpy aggregate`` keeps those runs apart from the ordinary
 ones.
@@ -206,15 +205,14 @@ fold. Copy ``repeat`` has its ``train``, ``test`` and ``val`` pairs shuffled wit
 and the metadata gets ``robustness_repeat``.
 
 ``drevalpy experiment --robustness-repeats N`` runs, for each fold, the original and then the ``N``
-variants. ``drevalpy data split --robustness-repeats N`` writes ``fold_<i>_repeat_<r>.npz``
-alongside each ``fold_<i>.npz``.
+variants. ``drevalpy robustness FOLD N -o DIR`` writes the copies of one fold file as ``fold_<i>_repeat_<r>.npz``.
 
 Seeds of a run
 ~~~~~~~~~~~~~~
 
 The root ``seed`` (``--seed``, default 42) is the same for every run of an experiment, and so
 is the seed of the hyperparameter sampler unless ``tuning=Tuning(seed=...)``
-(``--hpo-random-state``) is given. The random number generators are seeded again before tuning
+(``--tuning-seed``) is given. The random number generators are seeded again before tuning
 and before the final fit with a value derived from the root seed and the identity of the run.
 That value is the first four bytes of the
 SHA-256 of the JSON list ``[seed, model name, dataset name, split mode, fold index, fold id,

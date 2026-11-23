@@ -3,7 +3,7 @@ How-to guides
 
 Each guide solves one task and assumes you know the basics from the tutorials. Most guides show
 the command line and Python side by side; pick a tab once and the page remembers it. The
-guides run on the simulated dataset (``drevalpy data synthetic`` or ``drevalpy.synthetic()``),
+guides run on the simulated dataset (``drevalpy synthetic`` or ``drevalpy.synthetic()``),
 so you can try every step offline.
 
 **Set up and prepare data**
