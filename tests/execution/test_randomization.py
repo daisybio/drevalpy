@@ -104,14 +104,14 @@ def test_type_and_seed_defaults_and_overrides() -> None:
     assert type(provenance["type"]) is str
 
     dataset = _StubDataset()
-    randomization(_stub_model(samples=["expr"]), dataset, ["SVRC"], randomization_type="invariant", random_state=7)
+    randomization(_stub_model(samples=["expr"]), dataset, ["SVRC"], randomization_type="invariant", seed=7)
     assert dataset.calls[0][1]["randomization_type"] == "invariant"
 
 
 def test_effective_seeds_are_stable_distinct_and_order_independent() -> None:
     def seeds(views: list[str]) -> dict[str, int]:
         dataset = _StubDataset()
-        randomization(_stub_model(samples=views), dataset, ["SVRC"], random_state=7)
+        randomization(_stub_model(samples=views), dataset, ["SVRC"], seed=7)
         return {kwargs["randomization"][1]: kwargs["random_state"] for _, kwargs in dataset.calls}
 
     forward = seeds(["expr", "mut"])
@@ -138,7 +138,7 @@ def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pyt
     randomization(spec, stub, ["SVRC", "SVRD"])
     assert [views for views, _ in stub.calls] == [["gene_expression"], ["morgan_fingerprint"]]
 
-    results = randomization(spec, synthetic_dataset, ["SVRC"], random_state=0)
+    results = randomization(spec, synthetic_dataset, ["SVRC"], seed=0)
     assert [ds.randomization for ds in results] == [("SVRC", "gene_expression")]
     assert results[0] is not synthetic_dataset
     assert synthetic_dataset.randomization is None

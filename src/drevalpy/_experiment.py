@@ -174,9 +174,7 @@ def experiment(
             seed=seed,
         )
         store = RunStore.open(output_dir, settings, overwrite=overwrite)
-    folds = split(
-        ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality
-    )
+    folds = split(ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, seed=seed, quality=quality)
 
     # Each original fold, then its robustness copies.
     fold_groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]

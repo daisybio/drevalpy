@@ -16,7 +16,7 @@ def split(
     mode: str,
     n_splits: int = 5,
     validation_ratio: float = 0.1,
-    random_state: int = 42,
+    seed: int = 42,
     *,
     quality: CurveQuality | None = None,
     measure: str | None = None,
@@ -27,7 +27,7 @@ def split(
     :param mode: Splitter mode or alias (e.g. "LSO", "LPO", "LDO", "LTO"). Metadata records the canonical mode.
     :param n_splits: Number of CV folds.
     :param validation_ratio: Fraction of training data for validation.
-    :param random_state: Seed for reproducibility.
+    :param seed: Seed for reproducibility; handed to the splitter as ``random_state``.
     :param quality: Curve-quality rule handed to the splitter as ``quality=``; ``None`` means
         ``CurveQuality.default()``. The built-in splitters leave out the pairs that fail it. The rule is
         recorded in each fold's metadata under ``quality`` as the one requested; a custom splitter may
@@ -44,9 +44,7 @@ def split(
         dataset = dataset.with_measure(measure)
     rule = quality or CurveQuality.default()
     splitter = splitters.get(mode)
-    folds = splitter(
-        dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state, quality=rule
-    )
+    folds = splitter(dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=rule)
 
     fold_ids = [fold.fold_id for fold in folds]
     for fold, fold_id in zip(folds, fold_ids, strict=True):

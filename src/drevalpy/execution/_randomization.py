@@ -41,12 +41,12 @@ def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) ->
 
 
 def randomization(
-    model_spec: ModelSpec,
+    model: ModelSpec,
     dataset: Dataset,
-    randomization_mode: Sequence[RandomizationMode | str],
+    modes: Sequence[RandomizationMode | str],
     *,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-    random_state: int = 42,
+    seed: int = 42,
 ) -> list[Dataset]:
     """Generate randomized datasets for feature importance testing.
 
@@ -57,16 +57,15 @@ def randomization(
     no other view to randomize, is skipped with a warning, so no returned dataset
     carries a randomization label it did not earn.
 
-    :param model_spec: Model class whose config defines available views.
+    :param model: Model whose config defines the available views.
     :param dataset: Original dataset to randomize.
-    :param randomization_mode: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
+    :param modes: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
         ``ValueError`` for an unknown one.
     :param randomization_type: How to replace the view.
-    :param random_state: Seed for reproducibility.
+    :param seed: Root seed; each test derives its own seed from it.
     :returns: List of randomized datasets.
     """
-    modes = [RandomizationMode(mode) for mode in randomization_mode]
-    tests = _planned_tests(model_spec, modes)
+    tests = _planned_tests(model, [RandomizationMode(mode) for mode in modes])
 
     results: list[Dataset] = []
     for (mode, view), views in tests.items():
@@ -74,18 +73,18 @@ def randomization(
             logger.warning("Skipping the %s randomization test of '%s': no other view to randomize", mode, view)
             continue
         views = sorted(views)
-        identity = json.dumps([random_state, randomization_type, mode, view, views], separators=(",", ":"))
-        seed = int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big")
+        identity = json.dumps([seed, randomization_type, mode, view, views], separators=(",", ":"))
+        test_seed = int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big")
         try:
             ds = dataset.with_randomized_views(
-                views, randomization_type=randomization_type, random_state=seed, randomization=(mode, view)
+                views, randomization_type=randomization_type, random_state=test_seed, randomization=(mode, view)
             )
         except KeyError as error:
             logger.warning("Skipping the %s randomization test of '%s': %s", mode, view, error.args[0])
             continue
         ds.randomization_provenance = {
-            "root_seed": random_state,
-            "effective_seed": seed,
+            "root_seed": seed,
+            "effective_seed": test_seed,
             "type": RandomizationType(randomization_type).value,
             "views": views,
         }

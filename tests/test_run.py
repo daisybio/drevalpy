@@ -615,7 +615,7 @@ class TestStressTestRuns:
         runs = experiment.models[0].runs
         original = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat is None)
         expected = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat == 0)
-        fold = split(synthetic_dataset, "LSO", n_splits=2, random_state=42)[0]
+        fold = split(synthetic_dataset, "LSO", n_splits=2, seed=42)[0]
 
         result = run("ElasticNet", synthetic_dataset, robustness(fold, 1)[0], original=original, tuning=None)
 

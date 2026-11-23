@@ -137,7 +137,7 @@ def build_fold(dataset):
     """Return fold :data:`FOLD_INDEX` of the :data:`SPLIT_MODE` folds of *dataset*."""
     import drevalpy
 
-    return drevalpy.split(dataset, SPLIT_MODE, n_splits=N_SPLITS, random_state=SPLIT_SEED)[FOLD_INDEX]
+    return drevalpy.split(dataset, SPLIT_MODE, n_splits=N_SPLITS, seed=SPLIT_SEED)[FOLD_INDEX]
 
 
 def zoo_names() -> list[str]:

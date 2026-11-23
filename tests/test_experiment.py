@@ -129,18 +129,18 @@ def _set_folds(monkeypatch: pytest.MonkeyPatch, n_folds: int, seen: list[Any] | 
         mode: str,
         n_splits: int = 5,
         validation_ratio: float = 0.1,
-        random_state: int = 42,
+        seed: int = 42,
         quality: Any = None,
     ) -> list[Fold]:
         if seen is not None:
-            seen.append((ds, mode, random_state, quality, n_splits, validation_ratio))
+            seen.append((ds, mode, seed, quality, n_splits, validation_ratio))
         return [_make_fold(fold_index=i) for i in range(n_folds)]
 
     monkeypatch.setattr(RUN_MODULE, "split", fake_split)
 
 
 def _set_randomizations(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
-    def fake_randomization(model_class, ds, modes, randomization_type="permutation", random_state=42):
+    def fake_randomization(model_class, ds, modes, randomization_type="permutation", seed=42):
         copies = []
         for index in range(n):
             copy = _FakeDataset(name=ds.name, tag=f"random_{index}")
@@ -352,7 +352,7 @@ class TestNormalizationReference:
         settings = {"tuning": None, "response_transformation": get_response_transformation("drug_mean")}
 
         whole = experiment(models, synthetic_dataset, "LSO", n_splits=3, **settings)
-        folds = split(synthetic_dataset, "LSO", n_splits=3, random_state=42)
+        folds = split(synthetic_dataset, "LSO", n_splits=3, seed=42)
         parts = ExperimentResult(
             [run(model, synthetic_dataset, fold, **settings) for model in models for fold in folds]
         )
@@ -444,9 +444,9 @@ class TestForwardedArguments:
             "model": "A",
             "modes": ["SVRC", "SVRD"],
             "randomization_type": "invariant",
-            "random_state": 42,
+            "seed": 42,
         }
-        assert seen[1]["random_state"] == 17
+        assert seen[1]["seed"] == 17
 
     def test_the_seed_drives_split_and_randomization(self, recorder, dataset, monkeypatch) -> None:
         split_calls: list[Any] = []
@@ -457,7 +457,7 @@ class TestForwardedArguments:
         _run("A", dataset, randomization_modes=["SVRC"], seed=7)
 
         assert [entry[2] for entry in split_calls] == [5, 7]
-        assert [entry["random_state"] for entry in seen] == [5, 7]
+        assert [entry["seed"] for entry in seen] == [5, 7]
         _, kwargs = recorder.calls[0]
         assert kwargs["seed"] == 5
         assert kwargs["tuning"] is None

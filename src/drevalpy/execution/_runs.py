@@ -147,7 +147,7 @@ class ExperimentRuns:
         :raises Exception: The error of ``randomization``, under ``OnError.RAISE``.
         """
         try:
-            return randomization(model, dataset, modes, randomization_type=randomization_type, random_state=self.seed)
+            return randomization(model, dataset, modes, randomization_type=randomization_type, seed=self.seed)
         except Exception as error:
             if self.on_error is OnError.RAISE:
                 raise
