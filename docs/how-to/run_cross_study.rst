@@ -195,7 +195,7 @@ pass several datasets and let ``experiment`` concatenate them:
          from drevalpy import ModelSpec
 
          models = [ModelSpec.from_name(name) for name in ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor"]]
-         results = drevalpy.experiment(models, combined, "LStO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, combined, "LStO", tuning=None)
          print(results)
 
       .. code-block:: text
@@ -276,7 +276,7 @@ the concatenated dataset:
 
       .. code-block:: python
 
-         lpo = drevalpy.experiment(models, combined, "LPO", hyperparameter_tuning=False)
+         lpo = drevalpy.experiment(models, combined, "LPO", tuning=None)
          by_study = lpo.summary_table(group_by="study")
          print(by_study["Pearson"].round(4).to_dict())
          print(lpo.summary_group_counts("study").loc["NaiveDrugMeanPredictor", "Pearson"])

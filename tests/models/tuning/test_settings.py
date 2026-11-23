@@ -39,6 +39,12 @@ def test_metric_lookup_by_string():
     assert isinstance(t.metric, Metric)
 
 
+def test_unknown_metric_raises():
+    """An unknown metric name raises ValueError from the enum lookup."""
+    with pytest.raises(ValueError, match="Unknown metric 'NoSuchMetric'"):
+        Tuning(metric="NoSuchMetric")
+
+
 def test_sampler_seed_returns_seed_or_root():
     """sampler_seed returns the explicit seed, or the root when seed is None."""
     assert Tuning(seed=7).sampler_seed(42) == 7

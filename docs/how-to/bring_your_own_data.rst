@@ -444,7 +444,7 @@ Load the file by path to check it, and pass the path wherever a command asks for
          dataset = drevalpy.load("my_screen.h5mu")
          print(dataset)
          models = [ModelSpec.from_name(name) for name in ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor"]]
-         results = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
          print(results)
 
       .. code-block:: text
@@ -573,12 +573,12 @@ selection, and the error names the list, the view and the number of missing gene
 
          dataset = drevalpy.load("my_screen_expression.h5mu")
          try:
-             drevalpy.experiment([ModelSpec.from_name("Ridge")], dataset, "LPO", hyperparameter_tuning=False, on_error="raise")
+             drevalpy.experiment([ModelSpec.from_name("Ridge")], dataset, "LPO", tuning=None, on_error="raise")
          except InvalidInputError as error:
              print(error)
 
          ridge = ModelSpec("RawRidge", from_recipe("scaledGeneExpression:fingerprints:ridge"))
-         print(drevalpy.experiment([ridge], dataset, "LPO", hyperparameter_tuning=False))
+         print(drevalpy.experiment([ridge], dataset, "LPO", tuning=None))
 
       The first call prints the error:
 

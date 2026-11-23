@@ -19,9 +19,9 @@ it applies the curve-quality rule to choose the usable pairs. A model that stops
 quarter of the slice as its early-stopping set and trains on every other pair; the other models
 train on all of them. A single-drug model fits one estimator per drug, as it does in a run.
 
-Without ``--no-hpo`` (``hyperparameter_tuning=False`` in Python) the model first tunes its
-hyperparameters on the validation slice. The fitted response transformation is part of the saved
-model, so the predictions are in the units of the response.
+Without ``--no-hpo`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
+the validation slice. The fitted response transformation is part of the saved model, so the
+predictions are in the units of the response.
 
 .. tab-set::
    :sync-group: interface
@@ -64,7 +64,7 @@ model, so the predictions are in the units of the response.
          from drevalpy.types import SelectionMask
 
          dataset = drevalpy.synthetic()
-         final_model = drevalpy.train("ElasticNet", dataset, hyperparameter_tuning=False)
+         final_model = drevalpy.train("ElasticNet", dataset, tuning=None)
          final_model.save("final_elastic_net")
 
          every_pair = SelectionMask(np.isfinite(dataset.response_matrix))
@@ -76,8 +76,8 @@ model, so the predictions are in the units of the response.
          (456,)
 
       ``train`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``), ``measure``,
-      ``seed`` and the tuning options ``hpo_metric``, ``hpo_num_trials`` and ``hpo_random_state``. The
-      sections below explain ``save`` and ``load``.
+      ``seed`` and ``tuning`` (a ``Tuning`` value with the metric, number of trials and optional seed,
+      or ``None`` to turn tuning off). The sections below explain ``save`` and ``load``.
 
 Train a model on a fold
 -----------------------

@@ -137,11 +137,11 @@ learns, but tuning lowers its RMSE over all pairs from 0.778 to 0.743 on this da
 
       .. code-block:: python
 
-         from drevalpy import ModelSpec
+         from drevalpy import ModelSpec, Tuning
 
          names = ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor", "ElasticNet"]
          models = [ModelSpec.from_name(name) for name in names]
-         results = drevalpy.experiment(models, dataset, "LPO", hpo_num_trials=4)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=Tuning(n_trials=4))
          print(results)
 
       Tuning logs one line per trial and fold while it runs. The ``print`` shows:

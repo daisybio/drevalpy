@@ -40,7 +40,7 @@ Run with tuning and stress tests
 
 Three options turn a plain experiment into a tuned, stress-tested one:
 
-``--hpo-trials 4`` (``hpo_num_trials=4``)
+``--hpo-trials 4`` (``tuning=drevalpy.Tuning(n_trials=4)``)
    Tries 4 hyperparameter configurations, called trials, on a validation part of each training
    set, and trains the final model with the best one. Tuning is on by default, with 16 trials.
 
@@ -88,7 +88,7 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
 
       .. code-block:: python
 
-         from drevalpy import ModelSpec
+         from drevalpy import ModelSpec, Tuning
 
          names = ["NaiveMeanEffectsPredictor", "ElasticNet"]
          models = [ModelSpec.from_name(name) for name in names]
@@ -97,7 +97,7 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
              dataset,
              "LPO",
              n_splits=2,
-             hpo_num_trials=4,
+             tuning=Tuning(n_trials=4),
              randomization_modes=["SVRC"],
              robustness_repeats=2,
          )

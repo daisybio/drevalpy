@@ -211,8 +211,8 @@ A run file is a compressed ``.npz`` archive.
 
 In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validation``,
 ``final_training`` and ``test`` to ``null`` or to an object with ``shape``, ``count``,
-``pair_seed`` and ``sha256``. ``hpo`` holds ``enabled``, ``metric``, ``num_trials`` and
-``random_state``.
+``pair_seed`` and ``sha256``. ``hpo`` is ``null`` when tuning is off, or an object with
+``metric``, ``n_trials`` and ``seed`` when tuning is on.
 
 .. _predictions-file:
 
@@ -243,7 +243,8 @@ arrays, for example with ``pandas.DataFrame``.
 
 The model directory that ``drevalpy train`` writes holds ``model.zip``, the archive that
 ``DRPModel.save`` writes, and ``metadata.json`` with the model name, dataset name, ``measure``,
-``seed``, ``response_transformation``, ``hyperparameter_tuning`` and ``drevalpy_version``.
+``seed``, ``response_transformation``, ``tuning`` (the ``Tuning`` value as JSON or ``null``) and
+``drevalpy_version``.
 
 Split file
 ----------

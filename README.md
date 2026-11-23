@@ -110,7 +110,7 @@ models = [
     ModelSpec.from_name(name)
     for name in ("NaiveTissueMeanPredictor", "NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor")
 ]
-result = drevalpy.run(models, dataset, split_mode="LSO", hyperparameter_tuning=False)
+result = drevalpy.run(models, dataset, split_mode="LSO", tuning=None)
 
 print(result.summary_table(group_by="drug"))
 result.save("results")

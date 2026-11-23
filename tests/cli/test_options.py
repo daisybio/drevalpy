@@ -9,6 +9,7 @@ import pytest
 import typer
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 
+from drevalpy import Tuning
 from drevalpy.cli._options import (
     GroupByOption,
     Hpo,
@@ -21,9 +22,11 @@ from drevalpy.cli._options import (
     ResponseTransformationOption,
     WandbProject,
     quality_from_cli,
+    tuning_from_cli,
 )
 from drevalpy.cli._summary import format_grouped_summary
 from drevalpy.data.quality import CurveQuality
+from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models.response_transformation import (
     GroupMeanCenterer,
@@ -140,6 +143,14 @@ class TestResponseTransformation:
         _, seen = _invoke_probe(*(["--response-transformation", option] if option else []))
 
         assert get_response_transformation(seen["response_transformation"].value) is None
+
+
+def test_tuning_from_cli() -> None:
+    assert tuning_from_cli(False, Metric.PEARSON, 3, 7) is None
+    assert tuning_from_cli(True, Metric.PEARSON, 3, 7) == Tuning(Metric.PEARSON, 3, 7)
+    assert tuning_from_cli(True, Metric.RMSE, 16, None) == Tuning()
+    with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
+        tuning_from_cli(True, Metric.RMSE, 0, None)
 
 
 def test_quality_from_cli_rules() -> None:

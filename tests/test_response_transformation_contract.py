@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from drevalpy import run
+from drevalpy import Tuning, run
 from drevalpy.data import split
 from drevalpy.evaluation import Metric
 from drevalpy.models import DRPModel, ModelSpec
@@ -78,7 +78,6 @@ def _drug_means(dataset, scope) -> dict[str, float]:
 
 
 def _tune(dataset, fold: Fold, transformation, n_trials: int):
-    from drevalpy.models.tuning import Tuning
 
     return hpam_tune(
         ModelSpec.from_name("ElasticNet"),

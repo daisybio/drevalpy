@@ -59,7 +59,7 @@ model on the original data and on the shuffled data, for each fold and each repe
              [ridge],
              dataset,
              "LPO",
-             hyperparameter_tuning=False,
+             tuning=None,
              randomization_modes=["SVRC"],
              robustness_repeats=1,
          )
@@ -147,7 +147,7 @@ defaults to ``--seed``.
              [ridge],
              dataset,
              "LPO",
-             hyperparameter_tuning=False,
+             tuning=None,
              randomization_modes=["SVRC", "SVCC"],
              randomization_type="invariant",
          )

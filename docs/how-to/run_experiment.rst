@@ -61,7 +61,7 @@ that stops early needs at least two validation groups, so raise it when a small 
 
          dataset = drevalpy.synthetic()
          models = [ModelSpec.from_name(name) for name in ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor"]]
-         results = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
          print(results)
 
       ``experiment`` returns an ``ExperimentResult``, and writes nothing to disk unless you pass
@@ -80,9 +80,9 @@ that stops early needs at least two validation groups, so raise it when a small 
 Each metric in the summary is computed once per fold on the pooled test pairs and averaged over
 the folds. Read it together with the within-drug scores; see :doc:`/explanation/metrics`.
 
-``--no-hpo`` and ``hyperparameter_tuning=False`` switch tuning off, which suits the naive
-baselines because they have no hyperparameters. Leave tuning on for models that have
-them, and see :doc:`/how-to/tune_hyperparameters`.
+``--no-hpo`` and ``tuning=None`` switch tuning off, which suits the naive baselines because
+they have no hyperparameters. Leave tuning on for models that have them, and see
+:doc:`/how-to/tune_hyperparameters`.
 
 Use a built-in dataset
 ----------------------
@@ -110,7 +110,7 @@ directory.
 
       .. code-block:: python
 
-         results_toyv1 = drevalpy.experiment(models, "TOYv1", "LPO", hyperparameter_tuning=False)
+         results_toyv1 = drevalpy.experiment(models, "TOYv1", "LPO", tuning=None)
 
 ``experiment`` also accepts a path string in place of a name or a ``Dataset``.
 
@@ -138,7 +138,7 @@ mode, so run the experiment once per mode and keep the results apart.
       .. code-block:: python
 
          by_mode = {
-             mode: drevalpy.experiment(models, dataset, mode, hyperparameter_tuning=False)
+             mode: drevalpy.experiment(models, dataset, mode, tuning=None)
              for mode in ["LPO", "LSO"]
          }
          print({mode: result.split_mode for mode, result in by_mode.items()})
@@ -171,7 +171,7 @@ sampler alone.
 
       .. code-block:: python
 
-         reseeded = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, seed=7)
+         reseeded = drevalpy.experiment(models, dataset, "LPO", tuning=None, seed=7)
 
 Choose the response measure
 ---------------------------
@@ -205,7 +205,7 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
       .. code-block:: python
 
          print(dataset.measures()[:2])
-         ln_ic50 = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, measure="LN_IC50")
+         ln_ic50 = drevalpy.experiment(models, dataset, "LPO", tuning=None, measure="LN_IC50")
          print(ln_ic50.measure)
 
       .. code-block:: text
@@ -273,7 +273,7 @@ different transformations stay on the same normalization scale.
          from sklearn.preprocessing import StandardScaler
 
          scaled = drevalpy.experiment(
-             models[1:], dataset, "LPO", hyperparameter_tuning=False, response_transformation=StandardScaler()
+             models[1:], dataset, "LPO", tuning=None, response_transformation=StandardScaler()
          )
 
 Train single-drug models in parallel
@@ -315,7 +315,7 @@ tests because they need a dataset with several drugs and omics data.
 
       .. code-block:: python
 
-         drevalpy.experiment(["SingleDrugElasticNet"], dataset, "LPO", hyperparameter_tuning=False, n_jobs=4)
+         drevalpy.experiment(["SingleDrugElasticNet"], dataset, "LPO", tuning=None, n_jobs=4)
 
 Log to Weights & Biases
 -----------------------
@@ -353,7 +353,7 @@ an account.
 
       .. code-block:: python
 
-         drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, wandb_project="drevalpy-demo")
+         drevalpy.experiment(models, dataset, "LPO", tuning=None, wandb_project="drevalpy-demo")
 
 See progress and warnings
 -------------------------
@@ -429,11 +429,11 @@ run finished holds no runs, so the next run starts it again with its own setting
 
       .. code-block:: python
 
-         resumed = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, output_dir="results_resumed_py")
-         again = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, output_dir="results_resumed_py")
+         resumed = drevalpy.experiment(models, dataset, "LSO", tuning=None, output_dir="results_resumed_py")
+         again = drevalpy.experiment(models, dataset, "LSO", tuning=None, output_dir="results_resumed_py")
          print(again.summary_table().equals(resumed.summary_table()))
          reseeded = drevalpy.experiment(
-             models, dataset, "LSO", hyperparameter_tuning=False, seed=7, output_dir="results_resumed_py", overwrite=True
+             models, dataset, "LSO", tuning=None, seed=7, output_dir="results_resumed_py", overwrite=True
          )
 
       .. code-block:: text

@@ -4,8 +4,10 @@ Tune hyperparameters
 .. interface: both
 
 Models with hyperparameters are tuned inside every fold, on a validation part of the training
-pairs, before the final model is fit. This page shows how to change the budget and the metric of
-that search, narrow the search space, set the values yourself, and read what the search chose.
+pairs, before the final model is fit. The search is controlled by the ``tuning`` parameter: a
+``Tuning`` value with the metric, the number of trials and an optional seed, or ``None`` to turn
+tuning off and fit the recipe's defaults. This page shows how to change the budget and the metric of
+the search, narrow the search space, set the values yourself, and read what the search chose.
 :doc:`/tutorials/tune_and_stress_test` walks through reading the trials of a tuned run.
 
 The examples tune ``ElasticNet`` on the simulated dataset. Keep tuning on for this preset: on
@@ -51,11 +53,11 @@ not a result to report.
       .. code-block:: python
 
          import drevalpy
-         from drevalpy import ModelSpec
+         from drevalpy import ModelSpec, Tuning
 
          dataset = drevalpy.synthetic()
          elastic_net = ModelSpec.from_name("ElasticNet")
-         results = drevalpy.experiment([elastic_net], dataset, "LPO", n_splits=2, hpo_num_trials=3)
+         results = drevalpy.experiment([elastic_net], dataset, "LPO", n_splits=2, tuning=Tuning(n_trials=3))
          print(results)
 
       The call logs one line per trial and fold, and the ``print`` shows:
@@ -76,11 +78,11 @@ a stress test reuse the best hyperparameters of the original run on the same fol
 Choose the tuning metric
 ------------------------
 
-The search minimizes ``RMSE`` by default. ``--hpo-metric`` (``hpo_metric`` in Python) takes any
-metric DrEvalPy computes: ``MSE``, ``RMSE`` and ``MAE`` are minimized, and ``R^2``, ``Pearson``,
-``Spearman`` and ``Kendall`` are maximized. See :doc:`/reference/metrics`. Choose the metric that matches the
-question of the experiment, for example ``Pearson`` if you care about ranking and not about the
-scale of the response.
+The search minimizes ``RMSE`` by default. ``--hpo-metric`` (``tuning=Tuning(metric=...)`` in Python)
+takes any metric DrEvalPy computes: ``MSE``, ``RMSE`` and ``MAE`` are minimized, and ``R^2``,
+``Pearson``, ``Spearman`` and ``Kendall`` are maximized. See :doc:`/reference/metrics`. Choose the
+metric that matches the question of the experiment, for example ``Pearson`` if you care about ranking
+and not about the scale of the response.
 
 .. tab-set::
    :sync-group: interface
@@ -99,7 +101,7 @@ scale of the response.
       .. code-block:: python
 
          by_pearson = drevalpy.experiment(
-             [elastic_net], dataset, "LPO", n_splits=2, hpo_num_trials=3, hpo_metric="Pearson"
+             [elastic_net], dataset, "LPO", n_splits=2, tuning=Tuning(n_trials=3, metric="Pearson")
          )
 
 The metric only guides the search. The report and the summary always list all seven metrics.
@@ -167,7 +169,7 @@ logarithmic scale.
              }
          )
          narrow = ModelSpec("NarrowElasticNet", config)
-         narrowed = drevalpy.experiment([narrow], dataset, "LPO", n_splits=2, hpo_num_trials=3)
+         narrowed = drevalpy.experiment([narrow], dataset, "LPO", n_splits=2, tuning=Tuning(n_trials=3))
          print(narrowed)
 
       .. code-block:: text
@@ -230,7 +232,7 @@ off. For a single fit with values of your choice, without any experiment, see
              }
          )
          fixed = ModelSpec("FixedElasticNet", fixed_config)
-         fixed_results = drevalpy.experiment([fixed], dataset, "LPO", n_splits=2, hyperparameter_tuning=False)
+         fixed_results = drevalpy.experiment([fixed], dataset, "LPO", n_splits=2, tuning=None)
          print(fixed_results)
 
       .. code-block:: text
@@ -246,8 +248,8 @@ Reproduce a search
 ------------------
 
 The sampler of the search is seeded with ``--seed``, the root seed of the experiment, so the same
-command repeats the same trials. ``--hpo-random-state`` (``hpo_random_state``) sets the seed of
-the sampler alone, to vary the search while the folds stay the same.
+command repeats the same trials. ``--hpo-random-state`` (``tuning=Tuning(seed=...)`` in Python) sets
+the seed of the sampler alone, to vary the search while the folds stay the same.
 
 .. tab-set::
    :sync-group: interface
@@ -265,7 +267,7 @@ the sampler alone, to vary the search while the folds stay the same.
 
       .. code-block:: python
 
-         other_search = drevalpy.experiment([elastic_net], dataset, "LPO", n_splits=2, hpo_num_trials=3, hpo_random_state=7)
+         other_search = drevalpy.experiment([elastic_net], dataset, "LPO", n_splits=2, tuning=Tuning(n_trials=3, seed=7))
 
 Read what the search chose
 --------------------------

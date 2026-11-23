@@ -1,6 +1,6 @@
 """Tests for the top-level ``run`` orchestrator.
 
-``_fit_fold`` is replaced with a recorder, so these assert the fan-out arithmetic and the kwargs
+``_fit_run`` is replaced with a recorder, so these assert the fan-out arithmetic and the kwargs
 forwarded to it without training a model. ``robustness`` is not stubbed. The recorder's run on an
 original fold reports ``{"alpha": <fold index>}`` as its best hyperparameters, so a test can tell
 which run a stress-test run took its values from.
@@ -17,8 +17,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-from drevalpy import experiment, run, split, synthetic
+from drevalpy import Tuning, experiment, run, split, synthetic
 from drevalpy.errors import InvalidInputError, OutputDirectoryConflictError
+from drevalpy.evaluation import Metric
 from drevalpy.models import ModelSpec
 from drevalpy.models.response_transformation import get_response_transformation
 from drevalpy.types import Fold, SelectionMask
@@ -37,6 +38,14 @@ class _FakeDataset:
         self.tag = tag
         self.randomization: tuple[str, str] | None = None
         self.measure = "pEC50"
+
+
+#: A hyperparameter of the tunable stub, which the recorder sets to the fold index in a tuned run.
+TUNED_KEY = "predictor.elasticNet.alpha"
+
+
+def _tunable_stub_model(name: str) -> ModelSpec:
+    return ModelSpec(name, ModelSpec.from_name("ElasticNet").config)
 
 
 def _stub_model(name: str) -> type:
@@ -70,8 +79,11 @@ class _SingleRecorder:
         self.calls.append(((spec, dataset, fold), kwargs))
         if self.fail_when(spec, dataset, fold):
             raise self.error
-        # For both original and stress-test runs, report the hyperparameters from the spec.
-        # Stress-test runs have hyperparameters baked in via .with_hyperparameters().
+        # A tuned run of the tunable stub "finds" its fold index as alpha; an untuned one reports the values of its
+        # spec, which for a stress-test run are the best values of its original run.
+        best = dict(spec.hyperparameters)
+        if kwargs.get("tuning") is not None and TUNED_KEY in best:
+            best[TUNED_KEY] = fold.metadata["fold_index"]
         return make_run_result(
             model_name=spec.name,
             dataset_name=dataset.name,
@@ -79,7 +91,7 @@ class _SingleRecorder:
             split_mode=fold.metadata["split_mode"],
             fold_metadata=dict(fold.metadata),
             randomization=dataset.randomization,
-            best_hyperparameters=dict(spec.hyperparameters),
+            best_hyperparameters=best,
         )
 
     @property
@@ -309,7 +321,7 @@ class TestNormalizationReference:
                 [ModelSpec.from_name("NaiveMeanEffectsPredictor"), ModelSpec.from_name("NaivePredictor")],
                 synthetic_dataset,
                 "LSO",
-                hyperparameter_tuning=False,
+                tuning=None,
                 response_transformation=transformation,
             )
             return {m.model_name: np.concatenate([r.predictions for r in m.runs]) for m in result.models}
@@ -324,7 +336,7 @@ class TestNormalizationReference:
     @pytest.mark.slow
     def test_run_and_split_single_aggregate_give_the_same_normalized_metrics(self, synthetic_dataset) -> None:
         models = [ModelSpec.from_name("NaiveMeanEffectsPredictor"), ModelSpec.from_name("NaivePredictor")]
-        settings = {"hyperparameter_tuning": False, "response_transformation": get_response_transformation("drug_mean")}
+        settings = {"tuning": None, "response_transformation": get_response_transformation("drug_mean")}
 
         whole = experiment(models, synthetic_dataset, "LSO", n_splits=3, **settings)
         folds = split(synthetic_dataset, "LSO", n_splits=3, random_state=42)
@@ -341,8 +353,6 @@ class TestNormalizationReference:
 class TestForwardedArguments:
     def test_hpo_settings_reach_run(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 1)
-        from drevalpy import Tuning
-        from drevalpy.evaluation import Metric
 
         _run("A", dataset, tuning=Tuning(metric=Metric.MSE, n_trials=4, seed=7))
 
@@ -400,7 +410,7 @@ class TestForwardedArguments:
             synthetic(),
             "LPO",
             n_splits=2,
-            hyperparameter_tuning=False,
+            tuning=None,
         )
 
         assert [m.n_folds for m in result.models] == [2]
@@ -468,27 +478,32 @@ class TestStressTestHyperparameters:
         _set_folds(monkeypatch, 2)
         _set_randomizations(monkeypatch, 1)
 
-        from drevalpy import Tuning
+        result = _run(
+            [_tunable_stub_model("A")], dataset, tuning=Tuning(), randomization_modes=["SVRC"], robustness_repeats=1
+        )
 
-        result = _run("A", dataset, tuning=Tuning(), randomization_modes=["SVRC"], robustness_repeats=1)
-
-        # Check tuning parameter: original runs have tuning, stress-test runs have tuning=None
         seen = [
-            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["tuning"] is not None)
-            for (_, ds, fold), kwargs in recorder.calls
+            (
+                fold.metadata["fold_index"],
+                fold.metadata.get("robustness_repeat"),
+                ds.tag,
+                kwargs["tuning"] is not None,
+                spec.hyperparameters[TUNED_KEY],
+            )
+            for (spec, ds, fold), kwargs in recorder.calls
         ]
+        default = _tunable_stub_model("A").hyperparameters[TUNED_KEY]
         assert seen == [
-            (0, None, "original", True),
-            (0, None, "random_0", False),
-            (0, 0, "original", False),
-            (0, 0, "random_0", False),
-            (1, None, "original", True),
-            (1, None, "random_0", False),
-            (1, 0, "original", False),
-            (1, 0, "random_0", False),
+            (0, None, "original", True, default),
+            (0, None, "random_0", False, 0),
+            (0, 0, "original", False, 0),
+            (0, 0, "random_0", False, 0),
+            (1, None, "original", True, default),
+            (1, None, "random_0", False, 1),
+            (1, 0, "original", False, 1),
+            (1, 0, "random_0", False, 1),
         ]
-        # All runs in a fold group should have the same best_hyperparameters (empty dict for NaivePredictor)
-        assert [run.best_hyperparameters for run in result.models[0].runs] == [{}] * 8
+        assert [run.best_hyperparameters[TUNED_KEY] for run in result.models[0].runs] == [0] * 4 + [1] * 4
 
     def test_the_stress_test_runs_of_a_failed_original_run_are_failures(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 2)
@@ -536,7 +551,7 @@ class TestStressTestHyperparameters:
             synthetic_dataset,
             "LSO",
             n_splits=2,
-            hpo_num_trials=2,
+            tuning=Tuning(n_trials=2),
             randomization_modes=["SVRC"],
             robustness_repeats=1,
         )
@@ -672,7 +687,6 @@ class TestResume:
 
     @staticmethod
     def _stress_run(data: Any, directory: Any, **kwargs: Any) -> ExperimentResult:
-        from drevalpy import Tuning
 
         return _run(
             "A",
@@ -744,7 +758,7 @@ class TestResume:
         [
             pytest.param({"seed": 7}, id="seed"),
             pytest.param({"mode": "LPO"}, id="split-mode"),
-            pytest.param({"tuning": __import__("drevalpy").Tuning()}, id="tuning"),
+            pytest.param({"tuning": Tuning()}, id="tuning"),
             pytest.param({"robustness_repeats": 1}, id="robustness"),
             pytest.param({"validation_ratio": 0.3}, id="validation-ratio"),
             pytest.param({"response_transformation": get_response_transformation("standard")}, id="transformation"),
@@ -818,9 +832,9 @@ class TestResume:
     @pytest.mark.slow
     def test_end_to_end_a_rerun_loads_every_run(self, synthetic_dataset, monkeypatch, tmp_path) -> None:
         fits: list[Any] = []
-        real_fit = RUN_MODULE._fit_fold
+        real_fit = RUN_MODULE._fit_run
         monkeypatch.setattr(
-            RUN_MODULE, "_fit_fold", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs)
+            RUN_MODULE, "_fit_run", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs)
         )
 
         def run_experiment() -> ExperimentResult:
@@ -829,7 +843,7 @@ class TestResume:
                 synthetic_dataset,
                 "LSO",
                 n_splits=2,
-                hpo_num_trials=2,
+                tuning=Tuning(n_trials=2),
                 randomization_modes=["SVRC"],
                 robustness_repeats=1,
                 output_dir=str(tmp_path),

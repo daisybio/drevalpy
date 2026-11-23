@@ -81,7 +81,7 @@ and runs the rest. A featurizer that needs a view takes it in brackets, as in
       .. code-block:: python
 
          dataset = drevalpy.synthetic()
-         results = drevalpy.experiment(grid.specs, dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(grid.specs, dataset, "LSO", tuning=None)
          print(results)
 
       .. code-block:: text
@@ -199,7 +199,7 @@ The model below asks for a methylation view that the simulated dataset does not 
       .. code-block:: python
 
          models = [ModelSpec.from_name(name) for name in ["view[methylation]:fingerprints:ridge", "NaivePredictor"]]
-         results = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LSO", tuning=None)
          print(results.model_names)
          print(len(results.failures))
          print(results.failures[0])
@@ -221,7 +221,7 @@ The model below asks for a methylation view that the simulated dataset does not 
       .. code-block:: python
 
          try:
-             drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, on_error="raise")
+             drevalpy.experiment(models, dataset, "LSO", tuning=None, on_error="raise")
          except KeyError as error:
              print("raised:", error)
 

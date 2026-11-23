@@ -43,7 +43,7 @@ because it uses the synthetic dataset instead of ``GDSC1``:
        drevalpy.ModelSpec.from_name(name)
        for name in ["NaiveTissueMeanPredictor", "NaiveMeanEffectsPredictor"]
    ]
-   result = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False)
+   result = drevalpy.experiment(models, dataset, "LSO", tuning=None)
    print(result.model_names)
 
 With real data, replace the first line after the import with
@@ -149,10 +149,11 @@ Map the ``drug_response_experiment`` parameters
      - ``response_transformation``. An unfitted sklearn transformer, or
        ``None``, as before.
    * - ``hpam_optimization_metric``
-     - ``hpo_metric``
+     - ``tuning=Tuning(metric=...)``. Pass a ``Tuning`` value with the metric, number of
+       trials and optional seed, or ``tuning=None`` to turn tuning off.
    * - ``hyperparameter_tuning``
-     - ``hyperparameter_tuning``. Unchanged name. Tuning is an Optuna search of
-       ``hpo_num_trials`` trials (16 by default), not a grid.
+     - ``tuning``. Pass a ``Tuning`` value or ``None``. Tuning is an Optuna search of
+       ``n_trials`` trials (16 by default), not a grid.
    * - ``randomization_mode``
      - ``randomization_modes``
    * - ``randomization_type``
@@ -191,7 +192,7 @@ Map the ``drug_response_experiment`` parameters
        (:doc:`/how-to/extend/write_splitter`).
 
 New parameters that 1.x did not have: ``seed`` (default ``42``),
-``hpo_num_trials``, ``hpo_random_state``, ``randomization_random_state`` and
+``tuning`` (a ``Tuning`` value or ``None``), ``randomization_random_state`` and
 ``validation_ratio`` (default ``0.1``, the share 1.x held out for validation).
 
 Save and read the results
@@ -264,7 +265,7 @@ returns a ``RunResult``:
 .. code-block:: python
 
    folds = drevalpy.split(dataset, "LSO", n_splits=3)
-   run = drevalpy.run(models[0], dataset, folds[0], hyperparameter_tuning=False)
+   run = drevalpy.run(models[0], dataset, folds[0], tuning=None)
    run.save("fold_0.npz")
    print(run.metrics["RMSE"])
 

@@ -204,7 +204,7 @@ Run a model from the extension
 
          dataset = drevalpy.load("toy.h5mu")
          spec = ModelSpec.from_name("MeanBaseline")
-         results = drevalpy.experiment([spec], dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment([spec], dataset, "LSO", tuning=None)
 
 Load a directory automatically
 ------------------------------

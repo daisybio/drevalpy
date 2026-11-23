@@ -9,10 +9,12 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
+from drevalpy import Tuning
 from drevalpy.cli.main import app
 from drevalpy.cli.predict import _checkpoint_path
 from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InputNotFoundError
+from drevalpy.evaluation import Metric
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.results.run import RunResult
 from tests.cli._helpers import HELP_ENV, FakeDataset, Recorder, make_runner, patch_worker, plain
@@ -57,8 +59,6 @@ class TestTrainForwarding:
         result = _invoke_train(tmp_path)
 
         assert result.exit_code == 0, result.output
-        from drevalpy import Tuning
-        from drevalpy.evaluation import Metric
 
         spec, dataset = train_worker.args
         assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
@@ -190,8 +190,6 @@ class TestRunForwarding:
 
         assert result.exit_code == 0, result.output
         model_class, passed_dataset, fold = run_worker.args
-        from drevalpy import Tuning
-        from drevalpy.evaluation import Metric
 
         assert model_class.__name__ == "StubElasticNet"
         assert passed_dataset is dataset

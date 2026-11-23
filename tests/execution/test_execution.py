@@ -7,6 +7,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from drevalpy import Tuning
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution import robustness
 from drevalpy.execution._execution import check_mode_supported, prepare_fold
@@ -18,10 +19,7 @@ from tests.models.synthetic_fixtures import synthetic_model_dataset
 
 def _fit(spec, dataset, fold, **overrides):
     settings = {
-        "hyperparameter_tuning": False,
-        "hpo_metric": "RMSE",
-        "hpo_num_trials": 2,
-        "hpo_random_state": 9,
+        "tuning": None,
         "seed": 5,
     }
     _, result = fit(
@@ -86,16 +84,6 @@ def test_original_overlap_is_rejected_before_execution(monkeypatch):
     spec, dataset, original = _inputs(monkeypatch)
     with pytest.raises(ValueError):
         _fit(spec, dataset, replace(original, test=original.train))
-
-
-@pytest.mark.parametrize(
-    ("overrides", "message"),
-    [({"hpo_metric": "NoSuchMetric"}, "NoSuchMetric"), ({"hpo_num_trials": -1}, "n_trials must be >= 0 \\(got -1\\)")],
-)
-def test_tuning_settings_are_validated(monkeypatch, overrides, message):
-    spec, dataset, original = _inputs(monkeypatch)
-    with pytest.raises(ValueError, match=message):
-        _fit(spec, dataset, original, **overrides)
 
 
 def test_a_stored_lco_mode_is_recorded_as_lso():
@@ -188,7 +176,7 @@ def test_only_pair_order_changes_and_trial_index_seeds_the_shuffle(fold: Fold) -
 
 def test_the_sampler_seed_defaults_to_the_root_seed(monkeypatch):
     spec, dataset, fold = _inputs(monkeypatch)
-    result = _fit(spec, dataset, fold, hpo_random_state=None)
+    result = _fit(spec, dataset, fold, tuning=Tuning(seed=None))
     provenance = result.fold_metadata["execution"]
-    assert provenance["hpo"]["random_state"] == provenance["seed"] == 5
-    assert _fit(spec, dataset, fold).fold_metadata["execution"]["hpo"]["random_state"] == 9
+    assert provenance["hpo"]["seed"] == provenance["seed"] == 5
+    assert _fit(spec, dataset, fold, tuning=Tuning(seed=9)).fold_metadata["execution"]["hpo"]["seed"] == 9

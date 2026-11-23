@@ -10,9 +10,11 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
+from drevalpy import Tuning
 from drevalpy.cli.main import app
 from drevalpy.data import CurveQuality
 from drevalpy.errors import InvalidInputError
+from drevalpy.evaluation import Metric
 from drevalpy.models import Combinations, SkippedCombination
 from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
@@ -58,9 +60,6 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
     result = _invoke(tmp_path)
     output_dir = str(tmp_path / "results")
 
-    from drevalpy import Tuning
-    from drevalpy.evaluation import Metric
-
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
     expected = {key: value for key, value in worker.kwargs.items() if key != "models"}
@@ -102,7 +101,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         pytest.param(["--randomization-random-state", "17"], {"randomization_random_state": 17}, id="rand-state"),
         pytest.param(
             ["--hpo-metric", "Pearson", "--hpo-trials", "3", "--hpo-random-state", "7"],
-            {"tuning": __import__("drevalpy").Tuning(metric="Pearson", n_trials=3, seed=7)},
+            {"tuning": Tuning(metric="Pearson", n_trials=3, seed=7)},
             id="hpo",
         ),
         pytest.param(["--n-jobs", "3"], {"n_jobs": 3}, id="n-jobs"),

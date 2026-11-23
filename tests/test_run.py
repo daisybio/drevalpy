@@ -487,7 +487,9 @@ class TestWandbTracking:
     def test_trials_and_the_final_fit_each_get_a_run(self, synthetic_dataset, fake_wandb: FakeWandb) -> None:
         fold = split(synthetic_dataset, "LSO", n_splits=2)[1]
 
-        result = run(ModelSpec.from_name("ElasticNet"), synthetic_dataset, fold, hpo_num_trials=2, wandb_project="proj")
+        result = run(
+            ModelSpec.from_name("ElasticNet"), synthetic_dataset, fold, tuning=Tuning(n_trials=2), wandb_project="proj"
+        )
 
         assert fake_wandb.run_names() == [
             "ElasticNet_split1_trial0",

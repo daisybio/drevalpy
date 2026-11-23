@@ -215,6 +215,12 @@ _Avoid_: grouped metric, group score, stratified metric
 One hyperparameter configuration tried during tuning.
 _Avoid_: sample, draw
 
+**Tuning**:
+The hyperparameter search of a run, set by a `Tuning` value: the metric to
+optimize, the number of trials and the sampler seed. `tuning=None` fits each
+model with its recipe's own values instead.
+_Avoid_: HPO settings
+
 **Stress test**:
 An extra evaluation that perturbs the data to see how a model's score depends
 on it: a randomization test or a robustness test.

@@ -101,7 +101,7 @@ the untransformed response, in ``run`` as in ``experiment``, so pass every job t
       .. code-block:: python
 
          spec = ModelSpec.from_name("NaiveMeanEffectsPredictor")
-         runs = [drevalpy.run(spec, dataset, fold, hyperparameter_tuning=False) for fold in folds]
+         runs = [drevalpy.run(spec, dataset, fold, tuning=None) for fold in folds]
          print(len(runs))
 
       .. code-block:: text
@@ -127,7 +127,7 @@ the untransformed response, in ``run`` as in ``experiment``, so pass every job t
              dataset = drevalpy.load("toy.h5mu")
              fold = Fold.load(fold_path)
              spec = ModelSpec.from_name("NaiveMeanEffectsPredictor")
-             return drevalpy.run(spec, dataset, fold, hyperparameter_tuning=False)
+             return drevalpy.run(spec, dataset, fold, tuning=None)
 
 
          if __name__ == "__main__":
@@ -351,7 +351,7 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
          ridge = ModelSpec.from_name("Ridge")
          shuffled = drevalpy.randomization(ridge, dataset, ["SVRC"])
          print(len(shuffled))
-         stress_run = drevalpy.run(ridge, shuffled[0], folds[0], hyperparameter_tuning=False)
+         stress_run = drevalpy.run(ridge, shuffled[0], folds[0], tuning=None)
          print(stress_run.randomization)
 
       .. code-block:: text

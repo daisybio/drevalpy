@@ -237,17 +237,17 @@ With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy.exper
    * - Option
      - Default
      - Meaning
-   * - ``hpo_metric`` / ``--hpo-metric``
+   * - ``tuning=Tuning(metric=...)`` / ``--hpo-metric``
      - ``RMSE``
      - Metric to optimize; minimized for MSE, RMSE and MAE, maximized for the others
-   * - ``hpo_num_trials`` / ``--hpo-trials``
+   * - ``tuning=Tuning(n_trials=...)`` / ``--hpo-trials``
      - ``16``
      - Number of trials
-   * - ``hpo_random_state`` / ``--hpo-random-state``
+   * - ``tuning=Tuning(seed=...)`` / ``--hpo-random-state``
      - the run seed
      - Seed of the sampler
-   * - ``hyperparameter_tuning`` / ``--hpo``
+   * - ``tuning=None`` / ``--no-hpo``
      - on
-     - ``--no-hpo`` fits with the defaults
+     - ``tuning=None`` / ``--no-hpo`` fits with the defaults
 
 The values found are stored in each run's ``best_hyperparameters``; see :doc:`results`.

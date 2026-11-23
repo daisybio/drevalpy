@@ -213,9 +213,9 @@ Seeds of a run
 ~~~~~~~~~~~~~~
 
 The root ``seed`` (``--seed``, default 42) is the same for every run of an experiment, and so
-is the seed of the hyperparameter sampler unless ``hpo_random_state`` is given. The random
-number generators are seeded again before tuning and before the final fit with a value derived
-from the root seed and the identity of the run. That value is the first four bytes of the
+is the seed of the hyperparameter sampler unless ``tuning=Tuning(seed=...)``
+(``--hpo-random-state``) is given. The random number generators are seeded again before tuning
+and before the final fit with a value derived from the root seed and the identity of the run. That value is the first four bytes of the
 SHA-256 of the JSON list ``[seed, model name, dataset name, split mode, fold index, fold id,
 randomization, robustness repeat]``. It differs between robustness variants and between
 randomization settings of the same fold.

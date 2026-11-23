@@ -85,8 +85,8 @@ def train_cmd(
         "measure": fitted.measure,
         "seed": seed,
         "response_transformation": response_transformation.value,
-        "hyperparameter_tuning": tuning is not None,
+        "tuning": tuning.to_metadata(seed) if tuning else None,
         "drevalpy_version": __version__,
     }
-    (out / METADATA_FILE).write_text(json.dumps(metadata, indent=2) + "\n")
+    (out / METADATA_FILE).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     typer.echo(f"Model: {fitted.name} trained on {data.name} ({fitted.measure}) -> {out}")

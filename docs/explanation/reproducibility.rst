@@ -17,7 +17,8 @@ random derives from it:
   so the same dataset, split mode and seed give the same folds.
 - Hyperparameter search. The sampler for the search (a tree-structured Parzen
   estimator) is seeded, and trials run one after another rather than in
-  parallel. Its seed, ``hpo_random_state``, defaults to the root seed.
+  parallel. Its seed, ``tuning=Tuning(seed=...)`` (``--hpo-random-state``), defaults to
+  the root seed.
 - Randomization tests. Their seed, ``randomization_random_state``, defaults to
   the root seed too.
 - The training of each model, as described next.

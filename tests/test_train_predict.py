@@ -11,6 +11,7 @@ from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
 import drevalpy
+from drevalpy import Tuning
 from drevalpy._predict import predict_observed
 from drevalpy.data import CurveQuality, synthetic
 from drevalpy.errors import InvalidInputError, UnknownNameError
@@ -89,6 +90,17 @@ def test_the_response_transformation_is_fitted_on_a_copy_and_inverted_when_predi
     assert not hasattr(prototype, "mean_")
 
 
+def test_the_normalization_reference_trains_on_the_untransformed_response(synthetic_dataset) -> None:
+    fitted = drevalpy.train(
+        "NaiveMeanEffectsPredictor", synthetic_dataset, tuning=None, response_transformation=StandardScaler()
+    )
+    plain = drevalpy.train("NaiveMeanEffectsPredictor", synthetic_dataset, tuning=None)
+
+    scope = SelectionMask(_observed(synthetic_dataset))
+    assert fitted._fitted_response_transformation is None
+    np.testing.assert_array_equal(fitted.predict(synthetic_dataset, scope), plain.predict(synthetic_dataset, scope))
+
+
 class TestScopes:
     def test_a_model_without_early_stopping_trains_on_every_observed_pair(
         self, synthetic_dataset, recorded_fits
@@ -130,8 +142,6 @@ class TestTuning:
     def test_the_tuned_hyperparameters_are_used_and_the_scopes_are_disjoint(
         self, synthetic_dataset, recorded_fits, tuner
     ) -> None:
-        from drevalpy import Tuning
-        from drevalpy.evaluation import Metric
 
         fitted = drevalpy.train(
             "ElasticNet", synthetic_dataset, tuning=Tuning(metric=Metric.PEARSON, n_trials=3, seed=9), n_jobs=3
@@ -148,7 +158,6 @@ class TestTuning:
 
     @pytest.mark.slow
     def test_tuning_a_real_model_returns_a_fitted_model(self, synthetic_dataset) -> None:
-        from drevalpy import Tuning
 
         fitted = drevalpy.train("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=2))
 

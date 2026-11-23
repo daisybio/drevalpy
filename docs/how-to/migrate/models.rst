@@ -184,14 +184,16 @@ one-hot encodes each drug.
    spec = ModelSpec("MigratedRidge", from_recipe("tissue:oneHot:migratedRidge"))
    baseline = ModelSpec.from_name("NaiveMeanEffectsPredictor")
 
-   result = drevalpy.experiment([spec, baseline], dataset, "LSO", hyperparameter_tuning=False)
+   result = drevalpy.experiment([spec, baseline], dataset, "LSO", tuning=None)
    print(result.summary_table())
 
 Tuning now searches the space your predictor declares:
 
 .. code-block:: python
 
-   tuned = drevalpy.experiment([spec], dataset, "LSO", hpo_num_trials=3)
+   from drevalpy import Tuning
+
+   tuned = drevalpy.experiment([spec], dataset, "LSO", tuning=Tuning(n_trials=3))
    print(tuned.models[0].runs[0].best_hyperparameters)
 
 The registration lives in the process that ran it. To use the model from the

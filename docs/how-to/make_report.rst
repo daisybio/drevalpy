@@ -52,7 +52,7 @@ next section explains what that does. Leave ``--reference-model`` out to report 
          dataset = drevalpy.synthetic()
          names = ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor", "Ridge"]
          models = [ModelSpec.from_name(name) for name in names]
-         results = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
          create_report(results, "report", reference_model="NaiveMeanEffectsPredictor")
 
 Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. The report is a

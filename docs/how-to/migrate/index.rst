@@ -105,7 +105,7 @@ Renamed terms
      - ``LSO`` (leave-sample-out). ``LCO`` is still accepted as an alias and is
        always recorded as ``LSO``. See :doc:`/reference/split_modes`.
    * - ``--optim_metric``, ``hpam_optimization_metric=``
-     - ``--hpo-metric``, ``hpo_metric=``
+     - ``--hpo-metric``, ``tuning=Tuning(metric=...)``
    * - ``--n_trials_robustness``, ``n_trials_robustness=``
      - ``--robustness-repeats``, ``robustness_repeats=``
    * - ``NaiveCellLineMeanPredictor``

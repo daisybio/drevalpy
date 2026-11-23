@@ -80,7 +80,7 @@ same holds for ``NaiveSampleMeanPredictor`` in ``LSO`` and ``NaiveTissueMeanPred
 
          dataset = drevalpy.synthetic()
          baselines = [ModelSpec.from_name(name) for name in ["NaivePredictor", "NaiveDrugMeanPredictor"]]
-         results = drevalpy.experiment(baselines, dataset, "LDO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(baselines, dataset, "LDO", tuning=None)
          print(results)
 
       The ``print`` shows the same scores for both models:
@@ -229,7 +229,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
          from drevalpy.models.config import from_recipe
 
          ridge = ModelSpec("PcaRidge", from_recipe("pca[gene_expression]:fingerprints:ridge"))
-         results = drevalpy.experiment([baselines[0], ridge], dataset, "LDO", hyperparameter_tuning=False)
+         results = drevalpy.experiment([baselines[0], ridge], dataset, "LDO", tuning=None)
          print(results)
 
       The ``print`` shows that the model beats the baseline, which is the point of including

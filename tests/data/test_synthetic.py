@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import drevalpy
-from drevalpy import ModelSpec
+from drevalpy import ModelSpec, Tuning
 from drevalpy.components.featurizers.sample.gene_lists import GENE_LISTS_BY_VIEW, resolve_gene_list, view_gene_union
 from drevalpy.data._synthetic import (
     DATASET_NAME,
@@ -406,7 +406,7 @@ class TestSimpsonPattern:
         models = [
             ModelSpec.from_name(name) for name in ("NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor", "ElasticNet")
         ]
-        return drevalpy.experiment(models, data, "LPO", tuning=__import__("drevalpy").Tuning(n_trials=8))
+        return drevalpy.experiment(models, data, "LPO", tuning=Tuning(n_trials=8))
 
     def test_the_drug_mean_baseline_scores_high_pooled_but_zero_per_drug(self, experiment):
         pooled = experiment.summary_table().loc["NaiveDrugMeanPredictor", "Pearson"]
