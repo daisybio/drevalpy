@@ -4,27 +4,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 
 from drevalpy.log import get_logger
 from drevalpy.models.spec import ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
-from drevalpy.types.enums import RandomizationType
+from drevalpy.types.enums import RandomizationMode, RandomizationType
 
 logger = get_logger(__name__)
 
 
 #: Mode code -> (the views it ranges over, whether each test randomizes that view alone or all the others).
-_MODES: dict[str, tuple[Side, str]] = {
-    "SVRC": (Side.SAMPLE, "single"),
-    "SVCC": (Side.SAMPLE, "complement"),
-    "SVRD": (Side.DRUG, "single"),
-    "SVCD": (Side.DRUG, "complement"),
+_MODES: dict[RandomizationMode, tuple[Side, str]] = {
+    RandomizationMode.SVRC: (Side.SAMPLE, "single"),
+    RandomizationMode.SVCC: (Side.SAMPLE, "complement"),
+    RandomizationMode.SVRD: (Side.DRUG, "single"),
+    RandomizationMode.SVCD: (Side.DRUG, "complement"),
 }
 
 
-def _planned_tests(model_spec: ModelSpec, modes: list[str]) -> dict[tuple[str, str], list[str]]:
-    """Return the views each ``(mode, view)`` randomization test replaces; unknown mode codes are ignored.
+def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) -> dict[tuple[str, str], list[str]]:
+    """Return the views each ``(mode, view)`` randomization test replaces.
 
     :param model_spec: Model whose featurizers define the available views.
     :param modes: Mode codes.
@@ -33,18 +34,16 @@ def _planned_tests(model_spec: ModelSpec, modes: list[str]) -> dict[tuple[str, s
     views_of = {side: root.views() for side, root in model_spec.config.featurizers().items()}
     tests: dict[tuple[str, str], list[str]] = {}
     for mode in modes:
-        if mode not in _MODES:
-            continue
         side, scope = _MODES[mode]
         for view in views_of.get(side, []):
-            tests[(mode, view)] = [view] if scope == "single" else [v for v in views_of[side] if v != view]
+            tests[(mode.value, view)] = [view] if scope == "single" else [v for v in views_of[side] if v != view]
     return tests
 
 
 def randomization(
     model_spec: ModelSpec,
     dataset: Dataset,
-    randomization_mode: list[str],
+    randomization_mode: Sequence[RandomizationMode | str],
     *,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
     random_state: int = 42,
@@ -60,12 +59,14 @@ def randomization(
 
     :param model_spec: Model class whose config defines available views.
     :param dataset: Original dataset to randomize.
-    :param randomization_mode: List of mode codes (e.g. ["SVRC", "SVRD"]).
+    :param randomization_mode: Randomization modes (e.g. [RandomizationMode.SVRC, RandomizationMode.SVRD] or
+        ["SVRC", "SVRD"]). Unknown values raise ``ValueError``.
     :param randomization_type: How to replace the view.
     :param random_state: Seed for reproducibility.
     :returns: List of randomized datasets.
     """
-    tests = _planned_tests(model_spec, randomization_mode)
+    modes = [RandomizationMode(mode) for mode in randomization_mode]
+    tests = _planned_tests(model_spec, modes)
 
     results: list[Dataset] = []
     for (mode, view), views in tests.items():

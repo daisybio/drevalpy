@@ -123,8 +123,7 @@ has the exact rules.
 ``--randomization-type`` chooses how a view is shuffled. ``permutation`` (the default) permutes the
 rows across samples or drugs. ``invariant`` replaces each row with a draw from a Gaussian with the
 mean and standard deviation of that row, so the shuffled view keeps the scale of each row but
-loses the values. ``--randomization-random-state`` fixes the shuffle; it
-defaults to ``--seed``.
+loses the values. The shuffle is seeded by ``--seed``.
 
 .. tab-set::
    :sync-group: interface

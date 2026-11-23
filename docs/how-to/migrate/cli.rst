@@ -150,8 +150,8 @@ Map the ``drevalpy`` flags
    * - ``--version``
      - ``drevalpy --version`` prints ``drevalpy <version>``. ``-v`` is now ``--verbose``.
 
-New options that 1.x did not have: ``--seed`` (default ``42``),
-``--hpo-random-state`` and ``--randomization-random-state``.
+New options that 1.x did not have: ``--seed`` (default ``42``)
+and ``--hpo-random-state``.
 
 Replace the pipeline scripts
 ----------------------------

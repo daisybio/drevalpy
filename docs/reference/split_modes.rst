@@ -184,7 +184,7 @@ Each randomized dataset has ``randomization = (mode, view)`` and
 ``uns["randomization_provenance"]``, which records ``root_seed``, ``effective_seed``, ``type``
 and ``views``. The effective seed is derived from the SHA-256 of
 ``[random_state, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
-``random_state`` is ``--randomization-random-state``, which defaults to ``--seed``.
+``random_state`` is ``--seed``.
 
 ``drevalpy data randomization MODEL DATASET OUTPUT_DIR`` takes a registered dataset
 name or the path of a ``.h5mu`` file. It writes one file per randomized dataset with

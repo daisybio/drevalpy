@@ -19,7 +19,7 @@ import json
 from collections.abc import Callable, Sequence
 from functools import partial
 from itertools import product
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from rich.markup import escape
 
@@ -37,7 +37,7 @@ from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning import Tuning
 from drevalpy.registry.splitter import canonical
 from drevalpy.types import Dataset, Fold
-from drevalpy.types.enums import RandomizationType
+from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 from drevalpy.types.results import ExperimentResult, RunResult
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results._store import RunStore
@@ -51,19 +51,16 @@ logger = get_logger(__name__)
 _T = TypeVar("_T")
 
 
-def _check_arguments(models: list[ModelSpec], split_mode: str, on_error: str, n_jobs: int) -> None:
+def _check_arguments(models: list[ModelSpec], split_mode: str, n_jobs: int) -> None:
     """Reject arguments ``experiment`` cannot run with, before any data is loaded.
 
     :param models: The models; ``ModelSpec`` values with unique names that *split_mode* can score.
     :param split_mode: The split mode.
-    :param on_error: ``"record"`` or ``"raise"``.
     :param n_jobs: Checked by ``check_n_jobs``.
     :raises TypeError: If a model is not a ``ModelSpec``.
-    :raises InvalidInputError: If two models share a name or *on_error* is unknown.
+    :raises InvalidInputError: If two models share a name.
     """
     check_n_jobs(n_jobs)
-    if on_error not in ("record", "raise"):
-        raise InvalidInputError(f"on_error must be 'record' or 'raise', got {on_error!r}")
     if any(not isinstance(model, ModelSpec) for model in models):
         raise TypeError("experiment() expects ModelSpec values")
     if len({model.name for model in models}) != len(models):
@@ -86,21 +83,21 @@ def _record(failures: list[RunFailure], error: Exception, identity: RunIdentity)
 
 
 def _attempt(
-    call: Callable[[], _T], on_error: str, failures: list[RunFailure], identities: Sequence[RunIdentity]
+    call: Callable[[], _T], on_error: OnError, failures: list[RunFailure], identities: Sequence[RunIdentity]
 ) -> _T | None:
-    """Return the result of *call*; when it raises, re-raise under ``on_error="raise"``, else record a failure.
+    """Return the result of *call*; when it raises, re-raise under ``OnError.RAISE``, else record a failure.
 
     :param call: The work to do.
-    :param on_error: ``"record"`` or ``"raise"``.
+    :param on_error: What to do when *call* raises.
     :param failures: The failures of the experiment, appended to when *call* raises.
     :param identities: The runs that fail when *call* raises; one failure is recorded for each.
     :returns: The result of *call*, or ``None`` when it raised and the failures were recorded.
-    :raises Exception: The error of *call*, under ``on_error="raise"``.
+    :raises Exception: The error of *call*, under ``OnError.RAISE``.
     """
     try:
         return call()
     except Exception as error:
-        if on_error == "raise":
+        if on_error is OnError.RAISE:
             raise
         for identity in identities:
             _record(failures, error, identity)
@@ -123,7 +120,7 @@ def _load_or_fit(
     identity: RunIdentity,
     call: Callable[[], RunResult] | None,
     store: RunStore | None,
-    on_error: str,
+    on_error: OnError,
     failures: list[RunFailure],
 ) -> RunResult | None:
     """Return the saved run with *identity*, else fit it with *call* and save it.
@@ -131,7 +128,7 @@ def _load_or_fit(
     :param identity: Identity of the run, before it is fitted.
     :param call: Fits the run; ``None`` for a stress-test run whose original run failed, which is recorded as skipped.
     :param store: Where saved runs are loaded from and new runs saved to, or ``None``.
-    :param on_error: ``"record"`` or ``"raise"``.
+    :param on_error: What to do when the run raises.
     :param failures: The failures of the experiment, appended to when the run fails or is skipped.
     :returns: The run, or ``None`` when it failed or was skipped.
     """
@@ -155,7 +152,7 @@ def _model_runs(
     tuning: Tuning | None,
     fit_run: Callable[..., RunResult],
     store: RunStore | None,
-    on_error: str,
+    on_error: OnError,
     failures: list[RunFailure],
 ) -> list[RunResult]:
     """Load or fit every run of *model*: each original run, then its stress tests with its best hyperparameters.
@@ -166,7 +163,7 @@ def _model_runs(
     :param tuning: The tuning of the original runs.
     :param fit_run: Fits ``(model, dataset, fold, tuning=...)`` into a run.
     :param store: Where saved runs are loaded from and new runs saved to, or ``None``.
-    :param on_error: ``"record"`` or ``"raise"``.
+    :param on_error: What to do when a run raises.
     :param failures: The failures of the experiment, appended to for every run that fails or is skipped.
     :returns: The runs that were loaded or fitted.
     """
@@ -251,17 +248,16 @@ def experiment(
     models: list[ModelSpec],
     dataset: Dataset | str | Sequence[Dataset | str],
     split_mode: str,
-    randomization_modes: list[str] | None = None,
+    randomization_modes: Sequence[RandomizationMode | str] | None = None,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
     tuning: Tuning | None = Tuning(),
     robustness_repeats: int = 0,
-    randomization_random_state: int | None = None,
     seed: int = 42,
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality | None = None,
     measure: str | None = None,
     wandb_project: str | None = None,
-    on_error: Literal["record", "raise"] = "record",
+    on_error: OnError | str = OnError.RECORD,
     n_jobs: int = 1,
     n_splits: int = 5,
     validation_ratio: float = 0.1,
@@ -270,23 +266,23 @@ def experiment(
 ) -> ExperimentResult:
     """Run the full experiment pipeline.
 
-    Raises ``InvalidInputError`` before the dataset is loaded if ``on_error`` is neither ``"record"`` nor ``"raise"``,
-    ``n_jobs`` is neither positive nor ``-1``, two models share a name, or *split_mode* cannot score a model (such as
-    a single-drug model under LDO), and ``ExperimentFailedError`` if ``on_error="record"`` and no run produced a
-    result.
+    Raises ``InvalidInputError`` before the dataset is loaded if ``n_jobs`` is neither positive nor ``-1``, two models
+    share a name, or *split_mode* cannot score a model (such as a single-drug model under LDO), and
+    ``ExperimentFailedError`` if ``on_error=OnError.RECORD`` and no run produced a result. An unknown *on_error* or
+    *randomization_modes* value raises ``ValueError`` with the valid options before the dataset is loaded.
 
     :param models: Named model specifications to evaluate.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
-    :param randomization_modes: Optional randomization modes (SVRC, SVCC, SVRD, SVCD).
+    :param randomization_modes: Optional randomization modes (SVRC, SVCC, SVRD, SVCD). The strings are converted to
+        ``RandomizationMode`` members.
     :param randomization_type: How to replace the view.
     :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
         dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
         hyperparameters found there.
     :param robustness_repeats: Robustness repeats per fold (0 = none).
-    :param randomization_random_state: Root seed for reproducible feature randomization; defaults to ``seed``.
-    :param seed: Root seed driving the splits, the HPO and randomization defaults, and every model fit.
+    :param seed: Root seed driving the splits, the HPO, feature randomization, and every model fit.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule passed to the splitter; ``None`` means ``CurveQuality.default()``.
@@ -295,8 +291,9 @@ def experiment(
         keeps the dataset's measure, which is ``LN_IC50`` unless it was set (``pEC50`` for a dataset without an
         ``LN_IC50`` layer).
     :param wandb_project: Weights & Biases project to log to; ``None`` disables tracking.
-    :param on_error: ``"record"`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
-        the result; ``"raise"`` re-raises the first error. ``KeyboardInterrupt`` always propagates.
+    :param on_error: ``OnError.RECORD`` (or the string ``"record"``) keeps going when a run raises, logs a warning and
+        stores a ``RunFailure`` on the result; ``OnError.RAISE`` (or ``"raise"``) re-raises the first error.
+        ``KeyboardInterrupt`` always propagates.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in
         every final fit; ``-1`` uses all CPUs. Results are identical for every value, and other models ignore it.
     :param n_splits: Number of CV folds the splitter makes; the k-fold splitters reject fewer than 2. LStO
@@ -313,14 +310,14 @@ def experiment(
         settings raises ``OutputDirectoryConflictError``.
     :returns: ExperimentResult grouping all model results, with the recorded failures.
     """
-    _check_arguments(models, split_mode, on_error, n_jobs)
+    on_error = OnError(on_error)
+    randomization_modes = [RandomizationMode(mode) for mode in (randomization_modes or ())]
+    _check_arguments(models, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
     if measure is not None:
         ds = ds.with_measure(measure)
     split_mode = canonical(split_mode)
     quality = quality or CurveQuality.default()
-    randomization_modes = randomization_modes or []
-    randomization_random_state = seed if randomization_random_state is None else randomization_random_state
 
     store = None
     if output_dir is not None:
@@ -332,9 +329,8 @@ def experiment(
             split_mode=split_mode,
             n_splits=n_splits,
             validation_ratio=validation_ratio,
-            randomization_modes=randomization_modes,
-            randomization_type=randomization_type,
-            randomization_random_state=randomization_random_state,
+            randomization_modes=[mode.value for mode in randomization_modes],
+            randomization_type=randomization_type.value,
             robustness_repeats=robustness_repeats,
             tuning=tuning.to_metadata(seed) if tuning else None,
             seed=seed,
@@ -356,9 +352,9 @@ def experiment(
             randomization,
             model,
             ds,
-            randomization_modes,
+            [mode.value for mode in randomization_modes],
             randomization_type=randomization_type,
-            random_state=randomization_random_state,
+            random_state=seed,
         )
         every_run = [_identity(model.name, ds.name, fold, None) for group in fold_groups for fold in group]
         randomized = _attempt(build, on_error, failures, every_run) or []

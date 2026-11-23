@@ -6,6 +6,16 @@ from collections.abc import Iterable
 from enum import StrEnum
 
 
+class OnError(StrEnum):
+    """What to do when a run raises an exception."""
+
+    RECORD = "record"
+    """Log a warning and store a ``RunFailure`` on the result, then continue with other runs."""
+
+    RAISE = "raise"
+    """Stop at the first error and re-raise it."""
+
+
 class Accelerator(StrEnum):
     """Whether a component runs on a torch accelerator, ordered from weakest to strongest.
 

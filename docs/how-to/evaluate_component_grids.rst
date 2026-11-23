@@ -188,7 +188,7 @@ The model below asks for a methylation view that the simulated dataset does not 
 
       The output directory also holds ``failures.json``; see `The failures file`_. If every run
       fails, nothing is saved but the failures are printed and the exit code is 1. There is no
-      command-line switch for ``on_error="raise"``.
+      command-line switch for ``on_error=OnError.RAISE``.
 
    .. tab-item:: Python
       :sync: python
@@ -215,13 +215,15 @@ The model below asks for a methylation view that the simulated dataset does not 
       the exception type and its message. If every run fails there is no result to return, and ``experiment`` raises
       ``ExperimentFailedError``, which carries the same records in its ``failures``.
 
-      Pass ``on_error="raise"`` to stop at the first error and see the traceback, which is
+      Pass ``on_error=OnError.RAISE`` (or the string ``"raise"``) to stop at the first error and see the traceback, which is
       useful while debugging a new model:
 
       .. code-block:: python
 
+         from drevalpy.types.enums import OnError
+
          try:
-             drevalpy.experiment(models, dataset, "LSO", tuning=None, on_error="raise")
+             drevalpy.experiment(models, dataset, "LSO", tuning=None, on_error=OnError.RAISE)
          except KeyError as error:
              print("raised:", error)
 

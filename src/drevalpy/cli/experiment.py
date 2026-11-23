@@ -9,7 +9,7 @@ from upath import UPath
 
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
-from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 
 from ._options import (
     DrugFeaturizerOption,
@@ -81,10 +81,6 @@ def experiment_cmd(
     randomization_type: Annotated[
         RandomizationType, typer.Option("--randomization-type", case_sensitive=False, help="How to replace the view.")
     ] = RandomizationType.PERMUTATION,
-    randomization_random_state: Annotated[
-        int | None,
-        typer.Option("--randomization-random-state", help="Root seed for feature randomization (default: --seed)."),
-    ] = None,
     robustness_repeats: Annotated[
         int, typer.Option("--robustness-repeats", help="Robustness repeats per fold (0 = none).")
     ] = 0,
@@ -114,10 +110,9 @@ def experiment_cmd(
         split_mode=split_mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,
-        randomization_modes=[mode.value for mode in randomization_mode] if randomization_mode else None,
+        randomization_modes=randomization_mode or (),
         randomization_type=randomization_type,
         seed=seed,
-        randomization_random_state=randomization_random_state,
         tuning=tuning,
         robustness_repeats=robustness_repeats,
         response_transformation=transformer,
@@ -127,6 +122,7 @@ def experiment_cmd(
         n_jobs=n_jobs,
         output_dir=output_dir,
         overwrite=overwrite,
+        on_error=OnError.RECORD,
     )
 
     typer.echo(f"Wrote experiment results to {UPath(output_dir)}")

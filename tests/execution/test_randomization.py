@@ -11,6 +11,7 @@ import pytest
 from drevalpy.data import synthetic
 from drevalpy.execution._randomization import randomization
 from drevalpy.models import ModelSpec
+from drevalpy.types.enums import RandomizationMode
 
 
 @dataclass
@@ -56,13 +57,24 @@ def _stub_model(*, samples: list[str] | None = None, drugs: list[str] | None = N
         ("SVCC", {"samples": ["a", "b", "c"]}, [["b", "c"], ["a", "c"], ["a", "b"]]),
         ("SVRD", {"drugs": ["fp", "smiles"]}, [["fp"], ["smiles"]]),
         ("SVCD", {"drugs": ["fp", "smiles"]}, [["smiles"], ["fp"]]),
-        ("NOPE", {"samples": ["expr"]}, []),
     ],
 )
 def test_modes_select_the_right_views(mode, model_kwargs, expected) -> None:
     dataset = _StubDataset()
     randomization(_stub_model(**model_kwargs), dataset, [mode])
     assert [views for views, _ in dataset.calls] == expected
+
+
+def test_enum_members_work() -> None:
+    dataset = _StubDataset()
+    randomization(_stub_model(samples=["expr", "mut"]), dataset, [RandomizationMode.SVRC])
+    assert [views for views, _ in dataset.calls] == [["expr"], ["mut"]]
+
+
+def test_an_unknown_mode_raises() -> None:
+    dataset = _StubDataset()
+    with pytest.raises(ValueError, match="'NOPE' is not a valid RandomizationMode"):
+        randomization(_stub_model(samples=["expr"]), dataset, ["NOPE"])
 
 
 def test_returns_one_tagged_dataset_per_test() -> None:

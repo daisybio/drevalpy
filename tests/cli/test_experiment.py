@@ -62,6 +62,8 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
 
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
+    from drevalpy.types.enums import OnError, RandomizationType
+
     expected = {key: value for key, value in worker.kwargs.items() if key != "models"}
     assert expected.pop("tuning") == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
     assert expected == {
@@ -69,9 +71,8 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "split_mode": "LPO",
         "n_splits": 5,
         "validation_ratio": 0.1,
-        "randomization_modes": None,
-        "randomization_type": "permutation",
-        "randomization_random_state": None,
+        "randomization_modes": (),
+        "randomization_type": RandomizationType.PERMUTATION,
         "robustness_repeats": 0,
         "seed": 42,
         "n_jobs": 1,
@@ -81,6 +82,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "wandb_project": None,
         "output_dir": output_dir,
         "overwrite": False,
+        "on_error": OnError.RECORD,
     }
 
 
@@ -98,7 +100,6 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
             id="repeated-randomization-modes",
         ),
         pytest.param(["--randomization-type", "invariant"], {"randomization_type": "invariant"}, id="rand-type"),
-        pytest.param(["--randomization-random-state", "17"], {"randomization_random_state": 17}, id="rand-state"),
         pytest.param(
             ["--hpo-metric", "Pearson", "--hpo-trials", "3", "--hpo-random-state", "7"],
             {"tuning": Tuning(metric="Pearson", n_trials=3, seed=7)},
@@ -108,7 +109,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         pytest.param(["--robustness-repeats", "4"], {"robustness_repeats": 4}, id="robustness"),
         pytest.param(
             ["--seed", "5"],
-            {"seed": 5, "randomization_random_state": None},
+            {"seed": 5},
             id="seed",
         ),
         pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),

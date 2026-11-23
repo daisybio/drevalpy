@@ -168,7 +168,7 @@ def randomization_dataset(
     from drevalpy.execution._randomization import randomization
     from drevalpy.models import ModelSpec
 
-    effective_modes = [mode.value for mode in modes] if modes else [RandomizationMode.SVRC.value]
+    effective_modes = modes if modes else [RandomizationMode.SVRC]
     model_spec = ModelSpec.from_name(model)
     ds = load(dataset)
     randomized = randomization(
