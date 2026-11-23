@@ -246,4 +246,6 @@ Run the tests as separate jobs
 jobs, write the shuffled folds with ``drevalpy robustness`` (or ``drevalpy.robustness`` in Python) and train each with
 ``drevalpy run``. To train the randomized datasets as separate jobs, write them with
 ``drevalpy randomization`` (or ``drevalpy.randomization`` in Python) and train each
-with ``run``. ``randomization`` accepts a registered dataset name or a file. :doc:`/how-to/run_folds_in_parallel` shows the steps.
+with ``run``. Pass ``--original`` the run file of the original run of the same model and fold to a stress-test
+run, so that it reuses that run's best hyperparameters as ``experiment`` does. ``randomization`` accepts a registered dataset name
+or a file. :doc:`/how-to/run_folds_in_parallel` shows the steps.

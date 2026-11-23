@@ -28,10 +28,10 @@ drevalpy.experiment / drevalpy.run / drevalpy.final_model
   │  RunStore.open writes <out>/metadata.json (experiment)
   │  split → robustness() / randomization() variants (experiment)
   ▼
-Per model, fold, and dataset variant (execution._runs.ExperimentRuns.add_model)
+Per model, fold, and dataset variant (experiment calls drevalpy.run for each)
   │  original Fold: train, val, test
   ▼
-execution._fit.fit  ← shared by every entry point
+drevalpy.run → execution._fit.fit  ← shared by every entry point
   │  prepare Fold: train (A), optional stopping (E), val (V), test
   │    train_val (A ∪ V) is derived from train and val
   │  capture run provenance and derive RunIdentity

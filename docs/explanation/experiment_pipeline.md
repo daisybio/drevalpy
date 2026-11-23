@@ -9,55 +9,76 @@ kernelspec:
   name: python3
 ---
 
-# How an experiment runs: from one call to a grid of runs
+# How an experiment runs: the pipeline, step by step
 
 `drevalpy.experiment` evaluates several models on all folds of one split mode, optionally with
-stress tests, and returns every run as one `ExperimentResult`. It owns little of the work
-itself. It checks its arguments, splits the dataset once, builds the stress-test variants, and
-then loads or fits one run per model, fold and variant, in an order that lets each stress-test
-run reuse the hyperparameters of its original run. This page follows that orchestration on a
-small synthetic dataset.
+stress tests, and returns every run as one `ExperimentResult`. Its body is the pipeline you
+would run as separate jobs on a cluster, in one process: each step is a public function with a
+command of the same name, and the steps pass their results to the next as values where the
+commands pass them as files. This page walks through the steps in the order `experiment` runs
+them, on a small synthetic dataset, and shows for each the Python call and the command.
 
 What one run does inside (preparing the fold, tuning, the final fit, scoring and saving) is the
 subject of {doc}`results_flow`. Why the split modes and baselines exist is the subject of
 {doc}`evaluation_design`, and how the fold's scopes are used during tuning is the subject of
-{doc}`training_lifecycle`.
+{doc}`training_lifecycle`. The recipe for running the steps as separate jobs is
+{doc}`/how-to/run_folds_in_parallel`.
 
-## The trajectory at a glance
+## The steps and the files between them
 
 ```text
-drevalpy.experiment(models, dataset, split_mode, ...)
-  │  1. check the arguments: names, n_jobs, split mode, on_error, randomization modes
-  │     resolve the models and then the dataset
-  │  2. with output_dir: RunStore.open(settings): start, resume, or refuse the directory
-  │  3. split(dataset, split_mode, ...) once: the same folds for every model
-  │  4. fold groups: [fold, *robustness(fold, robustness_repeats)] for each fold
-  ▼
-for each model
-  │  randomization(model, dataset, modes): the randomized datasets of this model's views
-  ▼
-  for each fold group
-     │  original run: original fold × original dataset, tuned with `tuning`
-     │  stress-test runs: every other fold × dataset pair, fitted with the original run's
-     │                    best hyperparameters and no tuning
-     │  each run: loaded from the store when saved, else fitted with fit(...) and saved
-  ▼
-store.finish(failures) ──► ExperimentResult(runs, failures)
+              curation curate ─► dataset.h5mu ◄─ load / synthetic / concat
+                                     │
+             describe ──► models.tsv (routes CPU/GPU jobs; not part of experiment)
+                                     │
+                      split ──► folds/fold_k.npz
+                                     │
+          robustness ──► rob/fold_k_repeat_r.npz
+          randomization (per model) ──► rand/<mode>__<view>.h5mu
+                                     │
+  run MODEL dataset fold_k          ──► runs/MODEL_k.npz      (tuned: original run)
+  run MODEL <variant> --original runs/MODEL_k.npz ──► runs/... (stress tests, not tuned)
+                                     │
+                aggregate runs/*.npz ──► experiment/
+                                     │
+                      report experiment/ ──► report/ (HTML)
+
+  experiment = everything between dataset.h5mu and experiment/, in one process
 ```
 
-## Step 1: Checks before any data is read
+The body of `experiment` calls `split`, `robustness`, then for each model `randomization`, `run`
+for each original run, `run(..., original=...)` for each stress-test run, and `aggregate`. A
+pipeline job runs one of those calls, so a pipeline and an experiment run the same functions and
+give the same runs. `tests/test_entry_points.py` checks this on the synthetic dataset, with
+tuning, for the Python calls and for the commands.
 
-The first part of `experiment` rejects arguments it cannot run with, before it loads a
-dataset that may be large or have to be downloaded. It looks up `on_error` and every
-randomization mode in their enums (`OnError`, `RandomizationMode`), so a typo raises a
-`ValueError`. It resolves each model, a model spec or a zoo name,
-and rejects two models with the same name, an unusable `n_jobs`, and a model the split mode
-cannot score. A single-drug model, for example, has no prediction for the unseen drugs of LDO.
-Only then does it load or concatenate the dataset.
+What `experiment` adds on top is what only one process needs: it checks its arguments before
+loading any data, runs the steps in an order that works, resumes from saved runs, and records
+failures instead of stopping. The last three sections describe those.
+
+## Step 1: The dataset
+
+Every step reads the dataset: a registered name (`drevalpy.load`), the simulated data
+(`drevalpy.synthetic`), several datasets joined (`drevalpy.concat`) or the output of curation.
+The commands write it to a `.h5mu` file that the other commands take in place of a name:
+
+```text
+drevalpy synthetic -o toy.h5mu
+```
+
+Before it loads anything, `experiment` rejects arguments it cannot run with, so that a typo
+does not cost the time of a large download. It looks up `on_error` and every randomization mode
+in their enums (`OnError`, `RandomizationMode`), so a typo raises a `ValueError`. It resolves
+each model, a model spec or a zoo name, and rejects two models with the same name, an unusable
+`n_jobs`, and a model the split mode cannot score. A single-drug model, for example, has no
+prediction for the unseen drugs of LDO.
 
 ```{code-cell} ipython3
+import tempfile
+
 import drevalpy
 from drevalpy import ModelSpec, Tuning
+from upath import UPath
 from drevalpy.errors import InvalidInputError
 
 dataset = drevalpy.synthetic()
@@ -77,13 +98,12 @@ for arguments in rejected:
 The dataset argument above is a name that does not exist. None of the three calls gets far
 enough to look it up.
 
-## Step 2: One split for every model
+## Step 2: Split
 
-`experiment` splits the dataset once, with the root `seed` as the random state, and every model
-trains and is scored on the same folds. Scores of different models on a fold are therefore
-scores on the same test pairs, which is what lets a report compare them fold by fold and
-normalize them against a baseline. The fold records how it was made, including the measure
-it was split on.
+`split` makes the folds once, with the root `seed` as the random state, and every model trains
+and is scored on the same folds. Scores of different models on a fold are therefore scores on
+the same test pairs, which is what lets a report compare them fold by fold and normalize them
+against a baseline. The fold records how it was made, including the measure it was split on.
 
 ```{code-cell} ipython3
 folds = drevalpy.split(dataset, "LSO", n_splits=2, seed=42)
@@ -92,14 +112,18 @@ print(len(folds), "folds")
 print({key: folds[0].metadata[key] for key in ("split_mode", "fold_index", "random_state", "measure")})
 ```
 
-## Step 3: The stress-test variants
+The command writes one file per fold, and every later command that takes a fold reads one of them:
+
+```text
+drevalpy split toy.h5mu LSO -n 2 -o folds        # writes folds/fold_0.npz and folds/fold_1.npz
+```
+
+## Step 3: Robustness
 
 A stress test changes the data a model sees and keeps everything else, so that the change in
 score can be put down to the change in data. There are two kinds, and they vary different
-things.
-
-A **robustness test** varies the fold. `robustness(fold, n)` returns `n` copies of a fold with
-the same training, validation and test pairs, each with its pairs in another order and its
+things. A **robustness test** varies the fold. `robustness(fold, n)` returns `n` copies of a fold
+with the same training, validation and test pairs, each with its pairs in another order and its
 `robustness_repeat` in the metadata. The repeat index is part of the run's identity and so of
 its derived seed, which changes the model's own randomness and the early-stopping holdout as
 well. `experiment` puts each original fold first in its **fold group**, followed by its copies.
@@ -111,11 +135,19 @@ print([copy.metadata["robustness_repeat"] for copy in copies])
 print("same test pairs:", all((copy.test.mask == folds[0].test.mask).all() for copy in copies))
 ```
 
-A **randomization test** varies the dataset. `randomization(model, dataset, modes)` returns
-one copy of the dataset per test, with a view permuted (or replaced, depending on
-`randomization_type`) and `randomization = (mode, view)` set. Which tests exist depends on
-the views the model reads, so `experiment` builds them per model. `NaiveMeanEffectsPredictor`
-reads no view, so it has no randomization test at all. A mode that has nothing to randomize for a model,
+The command takes one fold file and writes one file per copy:
+
+```text
+drevalpy robustness folds/fold_0.npz 2 -o rob    # writes rob/fold_0_repeat_0.npz and rob/fold_0_repeat_1.npz
+```
+
+## Step 4: Randomization
+
+A **randomization test** varies the dataset. `randomization(model, dataset, modes)` returns one
+copy of the dataset per test, with a view permuted (or replaced, depending on
+`randomization_type`) and `randomization = (mode, view)` set. Which tests exist depends on the
+views the model reads, so the datasets are built per model. `NaiveMeanEffectsPredictor` reads no
+view, so it has no randomization test at all. A mode that has nothing to randomize for a model,
 such as `SVCC` with a single sample view, is skipped with a warning.
 
 ```{code-cell} ipython3
@@ -128,26 +160,121 @@ for name in ("ElasticNet", "NaiveMeanEffectsPredictor"):
 
 The seed of each randomization test is derived from the root `seed`, the randomization type,
 the mode and the view, so the same experiment permutes the same way every time, and each test
-has its own seed.
+has its own seed. The command writes one dataset file per test:
 
-## Step 4: The grid of runs, and why the original run comes first
+```text
+drevalpy randomization ElasticNet toy.h5mu SVRC -o rand    # writes rand/SVRC__<view>.h5mu
+```
 
-For each model, `experiment` walks the fold groups. In each group the first pair, the original
-fold with the original dataset, is the **original run**. It is the only run that is tuned, with
-the `tuning` of the experiment. Every other pair of the group is a stress-test run: the original
-dataset on a robustness copy, or a randomized dataset on the original fold or on a copy. Each
-is fitted with the best hyperparameters of the original run and with tuning off.
+## Step 5: The original runs
+
+`run(model, dataset, fold)` trains one model on one fold and returns one run. The **original
+run** of a fold is the original dataset on the original fold. It is the only run that is tuned,
+with the `tuning` of the experiment. The model count, the fold count, the number of repeats and
+the randomization tests of each model multiply into the grid of runs; the original run is the
+first run of each fold group.
+
+```{code-cell} ipython3
+:tags: [remove-stderr]
+
+spec = ModelSpec.from_name("ElasticNet")
+tuning = Tuning(n_trials=2)
+originals = [drevalpy.run(spec, dataset, fold, tuning=tuning) for fold in folds]
+
+print([run.best_hyperparameters["predictor.elasticNet.alpha"] for run in originals])
+```
+
+The command writes the run to a file, which is what a stress-test job reads:
+
+```text
+drevalpy run ElasticNet toy.h5mu folds/fold_0.npz --tuning-trials 2 -o runs/ElasticNet_0.npz
+```
+
+## Step 6: The stress-test runs, and why the original run comes first
+
+Every other pair of a fold group is a stress-test run: the original dataset on a robustness
+copy, or a randomized dataset on the original fold or on a copy. `run(..., original=run)` fits it
+with the best hyperparameters of the original run and with tuning off.
 
 This is what makes a stress test measure the data and nothing else. If a stress-test run were
 tuned again, a changed score could come from the data or from a different configuration that
 the search happened to find. Reusing the original run's values removes the second explanation.
-It is also why the order matters: the original run must have finished before its stress-test
-runs start. When it failed, its stress-test runs are recorded as failures instead of being
-fitted (Step 5).
 
-The model count, the fold count, the number of repeats and the randomization tests of each
-model multiply. Below, `ElasticNet` has 2 folds × (1 + 1 repeat) × (1 + 1 randomization test) =
-8 runs, of which 2 are tuned. The baseline has no randomization test, so it has 4 runs.
+It is also the one ordering rule of the pipeline: a stress-test run needs the run, or the file,
+of its original run, so the original run of a model and fold must have finished before its
+stress tests start. `run` refuses `tuning` together with `original`, and an `original` that is
+not the original run of the same model and fold. A workflow manager gets the rule by making the
+stress-test jobs of a model and fold take the file of the original-run job as an input; in a
+Nextflow pipeline, the stress-test process takes the output channel of the original-run process
+of the same model and fold.
+
+```{code-cell} ipython3
+:tags: [remove-stderr]
+
+fold = folds[0]
+original = originals[0]
+randomized = drevalpy.randomization(spec, dataset, ["SVRC"])
+stress_runs = [
+    drevalpy.run(spec, variant, copy, tuning=None, original=original)
+    for copy in [fold, *drevalpy.robustness(fold, 1)]
+    for variant in [dataset, *randomized]
+    if not (copy is fold and variant is dataset)
+]
+
+for run in stress_runs:
+    print(run.robustness_repeat, run.randomization, run.best_hyperparameters == original.best_hyperparameters)
+```
+
+On the command line, `--original` names the file of the original run:
+
+```text
+drevalpy run ElasticNet toy.h5mu rob/fold_0_repeat_0.npz --original runs/ElasticNet_0.npz -o runs/ElasticNet_0_rob_0.npz
+drevalpy run ElasticNet rand/SVRC__gene_expression.h5mu folds/fold_0.npz --original runs/ElasticNet_0.npz -o runs/ElasticNet_0_rand_0.npz
+```
+
+## Step 7: Aggregate
+
+`aggregate(runs)` gathers runs, or the files of runs, into one `ExperimentResult`, grouped by
+model, with the folds in order whatever the order of the files. The summary table compares
+models on their original runs only. The stress-test runs are kept on the result for the plots
+that compare them with their originals.
+
+```{code-cell} ipython3
+gathered = drevalpy.aggregate([*originals, *stress_runs])
+
+print(len(gathered.models[0].runs), "runs")
+gathered.summary_table()[["RMSE", "Pearson"]]
+```
+
+The command takes every run file and writes the experiment directory:
+
+```text
+drevalpy aggregate runs/ElasticNet_0.npz runs/ElasticNet_0_rob_0.npz runs/ElasticNet_0_rand_0.npz -o experiment
+```
+
+## Step 8: Report
+
+`report(experiment, output_dir)` turns an experiment, or the directory that holds a saved one,
+into a MultiQC report; {doc}`results_flow` describes how it picks its plots. `experiment` does
+not write a report: it returns the experiment, and the report is a step of its own.
+
+```{code-cell} ipython3
+:tags: [remove-stderr]
+
+with tempfile.TemporaryDirectory() as directory:
+    drevalpy.report(gathered, directory)
+    print(sorted(path.name for path in UPath(directory).iterdir()))
+```
+
+```text
+drevalpy report experiment -o report
+```
+
+## All steps in one call
+
+Below, `experiment` runs every step above for two models. `ElasticNet` has 2 folds × (1 + 1
+repeat) × (1 + 1 randomization test) = 8 runs, of which 2 are tuned. The baseline has no
+randomization test, so it has 4 runs, and each of its runs is an original run.
 
 ```{code-cell} ipython3
 :tags: [remove-stderr]
@@ -179,23 +306,49 @@ pd.DataFrame(rows)
 ```
 
 Within a fold, every `ElasticNet` run has the alpha that the tuned original run found, and the
-two folds found different ones. The summary table compares models on their original runs only.
-The stress-test runs are kept on the result for the plots that compare them with their originals.
+two folds found different ones. The runs are those of the calls in Steps 5 to 7 for the first
+fold of `ElasticNet`, with the same predictions:
 
 ```{code-cell} ipython3
-result.summary_table()[["RMSE", "Pearson"]]
+import numpy as np
+
+experiment_runs = {
+    (run.robustness_repeat, run.randomization): run
+    for model in result.models
+    if model.model_name == "ElasticNet"
+    for run in model.select_runs(randomization="all", robustness="all")
+    if run.fold_index == 0
+}
+print(len(experiment_runs), "runs of fold 0")
+print(
+    all(
+        np.array_equal(run.predictions, experiment_runs[(run.robustness_repeat, run.randomization)].predictions)
+        for run in [original, *stress_runs]
+    )
+)
 ```
 
-## Step 5: What happens when a run fails
+## What `experiment` adds: the order
+
+`experiment` takes the order from the structure above, so the caller does not have to. For each
+model it builds the randomized datasets first, and then walks the fold groups. In a group it
+runs the original fold on the original dataset first, then the original fold on each randomized
+dataset, then each robustness copy on the original dataset and on each randomized dataset. Every
+stress-test run therefore starts after its original run has finished, and when that run failed,
+its stress-test runs are recorded as failures instead of being fitted.
+
+## What `experiment` adds: failures
 
 A run can fail for reasons that say nothing about the others: a model that predicts NaN for
 too many test pairs, a featurizer that cannot handle a fold's samples, a tuning budget in which
 every trial raised. With the default `on_error=OnError.RECORD`, `experiment` catches the error,
 logs a warning and stores a `RunFailure` with the run's identity and the error, then goes on
 with the next run. With `OnError.RAISE` it re-raises the first error instead, which is the
-setting for debugging a model. A `KeyboardInterrupt` always stops the experiment.
+setting for debugging a model. A `KeyboardInterrupt` always stops the experiment. A pipeline
+has no such rule: a failed job is reported by the workflow manager, and `aggregate` on the
+command line has no failures to record.
 
-Three kinds of failure follow from the structure of Steps 3 and 4:
+Three kinds of failure follow from the structure above:
 
 - A run that raises is one failure.
 - A stress-test run whose original run failed is not fitted. It is recorded as an
@@ -211,7 +364,7 @@ experiment had no failure:
 result.failures
 ```
 
-## Step 6: Saving as it goes, and resuming
+## What `experiment` adds: saving as it goes, and resuming
 
 With an `output_dir`, `experiment` opens a `RunStore` on it before it splits. The store writes
 `metadata.json` with the **settings** of the experiment: every argument that can change a
@@ -221,7 +374,8 @@ stress-test settings, the tuning and the seed. Each
 run is saved as soon as it finishes, and before a run is fitted, the store is asked whether it
 already holds it. A killed experiment therefore resumes where it stopped when it is called again
 with the same settings. A saved original run hands its best hyperparameters to its stress-test
-runs just as a freshly fitted one does.
+runs just as a freshly fitted one does. Separate jobs resume through their output files: a
+workflow manager does not run again a job whose file exists.
 
 The settings leave out what cannot change a result, such as `n_jobs`, `wandb_project` and
 `on_error`, and identify the dataset by its name and measure only, not by its content. Settings
@@ -234,9 +388,6 @@ run file is written safely.
 :tags: [remove-stderr]
 
 import json
-import tempfile
-
-from upath import UPath
 
 from drevalpy.errors import OutputDirectoryConflictError
 
@@ -252,6 +403,21 @@ with tempfile.TemporaryDirectory() as directory:
         drevalpy.experiment(["NaiveMeanEffectsPredictor"], dataset, "LSO", seed=7, **settings)
     except OutputDirectoryConflictError:
         print("Refused: the directory holds an experiment with another seed")
+```
+
+## What a pipeline adds: describe
+
+`describe(models)` is no step of an experiment. A pipeline uses it to route jobs: its rows say,
+for each model, whether it uses an accelerator (`none`, `optional` or `required`), so the
+workflow manager sends the jobs of those models to GPU nodes and the others to CPU nodes.
+
+```{code-cell} ipython3
+for row in drevalpy.describe(["NaiveMeanEffectsPredictor", "SimpleNeuralNetwork"]):
+    print(row["model"], row["accelerator"])
+```
+
+```text
+drevalpy describe NaiveMeanEffectsPredictor SimpleNeuralNetwork -o models.tsv
 ```
 
 ## What comes back
