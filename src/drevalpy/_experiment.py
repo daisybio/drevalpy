@@ -1,25 +1,28 @@
-"""Top-level pipeline orchestrating models x folds x randomization.
+"""Top-level pipeline: :func:`experiment` runs, in one process, the steps a pipeline runs as separate jobs.
 
-:func:`experiment` checks its arguments, splits the dataset once and hands every model to
-:class:`~drevalpy.execution._runs.ExperimentRuns`, which loads or fits its runs; how stress tests reuse
-the hyperparameters of their original run and how a saved run is resumed is written there. With an
-``output_dir``, the store compares the :func:`_settings` of the experiment with those the directory was
-started with; the dataset is identified by its name and measure only, not by its content.
+Its body is those steps in order, each the public function of the same name as a ``drevalpy`` command: ``split``,
+``robustness``, per model ``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test
+and ``aggregate``. :class:`~drevalpy._experiment_runs.ExperimentRuns` adds what only one process needs (resume,
+failures, the order of the runs); its docstring holds those design notes. ``describe`` is no step of an experiment,
+because a pipeline uses it only to route its jobs to CPU or GPU nodes. With an ``output_dir``, the store compares the
+:func:`_settings` of the experiment with those the directory was started with; the dataset is identified by its name
+and measure only, not by its content.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from itertools import islice, product
 from typing import TYPE_CHECKING, Any
 
+from drevalpy._experiment_runs import ExperimentRuns
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality, split
 from drevalpy.data._resolve import resolve_dataset
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._robustness import robustness
-from drevalpy.execution._runs import ExperimentRuns
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
@@ -174,12 +177,28 @@ def experiment(
             seed=seed,
         )
         store = RunStore.open(output_dir, settings, overwrite=overwrite)
+    # drevalpy split
     folds = split(ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, seed=seed, quality=quality)
+    # drevalpy robustness: each original fold, then its copies
+    groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
+    every_fold = [fold for group in groups for fold in group]
 
-    # Each original fold, then its robustness copies.
-    fold_groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
-    runs = ExperimentRuns(store, on_error, seed, response_transformation, wandb_project, n_jobs)
+    runs = ExperimentRuns(
+        store,
+        on_error,
+        seed=seed,
+        response_transformation=response_transformation,
+        wandb_project=wandb_project,
+        n_jobs=n_jobs,
+    )
     for model in model_specs:
-        randomized = runs.randomize(model, ds, randomization_modes, randomization_type, fold_groups)
-        runs.add_model(model, [ds, *randomized], fold_groups, tuning)
-    return runs.finish()
+        # drevalpy randomization
+        randomized = runs.randomization(model, ds, randomization_modes, randomization_type, every_fold)
+        for group in groups:
+            # drevalpy run: the original run, the only one tuned
+            original = runs.run(model, ds, group[0], tuning=tuning)
+            # drevalpy run --original: every other fold and dataset of the group, with the original's hyperparameters
+            for fold, variant in islice(product(group, [ds, *randomized]), 1, None):
+                runs.stress_test(model, variant, fold, original)
+    # drevalpy aggregate
+    return runs.aggregate()

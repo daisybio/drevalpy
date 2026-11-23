@@ -30,7 +30,8 @@ from tests.synthetic.results import DEFAULT_DATASET_NAME, make_run_result
 
 # the orchestrator lives in the private module; ``drevalpy.experiment`` is the re-exported function
 RUN_MODULE = importlib.import_module("drevalpy._experiment")
-RUNS_MODULE = importlib.import_module("drevalpy.execution._runs")
+RUNS_MODULE = importlib.import_module("drevalpy._experiment_runs")
+SINGLE_RUN_MODULE = importlib.import_module("drevalpy._run")
 RESOLVE_MODULE = importlib.import_module("drevalpy.data._resolve")
 
 
@@ -117,7 +118,7 @@ def dataset() -> _FakeDataset:
 @pytest.fixture
 def recorder(monkeypatch: pytest.MonkeyPatch) -> _SingleRecorder:
     stub = _SingleRecorder()
-    monkeypatch.setattr(RUNS_MODULE, "fit", stub)
+    monkeypatch.setattr(SINGLE_RUN_MODULE, "fit", stub)
     monkeypatch.setattr(RESOLVE_MODULE, "load", lambda name: _FakeDataset(name=name))
     _set_folds(monkeypatch, 2)
     return stub
@@ -848,8 +849,10 @@ class TestResume:
     @pytest.mark.slow
     def test_end_to_end_a_rerun_loads_every_run(self, synthetic_dataset, monkeypatch, tmp_path) -> None:
         fits: list[Any] = []
-        real_fit = RUNS_MODULE.fit
-        monkeypatch.setattr(RUNS_MODULE, "fit", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs))
+        real_fit = SINGLE_RUN_MODULE.fit
+        monkeypatch.setattr(
+            SINGLE_RUN_MODULE, "fit", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs)
+        )
 
         def run_experiment() -> ExperimentResult:
             return experiment(

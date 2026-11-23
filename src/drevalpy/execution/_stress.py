@@ -2,8 +2,8 @@
 
 A stress-test run (a randomized dataset or a robustness copy of the fold) is not tuned: it reuses the best
 hyperparameters of the original run of the same model on the same fold, so it differs from that run only in the data.
-:func:`stress_spec` is the one place that hand-off happens, for :func:`drevalpy.run` and for
-:class:`~drevalpy.execution._runs.ExperimentRuns`.
+:func:`stress_spec` is the one place that hand-off happens: :func:`drevalpy.run` calls it for ``original=``, and
+:func:`drevalpy.experiment` reaches it through ``run``.
 """
 
 from __future__ import annotations

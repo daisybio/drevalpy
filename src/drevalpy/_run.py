@@ -1,7 +1,8 @@
 """Train one model on one fold: ``drevalpy.run`` and the ``drevalpy run`` command.
 
 :func:`run` resolves its inputs and calls :func:`~drevalpy.execution._fit.fit`, the fit every entry point shares, so a
-fold and the same settings give the same ``RunResult`` from ``run`` as from ``drevalpy.experiment``.
+fold and the same settings give the same ``RunResult`` from ``run`` as from ``drevalpy.experiment``, which calls
+:func:`run` for each of its runs.
 """
 
 from __future__ import annotations
