@@ -61,8 +61,8 @@ def experiment_cmd(
         bool,
         typer.Option(
             "--overwrite",
-            help="Delete the drevalpy results in --output-dir first; needed when a run with other settings wrote "
-            "them. Other files in the directory are kept.",
+            help="Delete the drevalpy results in --output-dir first; needed when an experiment with other settings "
+            "wrote them. Other files in the directory are kept.",
         ),
     ] = False,
     hpo: Hpo = True,

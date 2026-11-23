@@ -266,7 +266,7 @@ def experiment(
     Raises ``InvalidInputError`` before the dataset is loaded if ``n_jobs`` is neither positive nor ``-1``, two models
     share a name, or *split_mode* cannot score a model (such as a single-drug model under LDO), and
     ``ExperimentFailedError`` if ``on_error=OnError.RECORD`` and no run produced a result. An unknown *on_error* or
-    *randomization_modes* value raises ``ValueError`` with the valid options before the dataset is loaded.
+    *randomization_modes* value raises ``ValueError`` before the dataset is loaded.
 
     :param models: The models to evaluate: model recipes, or zoo names or recipe strings of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one

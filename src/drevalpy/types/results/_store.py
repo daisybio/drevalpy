@@ -158,7 +158,8 @@ class RunStore:
         meta = _experiment_metadata(path)
         if meta is None and path.exists() and any(path.iterdir()):
             raise OutputDirectoryConflictError(
-                f"The output directory {path} holds files that no drevalpy run wrote. Choose an empty or new directory."
+                f"The output directory {path} holds files that no drevalpy experiment wrote. "
+                "Choose an empty or new directory."
             )
         if meta is not None and overwrite:
             logger.info("Deleting the experiment in %s, since overwrite was asked for", path)
@@ -166,7 +167,7 @@ class RunStore:
         elif meta is not None and any(entry.name not in (METADATA_FILE, FAILURES_FILE) for entry in path.iterdir()):
             if meta.get("settings") != settings:
                 raise OutputDirectoryConflictError(
-                    f"The output directory {path} holds results of a run with other settings. Pass --overwrite "
+                    f"The output directory {path} holds results of an experiment with other settings. Pass --overwrite "
                     "(overwrite=True in Python) to delete them, or choose another output directory."
                 )
             logger.info("Resuming the run in %s: runs that are already saved are loaded, not fitted", path)

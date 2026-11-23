@@ -84,7 +84,7 @@ class TestOpen:
         if metadata is not None:
             (directory / "metadata.json").write_text(metadata, encoding="utf-8")
 
-        with pytest.raises(OutputDirectoryConflictError, match="no drevalpy run wrote.*empty or new directory"):
+        with pytest.raises(OutputDirectoryConflictError, match="no drevalpy experiment wrote.*empty or new directory"):
             _open(directory, overwrite=overwrite)
         assert (directory / "notes.txt").read_text(encoding="utf-8") == "mine"
 

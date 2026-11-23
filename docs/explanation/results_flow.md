@@ -12,7 +12,8 @@ kernelspec:
 # How a run becomes results: from a fold to the report
 
 Once a model is ready to train on a fold (see {doc}`data_flow` and {doc}`training_lifecycle`), a lot
-still happens before numbers appear in a report. This page follows that second half of an
+still happens before numbers appear in a report. {doc}`experiment_pipeline` explains how
+`drevalpy.experiment` lays out its runs; this page follows one run through the second half of an
 experiment: preparing the fold, running tuning and final training through one shared function,
 saving each run safely to disk, aggregating scores, normalizing against a naive baseline, and
 selecting plots for the MultiQC report.
@@ -183,12 +184,9 @@ leaves a corrupt run file behind. Inside the `.npz` are the prediction and groun
 `sample_ids`, `drug_ids`, optional `trial_<i>_predictions`, and a JSON `_metadata` payload.
 
 Saving one file per run is what makes resuming work: if you re-run `drevalpy.experiment` with the same
-settings and output directory, any run already on disk is loaded instead of refitted.
-
-Stress-test runs (randomization and robustness repeats) skip hyperparameter tuning altogether.
-Because ordinary folds run first, each stress-test run simply reuses the best hyperparameters found
-by the ordinary run on the same fold. If the ordinary run failed, its stress-test runs are recorded
-as failures as well.
+settings and output directory, any run already on disk is loaded instead of refitted. Which settings
+count, and how stress-test runs take the hyperparameters of their original run, is explained in
+{doc}`experiment_pipeline`.
 
 ```{code-cell} ipython3
 import tempfile
