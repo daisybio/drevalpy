@@ -62,7 +62,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
 
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
-    from drevalpy.types.enums import OnError, RandomizationType
+    from drevalpy.types.enums import RandomizationType
 
     expected = {key: value for key, value in worker.kwargs.items() if key != "models"}
     assert expected.pop("tuning") == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
@@ -82,7 +82,6 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "wandb_project": None,
         "output_dir": output_dir,
         "overwrite": False,
-        "on_error": OnError.RECORD,
     }
 
 

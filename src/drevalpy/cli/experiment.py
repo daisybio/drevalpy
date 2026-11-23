@@ -9,7 +9,7 @@ from upath import UPath
 
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
-from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
+from drevalpy.types.enums import RandomizationMode, RandomizationType
 
 from ._options import (
     DrugFeaturizerOption,
@@ -122,7 +122,6 @@ def experiment_cmd(
         n_jobs=n_jobs,
         output_dir=output_dir,
         overwrite=overwrite,
-        on_error=OnError.RECORD,
     )
 
     typer.echo(f"Wrote experiment results to {UPath(output_dir)}")

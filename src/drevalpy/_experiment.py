@@ -248,7 +248,7 @@ def experiment(
     models: list[ModelSpec],
     dataset: Dataset | str | Sequence[Dataset | str],
     split_mode: str,
-    randomization_modes: Sequence[RandomizationMode | str] | None = None,
+    randomization_modes: Sequence[RandomizationMode | str] = (),
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
     tuning: Tuning | None = Tuning(),
     robustness_repeats: int = 0,
@@ -311,7 +311,7 @@ def experiment(
     :returns: ExperimentResult grouping all model results, with the recorded failures.
     """
     on_error = OnError(on_error)
-    randomization_modes = [RandomizationMode(mode) for mode in (randomization_modes or ())]
+    randomization_modes = [RandomizationMode(mode) for mode in randomization_modes]
     _check_arguments(models, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
     if measure is not None:
@@ -329,8 +329,8 @@ def experiment(
             split_mode=split_mode,
             n_splits=n_splits,
             validation_ratio=validation_ratio,
-            randomization_modes=[mode.value for mode in randomization_modes],
-            randomization_type=randomization_type.value,
+            randomization_modes=randomization_modes,
+            randomization_type=randomization_type,
             robustness_repeats=robustness_repeats,
             tuning=tuning.to_metadata(seed) if tuning else None,
             seed=seed,
@@ -352,7 +352,7 @@ def experiment(
             randomization,
             model,
             ds,
-            [mode.value for mode in randomization_modes],
+            randomization_modes,
             randomization_type=randomization_type,
             random_state=seed,
         )

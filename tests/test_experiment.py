@@ -247,9 +247,8 @@ class TestFanOut:
 
         assert [ds.tag for ds in recorder.datasets] == ["original", "random_0", "random_1"]
 
-    @pytest.mark.parametrize("modes", [[], None])
-    def test_no_randomization_mode_adds_nothing(self, recorder, dataset, modes) -> None:
-        _run("A", dataset, randomization_modes=modes)
+    def test_no_randomization_mode_adds_nothing(self, recorder, dataset) -> None:
+        _run("A", dataset, randomization_modes=[])
 
         assert len(recorder.calls) == 2
 
