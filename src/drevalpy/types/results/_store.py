@@ -14,6 +14,10 @@ instead of fitting it again. A directory with runs and other settings (or none, 
 writes) is refused unless ``overwrite`` deletes it. ``overwrite`` deletes only the files of this layout, so a
 directory that holds files but no ``metadata.json`` of an experiment is always refused. Failures are not saved
 per run, so a resumed experiment retries them; :meth:`RunStore.finish` writes ``failures.json`` once, at the end.
+
+``experiment`` resumes as a workflow manager's cache (Nextflow's ``-resume``) does for separate jobs:
+``store.load(identity) or store.save(run(...))`` loads a run that is saved, else fits and saves it. A store opened
+without a directory loads nothing and saves nothing.
 """
 
 from __future__ import annotations
@@ -130,10 +134,10 @@ def read_metadata(directory: Path) -> dict[str, Any]:
 class RunStore:
     """An experiment directory that ``experiment`` saves each run into when it finishes and loads finished runs from."""
 
-    def __init__(self, directory: Path, settings: dict[str, Any]) -> None:
+    def __init__(self, directory: Path | None, settings: dict[str, Any]) -> None:
         """Wrap a directory that :meth:`open` checked; use :meth:`open` instead.
 
-        :param directory: Experiment directory.
+        :param directory: Experiment directory, or ``None`` for a store that loads and saves nothing.
         :param settings: JSON experiment settings, with the model names under ``settings["models"]``.
         """
         self._directory = directory
@@ -142,10 +146,10 @@ class RunStore:
         self._model_directories = unique_safe_filenames(self._models)
 
     @classmethod
-    def open(cls, directory: str | Path, settings: dict[str, Any], *, overwrite: bool) -> RunStore:
+    def open(cls, directory: str | Path | None, settings: dict[str, Any], *, overwrite: bool) -> RunStore:
         """Open an experiment directory: start it when it holds no runs, resume it when it is the same experiment.
 
-        :param directory: Output directory of the experiment.
+        :param directory: Output directory of the experiment, or ``None`` for a store that saves nothing.
         :param settings: JSON settings that decide the results of the experiment, with ``"models"`` a list of objects
             that each have a ``"name"``; recorded in ``metadata.json`` and compared with the recorded ones as they are.
         :param overwrite: Delete the experiment in the directory first: its ``metadata.json``, ``failures.json`` and
@@ -154,6 +158,8 @@ class RunStore:
         :raises OutputDirectoryConflictError: If the directory holds files but no experiment (whatever *overwrite*
             is), or, unless *overwrite* is set, runs and other settings than *settings*.
         """
+        if directory is None:
+            return cls(None, settings)
         path = Path(directory)
         meta = _experiment_metadata(path)
         if meta is None and path.exists() and any(path.iterdir()):
@@ -176,40 +182,48 @@ class RunStore:
         store.finish(())
         return store
 
-    def _file(self, identity: RunIdentity) -> Path:
+    def _file(self, identity: RunIdentity) -> Path | None:
+        if self._directory is None:
+            return None
         return self._directory / self._model_directories[identity.model_name] / run_filename(identity)
 
     def load(self, identity: RunIdentity) -> RunResult | None:
         """Read the saved run with *identity*'s checkpoint key.
 
         :param identity: Identity of the run about to be fitted; its provenance is ignored.
-        :returns: The saved run, or ``None`` when it is not on disk.
+        :returns: The saved run, or ``None`` when it is not on disk or the store has no directory.
         """
         path = self._file(identity)
-        if not path.exists():
+        if path is None or not path.exists():
             return None
         logger.debug("Loading the saved run %s", path)
         return RunResult.load(path)
 
-    def save(self, run: RunResult) -> None:
+    def save(self, run: RunResult) -> RunResult:
         """Write one finished run; it is renamed into place only when it is complete, so a kill leaves no broken file.
 
         :param run: The run, of one of the models in the settings.
+        :returns: *run*, so that ``store.load(identity) or store.save(run(...))`` is the run either way.
         """
         path = self._file(run.identity)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(f"{path.name}.partial")
-        run.save(partial)
-        partial.replace(path)
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(f"{path.name}.partial")
+            run.save(partial)
+            partial.replace(path)
+        return run
 
     def finish(self, failures: Sequence[RunFailure]) -> None:
         """Write ``metadata.json`` with the settings, and ``failures.json`` with *failures* (removed when empty).
 
-        :param failures: The failures of the run; may be every run of it.
+        A store without a directory writes nothing.
+
+        :param failures: The failures of the experiment; may be every run of it.
         """
-        write_metadata(
-            self._directory, models=self._models, normalized_by=None, failures=failures, settings=self._settings
-        )
+        if self._directory is not None:
+            write_metadata(
+                self._directory, models=self._models, normalized_by=None, failures=failures, settings=self._settings
+            )
 
 
 def _experiment_metadata(directory: Path) -> dict[str, Any] | None:

@@ -1,4 +1,4 @@
-"""Tests for the experiment layout and the ``RunStore`` that ``run`` saves each run into."""
+"""Tests for the experiment layout and the ``RunStore`` that ``experiment`` saves each run into."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from tests.synthetic import make_run_failure, make_run_result
 SETTINGS = {"models": [{"name": "ElasticNet"}, {"name": "pca[gene_expression]:fingerprints:ridge"}], "seed": 42}
 
 
-def _open(directory: UPath, settings: dict | None = None, *, overwrite: bool = False) -> RunStore:
+def _open(directory: UPath | None, settings: dict | None = None, *, overwrite: bool = False) -> RunStore:
     return RunStore.open(directory, SETTINGS if settings is None else settings, overwrite=overwrite)
 
 
@@ -114,7 +114,6 @@ class TestOpen:
 
         store = _open(directory, {**SETTINGS, "seed": 1}, overwrite=True)
 
-        assert store.load(make_run_result().identity) is None
         assert sorted(entry.name for entry in directory.iterdir()) == ["metadata.json", "notes.txt", "plots"]
         assert json.loads((directory / "metadata.json").read_text(encoding="utf-8"))["settings"]["seed"] == 1
 
@@ -129,7 +128,7 @@ class TestRuns:
 
         for run in runs:
             assert store.load(run.identity) is None
-            store.save(run)
+            assert store.save(run) is run
         store.finish([failure])
 
         loaded = store.load(runs[1].identity)
@@ -143,6 +142,17 @@ class TestRuns:
             [runs[2].identity.run_key],
         ]
         assert experiment.failures == (failure,)
+
+    def test_a_store_without_a_directory_loads_and_writes_nothing(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        store = _open(None)
+        run = make_run_result()
+
+        assert store.save(run) is run
+        store.finish([make_run_failure("ElasticNet", 1)])
+
+        assert store.load(run.identity) is None
+        assert list(UPath(tmp_path).iterdir()) == []
 
     def test_finish_removes_a_stale_failures_file_and_keeps_the_settings(self, tmp_path) -> None:
         directory = UPath(tmp_path) / "results"

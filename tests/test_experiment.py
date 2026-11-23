@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from drevalpy import Tuning, experiment, run, split, synthetic
+from drevalpy.data import CurveQuality
 from drevalpy.errors import InvalidInputError, OutputDirectoryConflictError
 from drevalpy.evaluation import Metric
 from drevalpy.models import ModelSpec
@@ -30,7 +31,6 @@ from tests.synthetic.results import DEFAULT_DATASET_NAME, make_run_result
 
 # the orchestrator lives in the private module; ``drevalpy.experiment`` is the re-exported function
 RUN_MODULE = importlib.import_module("drevalpy._experiment")
-RUNS_MODULE = importlib.import_module("drevalpy._experiment_runs")
 SINGLE_RUN_MODULE = importlib.import_module("drevalpy._run")
 RESOLVE_MODULE = importlib.import_module("drevalpy.data._resolve")
 
@@ -149,7 +149,7 @@ def _set_randomizations(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
             copies.append(copy)
         return copies
 
-    monkeypatch.setattr(RUNS_MODULE, "randomization", fake_randomization)
+    monkeypatch.setattr(RUN_MODULE, "randomization", fake_randomization)
 
 
 def _spy_randomization(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -159,7 +159,7 @@ def _spy_randomization(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         seen.append({"model": model.name, "modes": modes, **kwargs})
         return []
 
-    monkeypatch.setattr(RUNS_MODULE, "randomization", spy)
+    monkeypatch.setattr(RUN_MODULE, "randomization", spy)
     return seen
 
 
@@ -167,7 +167,7 @@ def _broken_randomization(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(*args, **kwargs):
         raise KeyError("no such view")
 
-    monkeypatch.setattr(RUNS_MODULE, "randomization", broken)
+    monkeypatch.setattr(RUN_MODULE, "randomization", broken)
 
 
 def _run(models: Any, data: Any, **kwargs: Any) -> ExperimentResult:
@@ -289,9 +289,9 @@ class TestFanOut:
         _set_folds(monkeypatch, 3)
         _set_randomizations(monkeypatch, 1)
         calls: list[str] = []
-        inner = RUNS_MODULE.randomization
+        inner = RUN_MODULE.randomization
         monkeypatch.setattr(
-            RUNS_MODULE, "randomization", lambda model, *a, **k: calls.append(model.name) or inner(model, *a, **k)
+            RUN_MODULE, "randomization", lambda model, *a, **k: calls.append(model.name) or inner(model, *a, **k)
         )
 
         _run([_stub_model("A"), _stub_model("B")], dataset, randomization_modes=["SVRC"])
@@ -389,7 +389,7 @@ class TestForwardedArguments:
         assert [kwargs["n_jobs"] for _, kwargs in recorder.calls] == [4] * 3
 
     def test_the_split_mode_and_quality_rule_reach_split(self, recorder, dataset, monkeypatch) -> None:
-        rule = object()
+        rule = CurveQuality.off()
         split_calls: list[Any] = []
         _set_folds(monkeypatch, 1, split_calls)
 
