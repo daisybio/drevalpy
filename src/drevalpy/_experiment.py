@@ -2,14 +2,14 @@
 
 Stress tests do not tune: every randomized dataset and every robustness fold is fitted with the
 best hyperparameters of the original dataset on the original fold of the same index, so a stress
-run differs from its original run only in the data. A robustness fold follows its original fold
-in the fold list, and the original dataset comes first among the datasets, so that run has always
+run differs from its original run only in the data. The loop runs the original fold before its
+robustness copies, and the original dataset before its randomizations, so the original has always
 finished before its variants start; when it failed, the variants are recorded as failures.
 
 With an ``output_dir``, every run is saved through a :class:`~drevalpy.types.results._store.RunStore` as soon as
-it finishes, and a run that is already saved is loaded instead of fitted, so a killed run resumes where it
+it finishes, and a run that is already saved is loaded instead of fitted, so a killed experiment resumes where it
 stopped. A loaded original run hands its best hyperparameters to its variants as a fitted one does. The store
-compares the :func:`_settings` of the run with those the directory was started with; the dataset is identified
+compares the :func:`_settings` of the experiment with those the directory was started with; the dataset is identified
 by its name and measure only, not by its content.
 """
 
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
@@ -57,125 +56,61 @@ def _validate_models(models: list[ModelSpec]) -> None:
         raise InvalidInputError("Model names must be unique within an experiment")
 
 
-@dataclass
-class _Outcomes:
-    """The runs that finished and the failures that were recorded, under one error policy.
+def _attempt(
+    call: Callable[[], _T],
+    on_error: str,
+    *,
+    model_name: str,
+    folds: Sequence[Fold],
+    failures: list[RunFailure],
+    dataset_name: str,
+    randomized: tuple[str, str] | None = None,
+) -> _T | None:
+    """Return the result of *call*; on failure record one failure per fold unless ``on_error`` is ``"raise"``.
 
-    With a *store*, every run is looked up in it before it is fitted and saved to it when it finishes.
+    :param call: The callable to execute.
+    :param on_error: ``"record"`` to log and record failures, ``"raise"`` to re-raise.
+    :param model_name: Name of the model, for the failure records.
+    :param folds: Folds to record a failure for when *call* raises.
+    :param failures: List to append failures to.
+    :param dataset_name: Name of the dataset, for the run identity.
+    :param randomized: Randomization of the dataset, if any.
+    :returns: The result of *call*, or ``None`` when it raised and ``on_error`` is ``"record"``.
+    :raises Exception: Any exception from *call* when ``on_error`` is ``"raise"``.
     """
-
-    on_error: str
-    dataset_name: str
-    store: RunStore | None = None
-    runs: list[RunResult] = field(default_factory=list)
-    failures: list[RunFailure] = field(default_factory=list)
-    #: Best hyperparameters of each original run, by model name and fold index, for its stress-test runs.
-    best_hyperparameters: dict[tuple[str, int], Mapping[str, Any]] = field(default_factory=dict)
-
-    def attempt(
-        self,
-        call: Callable[[], _T],
-        *,
-        model_name: str,
-        folds: Sequence[Fold],
-        randomized: tuple[str, str] | None = None,
-    ) -> _T | None:
-        """Return the result of *call*; on failure record one failure per fold unless ``on_error`` is ``"raise"``."""
-        try:
-            return call()
-        except Exception as error:
-            if self.on_error == "raise":
-                raise
-            for fold in folds:
-                self.record(error, model_name=model_name, fold=fold, randomized=randomized)
-            return None
-
-    def fit_folds(
-        self, fit: Callable[..., RunResult], model_name: str, datasets: Sequence[Dataset], folds: Sequence[Fold]
-    ) -> None:
-        """Fit *model_name* on every fold of every dataset (original first, then its randomizations).
-
-        :param fit: The fit of the model.
-        :param model_name: Name of the model, for the failure records.
-        :param datasets: The original dataset, then its randomized copies.
-        :param folds: Original folds, each followed by its robustness copies.
-        """
+    try:
+        return call()
+    except Exception as error:
+        if on_error == "raise":
+            raise
         for fold in folds:
-            for run_ds in datasets:
-                self.fit_run(fit, model_name, run_ds, fold)
+            _record_failure(error, model_name, fold, dataset_name, randomized, failures)
+        return None
 
-    def fit_run(self, fit: Callable[..., RunResult], model_name: str, run_ds: Dataset, fold: Fold) -> None:
-        """Load or fit one run: tune an original run and keep its values, or reuse them for a stress-test run.
 
-        The original dataset on an original fold is tuned; every other run (a randomized dataset, or a robustness
-        copy of a fold) reuses the best hyperparameters of the original run of its fold.
-        """
-        identity = self.identity(model_name, fold, run_ds.randomization)
-        original = run_ds.randomization is None and "robustness_repeat" not in fold.metadata
-        key = (model_name, identity.fold_index)
-        result = self.store.load(identity) if self.store is not None else None
-        if result is None and not original and key not in self.best_hyperparameters:
-            error = OriginalRunFailedError(
-                f"the original run of fold {identity.fold_index} failed, so this stress-test run was skipped"
-            )
-            self.record(error, model_name=model_name, fold=fold, randomized=run_ds.randomization)
-        elif result is None:
-            hyperparameters = None if original else self.best_hyperparameters[key]
-            result = self._fit_new(fit, model_name, run_ds, fold, hyperparameters)
-        if result is not None:
-            self.runs.append(result)
-            if original:
-                self.best_hyperparameters[key] = result.best_hyperparameters
+def _record_failure(
+    error: Exception,
+    model_name: str,
+    fold: Fold,
+    dataset_name: str,
+    randomized: tuple[str, str] | None,
+    failures: list[RunFailure],
+) -> None:
+    """Store and log a failure of the run on *fold*.
 
-    def _fit_new(
-        self,
-        fit: Callable[..., RunResult],
-        model_name: str,
-        run_ds: Dataset,
-        fold: Fold,
-        hyperparameters: Mapping[str, Any] | None,
-    ) -> RunResult | None:
-        """Fit a run that is not saved yet, and save it when it finishes."""
-        result = self.attempt(
-            partial(fit, run_ds, fold, hyperparameters=hyperparameters),
-            model_name=model_name,
-            folds=[fold],
-            randomized=run_ds.randomization,
-        )
-        if result is not None and self.store is not None:
-            self.store.save(result)
-        return result
-
-    def result(self) -> ExperimentResult:
-        """Return the experiment of the finished runs, after recording the failures in the store.
-
-        :returns: The runs and failures as one experiment.
-        :raises ExperimentFailedError: If there are failures and no run finished.
-        """
-        if self.store is not None:
-            self.store.finish(self.failures)
-        if self.failures and not self.runs:
-            raise ExperimentFailedError(self.failures)
-        return ExperimentResult(self.runs, self.failures)
-
-    def identity(self, model_name: str, fold: Fold, randomized: tuple[str, str] | None) -> RunIdentity:
-        """Return the identity of *model_name*'s run on *fold*, before it is fitted (so without provenance)."""
-        return RunIdentity.from_fold(
-            model_name, self.dataset_name, canonical(fold.metadata.get("split_mode", "")), fold.metadata, randomized
-        )
-
-    def record(
-        self,
-        error: Exception,
-        *,
-        model_name: str,
-        fold: Fold,
-        randomized: tuple[str, str] | None = None,
-    ) -> None:
-        """Store and log a failure of the run on *fold*."""
-        failure = RunFailure.from_exception(error, self.identity(model_name, fold, randomized))
-        logger.warning("Run failed, continuing: %s", escape(str(failure)))
-        self.failures.append(failure)
+    :param error: The exception the run raised.
+    :param model_name: Name of the model.
+    :param fold: The fold the run was on.
+    :param dataset_name: Name of the dataset.
+    :param randomized: Randomization of the dataset, if any.
+    :param failures: List to append the failure to.
+    """
+    identity = RunIdentity.from_fold(
+        model_name, dataset_name, canonical(fold.metadata.get("split_mode", "")), fold.metadata, randomized
+    )
+    failure = RunFailure.from_exception(error, identity)
+    logger.warning("Run failed, continuing: %s", escape(str(failure)))
+    failures.append(failure)
 
 
 def _settings(
@@ -185,13 +120,13 @@ def _settings(
     quality: CurveQuality,
     **arguments: Any,
 ) -> dict[str, Any]:
-    r"""Return the arguments of ``run`` that decide its results, as the JSON that ``metadata.json`` records.
+    r"""Return the arguments of ``experiment`` that decide its results, as the JSON that ``metadata.json`` records.
 
     :param models: The models, recorded by name, configuration and hyperparameters.
     :param dataset: The dataset, recorded by its name and measure only.
     :param response_transformation: Recorded by its class name and ``get_params``.
     :param quality: Recorded by ``to_metadata``.
-    :param \**arguments: The other result-deciding arguments of ``run``, with their defaults resolved.
+    :param \**arguments: The other result-deciding arguments of ``experiment``, with their defaults resolved.
     :returns: Plain JSON values; a value without a JSON form is recorded as its ``str``.
     """
     transformation = None
@@ -281,11 +216,11 @@ def experiment(
     :param overwrite: Delete the experiment in *output_dir* first (its ``metadata.json``, ``failures.json`` and model
         directories; other files stay) and start again. Without it, an *output_dir* that holds runs made with other
         settings raises ``OutputDirectoryConflictError``.
-    :returns: ExperimentResult grouping all model results, with the recorded failures. If ``on_error="record"``
-        and no run produced a result, ``ExperimentFailedError`` is raised instead.
+    :returns: ExperimentResult grouping all model results, with the recorded failures.
     :raises InvalidInputError: If ``on_error`` is neither ``"record"`` nor ``"raise"``, or ``n_jobs`` is neither
         positive nor ``-1``. A model that *split_mode* cannot score, such as a single-drug model under LDO, raises
         ``InvalidInputError`` from ``check_mode_supported`` before the dataset is loaded.
+    :raises ExperimentFailedError: If ``on_error="record"`` and no run produced a result.
     """
     check_n_jobs(n_jobs)
     if on_error not in ("record", "raise"):
@@ -326,10 +261,8 @@ def experiment(
         ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality
     )
 
-    if robustness_repeats > 0:
-        folds = [s for fold in folds for s in [fold, *robustness(fold, robustness_repeats)]]
-
-    outcomes = _Outcomes(on_error, ds.name, store)
+    runs: list[RunResult] = []
+    failures: list[RunFailure] = []
 
     fit = partial(
         _fit_fold,
@@ -351,8 +284,53 @@ def experiment(
             randomization_type=randomization_type,
             random_state=randomization_random_state,
         )
-        randomized = outcomes.attempt(build, model_name=model.name, folds=folds) or []
-        fit_model = partial(fit, model, response_transformation=response_transformation)
-        outcomes.fit_folds(fit_model, model.name, [ds, *randomized], folds)
+        randomized = (
+            _attempt(build, on_error, model_name=model.name, folds=folds, failures=failures, dataset_name=ds.name) or []
+        )
 
-    return outcomes.result()
+        for fold in folds:
+            best: Mapping[str, Any] | None = None
+            for variant in [fold, *robustness(fold, robustness_repeats)]:
+                for run_ds in [ds, *randomized]:
+                    original = variant is fold and run_ds is ds
+                    identity = RunIdentity.from_fold(
+                        model.name, ds.name, split_mode, variant.metadata, run_ds.randomization
+                    )
+                    result = store.load(identity) if store is not None else None
+                    if result is None and not original and best is None:
+                        error = OriginalRunFailedError(
+                            f"the original run of fold {identity.fold_index} failed, so this stress-test run was skipped"
+                        )
+                        _record_failure(error, model.name, variant, ds.name, run_ds.randomization, failures)
+                        continue
+                    if result is None:
+                        hyperparameters = None if original else best
+                        fit_model = partial(
+                            fit,
+                            model,
+                            run_ds,
+                            variant,
+                            response_transformation=response_transformation,
+                            hyperparameters=hyperparameters,
+                        )
+                        result = _attempt(
+                            fit_model,
+                            on_error,
+                            model_name=model.name,
+                            folds=[variant],
+                            failures=failures,
+                            dataset_name=ds.name,
+                            randomized=run_ds.randomization,
+                        )
+                        if result is not None and store is not None:
+                            store.save(result)
+                    if result is not None:
+                        runs.append(result)
+                        if original:
+                            best = result.best_hyperparameters
+
+    if store is not None:
+        store.finish(failures)
+    if failures and not runs:
+        raise ExperimentFailedError(failures)
+    return ExperimentResult(runs, failures)
