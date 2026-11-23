@@ -604,6 +604,20 @@ class TestFailures:
         assert [(f.identity.fold_index, f.error_type) for f in result.failures] == [(0, "KeyError"), (1, "KeyError")]
         assert len(result.models[0].runs) == 2
 
+    def test_a_randomization_that_fails_is_recorded_for_every_robustness_fold_too(
+        self, recorder, dataset, monkeypatch
+    ) -> None:
+        _broken_randomization(monkeypatch)
+
+        result = _run("A", dataset, randomization_modes=["SVRC"], robustness_repeats=1)
+
+        assert [(f.identity.fold_index, f.identity.robustness_repeat) for f in result.failures] == [
+            (0, None),
+            (0, 0),
+            (1, None),
+            (1, 0),
+        ]
+
     def test_every_run_failing_raises_with_the_failures(self, recorder, dataset) -> None:
         recorder.fail_when = lambda model, ds, fold: True
 
