@@ -245,6 +245,7 @@ def experiment(
     models: Sequence[ModelSpec | str],
     dataset: Dataset | str | Sequence[Dataset | str],
     split_mode: str,
+    *,
     randomization_modes: Sequence[RandomizationMode | str] = (),
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
     tuning: Tuning | None = Tuning(),
@@ -267,12 +268,12 @@ def experiment(
     ``ExperimentFailedError`` if ``on_error=OnError.RECORD`` and no run produced a result. An unknown *on_error* or
     *randomization_modes* value raises ``ValueError`` with the valid options before the dataset is loaded.
 
-    :param models: Named model specifications or zoo names / recipe strings to evaluate.
+    :param models: The models to evaluate: model recipes, or zoo names or recipe strings of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
-    :param randomization_modes: Optional randomization modes (SVRC, SVCC, SVRD, SVCD). The strings are converted to
-        ``RandomizationMode`` members.
+    :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
+        ``RandomizationMode``.
     :param randomization_type: How to replace the view.
     :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
         dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
@@ -283,8 +284,8 @@ def experiment(
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule passed to the splitter; ``None`` means ``CurveQuality.default()``.
     :param wandb_project: Weights & Biases project to log to; ``None`` disables tracking.
-    :param on_error: ``OnError.RECORD`` (or the string ``"record"``) keeps going when a run raises, logs a warning and
-        stores a ``RunFailure`` on the result; ``OnError.RAISE`` (or ``"raise"``) re-raises the first error.
+    :param on_error: ``OnError.RECORD`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
+        the result; ``OnError.RAISE`` re-raises the first error. A string is looked up as an ``OnError``.
         ``KeyboardInterrupt`` always propagates.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in
         every final fit; ``-1`` uses all CPUs. Results are identical for every value, and other models ignore it.
@@ -293,10 +294,10 @@ def experiment(
     :param validation_ratio: Fraction of each fold's training groups the splitter holds out for validation, which
         tuning scores on and models that stop early watch; such a model needs at least two validation groups.
     :param output_dir: Directory to save the results in, laid out as :doc:`/reference/results` describes. Each run
-        is saved as soon as it finishes, and a run that is already saved there by a run with the same settings (every
-        argument that can change a result; the dataset by its name and measure) is loaded instead of fitted, so a
-        killed run resumes. Failures are saved only at the end, and a resumed run retries them. ``None`` saves
-        nothing. A directory that holds files but no drevalpy experiment raises ``OutputDirectoryConflictError``.
+        is saved as soon as it finishes, and a run that an experiment with the same settings (every argument that can
+        change a result; the dataset by its name and measure) already saved there is loaded instead of fitted, so a
+        killed experiment resumes. Failures are saved only at the end, and a resumed experiment retries them. ``None``
+        saves nothing. A directory that holds files but no drevalpy experiment raises ``OutputDirectoryConflictError``.
     :param overwrite: Delete the experiment in *output_dir* first (its ``metadata.json``, ``failures.json`` and model
         directories; other files stay) and start again. Without it, an *output_dir* that holds runs made with other
         settings raises ``OutputDirectoryConflictError``.
@@ -304,7 +305,7 @@ def experiment(
     """
     on_error = OnError(on_error)
     randomization_modes = [RandomizationMode(mode) for mode in randomization_modes]
-    model_specs = [resolve_model(m) for m in models]
+    model_specs = [resolve_model(model) for model in models]
     _check_arguments(model_specs, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
     split_mode = canonical(split_mode)
@@ -323,7 +324,7 @@ def experiment(
             randomization_modes=randomization_modes,
             randomization_type=randomization_type,
             robustness_repeats=robustness_repeats,
-            tuning=tuning.to_metadata(seed) if tuning else None,
+            tuning=None if tuning is None else tuning.to_metadata(seed),
             seed=seed,
         )
         store = RunStore.open(output_dir, settings, overwrite=overwrite)

@@ -42,22 +42,24 @@ def run_cmd(
     """Train a model on one fold, predict on test set, and save results."""
     from drevalpy._run import run as run_fold
     from drevalpy.data import load
+    from drevalpy.models import ModelSpec
     from drevalpy.registry.splitter import canonical
     from drevalpy.types import Fold
 
+    model_spec = ModelSpec.from_name(model)
+    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     transformer = get_response_transformation(response_transformation.value)
     ds = load(dataset)
     if measure is not None:
         ds = ds.with_measure(measure)
     loaded = Fold.load(fold)
     loaded.metadata["split_mode"] = canonical(loaded.metadata.get("split_mode", split_mode))
-    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
 
     out = UPath(output)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     result = run_fold(
-        model,
+        model_spec,
         ds,
         loaded,
         tuning=tuning,

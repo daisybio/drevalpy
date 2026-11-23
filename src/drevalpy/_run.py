@@ -1,10 +1,7 @@
-"""Single model + single fold execution unit.
+"""Train one model on one fold: ``drevalpy.run`` and the ``drevalpy run`` command.
 
-:func:`run` is the one path from a model, a dataset and a fold to a ``RunResult``:
-``drevalpy.run`` and ``drevalpy run`` both use it. It fits and predicts through
-:func:`~drevalpy.execution._fit.fit`, which applies the normalization-reference rule
-(``NaiveMeanEffectsPredictor`` trains without the response transformation), so a fold and the same
-settings give the same ``RunResult`` whichever entry point ran them.
+:func:`run` resolves its inputs and calls :func:`~drevalpy.execution._fit.fit`, the fit every entry point shares, so a
+fold and the same settings give the same ``RunResult`` from ``run`` as from ``drevalpy.experiment``.
 """
 
 from __future__ import annotations
@@ -38,15 +35,14 @@ def run(
 ) -> RunResult:
     """Train a single model on a single fold and predict on the test set.
 
-    :param model: Model recipe or zoo name / recipe string.
+    :param model: Model recipe, or the zoo name or recipe string of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
         response measure (its ``measure`` metadata) trains and scores on that measure.
     :param fold: The fold to train, tune and test on.
-    :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters without tuning.
+    :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation prototype (any sklearn-compatible
         transformer); a clone is fitted per scope and the caller's instance is left untouched. The normalization
-        reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response, as in
-        :func:`drevalpy.experiment`.
+        reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param seed: Root seed; every HPO run and final fit is seeded from it and the execution identity.
     :param wandb_project: Weights & Biases project to log the trials and the final fit to; ``None`` disables
         tracking.

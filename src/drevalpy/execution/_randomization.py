@@ -28,7 +28,7 @@ def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) ->
     """Return the views each ``(mode, view)`` randomization test replaces.
 
     :param model_spec: Model whose featurizers define the available views.
-    :param modes: Mode codes.
+    :param modes: The modes.
     :returns: Views to randomize, by ``(mode, view)``.
     """
     views_of = {side: root.views() for side, root in model_spec.config.featurizers().items()}
@@ -59,8 +59,8 @@ def randomization(
 
     :param model_spec: Model class whose config defines available views.
     :param dataset: Original dataset to randomize.
-    :param randomization_mode: Randomization modes (e.g. [RandomizationMode.SVRC, RandomizationMode.SVRD] or
-        ["SVRC", "SVRD"]). Unknown values raise ``ValueError``.
+    :param randomization_mode: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
+        ``ValueError`` for an unknown one.
     :param randomization_type: How to replace the view.
     :param random_state: Seed for reproducibility.
     :returns: List of randomized datasets.

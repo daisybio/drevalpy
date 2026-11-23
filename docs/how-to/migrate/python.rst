@@ -192,7 +192,7 @@ Map the ``drug_response_experiment`` parameters
        (:doc:`/how-to/extend/write_splitter`).
 
 New parameters that 1.x did not have: ``seed`` (default ``42``),
-``tuning`` (a ``Tuning`` value or ``None``), ``randomization_random_state`` and
+``tuning`` (a ``Tuning`` value or ``None``) and
 ``validation_ratio`` (default ``0.1``, the share 1.x held out for validation).
 
 Save and read the results

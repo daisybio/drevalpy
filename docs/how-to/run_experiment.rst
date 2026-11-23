@@ -179,7 +179,7 @@ Choose the response measure
 The models train on one response measure and are scored on it. The default is ``LN_IC50``, as
 in 1.x; a dataset without an ``LN_IC50`` layer trains on the pEC50 it holds in ``X``. Any other
 measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a layer of your own dataset. ``--measure`` on the command line and
-``measure=`` in Python choose it.
+``dataset.with_measure(...)`` in Python choose it.
 
 .. tab-set::
    :sync-group: interface

@@ -12,10 +12,10 @@ from upath import UPath
 
 from drevalpy import Tuning
 from drevalpy.cli.main import app
-from drevalpy.data import CurveQuality
+from drevalpy.data import CurveQuality, synthetic
 from drevalpy.errors import InvalidInputError
-from drevalpy.evaluation import Metric
 from drevalpy.models import Combinations, SkippedCombination
+from drevalpy.types.enums import RandomizationType
 from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
 from tests.synthetic import make_run_failure
@@ -62,11 +62,10 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
 
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
-    from drevalpy.types.enums import RandomizationType
-
-    expected = {key: value for key, value in worker.kwargs.items() if key != "models" and key != "dataset"}
-    assert expected.pop("tuning") == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
-    assert expected == {
+    forwarded = {key: value for key, value in worker.kwargs.items() if key != "models"}
+    assert forwarded.pop("tuning") == Tuning()
+    assert forwarded == {
+        "dataset": ["TOYv1"],
         "split_mode": "LPO",
         "n_splits": 5,
         "validation_ratio": 0.1,
@@ -81,8 +80,6 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "output_dir": output_dir,
         "overwrite": False,
     }
-    # dataset is now a list or Dataset object, not just ["TOYv1"]
-    assert "dataset" in worker.kwargs
 
 
 @pytest.mark.parametrize(
@@ -122,14 +119,14 @@ def test_option_forwarding(worker: Recorder, tmp_path: UPath, args: list[str], e
     assert {key: worker.kwargs[key] for key in expected} == expected
 
 
-def test_measure_option_sets_dataset_measure(worker: Recorder, tmp_path: UPath) -> None:
-    _invoke(tmp_path, "--measure", "LN_IC50")
+def test_the_measure_option_sets_the_measure_of_the_dataset(
+    worker: Recorder, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("drevalpy.data._resolve.load", lambda name: synthetic())
 
-    from drevalpy.types.data.dataset import Dataset
+    _invoke(tmp_path, "--measure", "pEC50")
 
-    dataset = worker.kwargs["dataset"]
-    assert isinstance(dataset, Dataset)
-    assert dataset.measure == "LN_IC50"
+    assert worker.kwargs["dataset"].measure == "pEC50"
 
 
 @pytest.mark.parametrize(

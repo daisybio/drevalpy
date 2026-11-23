@@ -96,16 +96,14 @@ class TestRunAndSingle:
         expected = [layer[sample_index[s], drug_index[d]] for s, d in zip(run.sample_ids, run.drug_ids, strict=True)]
         np.testing.assert_allclose(run.ground_truth, expected)
 
-    def test_single_takes_the_measure_of_the_fold(self, dataset: Dataset) -> None:
+    def test_single_trains_on_the_measure_the_fold_was_split_on(self, dataset: Dataset) -> None:
         fold = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")[0]
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
 
         result = drevalpy.run(spec, dataset, fold, tuning=None)
 
         assert result.measure == "AUC"
-        # run auto-adopts the fold's measure even when the dataset has a different one
-        result_ln = drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None)
-        assert result_ln.measure == "AUC"
+        assert drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None).measure == "AUC"
 
     def test_results_of_different_measures_do_not_mix(self, dataset: Dataset) -> None:
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")

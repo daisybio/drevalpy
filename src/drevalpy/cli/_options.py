@@ -15,13 +15,13 @@ import typer
 
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation
+from drevalpy.models.tuning import Tuning
 
 from ._summary import normalize_group_by
 
 if TYPE_CHECKING:
     from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
-    from drevalpy.models.tuning import Tuning
 
 
 ModelsArgument = Annotated[
@@ -154,8 +154,6 @@ def tuning_from_cli(
     :returns: The tuning, or ``None`` for ``--no-hpo``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
         trial.
     """
-    from drevalpy.models.tuning import Tuning
-
     return Tuning(metric=metric, n_trials=trials, seed=random_state) if hpo else None
 
 

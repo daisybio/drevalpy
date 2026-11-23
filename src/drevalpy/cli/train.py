@@ -58,15 +58,17 @@ def train_cmd(
     from drevalpy import __version__
     from drevalpy._train import train
     from drevalpy.data import load
+    from drevalpy.models import ModelSpec
 
+    spec = ModelSpec.from_name(model)
+    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     transformer = get_response_transformation(response_transformation.value)
     quality = quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change)
     data = load(dataset)
     if measure is not None:
         data = data.with_measure(measure)
-    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     fitted = train(
-        model,
+        spec,
         data,
         tuning=tuning,
         response_transformation=transformer,
@@ -84,7 +86,7 @@ def train_cmd(
         "measure": fitted.measure,
         "seed": seed,
         "response_transformation": response_transformation.value,
-        "tuning": tuning.to_metadata(seed) if tuning else None,
+        "tuning": None if tuning is None else tuning.to_metadata(seed),
         "drevalpy_version": __version__,
     }
     (out / METADATA_FILE).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")

@@ -68,8 +68,8 @@ def train(
     the checkpoint.
 
     :param model: Model recipe, or the zoo name or recipe string of one.
-    :param dataset: Dataset, or the name / path of one to load, or a sequence of them to concatenate.
-    :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters without tuning.
+    :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
+    :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule a pair must pass to be used; ``None`` means
@@ -82,7 +82,7 @@ def train(
     check_n_jobs(n_jobs)
     spec = resolve_model(model)
     data = resolve_dataset(dataset)
-    model, _ = fit(
+    fitted, _ = fit(
         spec,
         data,
         _holdout_fold(data, quality, seed),
@@ -91,4 +91,4 @@ def train(
         response_transformation=response_transformation,
         n_jobs=n_jobs,
     )
-    return model
+    return fitted

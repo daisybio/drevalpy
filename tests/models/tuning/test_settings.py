@@ -1,4 +1,6 @@
-"""Tests for the Tuning dataclass."""
+"""The ``Tuning`` value: its defaults, its checks and the JSON it records."""
+
+from __future__ import annotations
 
 import pytest
 
@@ -7,55 +9,23 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
 
 
-def test_tuning_defaults():
-    """The defaults are RMSE, 16 trials, and no explicit sampler seed."""
-    t = Tuning()
-    assert t.metric == Metric.RMSE
-    assert t.n_trials == 16
-    assert t.seed is None
+def test_the_defaults_search_16_trials_on_rmse_with_the_root_seed() -> None:
+    assert Tuning() == Tuning(Metric.RMSE, n_trials=16, seed=None)
+    assert Tuning().sampler_seed(42) == 42
 
 
-def test_tuning_with_custom_values():
-    """Explicit values override the defaults."""
-    t = Tuning(metric=Metric.PEARSON, n_trials=8, seed=42)
-    assert t.metric == Metric.PEARSON
-    assert t.n_trials == 8
-    assert t.seed == 42
-
-
-def test_n_trials_below_1_raises():
-    """n_trials must be at least 1."""
+@pytest.mark.parametrize("n_trials", [0, -1])
+def test_fewer_than_one_trial_is_rejected(n_trials: int) -> None:
     with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
-        Tuning(n_trials=0)
-
-    with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
-        Tuning(n_trials=-1)
+        Tuning(n_trials=n_trials)
 
 
-def test_metric_lookup_by_string():
-    """A string metric name is looked up as a Metric enum value."""
-    t = Tuning(metric="Pearson")
-    assert t.metric == Metric.PEARSON
-    assert isinstance(t.metric, Metric)
-
-
-def test_unknown_metric_raises():
-    """An unknown metric name raises ValueError from the enum lookup."""
+def test_a_metric_name_is_looked_up_and_an_unknown_one_is_rejected() -> None:
+    assert Tuning(metric="Pearson").metric is Metric.PEARSON
     with pytest.raises(ValueError, match="Unknown metric 'NoSuchMetric'"):
         Tuning(metric="NoSuchMetric")
 
 
-def test_sampler_seed_returns_seed_or_root():
-    """sampler_seed returns the explicit seed, or the root when seed is None."""
-    assert Tuning(seed=7).sampler_seed(42) == 7
-    assert Tuning(seed=None).sampler_seed(42) == 42
-
-
-def test_to_metadata():
-    """to_metadata returns a dict with metric name, n_trials and resolved seed."""
-    t = Tuning(metric=Metric.MAE, n_trials=10, seed=5)
-    assert t.to_metadata(root=100) == {"metric": "MAE", "n_trials": 10, "seed": 5}
-
-    # When seed is None, it uses the root
-    t_no_seed = Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
-    assert t_no_seed.to_metadata(root=42) == {"metric": "RMSE", "n_trials": 16, "seed": 42}
+def test_the_metadata_records_the_resolved_sampler_seed() -> None:
+    assert Tuning(Metric.MAE, n_trials=10, seed=5).to_metadata(100) == {"metric": "MAE", "n_trials": 10, "seed": 5}
+    assert Tuning().to_metadata(42) == {"metric": "RMSE", "n_trials": 16, "seed": 42}

@@ -32,7 +32,7 @@ def _tune(spec: ModelSpec, *, tuning: Tuning | None = Tuning(), fold_index: int 
         synthetic_model_dataset_gene_expression_fingerprints(),
         Fold(scope, scope, scope, metadata={"fold_index": fold_index}),
         tuning=tuning,
-        sampler_seed=42,
+        seed=42,
         **kwargs,
     )
 

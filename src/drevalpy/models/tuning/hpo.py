@@ -50,7 +50,7 @@ def hpam_tune(
     fold: Fold,
     *,
     tuning: Tuning | None,
-    sampler_seed: int,
+    seed: int,
     response_transformation: ResponseTransformer | None = None,
     wandb_project: str | None = None,
     wandb_base_config: Mapping[str, Any] | None = None,
@@ -65,7 +65,7 @@ def hpam_tune(
     :param dataset: Full dataset with all features.
     :param fold: Prepared fold with training, validation, and optional stopping masks.
     :param tuning: The search; ``None`` returns the recipe's values without Optuna.
-    :param sampler_seed: Seed for the Optuna sampler, as :meth:`Tuning.sampler_seed` resolves it.
+    :param seed: Root seed of the run, which :meth:`Tuning.sampler_seed` turns into the seed of the Optuna sampler.
     :param response_transformation: Optional unfitted response transformation, cloned for every trial.
     :param wandb_project: W&B project to log one run per trial to; ``None`` disables tracking.
     :param wandb_base_config: Base W&B config; each trial's drawn hyperparameters are added to it.
@@ -117,6 +117,7 @@ def hpam_tune(
         target = metrics.get(tuning.metric, float("nan"))
         return target if np.isfinite(target) else float("nan")
 
+    sampler_seed = tuning.sampler_seed(seed)
     study = _run_study(objective, metric=tuning.metric, n_trials=tuning.n_trials, sampler_seed=sampler_seed)
     _report_trial_failures(study, failures)
     return _best_params(study, spec), trials
@@ -130,7 +131,7 @@ def _run_study(
     :param objective: Function Optuna calls once per trial; it returns the score.
     :param metric: Validation metric to optimize.
     :param n_trials: Number of Optuna trials.
-    :param sampler_seed: Seed for the Optuna sampler, as :meth:`Tuning.sampler_seed` resolves it.
+    :param sampler_seed: Seed for the Optuna sampler.
     :returns: Completed Optuna study.
     """
     import optuna

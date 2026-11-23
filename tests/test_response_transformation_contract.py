@@ -78,13 +78,12 @@ def _drug_means(dataset, scope) -> dict[str, float]:
 
 
 def _tune(dataset, fold: Fold, transformation, n_trials: int):
-
     return hpam_tune(
         ModelSpec.from_name("ElasticNet"),
         dataset,
         fold,
         tuning=Tuning(metric=Metric.RMSE, n_trials=n_trials, seed=0),
-        sampler_seed=0,
+        seed=0,
         response_transformation=transformation,
     )
 

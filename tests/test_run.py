@@ -308,8 +308,7 @@ class TestHyperparameterTuning:
         assert seen["fold"].stopping is None
         np.testing.assert_array_equal(seen["fold"].train.mask, folds[0].train.mask)
         np.testing.assert_array_equal(seen["fold"].val.mask, folds[0].val.mask)
-        assert (seen["tuning"].metric, seen["tuning"].n_trials) == (Metric.RMSE, 3)
-        assert seen["sampler_seed"] == 11
+        assert (seen["tuning"], seen["seed"]) == (Tuning(Metric.RMSE, n_trials=3, seed=11), 42)
 
     def test_given_hyperparameters_are_fitted_without_tuning(self, synthetic_dataset, folds, stub_model, tuner) -> None:
         spec_with_hparams = stub_model.recipe.with_hyperparameters(
@@ -456,7 +455,7 @@ class TestSeeding:
         sampler_states: list[int] = []
 
         def fake_tune(spec, dataset, fold, **kwargs: Any):
-            sampler_states.append(kwargs["sampler_seed"])
+            sampler_states.append(kwargs["tuning"].sampler_seed(kwargs["seed"]))
             return {"predictor.elasticNet.alpha": 0.2}, []
 
         monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)

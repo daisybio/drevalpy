@@ -227,8 +227,8 @@ space raises. Fixed constructor values that are not tuned go under ``options``.
 Tuning
 ------
 
-With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy.experiment`` and
-``drevalpy.run`` draw each trial from the model's space with an Optuna ``TPESampler``.
+With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy train`` and their Python
+functions draw each trial from the model's space with an Optuna ``TPESampler``.
 
 .. list-table::
    :header-rows: 1
@@ -246,8 +246,8 @@ With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy.exper
    * - ``tuning=Tuning(seed=...)`` / ``--hpo-random-state``
      - the run seed
      - Seed of the sampler
-   * - ``tuning=None`` / ``--no-hpo``
-     - on
-     - ``tuning=None`` / ``--no-hpo`` fits with the defaults
+   * - ``tuning`` / ``--hpo/--no-hpo``
+     - ``Tuning()``, tuning on
+     - ``tuning=None`` / ``--no-hpo`` fits the recipe's own values
 
 The values found are stored in each run's ``best_hyperparameters``; see :doc:`results`.

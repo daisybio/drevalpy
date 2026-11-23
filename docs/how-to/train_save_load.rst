@@ -75,7 +75,7 @@ predictions are in the units of the response.
 
          (456,)
 
-      ``train`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``), ``measure``,
+      ``train`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``),
       ``seed`` and ``tuning`` (a ``Tuning`` value with the metric, number of trials and optional seed,
       or ``None`` to turn tuning off). The sections below explain ``save`` and ``load``.
 

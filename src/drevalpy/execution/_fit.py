@@ -65,7 +65,7 @@ def fit(
     :param spec: Named, unfitted model recipe.
     :param dataset: Full dataset with all features.
     :param fold: Original fold before any early-stopping holdout.
-    :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters.
+    :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param seed: Root seed from which the fit seed is derived.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The
         normalization reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
@@ -84,7 +84,7 @@ def fit(
         dataset,
         fold,
         mode,
-        hpo=tuning.to_metadata(seed) if tuning else None,
+        hpo=None if tuning is None else tuning.to_metadata(seed),
         seed=seed,
     )
     identity = RunIdentity.from_fold(spec.name, dataset.name, mode, metadata, dataset.randomization)
@@ -103,7 +103,7 @@ def fit(
         dataset,
         fold,
         tuning=tuning,
-        sampler_seed=tuning.sampler_seed(seed) if tuning else seed,
+        seed=seed,
         response_transformation=response_transformation,
         wandb_project=wandb_project,
         wandb_base_config=base_config,

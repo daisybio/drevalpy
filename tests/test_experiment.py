@@ -23,6 +23,7 @@ from drevalpy.evaluation import Metric
 from drevalpy.models import ModelSpec
 from drevalpy.models.response_transformation import get_response_transformation
 from drevalpy.types import Fold, SelectionMask
+from drevalpy.types.enums import OnError
 from drevalpy.types.results import ExperimentResult
 from drevalpy.types.results.failure import ExperimentFailedError
 from tests.synthetic.results import DEFAULT_DATASET_NAME, make_run_result
@@ -458,7 +459,6 @@ class TestForwardedArguments:
         assert [entry["random_state"] for entry in seen] == [5, 7]
         _, kwargs = recorder.calls[0]
         assert kwargs["seed"] == 5
-        # With tuning=None (the default from _run), there is no tuning object
         assert kwargs["tuning"] is None
 
     @pytest.mark.parametrize("n_jobs", [0, -3])
@@ -473,8 +473,6 @@ class TestModeSupport:
     def test_a_single_drug_model_under_ldo_is_rejected_before_the_dataset_is_split(
         self, recorder, dataset, monkeypatch
     ) -> None:
-        from drevalpy.types.enums import OnError
-
         monkeypatch.setattr(RUN_MODULE, "split", lambda *args, **kwargs: pytest.fail("split must not be called"))
         models = [_stub_model("A"), ModelSpec.from_name("SingleDrugElasticNet")]
 
@@ -656,35 +654,20 @@ class TestFailures:
         assert [f.identity.fold_index for f in caught.value.failures] == [0, 1]
 
     def test_on_error_raise_reraises_the_first_error(self, recorder, dataset, monkeypatch) -> None:
-        from drevalpy.types.enums import OnError
-
         _set_folds(monkeypatch, 3)
         recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
         recorder.error = ValueError("first")
 
         with pytest.raises(ValueError, match="first"):
-            _run("A", dataset, on_error=OnError.RAISE)
+            _run("A", dataset, on_error="raise")
 
         assert len(recorder.calls) == 2
 
     def test_on_error_raise_also_reraises_a_randomization_error(self, recorder, dataset, monkeypatch) -> None:
-        from drevalpy.types.enums import OnError
-
         _broken_randomization(monkeypatch)
 
         with pytest.raises(KeyError):
             _run("A", dataset, randomization_modes=["SVRC"], on_error=OnError.RAISE)
-
-    def test_string_forms_of_on_error_work(self, recorder, dataset, monkeypatch) -> None:
-        _set_folds(monkeypatch, 2)
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
-        recorder.error = ValueError("boom")
-
-        result = _run("A", dataset, on_error="record")
-        assert len(result.failures) == 1
-
-        with pytest.raises(ValueError, match="boom"):
-            _run("A", dataset, on_error="raise")
 
     def test_a_keyboard_interrupt_propagates(self, recorder, dataset) -> None:
         recorder.fail_when = lambda model, ds, fold: True
@@ -731,8 +714,6 @@ class TestResume:
         )
 
     def test_a_second_run_with_the_same_settings_fits_nothing(self, recorder, dataset, monkeypatch, tmp_path) -> None:
-        from drevalpy.types.enums import OnError
-
         _set_randomizations(monkeypatch, 1)
         first = self._stress_run(dataset, tmp_path)
         recorder.calls.clear()
@@ -750,8 +731,6 @@ class TestResume:
     def test_after_a_kill_a_rerun_fits_only_the_missing_runs(
         self, recorder, dataset, monkeypatch, tmp_path, error: BaseException
     ) -> None:
-        from drevalpy.types.enums import OnError
-
         _set_randomizations(monkeypatch, 1)
         recorder.fail_when = lambda model, ds, fold: len(recorder.calls) == 3
         recorder.error = error

@@ -65,13 +65,14 @@ def test_modes_select_the_right_views(mode, model_kwargs, expected) -> None:
     assert [views for views, _ in dataset.calls] == expected
 
 
-def test_enum_members_work() -> None:
+@pytest.mark.parametrize("mode", [RandomizationMode.SVRC, "SVRC"])
+def test_a_mode_is_a_member_or_its_name(mode: RandomizationMode | str) -> None:
     dataset = _StubDataset()
-    randomization(_stub_model(samples=["expr", "mut"]), dataset, [RandomizationMode.SVRC])
+    randomization(_stub_model(samples=["expr", "mut"]), dataset, [mode])
     assert [views for views, _ in dataset.calls] == [["expr"], ["mut"]]
 
 
-def test_an_unknown_mode_raises() -> None:
+def test_an_unknown_mode_is_rejected() -> None:
     dataset = _StubDataset()
     with pytest.raises(ValueError, match="'NOPE' is not a valid RandomizationMode"):
         randomization(_stub_model(samples=["expr"]), dataset, ["NOPE"])

@@ -103,14 +103,14 @@ def experiment_cmd(
 
     transformer = get_response_transformation(response_transformation.value)
     model_specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
-    group_dataset = resolve_group_by_dataset(group_by, dataset)
     tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
-    resolved_dataset = dataset if group_dataset is None else group_dataset
+    group_dataset = resolve_group_by_dataset(group_by, dataset)
+    data = dataset if group_dataset is None else group_dataset
     if measure is not None:
-        resolved_dataset = resolve_dataset(resolved_dataset).with_measure(measure)
+        data = resolve_dataset(data).with_measure(measure)
     result = experiment(
         models=model_specs,
-        dataset=resolved_dataset,
+        dataset=data,
         split_mode=split_mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,

@@ -12,7 +12,7 @@ from drevalpy import models
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.models import ModelSpec
 from drevalpy.models._combinations import Combinations, SkippedCombination, combinations
-from drevalpy.models.spec import UnknownModelError
+from drevalpy.models.spec import UnknownModelError, resolve_model
 from drevalpy.models.zoo import get_zoo_config
 from drevalpy.registry.featurizer import get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
@@ -307,16 +307,12 @@ def test_licenses_list_the_code_then_the_artifacts_without_repeats() -> None:
 
 
 def test_resolve_model_returns_a_spec_as_is() -> None:
-    from drevalpy.models.spec import resolve_model
-
     spec = ModelSpec.from_name("ElasticNet")
 
     assert resolve_model(spec) is spec
 
 
 def test_resolve_model_resolves_a_string_with_from_name() -> None:
-    from drevalpy.models.spec import resolve_model
-
     resolved = resolve_model("ElasticNet")
 
     assert isinstance(resolved, ModelSpec)
@@ -325,7 +321,5 @@ def test_resolve_model_resolves_a_string_with_from_name() -> None:
 
 
 def test_resolve_model_raises_for_other_types() -> None:
-    from drevalpy.models.spec import resolve_model
-
     with pytest.raises(TypeError, match="model must be a ModelSpec or a string, not int"):
         resolve_model(42)  # type: ignore[arg-type]

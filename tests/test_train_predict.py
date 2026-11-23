@@ -150,8 +150,7 @@ class TestTuning:
         )
 
         assert fitted.hyperparameters["predictor.elasticNet.alpha"] == 0.5
-        assert tuner["tuning"] is not None
-        assert (tuner["tuning"].metric, tuner["tuning"].n_trials, tuner["sampler_seed"]) == (Metric.PEARSON, 3, 9)
+        assert (tuner["tuning"], tuner["seed"]) == (Tuning(Metric.PEARSON, n_trials=3, seed=9), 42)
         assert tuner["n_jobs"] == 3
         fold = tuner["fold"]
         assert not (fold.train.mask & fold.val.mask).any()
