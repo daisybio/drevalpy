@@ -4,16 +4,16 @@ An experiment directory holds ``metadata.json``, ``failures.json`` when a run fa
 per model, named by :func:`~drevalpy._utils.filenames.unique_safe_filenames` of ``metadata["models"]``.
 A model directory holds one ``.npz`` per run, named by :func:`run_filename` after the run's
 :attr:`~drevalpy.types.results._identity.RunIdentity.checkpoint_key`. The key leaves out the provenance,
-so ``run`` can look a run up before fitting it, and the name does not depend on the order the runs
+so ``experiment`` can look a run up before fitting it, and the name does not depend on the order the runs
 finished in. :meth:`ExperimentResult.save <drevalpy.types.results.ExperimentResult.save>` and
 :class:`RunStore` write this one layout, and ``ExperimentResult.load`` reads both.
 
-:class:`RunStore` writes ``metadata.json`` with the run's ``settings`` as soon as it opens a directory,
-so a killed run can be resumed: a later ``run`` with equal settings loads every run that is on disk
+:class:`RunStore` writes ``metadata.json`` with the experiment's ``settings`` as soon as it opens a directory,
+so a killed experiment can be resumed: a later ``experiment`` with equal settings loads every run that is on disk
 instead of fitting it again. A directory with runs and other settings (or none, as ``ExperimentResult.save``
 writes) is refused unless ``overwrite`` deletes it. ``overwrite`` deletes only the files of this layout, so a
 directory that holds files but no ``metadata.json`` of an experiment is always refused. Failures are not saved
-per run, so a resumed run retries them; :meth:`RunStore.finish` writes ``failures.json`` once, at the end.
+per run, so a resumed experiment retries them; :meth:`RunStore.finish` writes ``failures.json`` once, at the end.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def load_runs(directory: Path, *, with_trials: bool) -> list[RunResult]:
 
 
 def _run_order(run: RunResult) -> tuple:
-    """Order runs as ``run`` makes them: by fold, the original fold before its repeats, the original data first."""
+    """Order runs as ``experiment`` makes them: by fold, the original fold before its repeats, the original data first."""
     repeat = -1 if run.robustness_repeat is None else run.robustness_repeat
     return (run.fold_index, run.fold_id, repeat, run.randomization is not None, run.randomization or ("", ""))
 
@@ -106,7 +106,7 @@ def write_metadata(
     :param models: Model names, in the order their directories are named.
     :param normalized_by: Reference model of a normalized experiment, else ``None``.
     :param failures: Recorded failures.
-    :param settings: Settings of the ``run`` that made the experiment; ``None`` for an experiment made otherwise.
+    :param settings: Settings of the ``experiment`` that made the directory; ``None`` for a directory made otherwise.
     """
     meta: dict[str, Any] = {"normalized_by": normalized_by, "models": list(models)}
     if settings is not None:
@@ -122,19 +122,19 @@ def read_metadata(directory: Path) -> dict[str, Any]:
     """Read ``metadata.json`` of an experiment directory.
 
     :param directory: Experiment directory.
-    :returns: The ``normalized_by`` and ``models`` entries, and ``settings`` when ``run`` wrote the directory.
+    :returns: The ``normalized_by`` and ``models`` entries, and ``settings`` when ``experiment`` wrote the directory.
     """
     return json.loads((directory / METADATA_FILE).read_text(encoding="utf-8"))
 
 
 class RunStore:
-    """An experiment directory that ``run`` saves each run into when it finishes and loads finished runs from."""
+    """An experiment directory that ``experiment`` saves each run into when it finishes and loads finished runs from."""
 
     def __init__(self, directory: Path, settings: dict[str, Any]) -> None:
         """Wrap a directory that :meth:`open` checked; use :meth:`open` instead.
 
         :param directory: Experiment directory.
-        :param settings: JSON run settings, with the model names under ``settings["models"]``.
+        :param settings: JSON experiment settings, with the model names under ``settings["models"]``.
         """
         self._directory = directory
         self._settings = settings
@@ -143,10 +143,10 @@ class RunStore:
 
     @classmethod
     def open(cls, directory: str | Path, settings: dict[str, Any], *, overwrite: bool) -> RunStore:
-        """Open an experiment directory for a run: start it when it holds no runs, resume it when it is the same run.
+        """Open an experiment directory: start it when it holds no runs, resume it when it is the same experiment.
 
-        :param directory: Output directory of the run.
-        :param settings: JSON settings that decide the results of the run, with ``"models"`` a list of objects that
+        :param directory: Output directory of the experiment.
+        :param settings: JSON settings that decide the results of the experiment, with ``"models"`` a list of objects that
             each have a ``"name"``; recorded in ``metadata.json`` and compared with the recorded ones as they are.
         :param overwrite: Delete the experiment in the directory first: its ``metadata.json``, ``failures.json`` and
             model directories. Other files in the directory stay.

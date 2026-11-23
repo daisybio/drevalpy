@@ -198,7 +198,7 @@ Save and read the results
 -------------------------
 
 1.x wrote a tree of CSV files under ``path_out/run_id``. In v2 the object that
-``experiment`` returns is the result, and ``run(..., output_dir=...)`` saves it as it goes. Save it to a
+``experiment`` returns is the result, and ``experiment(..., output_dir=...)`` saves it as it goes. Save it to a
 directory yourself and load it later with ``ExperimentResult.load``:
 
 .. code-block:: python

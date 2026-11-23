@@ -80,7 +80,7 @@ def read_failures(directory: Path) -> list[RunFailure]:
 
 
 class ExperimentFailedError(DrEvalError, RuntimeError):
-    """Raised by ``run`` when every run of an experiment failed."""
+    """Raised by ``experiment`` when every run of an experiment failed."""
 
     def __init__(self, failures: tuple[RunFailure, ...] | list[RunFailure]) -> None:
         """Create the error from the failures that left no result.
