@@ -62,13 +62,19 @@ class FakeDataset:
         self,
         name: str = "StubDataset",
         randomization: tuple[str, str] | None = None,
+        measure: str = "pEC50",
     ) -> None:
         self.name = name
         self.randomization = randomization
         self.mdata = FakeMuData()
+        self.measure = measure
 
     def save(self, path: str | UPath) -> None:
         self.mdata.write(str(path))
+
+    def with_measure(self, measure: str) -> FakeDataset:
+        """Return a copy with a different measure."""
+        return FakeDataset(name=self.name, randomization=self.randomization, measure=measure)
 
 
 class Recorder:

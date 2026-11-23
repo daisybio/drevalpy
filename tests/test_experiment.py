@@ -215,6 +215,18 @@ class TestDatasetResolution:
             _run("M", [])
 
 
+class TestModelResolution:
+    def test_model_names_are_resolved_to_specs(self, recorder, dataset, monkeypatch) -> None:
+        _set_folds(monkeypatch, 1)
+
+        result = _run(["NaivePredictor", "NaiveDrugMeanPredictor"], dataset)
+
+        assert len(result.models) == 2
+        assert result.models[0].model_name == "NaivePredictor"
+        assert result.models[1].model_name == "NaiveDrugMeanPredictor"
+        assert all(isinstance(args[0], ModelSpec) for args, _ in recorder.calls)
+
+
 class TestFanOut:
     @pytest.mark.parametrize(("n_models", "n_folds"), [(1, 1), (2, 3), (3, 2)])
     def test_one_run_per_model_and_fold(self, recorder, dataset, monkeypatch, n_models, n_folds) -> None:

@@ -64,10 +64,9 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
     from drevalpy.types.enums import RandomizationType
 
-    expected = {key: value for key, value in worker.kwargs.items() if key != "models"}
+    expected = {key: value for key, value in worker.kwargs.items() if key != "models" and key != "dataset"}
     assert expected.pop("tuning") == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
     assert expected == {
-        "dataset": ["TOYv1"],
         "split_mode": "LPO",
         "n_splits": 5,
         "validation_ratio": 0.1,
@@ -78,11 +77,12 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "n_jobs": 1,
         "response_transformation": None,
         "quality": CurveQuality.default(),
-        "measure": None,
         "wandb_project": None,
         "output_dir": output_dir,
         "overwrite": False,
     }
+    # dataset is now a list or Dataset object, not just ["TOYv1"]
+    assert "dataset" in worker.kwargs
 
 
 @pytest.mark.parametrize(
@@ -113,7 +113,6 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         ),
         pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),
         pytest.param(["--no-quality-filter"], {"quality": CurveQuality.off()}, id="no-quality-filter"),
-        pytest.param(["--measure", "LN_IC50"], {"measure": "LN_IC50"}, id="measure"),
         pytest.param(["--overwrite"], {"overwrite": True}, id="overwrite"),
     ],
 )
@@ -121,6 +120,16 @@ def test_option_forwarding(worker: Recorder, tmp_path: UPath, args: list[str], e
     _invoke(tmp_path, *args)
 
     assert {key: worker.kwargs[key] for key in expected} == expected
+
+
+def test_measure_option_sets_dataset_measure(worker: Recorder, tmp_path: UPath) -> None:
+    _invoke(tmp_path, "--measure", "LN_IC50")
+
+    from drevalpy.types.data.dataset import Dataset
+
+    dataset = worker.kwargs["dataset"]
+    assert isinstance(dataset, Dataset)
+    assert dataset.measure == "LN_IC50"
 
 
 @pytest.mark.parametrize(

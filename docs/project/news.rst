@@ -196,9 +196,10 @@ Defaults and results that changed
 - **The response measure is a choice again, with LN_IC50 as the default, as in 1.x**
   (``LN_IC50_curvecurator`` there). A dataset without an ``LN_IC50`` layer trains on the pEC50
   in ``X``. ``--measure`` on ``drevalpy experiment``, ``train``, ``run``
-  and ``data split``, and ``measure=`` on ``drevalpy.experiment``, ``train``, ``run`` and ``split``,
-  pick ``pEC50``, ``AUC`` or any other response layer. ``Dataset.measure``,
-  ``Dataset.measures()`` and ``Dataset.with_measure(name)`` read and set it. The curve-quality
+  and ``data split``, and ``measure=`` on ``drevalpy.split``,
+  pick ``pEC50``, ``AUC`` or any other response layer. Call ``Dataset.with_measure(name)`` and
+  pass the result to ``drevalpy.experiment``, ``train`` or ``run``. ``Dataset.measure`` and
+  ``Dataset.measures()`` read it. The curve-quality
   rule does not change with the measure. Folds, results (``RunResult.measure``,
   ``ExperimentResult.measure``) and fitted models (``DRPModel.measure``) record it, and the
   leaderboard subtitle shows it. ``drevalpy predict`` scores against the model's measure. See

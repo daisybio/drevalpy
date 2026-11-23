@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy._utils.n_jobs import check_n_jobs
-from drevalpy.data import CurveQuality, load
+from drevalpy.data import CurveQuality
 from drevalpy.data.splitters import observed_mask
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
@@ -47,12 +48,11 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality | None, seed: int) -> 
 
 def train(
     model: ModelSpec | str,
-    dataset: Dataset | str,
+    dataset: Dataset | str | Sequence[Dataset | str],
     *,
     tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality | None = None,
-    measure: str | None = None,
     seed: int = 42,
     n_jobs: int = 1,
 ) -> DRPModel:
@@ -67,24 +67,23 @@ def train(
     the checkpoint.
 
     :param model: Model recipe, or the zoo name or recipe string of one.
-    :param dataset: Dataset, or the name or ``.h5mu`` path of one.
+    :param dataset: Dataset, or the name / path of one to load, or a sequence of them to concatenate.
     :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters without tuning.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule a pair must pass to be used; ``None`` means
         ``CurveQuality.default()``, as for :func:`drevalpy.experiment`.
-    :param measure: Response measure to train on, as for :func:`drevalpy.experiment`; the model remembers it
-        (:attr:`~drevalpy.models.DRPModel.measure`) and predicts it.
     :param seed: Root seed of the validation slice, the tuning and the final fit.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
         final fit; ``-1`` uses all CPUs. The model does not depend on it, and other models ignore it.
     :returns: The fitted model.
     """
+    from drevalpy.data._resolve import resolve_dataset
+    from drevalpy.models.spec import resolve_model
+
     check_n_jobs(n_jobs)
-    spec = ModelSpec.from_name(model) if isinstance(model, str) else model
-    data = load(dataset) if isinstance(dataset, str) else dataset
-    if measure is not None:
-        data = data.with_measure(measure)
+    spec = resolve_model(model)
+    data = resolve_dataset(dataset)
     model, _ = fit(
         spec,
         data,

@@ -37,7 +37,7 @@ class StubModel:
 @pytest.fixture()
 def train_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     recorder = Recorder(return_value=StubModel())
-    monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: f"spec:{name}")
+    # load is called before train now, to allow .with_measure()
     monkeypatch.setattr("drevalpy.data.load", lambda name: FakeDataset(name="StubDataset"))
     patch_worker(monkeypatch, "drevalpy._train", "train", recorder)
     return recorder
@@ -60,15 +60,16 @@ class TestTrainForwarding:
 
         assert result.exit_code == 0, result.output
 
-        spec, dataset = train_worker.args
-        assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
+        model, dataset = train_worker.args
+        # CLI now passes the model name as a string directly
+        assert (model, dataset.name) == ("ElasticNet", "StubDataset")
         forwarded = dict(train_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("quality") == CurveQuality.default()
         tuning = forwarded.pop("tuning")
         assert tuning == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
+        # measure is no longer passed to train, it's applied to the dataset in the CLI
         assert forwarded == {
-            "measure": None,
             "seed": 42,
             "n_jobs": 1,
         }
@@ -88,7 +89,9 @@ class TestTrainForwarding:
     def test_forwards_the_measure_and_records_it(self, train_worker: Recorder, tmp_path: UPath) -> None:
         _invoke_train(tmp_path, "--measure", "LN_IC50")
 
-        assert train_worker.kwargs["measure"] == "LN_IC50"
+        # measure is applied to the dataset, not passed as a kwarg
+        dataset = train_worker.args[1]
+        assert dataset.measure == "LN_IC50"
         assert json.loads((tmp_path / "model" / "metadata.json").read_text())["measure"] == "pEC50"
 
     def test_no_quality_filter_turns_the_rule_off(self, train_worker: Recorder, tmp_path: UPath) -> None:
@@ -116,8 +119,9 @@ class TestTrainOutput:
 
 
 class TestTrainErrors:
-    def test_an_unknown_model_fails_before_the_dataset_is_read(self, tmp_path: UPath) -> None:
-        result = runner.invoke(app, ["train", "NoSuchModel", "-d", "missing.h5mu", "-o", str(tmp_path / "m")])
+    def test_an_unknown_model_fails(self, tmp_path: UPath) -> None:
+        # Use a valid dataset so the model error is reached
+        result = runner.invoke(app, ["train", "NoSuchModel", "-d", "TOYv1", "-o", str(tmp_path / "m")])
 
         assert result.exit_code == 1
         assert "Error: " in result.output
@@ -171,7 +175,7 @@ def dataset() -> FakeDataset:
 @pytest.fixture()
 def run_worker(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Recorder:
     recorder = Recorder(return_value=StubRunResult())
-    monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: type(f"Stub{name}", (), {}))
+    # load is called before run now, to allow .with_measure()
     monkeypatch.setattr("drevalpy.data.load", lambda path: dataset)
     patch_worker(monkeypatch, "drevalpy._run", "run", recorder)
     return recorder
@@ -189,33 +193,38 @@ class TestRunForwarding:
         result = _invoke_run(fold_file, tmp_path)
 
         assert result.exit_code == 0, result.output
-        model_class, passed_dataset, fold = run_worker.args
+        model, passed_dataset, fold = run_worker.args
 
-        assert model_class.__name__ == "StubElasticNet"
+        # CLI now passes the model name as a string directly
+        assert model == "ElasticNet"
         assert passed_dataset is dataset
         assert isinstance(fold, Fold)
         forwarded = dict(run_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
         tuning = forwarded.pop("tuning")
         assert tuning == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
+        # measure is no longer passed to run, it's applied to the dataset in the CLI
         assert forwarded == {
             "seed": 42,
-            "measure": None,
             "wandb_project": None,
             "n_jobs": 1,
         }
 
-    def test_forwards_overridden_options(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
+    def test_forwards_overridden_options(
+        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, dataset: FakeDataset
+    ) -> None:
         _invoke_run(
             fold_file, tmp_path, "--no-hpo", "--hpo-metric", "Pearson", "--hpo-trials", "2", "--hpo-random-state", "9",
             "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project", "--split-mode", "LSO",
             "--measure", "AUC",
         )  # fmt: skip
 
+        # measure is applied to the dataset, not passed as a kwarg
+        passed_dataset = run_worker.args[1]
+        assert passed_dataset.measure == "AUC"
         assert run_worker.kwargs == {
             "tuning": None,
             "seed": 3,
-            "measure": "AUC",
             "wandb_project": "my-project",
             "n_jobs": 2,
             "response_transformation": None,

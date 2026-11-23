@@ -170,7 +170,9 @@ class TestInputs:
             drevalpy.train("NoSuchModel", synthetic_dataset)
 
     def test_a_dataset_name_is_loaded(self, synthetic_dataset, monkeypatch) -> None:
-        monkeypatch.setattr(TRAIN_MODULE, "load", lambda name: synthetic_dataset)
+        import drevalpy.data._resolve
+
+        monkeypatch.setattr(drevalpy.data._resolve, "resolve_dataset", lambda dataset: synthetic_dataset)
 
         assert drevalpy.train("NaivePredictor", "anything", tuning=None).name == "NaivePredictor"
 

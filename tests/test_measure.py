@@ -81,11 +81,10 @@ class TestRunAndSingle:
     def test_a_run_trains_and_scores_on_the_measure(self, dataset: Dataset) -> None:
         result = drevalpy.experiment(
             [ModelSpec.from_name("NaiveDrugMeanPredictor")],
-            dataset,
+            dataset.with_measure("LN_IC50"),
             "LPO",
             tuning=None,
             quality=CurveQuality.off(),
-            measure="LN_IC50",
         )
         layer = dataset.get_response_layer("LN_IC50")
         sample_index = {sample: i for i, sample in enumerate(dataset.sample_ids)}
@@ -97,15 +96,16 @@ class TestRunAndSingle:
         expected = [layer[sample_index[s], drug_index[d]] for s, d in zip(run.sample_ids, run.drug_ids, strict=True)]
         np.testing.assert_allclose(run.ground_truth, expected)
 
-    def test_single_takes_the_measure_of_the_fold_and_rejects_another(self, dataset: Dataset) -> None:
+    def test_single_takes_the_measure_of_the_fold(self, dataset: Dataset) -> None:
         fold = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")[0]
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
 
         result = drevalpy.run(spec, dataset, fold, tuning=None)
 
         assert result.measure == "AUC"
-        with pytest.raises(InvalidInputError, match="split on the response measure 'AUC'"):
-            drevalpy.run(spec, dataset, fold, tuning=None, measure="LN_IC50")
+        # run auto-adopts the fold's measure even when the dataset has a different one
+        result_ln = drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None)
+        assert result_ln.measure == "AUC"
 
     def test_results_of_different_measures_do_not_mix(self, dataset: Dataset) -> None:
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
@@ -125,7 +125,9 @@ class TestRunAndSingle:
 class TestFittedModel:
     @pytest.fixture(scope="class")
     def model(self, dataset: Dataset) -> DRPModel:
-        return drevalpy.train("NaiveDrugMeanPredictor", dataset, tuning=None, quality=CurveQuality.off(), measure="AUC")
+        return drevalpy.train(
+            "NaiveDrugMeanPredictor", dataset.with_measure("AUC"), tuning=None, quality=CurveQuality.off()
+        )
 
     def test_the_model_remembers_its_measure_through_a_checkpoint(self, model: DRPModel, tmp_path: UPath) -> None:
         model.save(UPath(tmp_path) / "model")

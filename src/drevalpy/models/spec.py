@@ -173,3 +173,18 @@ class ModelSpec:
         values = [component_license(cls) for cls in classes]
         values += [cls.artifact_license for cls in classes if cls.artifact_license]
         return tuple(dict.fromkeys(values))
+
+
+def resolve_model(model: ModelSpec | str) -> ModelSpec:
+    """Resolve a model name or spec into a ModelSpec.
+
+    :param model: A ModelSpec instance or a zoo name / recipe string.
+    :returns: The ModelSpec: *model* itself when already a ModelSpec, or the result of ``ModelSpec.from_name(model)``.
+    :raises TypeError: If *model* is neither a ModelSpec nor a string.
+    :raises UnknownModelError: If *model* is a string that is neither a zoo name nor a valid recipe.
+    """
+    if isinstance(model, ModelSpec):
+        return model
+    if isinstance(model, str):
+        return ModelSpec.from_name(model)
+    raise TypeError(f"model must be a ModelSpec or a string, not {type(model).__name__}")

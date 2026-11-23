@@ -139,6 +139,15 @@ def test_end_to_end_with_a_real_model(synthetic_dataset) -> None:
     np.testing.assert_allclose(result.ground_truth, expected, equal_nan=True)
 
 
+def test_accepts_model_name_as_string(synthetic_dataset) -> None:
+    fold = split(synthetic_dataset, "LSO", n_splits=2)[0]
+
+    result = run("ElasticNet", synthetic_dataset, fold, tuning=None)
+
+    assert result.model_name == "ElasticNet"
+    assert isinstance(result, RunResult)
+
+
 class TestFoldMetadata:
     def test_fold_metadata_is_copied_not_aliased(self, synthetic_dataset, folds, stub_model) -> None:
         result = run(stub_model.recipe, synthetic_dataset, folds[1], tuning=None)

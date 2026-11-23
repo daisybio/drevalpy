@@ -198,24 +198,22 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.experiment``, ``drevalpy.train``, ``drevalpy.run`` and ``drevalpy.split`` take
-      ``measure``. ``dataset.measures()`` lists the names a dataset accepts: the measure in ``X``
-      first, then every response layer.
+      ``dataset.measures()`` lists the names a dataset accepts: the measure in ``X``
+      first, then every response layer. Call ``dataset.with_measure("LN_IC50")`` to get the same
+      data with that measure as its ``response_matrix``, then pass it to ``drevalpy.experiment``,
+      ``drevalpy.train`` or ``drevalpy.run``. An unknown name raises ``UnknownNameError``, which
+      lists the available ones. ``drevalpy.split`` takes ``measure=``.
 
       .. code-block:: python
 
          print(dataset.measures()[:2])
-         ln_ic50 = drevalpy.experiment(models, dataset, "LPO", tuning=None, measure="LN_IC50")
+         ln_ic50 = drevalpy.experiment(models, dataset.with_measure("LN_IC50"), "LPO", tuning=None)
          print(ln_ic50.measure)
 
       .. code-block:: text
 
          ['pEC50', 'LN_IC50']
          LN_IC50
-
-      ``dataset.with_measure("LN_IC50")`` returns the same data with that measure as its
-      ``response_matrix``. An unknown name raises ``UnknownNameError``, which lists the available
-      ones.
 
 The measure changes the target, not the pairs the quality rule keeps. The curve-quality rule
 still reads its own layers, and its pEC50 thresholds read the pEC50 in ``X``; see

@@ -304,3 +304,28 @@ def test_licenses_list_the_code_then_the_artifacts_without_repeats() -> None:
     # ccPca is defined outside an installed package, so it inherits NOASSERTION; fingerprints has drevalpy's MIT.
     assert spec.licenses == ("Apache-2.0", "NOASSERTION", "MIT", "CC-BY-4.0")
     assert ModelSpec.from_name("pca[gene_expression]:fingerprints:ridge").licenses == ("MIT",)
+
+
+def test_resolve_model_returns_a_spec_as_is() -> None:
+    from drevalpy.models.spec import resolve_model
+
+    spec = ModelSpec.from_name("ElasticNet")
+
+    assert resolve_model(spec) is spec
+
+
+def test_resolve_model_resolves_a_string_with_from_name() -> None:
+    from drevalpy.models.spec import resolve_model
+
+    resolved = resolve_model("ElasticNet")
+
+    assert isinstance(resolved, ModelSpec)
+    assert resolved.name == "ElasticNet"
+    assert resolved.config.predictor.name == "elasticNet"
+
+
+def test_resolve_model_raises_for_other_types() -> None:
+    from drevalpy.models.spec import resolve_model
+
+    with pytest.raises(TypeError, match="model must be a ModelSpec or a string, not int"):
+        resolve_model(42)  # type: ignore[arg-type]

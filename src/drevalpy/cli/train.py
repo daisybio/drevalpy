@@ -58,20 +58,19 @@ def train_cmd(
     from drevalpy import __version__
     from drevalpy._train import train
     from drevalpy.data import load
-    from drevalpy.models import ModelSpec
 
-    spec = ModelSpec.from_name(model)
     transformer = get_response_transformation(response_transformation.value)
     quality = quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change)
     data = load(dataset)
+    if measure is not None:
+        data = data.with_measure(measure)
     tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     fitted = train(
-        spec,
+        model,
         data,
         tuning=tuning,
         response_transformation=transformer,
         quality=quality,
-        measure=measure,
         seed=seed,
         n_jobs=n_jobs,
     )

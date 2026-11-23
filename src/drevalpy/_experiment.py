@@ -57,12 +57,9 @@ def _check_arguments(models: list[ModelSpec], split_mode: str, n_jobs: int) -> N
     :param models: The models; ``ModelSpec`` values with unique names that *split_mode* can score.
     :param split_mode: The split mode.
     :param n_jobs: Checked by ``check_n_jobs``.
-    :raises TypeError: If a model is not a ``ModelSpec``.
     :raises InvalidInputError: If two models share a name.
     """
     check_n_jobs(n_jobs)
-    if any(not isinstance(model, ModelSpec) for model in models):
-        raise TypeError("experiment() expects ModelSpec values")
     if len({model.name for model in models}) != len(models):
         raise InvalidInputError("Model names must be unique within an experiment")
     for model in models:
@@ -245,7 +242,7 @@ def _settings(
 
 
 def experiment(
-    models: list[ModelSpec],
+    models: Sequence[ModelSpec | str],
     dataset: Dataset | str | Sequence[Dataset | str],
     split_mode: str,
     randomization_modes: Sequence[RandomizationMode | str] = (),
@@ -255,7 +252,6 @@ def experiment(
     seed: int = 42,
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality | None = None,
-    measure: str | None = None,
     wandb_project: str | None = None,
     on_error: OnError | str = OnError.RECORD,
     n_jobs: int = 1,
@@ -271,7 +267,7 @@ def experiment(
     ``ExperimentFailedError`` if ``on_error=OnError.RECORD`` and no run produced a result. An unknown *on_error* or
     *randomization_modes* value raises ``ValueError`` with the valid options before the dataset is loaded.
 
-    :param models: Named model specifications to evaluate.
+    :param models: Named model specifications or zoo names / recipe strings to evaluate.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
@@ -286,10 +282,6 @@ def experiment(
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule passed to the splitter; ``None`` means ``CurveQuality.default()``.
-    :param measure: Response measure to train and score on: ``pEC50`` or any response layer of the dataset, such
-        as ``AUC`` (see :meth:`~drevalpy.types.data.dataset.Dataset.with_measure`). ``None``
-        keeps the dataset's measure, which is ``LN_IC50`` unless it was set (``pEC50`` for a dataset without an
-        ``LN_IC50`` layer).
     :param wandb_project: Weights & Biases project to log to; ``None`` disables tracking.
     :param on_error: ``OnError.RECORD`` (or the string ``"record"``) keeps going when a run raises, logs a warning and
         stores a ``RunFailure`` on the result; ``OnError.RAISE`` (or ``"raise"``) re-raises the first error.
@@ -310,19 +302,20 @@ def experiment(
         settings raises ``OutputDirectoryConflictError``.
     :returns: ExperimentResult grouping all model results, with the recorded failures.
     """
+    from drevalpy.models.spec import resolve_model
+
     on_error = OnError(on_error)
     randomization_modes = [RandomizationMode(mode) for mode in randomization_modes]
-    _check_arguments(models, split_mode, n_jobs)
+    model_specs = [resolve_model(m) for m in models]
+    _check_arguments(model_specs, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
-    if measure is not None:
-        ds = ds.with_measure(measure)
     split_mode = canonical(split_mode)
     quality = quality or CurveQuality.default()
 
     store = None
     if output_dir is not None:
         settings = _settings(
-            models,
+            model_specs,
             ds,
             response_transformation,
             quality,
@@ -347,7 +340,7 @@ def experiment(
     fold_groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
     runs: list[RunResult] = []
     failures: list[RunFailure] = []
-    for model in models:
+    for model in model_specs:
         build = partial(
             randomization,
             model,
