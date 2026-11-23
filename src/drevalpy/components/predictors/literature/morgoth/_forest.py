@@ -20,8 +20,7 @@ import contextlib
 import multiprocessing
 import tempfile
 from collections.abc import Iterator
-from functools import partial
-from multiprocessing.pool import ThreadPool
+from multiprocessing.pool import Pool, ThreadPool
 from typing import Any
 
 import joblib
@@ -66,12 +65,15 @@ def _pool(n_jobs: int) -> Iterator[None]:
     import morgoth.morgoth as morgoth_module
 
     processes = joblib.effective_n_jobs(n_jobs)
+
+    def pool() -> Pool:
+        """Return the pool that the package's argument-less ``Pool()`` calls get."""
+        if processes == 1:
+            return ThreadPool(1)
+        return multiprocessing.Pool(processes, initializer=alias_fireducks)
+
     original = morgoth_module.Pool
-    morgoth_module.Pool = (
-        partial(ThreadPool, 1)
-        if processes == 1
-        else partial(multiprocessing.Pool, processes, initializer=alias_fireducks)
-    )
+    morgoth_module.Pool = pool
     try:
         yield
     finally:

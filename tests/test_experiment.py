@@ -1,6 +1,6 @@
 """Tests for the top-level ``run`` orchestrator.
 
-``_fit_run`` is replaced with a recorder, so these assert the fan-out arithmetic and the kwargs
+``fit`` is replaced with a recorder, so these assert the fan-out arithmetic and the kwargs
 forwarded to it without training a model. ``robustness`` is not stubbed. The recorder's run on an
 original fold reports ``{"alpha": <fold index>}`` as its best hyperparameters, so a test can tell
 which run a stress-test run took its values from.
@@ -30,6 +30,7 @@ from tests.synthetic.results import DEFAULT_DATASET_NAME, make_run_result
 
 # the orchestrator lives in the private module; ``drevalpy.experiment`` is the re-exported function
 RUN_MODULE = importlib.import_module("drevalpy._experiment")
+RUNS_MODULE = importlib.import_module("drevalpy.execution._runs")
 RESOLVE_MODULE = importlib.import_module("drevalpy.data._resolve")
 
 
@@ -69,7 +70,7 @@ def _make_fold(*, fold_index: int, shape: tuple[int, int] = (4, 3)) -> Fold:
 
 
 class _SingleRecorder:
-    """Records every ``single`` call and returns a matching ``RunResult``."""
+    """Records every ``fit`` call and returns a matching ``RunResult``, with no fitted model."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
@@ -85,7 +86,7 @@ class _SingleRecorder:
         best = dict(spec.hyperparameters)
         if kwargs.get("tuning") is not None and TUNED_KEY in best:
             best[TUNED_KEY] = fold.metadata["fold_index"]
-        return make_run_result(
+        return None, make_run_result(
             model_name=spec.name,
             dataset_name=dataset.name,
             fold_index=fold.metadata["fold_index"],
@@ -116,7 +117,7 @@ def dataset() -> _FakeDataset:
 @pytest.fixture
 def recorder(monkeypatch: pytest.MonkeyPatch) -> _SingleRecorder:
     stub = _SingleRecorder()
-    monkeypatch.setattr(RUN_MODULE, "_fit_run", stub)
+    monkeypatch.setattr(RUNS_MODULE, "fit", stub)
     monkeypatch.setattr(RESOLVE_MODULE, "load", lambda name: _FakeDataset(name=name))
     _set_folds(monkeypatch, 2)
     return stub
@@ -147,7 +148,7 @@ def _set_randomizations(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
             copies.append(copy)
         return copies
 
-    monkeypatch.setattr(RUN_MODULE, "randomization", fake_randomization)
+    monkeypatch.setattr(RUNS_MODULE, "randomization", fake_randomization)
 
 
 def _spy_randomization(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -157,7 +158,7 @@ def _spy_randomization(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         seen.append({"model": model.name, "modes": modes, **kwargs})
         return []
 
-    monkeypatch.setattr(RUN_MODULE, "randomization", spy)
+    monkeypatch.setattr(RUNS_MODULE, "randomization", spy)
     return seen
 
 
@@ -165,7 +166,7 @@ def _broken_randomization(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(*args, **kwargs):
         raise KeyError("no such view")
 
-    monkeypatch.setattr(RUN_MODULE, "randomization", broken)
+    monkeypatch.setattr(RUNS_MODULE, "randomization", broken)
 
 
 def _run(models: Any, data: Any, **kwargs: Any) -> ExperimentResult:
@@ -287,9 +288,9 @@ class TestFanOut:
         _set_folds(monkeypatch, 3)
         _set_randomizations(monkeypatch, 1)
         calls: list[str] = []
-        inner = RUN_MODULE.randomization
+        inner = RUNS_MODULE.randomization
         monkeypatch.setattr(
-            RUN_MODULE, "randomization", lambda model, *a, **k: calls.append(model.name) or inner(model, *a, **k)
+            RUNS_MODULE, "randomization", lambda model, *a, **k: calls.append(model.name) or inner(model, *a, **k)
         )
 
         _run([_stub_model("A"), _stub_model("B")], dataset, randomization_modes=["SVRC"])
@@ -847,10 +848,8 @@ class TestResume:
     @pytest.mark.slow
     def test_end_to_end_a_rerun_loads_every_run(self, synthetic_dataset, monkeypatch, tmp_path) -> None:
         fits: list[Any] = []
-        real_fit = RUN_MODULE._fit_run
-        monkeypatch.setattr(
-            RUN_MODULE, "_fit_run", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs)
-        )
+        real_fit = RUNS_MODULE.fit
+        monkeypatch.setattr(RUNS_MODULE, "fit", lambda *args, **kwargs: fits.append(args) or real_fit(*args, **kwargs))
 
         def run_experiment() -> ExperimentResult:
             return experiment(
