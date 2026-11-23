@@ -57,16 +57,17 @@ class TestTrainForwarding:
         result = _invoke_train(tmp_path)
 
         assert result.exit_code == 0, result.output
+        from drevalpy import Tuning
+        from drevalpy.evaluation import Metric
+
         spec, dataset = train_worker.args
         assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
         forwarded = dict(train_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("quality") == CurveQuality.default()
+        tuning = forwarded.pop("tuning")
+        assert tuning == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
         assert forwarded == {
-            "hyperparameter_tuning": True,
-            "hpo_metric": "RMSE",
-            "hpo_num_trials": 16,
-            "hpo_random_state": None,
             "measure": None,
             "seed": 42,
             "n_jobs": 1,
@@ -78,9 +79,8 @@ class TestTrainForwarding:
             "--seed", "3", "--response-transformation", "standard", "--min-abs-fold-change", "1.5",
         )  # fmt: skip
 
-        assert train_worker.kwargs["hyperparameter_tuning"] is False
-        assert (train_worker.kwargs["hpo_metric"], train_worker.kwargs["hpo_num_trials"]) == ("Pearson", 2)
-        assert (train_worker.kwargs["hpo_random_state"], train_worker.kwargs["seed"]) == (9, 3)
+        assert train_worker.kwargs["tuning"] is None
+        assert train_worker.kwargs["seed"] == 3
         assert isinstance(train_worker.kwargs["response_transformation"], StandardScaler)
         assert not hasattr(train_worker.kwargs["response_transformation"], "mean_")
         assert train_worker.kwargs["quality"].min_abs_fold_change == 1.5
@@ -110,7 +110,7 @@ class TestTrainOutput:
         assert record["seed"] == 5
         assert record["measure"] == "pEC50"
         assert record["response_transformation"] == "minmax"
-        assert record["hyperparameter_tuning"] is False
+        assert record["tuning"] is None
         assert record["drevalpy_version"]
         assert f"StubModel trained on StubDataset (pEC50) -> {tmp_path / 'model'}" in result.output
 
@@ -190,16 +190,17 @@ class TestRunForwarding:
 
         assert result.exit_code == 0, result.output
         model_class, passed_dataset, fold = run_worker.args
+        from drevalpy import Tuning
+        from drevalpy.evaluation import Metric
+
         assert model_class.__name__ == "StubElasticNet"
         assert passed_dataset is dataset
         assert isinstance(fold, Fold)
         forwarded = dict(run_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
+        tuning = forwarded.pop("tuning")
+        assert tuning == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
         assert forwarded == {
-            "hyperparameter_tuning": True,
-            "hpo_metric": "RMSE",
-            "hpo_num_trials": 16,
-            "hpo_random_state": None,
             "seed": 42,
             "measure": None,
             "wandb_project": None,
@@ -214,10 +215,7 @@ class TestRunForwarding:
         )  # fmt: skip
 
         assert run_worker.kwargs == {
-            "hyperparameter_tuning": False,
-            "hpo_metric": "Pearson",
-            "hpo_num_trials": 2,
-            "hpo_random_state": 9,
+            "tuning": None,
             "seed": 3,
             "measure": "AUC",
             "wandb_project": "my-project",

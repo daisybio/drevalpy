@@ -14,6 +14,7 @@ from tests._barrel_surface import ReExportSurface
 EXPECTED_ORIGINS: dict[str, str] = {
     "ModelSpec": "drevalpy.models",
     "DRPModel": "drevalpy.models",
+    "Tuning": "drevalpy.models.tuning",
     "experiment": "drevalpy._experiment",
     "load": "drevalpy.data.datasets",
     "randomization": "drevalpy.execution",

@@ -13,6 +13,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
+from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
 
@@ -48,10 +49,7 @@ def train(
     model: ModelSpec | str,
     dataset: Dataset | str,
     *,
-    hyperparameter_tuning: bool = True,
-    hpo_metric: str = "RMSE",
-    hpo_num_trials: int = 16,
-    hpo_random_state: int | None = None,
+    tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality | None = None,
     measure: str | None = None,
@@ -70,12 +68,9 @@ def train(
 
     :param model: Model recipe, or the zoo name or recipe string of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one.
-    :param hyperparameter_tuning: Whether to tune the hyperparameters; without it the model uses
-        its default hyperparameters.
-    :param hpo_metric: Metric to optimize when tuning.
-    :param hpo_num_trials: Number of tuning trials.
-    :param hpo_random_state: Seed of the tuning sampler; defaults to ``seed``.
-    :param response_transformation: Optional unfitted response transformation, cloned for every fit.
+    :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters without tuning.
+    :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
+        reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule a pair must pass to be used; ``None`` means
         ``CurveQuality.default()``, as for :func:`drevalpy.experiment`.
     :param measure: Response measure to train on, as for :func:`drevalpy.experiment`; the model remembers it
@@ -94,10 +89,7 @@ def train(
         spec,
         data,
         _holdout_fold(data, quality, seed),
-        hyperparameter_tuning=hyperparameter_tuning,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+        tuning=tuning,
         seed=seed,
         response_transformation=response_transformation,
         n_jobs=n_jobs,

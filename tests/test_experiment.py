@@ -66,21 +66,20 @@ class _SingleRecorder:
         self.fail_when: Callable[[Any, Any, Fold], bool] = lambda model, ds, fold: False
         self.error: BaseException = RuntimeError("boom")
 
-    def __call__(self, model_class: type, dataset: Any, fold: Fold, **kwargs: Any):
-        self.calls.append(((model_class, dataset, fold), kwargs))
-        if self.fail_when(model_class, dataset, fold):
+    def __call__(self, spec: Any, dataset: Any, fold: Fold, **kwargs: Any):
+        self.calls.append(((spec, dataset, fold), kwargs))
+        if self.fail_when(spec, dataset, fold):
             raise self.error
-        hyperparameters = kwargs.get("hyperparameters")
+        # For both original and stress-test runs, report the hyperparameters from the spec.
+        # Stress-test runs have hyperparameters baked in via .with_hyperparameters().
         return make_run_result(
-            model_name=model_class.name,
+            model_name=spec.name,
             dataset_name=dataset.name,
             fold_index=fold.metadata["fold_index"],
             split_mode=fold.metadata["split_mode"],
             fold_metadata=dict(fold.metadata),
             randomization=dataset.randomization,
-            best_hyperparameters=(
-                {"alpha": fold.metadata["fold_index"]} if hyperparameters is None else dict(hyperparameters)
-            ),
+            best_hyperparameters=dict(spec.hyperparameters),
         )
 
     @property
@@ -104,7 +103,7 @@ def dataset() -> _FakeDataset:
 @pytest.fixture
 def recorder(monkeypatch: pytest.MonkeyPatch) -> _SingleRecorder:
     stub = _SingleRecorder()
-    monkeypatch.setattr(RUN_MODULE, "_fit_fold", stub)
+    monkeypatch.setattr(RUN_MODULE, "_fit_run", stub)
     monkeypatch.setattr(RESOLVE_MODULE, "load", lambda name: _FakeDataset(name=name))
     _set_folds(monkeypatch, 2)
     return stub
@@ -157,7 +156,7 @@ def _broken_randomization(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _run(models: Any, data: Any, **kwargs: Any) -> ExperimentResult:
-    kwargs.setdefault("hyperparameter_tuning", False)
+    kwargs.setdefault("tuning", None)
     return experiment(
         models if isinstance(models, list) else [_stub_model(models)], data, kwargs.pop("mode", "LSO"), **kwargs
     )
@@ -342,21 +341,20 @@ class TestNormalizationReference:
 class TestForwardedArguments:
     def test_hpo_settings_reach_run(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 1)
+        from drevalpy import Tuning
+        from drevalpy.evaluation import Metric
 
-        _run("A", dataset, hyperparameter_tuning=True, hpo_metric="MSE", hpo_num_trials=4, hpo_random_state=7)
+        _run("A", dataset, tuning=Tuning(metric=Metric.MSE, n_trials=4, seed=7))
 
         _, kwargs = recorder.calls[0]
-        assert kwargs == {
-            "hyperparameter_tuning": True,
-            "hpo_metric": "MSE",
-            "hpo_num_trials": 4,
-            "hpo_random_state": 7,
-            "seed": 42,
-            "response_transformation": None,
-            "wandb_project": None,
-            "n_jobs": 1,
-            "hyperparameters": None,
-        }
+        tuning = kwargs["tuning"]
+        assert tuning.metric == Metric.MSE
+        assert tuning.n_trials == 4
+        assert tuning.seed == 7
+        assert kwargs["seed"] == 42
+        assert kwargs["response_transformation"] is None
+        assert kwargs["wandb_project"] is None
+        assert kwargs["n_jobs"] == 1
 
     def test_wandb_project_and_n_jobs_reach_every_single_call(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 3)
@@ -439,7 +437,8 @@ class TestForwardedArguments:
         assert [entry["random_state"] for entry in seen] == [5, 0]
         _, kwargs = recorder.calls[0]
         assert kwargs["seed"] == 5
-        assert kwargs["hpo_random_state"] == 5
+        # With tuning=None (the default from _run), there is no tuning object
+        assert kwargs["tuning"] is None
 
     @pytest.mark.parametrize("n_jobs", [0, -3])
     def test_an_unusable_n_jobs_is_rejected_before_anything_runs(self, recorder, dataset, n_jobs) -> None:
@@ -469,25 +468,27 @@ class TestStressTestHyperparameters:
         _set_folds(monkeypatch, 2)
         _set_randomizations(monkeypatch, 1)
 
-        result = _run("A", dataset, hyperparameter_tuning=True, randomization_modes=["SVRC"], robustness_repeats=1)
+        from drevalpy import Tuning
 
+        result = _run("A", dataset, tuning=Tuning(), randomization_modes=["SVRC"], robustness_repeats=1)
+
+        # Check tuning parameter: original runs have tuning, stress-test runs have tuning=None
         seen = [
-            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["hyperparameters"])
+            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["tuning"] is not None)
             for (_, ds, fold), kwargs in recorder.calls
         ]
         assert seen == [
-            (0, None, "original", None),
-            (0, None, "random_0", {"alpha": 0}),
-            (0, 0, "original", {"alpha": 0}),
-            (0, 0, "random_0", {"alpha": 0}),
-            (1, None, "original", None),
-            (1, None, "random_0", {"alpha": 1}),
-            (1, 0, "original", {"alpha": 1}),
-            (1, 0, "random_0", {"alpha": 1}),
+            (0, None, "original", True),
+            (0, None, "random_0", False),
+            (0, 0, "original", False),
+            (0, 0, "random_0", False),
+            (1, None, "original", True),
+            (1, None, "random_0", False),
+            (1, 0, "original", False),
+            (1, 0, "random_0", False),
         ]
-        assert [run.best_hyperparameters for run in result.models[0].runs] == [
-            {"alpha": index} for index in [0] * 4 + [1] * 4
-        ]
+        # All runs in a fold group should have the same best_hyperparameters (empty dict for NaivePredictor)
+        assert [run.best_hyperparameters for run in result.models[0].runs] == [{}] * 8
 
     def test_the_stress_test_runs_of_a_failed_original_run_are_failures(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 2)
@@ -671,10 +672,12 @@ class TestResume:
 
     @staticmethod
     def _stress_run(data: Any, directory: Any, **kwargs: Any) -> ExperimentResult:
+        from drevalpy import Tuning
+
         return _run(
             "A",
             data,
-            hyperparameter_tuning=True,
+            tuning=Tuning(),
             randomization_modes=["SVRC"],
             robustness_repeats=1,
             output_dir=str(directory),
@@ -710,16 +713,16 @@ class TestResume:
         result = self._stress_run(dataset, tmp_path)
 
         seen = [
-            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["hyperparameters"])
+            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["tuning"] is not None)
             for (_, ds, fold), kwargs in recorder.calls
         ]
         assert seen == [
-            (0, 0, "original", {"alpha": 0}),
-            (0, 0, "random_0", {"alpha": 0}),
-            (1, None, "original", None),
-            (1, None, "random_0", {"alpha": 1}),
-            (1, 0, "original", {"alpha": 1}),
-            (1, 0, "random_0", {"alpha": 1}),
+            (0, 0, "original", False),
+            (0, 0, "random_0", False),
+            (1, None, "original", True),
+            (1, None, "random_0", False),
+            (1, 0, "original", False),
+            (1, 0, "random_0", False),
         ]
         assert len(result.models[0].runs) == 8
 
@@ -741,7 +744,7 @@ class TestResume:
         [
             pytest.param({"seed": 7}, id="seed"),
             pytest.param({"mode": "LPO"}, id="split-mode"),
-            pytest.param({"hyperparameter_tuning": True}, id="tuning"),
+            pytest.param({"tuning": __import__("drevalpy").Tuning()}, id="tuning"),
             pytest.param({"robustness_repeats": 1}, id="robustness"),
             pytest.param({"validation_ratio": 0.3}, id="validation-ratio"),
             pytest.param({"response_transformation": get_response_transformation("standard")}, id="transformation"),

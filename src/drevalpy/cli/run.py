@@ -19,6 +19,7 @@ from ._options import (
     NJobs,
     ResponseTransformationOption,
     WandbProject,
+    tuning_from_cli,
 )
 
 
@@ -50,6 +51,7 @@ def run_cmd(
     ds = load(dataset)
     loaded = Fold.load(fold)
     loaded.metadata["split_mode"] = canonical(loaded.metadata.get("split_mode", split_mode))
+    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
 
     out = UPath(output)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -58,11 +60,8 @@ def run_cmd(
         model_spec,
         ds,
         loaded,
-        hyperparameter_tuning=hpo,
+        tuning=tuning,
         response_transformation=transformer,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
         seed=seed,
         measure=measure,
         wandb_project=wandb_project,

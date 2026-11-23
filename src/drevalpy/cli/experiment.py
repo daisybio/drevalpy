@@ -32,6 +32,7 @@ from ._options import (
     WandbProject,
     quality_from_cli,
     resolve_model_specs,
+    tuning_from_cli,
 )
 from ._summary import format_grouped_summary, resolve_group_by_dataset
 
@@ -106,7 +107,7 @@ def experiment_cmd(
     transformer = get_response_transformation(response_transformation.value)
     model_specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
     group_dataset = resolve_group_by_dataset(group_by, dataset)
-
+    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     result = experiment(
         models=model_specs,
         dataset=dataset if group_dataset is None else group_dataset,
@@ -117,10 +118,7 @@ def experiment_cmd(
         randomization_type=randomization_type,
         seed=seed,
         randomization_random_state=randomization_random_state,
-        hyperparameter_tuning=hpo,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+        tuning=tuning,
         robustness_repeats=robustness_repeats,
         response_transformation=transformer,
         quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),

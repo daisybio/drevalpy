@@ -13,5 +13,6 @@ from .execution import randomization as randomization
 from .execution import robustness as robustness
 from .models import DRPModel as DRPModel
 from .models import ModelSpec as ModelSpec
+from .models.tuning import Tuning as Tuning
 
 __version__ = version("drevalpy")

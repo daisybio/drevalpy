@@ -98,7 +98,7 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold, mode: str) -> F
 
 
 def result_metadata(
-    model: ModelSpec, dataset: Dataset, fold: Fold, mode: str, *, hpo: dict[str, Any], seed: int
+    model: ModelSpec, dataset: Dataset, fold: Fold, mode: str, *, hpo: dict[str, Any] | None, seed: int
 ) -> dict[str, Any]:
     """Capture independent result metadata before training.
 
@@ -106,7 +106,7 @@ def result_metadata(
     :param dataset: Source of the response measure and any randomization provenance.
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
     :param mode: Canonical split mode.
-    :param hpo: Resolved tuning settings.
+    :param hpo: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.
     :returns: Snapshot of fold metadata and run provenance.
     """

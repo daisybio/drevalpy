@@ -85,7 +85,7 @@ def load_runs(directory: Path, *, with_trials: bool) -> list[RunResult]:
 
 
 def _run_order(run: RunResult) -> tuple:
-    """Order runs as ``experiment`` makes them: by fold, the original fold before its repeats, the original data first."""
+    """Order runs as ``experiment`` makes them: by fold, the original fold before its repeats, original data first."""
     repeat = -1 if run.robustness_repeat is None else run.robustness_repeat
     return (run.fold_index, run.fold_id, repeat, run.randomization is not None, run.randomization or ("", ""))
 
@@ -146,8 +146,8 @@ class RunStore:
         """Open an experiment directory: start it when it holds no runs, resume it when it is the same experiment.
 
         :param directory: Output directory of the experiment.
-        :param settings: JSON settings that decide the results of the experiment, with ``"models"`` a list of objects that
-            each have a ``"name"``; recorded in ``metadata.json`` and compared with the recorded ones as they are.
+        :param settings: JSON settings that decide the results of the experiment, with ``"models"`` a list of objects
+            that each have a ``"name"``; recorded in ``metadata.json`` and compared with the recorded ones as they are.
         :param overwrite: Delete the experiment in the directory first: its ``metadata.json``, ``failures.json`` and
             model directories. Other files in the directory stay.
         :returns: The store.

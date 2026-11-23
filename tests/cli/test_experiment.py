@@ -58,17 +58,18 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
     result = _invoke(tmp_path)
     output_dir = str(tmp_path / "results")
 
+    from drevalpy import Tuning
+    from drevalpy.evaluation import Metric
+
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
-    assert {key: value for key, value in worker.kwargs.items() if key != "models"} == {
+    expected = {key: value for key, value in worker.kwargs.items() if key != "models"}
+    assert expected.pop("tuning") == Tuning(metric=Metric.RMSE, n_trials=16, seed=None)
+    assert expected == {
         "dataset": ["TOYv1"],
         "split_mode": "LPO",
         "n_splits": 5,
         "validation_ratio": 0.1,
-        "hyperparameter_tuning": True,
-        "hpo_metric": "RMSE",
-        "hpo_num_trials": 16,
-        "hpo_random_state": None,
         "randomization_modes": None,
         "randomization_type": "permutation",
         "randomization_random_state": None,
@@ -87,7 +88,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        pytest.param(["--no-hpo"], {"hyperparameter_tuning": False}, id="no-hpo"),
+        pytest.param(["--no-hpo"], {"tuning": None}, id="no-hpo"),
         pytest.param(["-s", "LSO"], {"split_mode": "LSO"}, id="split-mode"),
         pytest.param(["--n-splits", "2"], {"n_splits": 2}, id="n-splits"),
         pytest.param(["-n", "3"], {"n_splits": 3}, id="short-n-splits"),
@@ -101,14 +102,14 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         pytest.param(["--randomization-random-state", "17"], {"randomization_random_state": 17}, id="rand-state"),
         pytest.param(
             ["--hpo-metric", "Pearson", "--hpo-trials", "3", "--hpo-random-state", "7"],
-            {"hpo_metric": "Pearson", "hpo_num_trials": 3, "hpo_random_state": 7},
+            {"tuning": __import__("drevalpy").Tuning(metric="Pearson", n_trials=3, seed=7)},
             id="hpo",
         ),
         pytest.param(["--n-jobs", "3"], {"n_jobs": 3}, id="n-jobs"),
         pytest.param(["--robustness-repeats", "4"], {"robustness_repeats": 4}, id="robustness"),
         pytest.param(
             ["--seed", "5"],
-            {"seed": 5, "hpo_random_state": None, "randomization_random_state": None},
+            {"seed": 5, "randomization_random_state": None},
             id="seed",
         ),
         pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),

@@ -11,8 +11,7 @@ import pytest
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from drevalpy import run
-from drevalpy._run import _fit_fold
+from drevalpy import Tuning, run
 from drevalpy.data import split
 from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError, NaNPredictionError
@@ -124,7 +123,7 @@ def _train_responses(dataset, fold: Fold) -> np.ndarray:
 
 def test_end_to_end_with_a_real_model(synthetic_dataset) -> None:
     fold = split(synthetic_dataset, "LSO", n_splits=2)[0]
-    result = run(ModelSpec.from_name("ElasticNet"), synthetic_dataset, fold, hyperparameter_tuning=False)
+    result = run(ModelSpec.from_name("ElasticNet"), synthetic_dataset, fold, tuning=None)
     pairs = fold.test.pairs
 
     assert isinstance(result, RunResult)
@@ -142,7 +141,7 @@ def test_end_to_end_with_a_real_model(synthetic_dataset) -> None:
 
 class TestFoldMetadata:
     def test_fold_metadata_is_copied_not_aliased(self, synthetic_dataset, folds, stub_model) -> None:
-        result = run(stub_model.recipe, synthetic_dataset, folds[1], hyperparameter_tuning=False)
+        result = run(stub_model.recipe, synthetic_dataset, folds[1], tuning=None)
 
         assert result.split_mode == folds[1].metadata["split_mode"]
         assert result.fold_index == folds[1].metadata["fold_index"]
@@ -160,7 +159,7 @@ class TestFoldMetadata:
             val=SelectionMask(np.zeros(shape, dtype=bool)),
         )
 
-        result = run(stub_model.recipe, synthetic_dataset, fold, hyperparameter_tuning=False)
+        result = run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
 
         assert (result.split_mode, result.fold_index, result.fold_id) == ("", 0, "")
 
@@ -169,14 +168,14 @@ class TestFoldMetadata:
             ["gene_expression"], random_state=0, randomization=("SVRC", "gene_expression")
         )
 
-        result = run(stub_model.recipe, randomized, folds[0], hyperparameter_tuning=False)
+        result = run(stub_model.recipe, randomized, folds[0], tuning=None)
 
         assert result.randomization == ("SVRC", "gene_expression")
 
 
 class TestTraining:
     def test_trains_on_train_val_and_predicts_on_test(self, synthetic_dataset, folds, stub_model) -> None:
-        run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False)
+        run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None)
 
         model = stub_model.instances[0]
         np.testing.assert_array_equal(model.train_calls[0]["scope"].mask, folds[0].train_val.mask)
@@ -189,7 +188,7 @@ class TestTraining:
         stub_model.prediction_value = float("nan")
 
         with pytest.raises(NaNPredictionError, match="test predictions are NaN"):
-            run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False)
+            run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None)
 
     @pytest.mark.parametrize(
         ("early_stopping", "n_val", "expects_scope"),
@@ -205,7 +204,7 @@ class TestTraining:
         stub_model.early_stopping = early_stopping
         fold = _fold_with_val_pairs(synthetic_dataset.response_matrix.shape, n_val)
 
-        run(stub_model.recipe, synthetic_dataset, fold, hyperparameter_tuning=False)
+        run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
 
         scope = stub_model.instances[0].train_calls[0]["early_stopping_scope"]
         assert (scope is not None) is expects_scope
@@ -221,7 +220,7 @@ class TestTraining:
         fold = _fold_with_val_pairs(synthetic_dataset.response_matrix.shape, n_val)
 
         with pytest.raises(InvalidInputError, match="validation_ratio"):
-            run(stub_model.recipe, synthetic_dataset, fold, hyperparameter_tuning=False)
+            run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
         assert stub_model.instances == []
 
 
@@ -232,7 +231,7 @@ class TestResponseTransformation:
         """Regression: predictions were inverse-transformed but training stayed raw."""
         scaler = StandardScaler()
 
-        run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False, response_transformation=scaler)
+        run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None, response_transformation=scaler)
 
         handed = stub_model.instances[0].train_calls[0]["response_transformation"]
         assert float(handed.mean_[0]) == pytest.approx(float(_train_responses(synthetic_dataset, folds[0]).mean()))
@@ -243,7 +242,7 @@ class TestResponseTransformation:
             stub_model.recipe,
             synthetic_dataset,
             folds[0],
-            hyperparameter_tuning=False,
+            tuning=None,
             response_transformation=StandardScaler(),
         )
 
@@ -252,7 +251,7 @@ class TestResponseTransformation:
         np.testing.assert_allclose(result.predictions, reference.inverse_transform(raw.reshape(-1, 1)).ravel())
 
     def test_no_transformation_hands_the_model_nothing(self, synthetic_dataset, folds, stub_model) -> None:
-        result = run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False)
+        result = run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None)
 
         assert stub_model.instances[0].train_calls[0]["response_transformation"] is None
         np.testing.assert_array_equal(result.predictions, np.arange(len(folds[0].test.pairs), dtype=float))
@@ -262,7 +261,7 @@ class TestResponseTransformation:
         def predictions(name: str, transformation: Any) -> np.ndarray:
             spec = ModelSpec.from_name(name)
             return run(
-                spec, synthetic_dataset, folds[0], hyperparameter_tuning=False, response_transformation=transformation
+                spec, synthetic_dataset, folds[0], tuning=None, response_transformation=transformation
             ).predictions
 
         drug_mean = get_response_transformation("drug_mean")
@@ -290,10 +289,7 @@ class TestHyperparameterTuning:
             stub_model.recipe,
             synthetic_dataset,
             folds[0],
-            hyperparameter_tuning=True,
-            hpo_metric="RMSE",
-            hpo_num_trials=3,
-            hpo_random_state=11,
+            tuning=Tuning(metric=Metric.RMSE, n_trials=3, seed=11),
         )
 
         assert result.trials == trials
@@ -303,48 +299,37 @@ class TestHyperparameterTuning:
         assert seen["fold"].stopping is None
         np.testing.assert_array_equal(seen["fold"].train.mask, folds[0].train.mask)
         np.testing.assert_array_equal(seen["fold"].val.mask, folds[0].val.mask)
-        assert (seen["tuning"], seen["n_trials"], seen["metric"]) == (True, 3, "RMSE")
+        assert (seen["tuning"].metric, seen["tuning"].n_trials) == (Metric.RMSE, 3)
         assert seen["sampler_seed"] == 11
 
     def test_given_hyperparameters_are_fitted_without_tuning(self, synthetic_dataset, folds, stub_model, tuner) -> None:
-        result = _fit_fold(
-            stub_model.recipe,
+        spec_with_hparams = stub_model.recipe.with_hyperparameters(
+            {"predictor.elasticNet.alpha": 7.5}, check_values=False
+        )
+        result = run(
+            spec_with_hparams,
             synthetic_dataset,
             folds[0],
-            hyperparameter_tuning=True,
-            response_transformation=None,
-            hpo_metric="RMSE",
-            hpo_num_trials=3,
-            hpo_random_state=None,
+            tuning=None,
             seed=42,
-            wandb_project=None,
-            n_jobs=1,
-            hyperparameters={"alpha": 7.5},
         )
 
-        assert tuner["tuning"] is False
+        assert tuner["tuning"] is None
         assert tuner["spec"].hyperparameters["predictor.elasticNet.alpha"] == 7.5
-        assert result.fold_metadata["execution"]["hpo"]["enabled"] is False
+        assert result.fold_metadata["execution"]["hpo"] is None
 
     @pytest.mark.slow
     def test_the_best_hyperparameters_of_a_tuned_run_refit_the_same_model(self, synthetic_dataset, folds) -> None:
         spec = ModelSpec.from_name("ElasticNet")
-        tuned = run(spec, synthetic_dataset, folds[0], hpo_num_trials=3)
+        tuned = run(spec, synthetic_dataset, folds[0], tuning=Tuning(n_trials=3))
         assert tuned.best_hyperparameters != dict(spec.hyperparameters)
 
-        refit = _fit_fold(
-            spec,
+        refit = run(
+            spec.with_hyperparameters(tuned.best_hyperparameters, check_values=False),
             synthetic_dataset,
             folds[0],
-            hyperparameter_tuning=True,
-            response_transformation=None,
-            hpo_metric="RMSE",
-            hpo_num_trials=3,
-            hpo_random_state=None,
+            tuning=None,
             seed=42,
-            wandb_project=None,
-            n_jobs=1,
-            hyperparameters=tuned.best_hyperparameters,
         )
 
         assert refit.trials is None
@@ -357,16 +342,16 @@ class TestHyperparameterTuning:
         stub_model.early_stopping = True
         fold = split(synthetic_dataset, "LSO", n_splits=2, validation_ratio=0.3)[0]
 
-        run(stub_model.recipe, synthetic_dataset, fold, hyperparameter_tuning=True)
+        run(stub_model.recipe, synthetic_dataset, fold, tuning=Tuning())
 
         es_expected, val_expected = early_stopping_split(synthetic_dataset, fold, "LSO")
         np.testing.assert_array_equal(tuner["fold"].stopping.mask, es_expected.mask)
         np.testing.assert_array_equal(tuner["fold"].val.mask, val_expected.mask)
 
 
-@pytest.mark.parametrize("tuning", [False, True])
+@pytest.mark.parametrize("enable_tuning", [False, True])
 def test_final_fit_excludes_stopping_holdout_and_transforms_training_only(
-    stub_model, synthetic_dataset, monkeypatch, tuning
+    stub_model, synthetic_dataset, monkeypatch, enable_tuning
 ):
     stub_model.early_stopping = True
     fold = _fold_with_val_pairs(synthetic_dataset.response_matrix.shape, 8)
@@ -382,7 +367,7 @@ def test_final_fit_excludes_stopping_holdout_and_transforms_training_only(
         stub_model.recipe,
         synthetic_dataset,
         fold,
-        hyperparameter_tuning=tuning,
+        tuning=Tuning() if enable_tuning else None,
         response_transformation=StandardScaler(),
     )
     call = stub_model.instances[-1].train_calls[0]
@@ -392,7 +377,7 @@ def test_final_fit_excludes_stopping_holdout_and_transforms_training_only(
     pairs = call["scope"].pairs
     expected = synthetic_dataset.response_matrix[pairs[:, 0], pairs[:, 1]]
     np.testing.assert_allclose(call["response_transformation"].mean_, [np.nanmean(expected.astype(float))])
-    if tuning:
+    if enable_tuning:
         assert seen[0]["fold"].stopping == es
         assert seen[0]["fold"].val == val
         assert seen[0]["fold"].train == fold.train
@@ -411,7 +396,7 @@ def test_direct_folds_are_validated_before_training(stub_model, synthetic_datase
         fold = replace(fold, train=SelectionMask(train), test=SelectionMask(test))
 
     with pytest.raises(SplitValidationError):
-        run(stub_model.recipe, synthetic_dataset, fold, hyperparameter_tuning=False)
+        run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
     assert stub_model.instances == []
 
 
@@ -419,9 +404,9 @@ class TestNJobs:
     def test_it_reaches_the_final_fit_and_the_tuner_but_not_the_result(
         self, synthetic_dataset, folds, stub_model, tuner
     ) -> None:
-        one = run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False)
-        two = run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False, n_jobs=3)
-        run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=True, n_jobs=2)
+        one = run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None)
+        two = run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None, n_jobs=3)
+        run(stub_model.recipe, synthetic_dataset, folds[0], tuning=Tuning(), n_jobs=2)
 
         assert [call.train_calls[0]["n_jobs"] for call in stub_model.instances] == [1, 3, 2]
         assert tuner["n_jobs"] == 2
@@ -445,9 +430,9 @@ class TestSeeding:
     def test_the_final_fit_is_seeded_from_the_identity_and_recorded(
         self, synthetic_dataset, folds, stub_model, seeded
     ) -> None:
-        first = run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False, seed=3)
-        run(stub_model.recipe, synthetic_dataset, folds[1], hyperparameter_tuning=False, seed=3)
-        run(stub_model.recipe, synthetic_dataset, folds[0], hyperparameter_tuning=False, seed=3)
+        first = run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None, seed=3)
+        run(stub_model.recipe, synthetic_dataset, folds[1], tuning=None, seed=3)
+        run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None, seed=3)
 
         # Each run seeds before tuning and again before the final fit, with the same seed.
         assert len(seeded) == 6
@@ -467,8 +452,8 @@ class TestSeeding:
 
         monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
 
-        run(stub_model.recipe, synthetic_dataset, folds[0], seed=8)
-        run(stub_model.recipe, synthetic_dataset, folds[0], seed=8, hpo_random_state=2)
+        run(stub_model.recipe, synthetic_dataset, folds[0], seed=8, tuning=Tuning())
+        run(stub_model.recipe, synthetic_dataset, folds[0], seed=8, tuning=Tuning(seed=2))
 
         assert sampler_states == [8, 2]
         assert len(seeded) == 4
@@ -484,7 +469,7 @@ def test_neural_predictions_follow_the_seed(synthetic_dataset) -> None:
 
     def predict(seed: int) -> np.ndarray:
         torch.manual_seed(np.random.randint(0, 2**31))  # dirty the global RNGs so only ``seed`` can explain equality
-        return run(spec, synthetic_dataset, fold, hyperparameter_tuning=False, seed=seed).predictions
+        return run(spec, synthetic_dataset, fold, tuning=None, seed=seed).predictions
 
     first = predict(1)
 
@@ -532,7 +517,7 @@ class TestWandbTracking:
             ModelSpec.from_name("ElasticNet"),
             synthetic_dataset,
             fold,
-            hyperparameter_tuning=False,
+            tuning=None,
             wandb_project=project,
         )
 
@@ -557,7 +542,7 @@ class TestWandbTracking:
                 ModelSpec.from_name("ElasticNet"),
                 synthetic_dataset,
                 fold,
-                hyperparameter_tuning=False,
+                tuning=None,
                 wandb_project="p",
             )
 

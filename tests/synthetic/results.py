@@ -79,7 +79,7 @@ def make_run_result(
         drug_ids=np.array([f"D_{i % n_drugs}" for i in range(n_pairs)]),
         split_mode=split_mode,
         fold_id=f"fold_{fold_index}" if fold_id is None else fold_id,
-        best_hyperparameters=dict(best_hyperparameters or {"alpha": 0.1}),
+        best_hyperparameters=dict(best_hyperparameters if best_hyperparameters is not None else {"alpha": 0.1}),
         metrics=make_metrics(seed=effective_seed) if metrics is None else dict(metrics),
         fold_metadata=dict(fold_metadata or {"fold_index": fold_index}),
         randomization=randomization,

@@ -21,6 +21,7 @@ from ._summary import normalize_group_by
 if TYPE_CHECKING:
     from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
+    from drevalpy.models.tuning import Tuning
 
 
 ModelsArgument = Annotated[
@@ -136,6 +137,26 @@ def resolve_model_specs(
     for spec in specs:
         unique.setdefault(spec.name, spec)
     return list(unique.values())
+
+
+def tuning_from_cli(
+    hpo: bool,
+    metric: Metric,
+    trials: int,
+    random_state: int | None,
+) -> Tuning | None:
+    """Build the tuning the command-line options ask for.
+
+    :param hpo: ``--hpo/--no-hpo``: whether to tune.
+    :param metric: ``--hpo-metric``: metric to optimize.
+    :param trials: ``--hpo-trials``: number of trials.
+    :param random_state: ``--hpo-random-state``: sampler seed, or ``None`` for the root seed.
+    :returns: The tuning, or ``None`` for ``--no-hpo``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
+        trial.
+    """
+    from drevalpy.models.tuning import Tuning
+
+    return Tuning(metric=metric, n_trials=trials, seed=random_state) if hpo else None
 
 
 def quality_from_cli(

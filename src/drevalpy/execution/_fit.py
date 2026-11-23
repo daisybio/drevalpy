@@ -1,7 +1,8 @@
 """Tune and train the final model of one fold, then predict its test scope.
 
 :func:`fit` prepares the fold and fits the model for ``drevalpy.experiment``, ``drevalpy.run``,
-``drevalpy.train`` and the golden recorder. For runs with tuning disabled, the tuner returns the
+``drevalpy.train`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
+is always fitted on the untransformed response. For runs with tuning disabled, the tuner returns the
 model recipe's values.
 
 After the final prediction, :func:`fit` checks the non-finite (NaN or infinite) predictions on the test scope, with the
@@ -17,7 +18,7 @@ import numpy as np
 
 from drevalpy._utils.seed import fit_seed, seed_everything
 from drevalpy.errors import NaNPredictionError
-from drevalpy.evaluation import Metric, evaluate
+from drevalpy.evaluation import evaluate
 from drevalpy.execution._execution import prepare_fold, result_metadata
 from drevalpy.execution._tracking import log_summary, tracking_run
 from drevalpy.log import get_logger
@@ -28,10 +29,12 @@ from drevalpy.models.tuning.hpo import hpam_tune
 from drevalpy.registry.splitter import canonical
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results._identity import RunIdentity
+from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
+    from drevalpy.models.tuning import Tuning
     from drevalpy.types.data.dataset import Dataset
     from drevalpy.types.data.fold import Fold
 
@@ -47,10 +50,7 @@ def fit(
     dataset: Dataset,
     fold: Fold,
     *,
-    hyperparameter_tuning: bool,
-    hpo_metric: str,
-    hpo_num_trials: int,
-    hpo_random_state: int | None,
+    tuning: Tuning | None,
     seed: int,
     response_transformation: ResponseTransformer | None = None,
     wandb_project: str | None = None,
@@ -65,38 +65,26 @@ def fit(
     :param spec: Named, unfitted model recipe.
     :param dataset: Full dataset with all features.
     :param fold: Original fold before any early-stopping holdout.
-    :param hyperparameter_tuning: Whether to search the hyperparameter space.
-    :param hpo_metric: Metric to optimize during tuning.
-    :param hpo_num_trials: Number of tuning trials.
-    :param hpo_random_state: Sampler seed. Defaults to the root seed.
+    :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters.
     :param seed: Root seed from which the fit seed is derived.
-    :param response_transformation: Optional unfitted response transformation, cloned for every fit.
+    :param response_transformation: Optional unfitted response transformation, cloned for every fit. The
+        normalization reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param wandb_project: W&B project to log to; ``None`` disables tracking.
     :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in.
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
         predictions and metrics, which are empty when the fold has no test scope (``drevalpy.train``).
-    :raises TypeError: If *spec* is not a model recipe.
-    :raises ValueError: If *hpo_num_trials* is negative.
     """
-    if not isinstance(spec, ModelSpec):
-        raise TypeError("Experiment models must be ModelSpec values")
-    metric = Metric(hpo_metric)
-    if hpo_num_trials < 0:
-        raise ValueError(f"n_trials must be >= 0 (got {hpo_num_trials}); use 0 for default-only tuning")
-    sampler_seed = seed if hpo_random_state is None else hpo_random_state
     mode = canonical(fold.metadata.get("split_mode", ""))
     fold = prepare_fold(spec, dataset, fold, mode)
+    if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
+        logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
+        response_transformation = None
     metadata = result_metadata(
         spec,
         dataset,
         fold,
         mode,
-        hpo={
-            "enabled": hyperparameter_tuning,
-            "metric": metric.value,
-            "num_trials": hpo_num_trials,
-            "random_state": sampler_seed,
-        },
+        hpo=tuning.to_metadata(seed) if tuning else None,
         seed=seed,
     )
     identity = RunIdentity.from_fold(spec.name, dataset.name, mode, metadata, dataset.randomization)
@@ -106,7 +94,7 @@ def fit(
         "dataset": dataset.name,
         "split_mode": identity.split_mode,
         "fold_index": identity.fold_index,
-        "hyperparameter_tuning": hyperparameter_tuning,
+        "hyperparameter_tuning": tuning is not None,
     }
     rng_seed = fit_seed(seed, identity)
     seed_everything(rng_seed)
@@ -114,10 +102,8 @@ def fit(
         spec,
         dataset,
         fold,
-        tuning=hyperparameter_tuning,
-        metric=metric,
-        n_trials=hpo_num_trials,
-        sampler_seed=sampler_seed,
+        tuning=tuning,
+        sampler_seed=tuning.sampler_seed(seed) if tuning else seed,
         response_transformation=response_transformation,
         wandb_project=wandb_project,
         wandb_base_config=base_config,

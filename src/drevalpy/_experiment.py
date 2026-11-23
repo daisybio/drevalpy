@@ -16,24 +16,25 @@ by its name and measure only, not by its content.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from itertools import product
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from rich.markup import escape
 
-from drevalpy._run import _fit_fold
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality, split
 from drevalpy.data._resolve import resolve_dataset
 from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
+from drevalpy.execution._fit import fit
 from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
 from drevalpy.log import get_logger
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec
+from drevalpy.models.tuning import Tuning
 from drevalpy.registry.splitter import canonical
 from drevalpy.types import Dataset, Fold
 from drevalpy.types.enums import RandomizationType
@@ -106,6 +107,18 @@ def _attempt(
         return None
 
 
+def _fit_run(spec: ModelSpec, dataset: Dataset, fold: Fold, **settings: Any) -> RunResult:
+    r"""Fit *spec* on *fold* and return the run, without the fitted model.
+
+    :param spec: The model, with the best hyperparameters of its original run for a stress-test run.
+    :param dataset: The original dataset or a randomized copy.
+    :param fold: An original fold or a robustness copy.
+    :param \**settings: The keyword arguments of :func:`~drevalpy.execution._fit.fit`.
+    :returns: The run.
+    """
+    return fit(spec, dataset, fold, **settings)[1]
+
+
 def _load_or_fit(
     identity: RunIdentity,
     call: Callable[[], RunResult] | None,
@@ -139,7 +152,8 @@ def _model_runs(
     model: ModelSpec,
     datasets: Sequence[Dataset],
     fold_groups: Sequence[Sequence[Fold]],
-    fit: Callable[..., RunResult],
+    tuning: Tuning | None,
+    fit_run: Callable[..., RunResult],
     store: RunStore | None,
     on_error: str,
     failures: list[RunFailure],
@@ -149,24 +163,32 @@ def _model_runs(
     :param model: The model.
     :param datasets: The original dataset, then its randomized copies.
     :param fold_groups: Each original fold, then its robustness copies.
-    :param fit: Fits ``(model, dataset, fold, hyperparameters=...)`` into a run.
+    :param tuning: The tuning of the original runs.
+    :param fit_run: Fits ``(model, dataset, fold, tuning=...)`` into a run.
     :param store: Where saved runs are loaded from and new runs saved to, or ``None``.
     :param on_error: ``"record"`` or ``"raise"``.
     :param failures: The failures of the experiment, appended to for every run that fails or is skipped.
     :returns: The runs that were loaded or fitted.
     """
     runs: list[RunResult] = []
+    name, dataset_name = model.name, datasets[0].name
     for group in fold_groups:
-        best: Mapping[str, Any] | None = None
-        for fold, run_ds in product(group, datasets):
-            original = fold is group[0] and run_ds is datasets[0]
-            identity = _identity(model.name, datasets[0].name, fold, run_ds.randomization)
-            # The original run comes first, so it is the one fitted with ``best`` still None, which tunes.
-            call = None if not original and best is None else partial(fit, model, run_ds, fold, hyperparameters=best)
+        pairs = product(group, datasets)
+        # The first pair is the original dataset on the original fold, and the only one tuned.
+        fold, run_ds = next(pairs)
+        call = partial(fit_run, model, run_ds, fold, tuning=tuning)
+        original = _load_or_fit(_identity(name, dataset_name, fold, None), call, store, on_error, failures)
+        stress_spec = None
+        if original is not None:
+            runs.append(original)
+            stress_spec = model.with_hyperparameters(original.best_hyperparameters, check_values=False)
+        # Every other pair is a stress test, fitted with the best hyperparameters of the original run.
+        for fold, run_ds in pairs:
+            call = None if stress_spec is None else partial(fit_run, stress_spec, run_ds, fold, tuning=None)
+            identity = _identity(name, dataset_name, fold, run_ds.randomization)
             result = _load_or_fit(identity, call, store, on_error, failures)
             if result is not None:
                 runs.append(result)
-                best = result.best_hyperparameters if original else best
     return runs
 
 
@@ -231,10 +253,7 @@ def experiment(
     split_mode: str,
     randomization_modes: list[str] | None = None,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-    hyperparameter_tuning: bool = True,
-    hpo_metric: str = "RMSE",
-    hpo_num_trials: int = 16,
-    hpo_random_state: int | None = None,
+    tuning: Tuning | None = Tuning(),
     robustness_repeats: int = 0,
     randomization_random_state: int | None = None,
     seed: int = 42,
@@ -262,11 +281,9 @@ def experiment(
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
     :param randomization_modes: Optional randomization modes (SVRC, SVCC, SVRD, SVCD).
     :param randomization_type: How to replace the view.
-    :param hyperparameter_tuning: Whether to run HPO. Only the original dataset on each original fold is tuned; its
-        randomized datasets and robustness folds reuse the best hyperparameters found there.
-    :param hpo_metric: Metric to optimize during HPO.
-    :param hpo_num_trials: Number of HPO trials.
-    :param hpo_random_state: Random seed for the HPO sampler; defaults to ``seed``.
+    :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
+        dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
+        hyperparameters found there.
     :param robustness_repeats: Robustness repeats per fold (0 = none).
     :param randomization_random_state: Root seed for reproducible feature randomization; defaults to ``seed``.
     :param seed: Root seed driving the splits, the HPO and randomization defaults, and every model fit.
@@ -303,8 +320,8 @@ def experiment(
     split_mode = canonical(split_mode)
     quality = quality or CurveQuality.default()
     randomization_modes = randomization_modes or []
-    hpo_random_state = seed if hpo_random_state is None else hpo_random_state
     randomization_random_state = seed if randomization_random_state is None else randomization_random_state
+
     store = None
     if output_dir is not None:
         settings = _settings(
@@ -319,10 +336,7 @@ def experiment(
             randomization_type=randomization_type,
             randomization_random_state=randomization_random_state,
             robustness_repeats=robustness_repeats,
-            hyperparameter_tuning=hyperparameter_tuning,
-            hpo_metric=hpo_metric,
-            hpo_num_trials=hpo_num_trials,
-            hpo_random_state=hpo_random_state,
+            tuning=tuning.to_metadata(seed) if tuning else None,
             seed=seed,
         )
         store = RunStore.open(output_dir, settings, overwrite=overwrite)
@@ -330,16 +344,8 @@ def experiment(
         ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality
     )
 
-    fit = partial(
-        _fit_fold,
-        hyperparameter_tuning=hyperparameter_tuning,
-        response_transformation=response_transformation,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
-        seed=seed,
-        wandb_project=wandb_project,
-        n_jobs=n_jobs,
+    fit_run = partial(
+        _fit_run, response_transformation=response_transformation, seed=seed, wandb_project=wandb_project, n_jobs=n_jobs
     )
     # Each original fold, then its robustness copies.
     fold_groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
@@ -356,6 +362,6 @@ def experiment(
         )
         every_run = [_identity(model.name, ds.name, fold, None) for group in fold_groups for fold in group]
         randomized = _attempt(build, on_error, failures, every_run) or []
-        runs += _model_runs(model, [ds, *randomized], fold_groups, fit, store, on_error, failures)
+        runs += _model_runs(model, [ds, *randomized], fold_groups, tuning, fit_run, store, on_error, failures)
 
     return _finish(store, runs, failures)

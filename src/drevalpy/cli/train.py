@@ -23,6 +23,7 @@ from ._options import (
     NoQualityFilter,
     ResponseTransformationOption,
     quality_from_cli,
+    tuning_from_cli,
 )
 
 #: File of the model directory that holds the checkpoint.
@@ -63,13 +64,11 @@ def train_cmd(
     transformer = get_response_transformation(response_transformation.value)
     quality = quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change)
     data = load(dataset)
+    tuning = tuning_from_cli(hpo, hpo_metric, hpo_num_trials, hpo_random_state)
     fitted = train(
         spec,
         data,
-        hyperparameter_tuning=hpo,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+        tuning=tuning,
         response_transformation=transformer,
         quality=quality,
         measure=measure,
@@ -86,7 +85,7 @@ def train_cmd(
         "measure": fitted.measure,
         "seed": seed,
         "response_transformation": response_transformation.value,
-        "hyperparameter_tuning": hpo,
+        "hyperparameter_tuning": tuning is not None,
         "drevalpy_version": __version__,
     }
     (out / METADATA_FILE).write_text(json.dumps(metadata, indent=2) + "\n")
