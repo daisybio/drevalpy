@@ -9,11 +9,12 @@ import numpy as np
 
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality
+from drevalpy.data._resolve import resolve_dataset
 from drevalpy.data.splitters import observed_mask
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
-from drevalpy.models.spec import ModelSpec
+from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
@@ -78,9 +79,6 @@ def train(
         final fit; ``-1`` uses all CPUs. The model does not depend on it, and other models ignore it.
     :returns: The fitted model.
     """
-    from drevalpy.data._resolve import resolve_dataset
-    from drevalpy.models.spec import resolve_model
-
     check_n_jobs(n_jobs)
     spec = resolve_model(model)
     data = resolve_dataset(dataset)

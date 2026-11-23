@@ -13,8 +13,9 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
+from drevalpy.data._resolve import resolve_dataset
 from drevalpy.execution._fit import fit
-from drevalpy.models.spec import ModelSpec
+from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold
 from drevalpy.types.data.dataset import Dataset
@@ -38,7 +39,8 @@ def run(
     """Train a single model on a single fold and predict on the test set.
 
     :param model: Model recipe or zoo name / recipe string.
-    :param dataset: Full dataset with all features, or the name / path of one to load, or a sequence of them to concatenate.
+    :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
+        response measure (its ``measure`` metadata) trains and scores on that measure.
     :param fold: The fold to train, tune and test on.
     :param tuning: Hyperparameter tuning settings; ``None`` fits the model's default hyperparameters without tuning.
     :param response_transformation: Optional unfitted response transformation prototype (any sklearn-compatible
@@ -52,9 +54,6 @@ def run(
         final fit; ``-1`` uses all CPUs. The result does not depend on it, and other models ignore it.
     :returns: RunResult with predictions, ground truth, and metrics.
     """
-    from drevalpy.data._resolve import resolve_dataset
-    from drevalpy.models.spec import resolve_model
-
     check_n_jobs(n_jobs)
     model_spec = resolve_model(model)
     ds = resolve_dataset(dataset)

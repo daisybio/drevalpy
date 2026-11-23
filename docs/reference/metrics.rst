@@ -110,7 +110,7 @@ returned ``0.0``).
 A run's final test scoring does not drop NaN or infinite predictions silently. Among the test
 pairs with a finite response, a run with any such prediction logs a warning that gives their
 number, and a run with more than 20 % (``MAX_NAN_PREDICTION_SHARE``) raises ``NaNPredictionError`` from
-``drevalpy.errors`` instead of being scored on the rest; ``run(on_error="record")`` records it
+``drevalpy.errors`` instead of being scored on the rest; ``drevalpy.experiment`` records it
 as a failure. Tuning trials are scored without this check. ``RunResult.n_scored`` is the number
 of pairs a run's scores use.
 

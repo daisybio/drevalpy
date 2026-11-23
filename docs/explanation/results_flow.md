@@ -27,7 +27,7 @@ drevalpy.experiment / drevalpy.run / drevalpy.train
   │  RunStore.open writes <out>/metadata.json (experiment)
   │  split → robustness() / randomization() variants (experiment)
   ▼
-Per model, fold, and dataset variant (_run._fit_fold)
+Per model, fold, and dataset variant (_experiment._model_runs)
   │  original Fold: train, val, test
   ▼
 execution._fit.fit  ← shared by every entry point

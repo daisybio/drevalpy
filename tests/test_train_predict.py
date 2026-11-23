@@ -23,6 +23,8 @@ from drevalpy.types.results.run import RunResult
 TRAIN_MODULE = importlib.import_module("drevalpy._train")
 FIT_MODULE = importlib.import_module("drevalpy.execution._fit")
 
+RESOLVE_MODULE = importlib.import_module("drevalpy.data._resolve")
+
 
 class _RecordingModel(DRPModel):
     """A ``DRPModel`` that records the scopes of its fit and fits nothing."""
@@ -170,11 +172,11 @@ class TestInputs:
             drevalpy.train("NoSuchModel", synthetic_dataset)
 
     def test_a_dataset_name_is_loaded(self, synthetic_dataset, monkeypatch) -> None:
-        import drevalpy.data._resolve
-
-        monkeypatch.setattr(drevalpy.data._resolve, "resolve_dataset", lambda dataset: synthetic_dataset)
+        loaded: list[str] = []
+        monkeypatch.setattr(RESOLVE_MODULE, "load", lambda name: loaded.append(name) or synthetic_dataset)
 
         assert drevalpy.train("NaivePredictor", "anything", tuning=None).name == "NaivePredictor"
+        assert loaded == ["anything"]
 
     def test_fewer_than_two_usable_pairs_are_rejected(self) -> None:
         dataset = synthetic(n_samples=2, n_drugs=1, missing_fraction=0.0)

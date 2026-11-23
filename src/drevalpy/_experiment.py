@@ -33,7 +33,7 @@ from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
 from drevalpy.log import get_logger
 from drevalpy.models.config.immutable import thaw_value
-from drevalpy.models.spec import ModelSpec
+from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.registry.splitter import canonical
 from drevalpy.types import Dataset, Fold
@@ -302,8 +302,6 @@ def experiment(
         settings raises ``OutputDirectoryConflictError``.
     :returns: ExperimentResult grouping all model results, with the recorded failures.
     """
-    from drevalpy.models.spec import resolve_model
-
     on_error = OnError(on_error)
     randomization_modes = [RandomizationMode(mode) for mode in randomization_modes]
     model_specs = [resolve_model(m) for m in models]

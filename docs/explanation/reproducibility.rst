@@ -19,12 +19,11 @@ random derives from it:
   estimator) is seeded, and trials run one after another rather than in
   parallel. Its seed, ``tuning=Tuning(seed=...)`` (``--hpo-random-state``), defaults to
   the root seed.
-- Randomization tests. Their seed, ``randomization_random_state``, defaults to
-  the root seed too.
+- Randomization tests. They are seeded from the root seed, the mode and the view.
 - The training of each model, as described next.
 
-You can set the three seeds separately, for example to keep the folds fixed while
-you vary the search, but a single value is enough for a repeatable experiment.
+You can set the seed of the search separately, to keep the folds fixed while you
+vary the search, but a single value is enough for a repeatable experiment.
 
 Every fit gets its own seed
 ---------------------------

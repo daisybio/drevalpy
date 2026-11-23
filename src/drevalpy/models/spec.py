@@ -176,12 +176,13 @@ class ModelSpec:
 
 
 def resolve_model(model: ModelSpec | str) -> ModelSpec:
-    """Resolve a model name or spec into a ModelSpec.
+    """Return the model recipe an entry point was given: *model* itself, or the recipe a name or recipe string names.
 
-    :param model: A ModelSpec instance or a zoo name / recipe string.
-    :returns: The ModelSpec: *model* itself when already a ModelSpec, or the result of ``ModelSpec.from_name(model)``.
-    :raises TypeError: If *model* is neither a ModelSpec nor a string.
-    :raises UnknownModelError: If *model* is a string that is neither a zoo name nor a valid recipe.
+    ``ModelSpec.from_name`` raises for a string that is neither a zoo name nor a valid recipe.
+
+    :param model: A model recipe, or a zoo name or recipe string.
+    :returns: The model recipe.
+    :raises TypeError: If *model* is neither a ``ModelSpec`` nor a string.
     """
     if isinstance(model, ModelSpec):
         return model

@@ -165,7 +165,7 @@ def train_and_predict(
     :param model_name: Zoo preset name.
     :param dataset: Golden dataset.
     :param fold: Fold to train and test on.
-    :param hyperparameter_tuning: Whether to tune, as ``drevalpy.run(hyperparameter_tuning=...)``.
+    :param hyperparameter_tuning: Whether to tune, with ``Tuning(n_trials=hpo_num_trials, seed=hpo_random_state)``.
     :param overrides: Short public hyperparameter names and values that replace defaults, untuned only.
     :param hpo_num_trials: Number of tuning trials.
     :param hpo_random_state: Seed of the tuning sampler.
