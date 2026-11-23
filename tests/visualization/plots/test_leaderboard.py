@@ -366,7 +366,13 @@ class TestNormalized:
         normalized = noisy_experiment.normalize(REFERENCE_MODEL)
         for model in normalized.models:
             model.runs = [dataclasses.replace(r, raw_metrics={}, raw_per_drug_pearson=None) for r in model.runs]
-        normalized.reference_runs = ()
+        # Construct a new result with empty reference_runs instead of mutating
+        from drevalpy.types.results import ExperimentResult
+
+        all_runs = [run for model in normalized.models for run in model.runs]
+        normalized = ExperimentResult(
+            all_runs, normalized.failures, normalized_by=normalized.normalized_by, reference_runs=()
+        )
 
         df = build_leaderboard_df(normalized)
 

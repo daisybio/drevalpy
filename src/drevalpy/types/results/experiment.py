@@ -29,11 +29,20 @@ logger = get_logger(__name__)
 class ExperimentResult:
     """Groups all model results for a complete experiment."""
 
-    def __init__(self, run_results: list[RunResult], failures: Sequence[RunFailure] = ()) -> None:
+    def __init__(
+        self,
+        run_results: list[RunResult],
+        failures: Sequence[RunFailure] = (),
+        *,
+        normalized_by: str | None = None,
+        reference_runs: Sequence[RunResult] = (),
+    ) -> None:
         """Create an ExperimentResult from a flat list of RunResults.
 
         :param run_results: Non-empty list of RunResult objects sharing the same dataset and response measure.
         :param failures: Runs that raised instead of producing a result; kept as the :attr:`failures` tuple.
+        :param normalized_by: Reference model name when this is a normalized result, else ``None``.
+        :param reference_runs: Array-free summaries of the reference model's runs for a normalized result.
         :raises InvalidInputError: If the list is empty or contains inconsistent metadata.
         """
         if not run_results:
@@ -55,8 +64,8 @@ class ExperimentResult:
         #: The response measure every run was trained and scored on.
         self.measure: str = measures.pop()
         self.split_mode: str = split_modes.pop() if split_modes else ""
-        self.normalized_by: str | None = None
-        self.reference_runs: tuple[RunResult, ...] = ()
+        self.normalized_by: str | None = normalized_by
+        self.reference_runs: tuple[RunResult, ...] = tuple(reference_runs)
         self.failures: tuple[RunFailure, ...] = tuple(failures)
 
         grouped: dict[str, list[RunResult]] = {}
@@ -128,10 +137,12 @@ class ExperimentResult:
                 raise ValueError(f"No reference run found for fold {fold_key!r}")
             normalized_runs.append(normalize_run(run, ref_runs_by_fold[fold_key]))
 
-        result = ExperimentResult(normalized_runs, self.failures)
-        result.normalized_by = reference_model
-        result.reference_runs = tuple(reference_summary(run) for run in ref_runs_by_fold.values())
-        return result
+        return ExperimentResult(
+            normalized_runs,
+            self.failures,
+            normalized_by=reference_model,
+            reference_runs=tuple(reference_summary(run) for run in ref_runs_by_fold.values()),
+        )
 
     def summary_table(self, *, group_by: GroupBy | None = None, dataset: Dataset | None = None) -> pd.DataFrame:
         """Mean metric per model, one row per model and one column per metric.
@@ -220,8 +231,7 @@ class ExperimentResult:
         all_runs = [
             run for name in meta["models"] for run in load_runs(path / directories[name], with_trials=with_trials)
         ]
-        experiment = cls(all_runs, read_failures(path))
-        experiment.normalized_by = meta["normalized_by"]
+        experiment = cls(all_runs, read_failures(path), normalized_by=meta["normalized_by"])
         _log_load_summary(experiment, all_runs, with_trials=with_trials)
         return experiment
 
