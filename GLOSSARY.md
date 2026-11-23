@@ -190,6 +190,11 @@ _Avoid_: benchmark (for this meaning)
 One model trained and evaluated on one fold.
 _Avoid_: fold run, execution
 
+**Final model**:
+A model trained on every usable pair of a dataset, with no test set, for use on
+new data; what `drevalpy.final_model` and `drevalpy final-model` return.
+_Avoid_: trained model, deployment model
+
 **Metric**:
 A score of predictions against observed responses, such as RMSE or the Pearson
 correlation; one of a fixed list, each computed by a scipy or scikit-learn

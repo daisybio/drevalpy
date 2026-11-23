@@ -72,7 +72,7 @@ Map imports and objects
        ``CTRPv1``, ``CTRPv2``, ``GDSC1``, ``GDSC2``, ``PDX_Bruna`` and
        ``TOYv1``; ``CCLE``, ``TOYv2`` and the ``CTRPv2_clean*`` datasets are gone.
        The ``measure`` of ``load_dataset`` is the ``measure`` of ``drevalpy.experiment``,
-       ``drevalpy.split`` and ``drevalpy.train``; the default ``LN_IC50`` is the
+       ``drevalpy.split`` and ``drevalpy.final_model``; the default ``LN_IC50`` is the
        curve refit 1.x called ``LN_IC50_curvecurator``.
    * - ``DrugResponseDataset`` (``response``, ``cell_line_ids``, ``drug_ids``:
        one row per pair)
@@ -176,13 +176,13 @@ Map the ``drug_response_experiment`` parameters
      - Pass a list of datasets to ``dataset`` and use the split mode ``"LStO"``, or build the
        dataset with ``drevalpy.data.concat``. See :doc:`/how-to/run_cross_study`.
    * - ``n_jobs``
-     - ``n_jobs`` of ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.train``. It fits
+     - ``n_jobs`` of ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.final_model``. It fits
        the per-drug models of single-drug models in parallel and does not change the
        results. See :doc:`/how-to/run_experiment`.
    * - ``model_checkpoint_dir``
      - Removed from ``experiment``. Save a model with ``DRPModel.save``.
    * - ``final_model_on_full_data``
-     - ``drevalpy.train(model, dataset)`` trains on all pairs and returns the fitted
+     - ``drevalpy.final_model(model, dataset)`` trains on all pairs and returns the fitted
        ``DRPModel``. See :doc:`/how-to/train_save_load`.
    * - ``wandb_project``
      - ``wandb_project`` of ``drevalpy.experiment`` and ``drevalpy.run``. See

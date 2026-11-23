@@ -24,7 +24,7 @@ derived, see {doc}`reproducibility`.
 ## The trajectory at a glance
 
 ```text
-drevalpy.experiment / drevalpy.run / drevalpy.train
+drevalpy.experiment / drevalpy.run / drevalpy.final_model
   │  RunStore.open writes <out>/metadata.json (experiment)
   │  split → robustness() / randomization() variants (experiment)
   ▼
@@ -109,7 +109,7 @@ print(f"Remaining validation:  {len(prepared_with_stopping.val)} pairs")
 
 ## Step 2: One shared training path (`fit`)
 
-Every entry point that trains a model — `drevalpy.experiment`, `drevalpy.run`, `drevalpy.train`, and
+Every entry point that trains a model — `drevalpy.experiment`, `drevalpy.run`, `drevalpy.final_model`, and
 even the golden-test recorder — funnels through {func}`~drevalpy.execution._fit.fit`. Keeping one
 shared path guarantees that a run produces the exact same `RunResult` no matter which command
 launched it.

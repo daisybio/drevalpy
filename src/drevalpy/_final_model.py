@@ -1,4 +1,4 @@
-"""Final model: train one model on every pair of a dataset."""
+"""Final model: train one model on every usable pair of a dataset, for use on new data."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality | None, seed: int) -> 
     return Fold(train, nothing, val, {"split_mode": "LPO", "fold_index": 0})
 
 
-def train(
+def final_model(
     model: ModelSpec | str,
     dataset: Dataset | str | Sequence[Dataset | str],
     *,

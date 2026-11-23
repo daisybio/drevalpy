@@ -9,11 +9,11 @@ from upath import UPath
 
 from drevalpy.errors import InputNotFoundError
 
-from .train import MODEL_FILE
+from .final_model import MODEL_FILE
 
 
 def _checkpoint_path(model_dir: UPath) -> UPath:
-    """Locate the checkpoint of a model directory written by ``drevalpy train``.
+    """Locate the checkpoint of a model directory written by ``drevalpy final-model``.
 
     :param model_dir: The model directory, or a checkpoint file itself.
     :returns: Path of the checkpoint archive.
@@ -25,12 +25,14 @@ def _checkpoint_path(model_dir: UPath) -> UPath:
         return model_dir
     checkpoint = model_dir / MODEL_FILE
     if not checkpoint.is_file():
-        raise InputNotFoundError(f"No {MODEL_FILE} in {model_dir}; is it a directory written by 'drevalpy train'?")
+        raise InputNotFoundError(
+            f"No {MODEL_FILE} in {model_dir}; is it a directory written by 'drevalpy final-model'?"
+        )
     return checkpoint
 
 
 def predict_cmd(
-    model_dir: Annotated[str, typer.Argument(help="Model directory written by 'drevalpy train'.")],
+    model_dir: Annotated[str, typer.Argument(help="Model directory written by 'drevalpy final-model'.")],
     dataset: Annotated[
         str, typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; every observed pair is predicted.")
     ],

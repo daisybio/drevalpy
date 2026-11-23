@@ -21,7 +21,7 @@ def predict_observed(model: DRPModel, dataset: Dataset) -> RunResult:
     features for gets ``NaN``. The observed responses are the model's
     :attr:`~drevalpy.models.DRPModel.measure`, and the pairs predicted are those that have it.
 
-    :param model: Fitted model, such as one from :func:`drevalpy.train` or ``DRPModel.load``.
+    :param model: Fitted model, such as one from :func:`drevalpy.final_model` or ``DRPModel.load``.
     :param dataset: Dataset to apply the model to.
     :returns: The predictions with the observed responses and ids of the same pairs, in the layout of a run file.
         ``metrics`` score the model on those pairs, so for the training dataset they are in-sample.

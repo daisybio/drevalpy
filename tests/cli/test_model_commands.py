@@ -1,4 +1,4 @@
-"""Tests for the ``train``, ``run`` and ``predict`` commands; workers are patched except in the round trip."""
+"""Tests for the ``final-model``, ``run`` and ``predict`` commands; workers are patched except in the round trip."""
 
 from __future__ import annotations
 
@@ -35,33 +35,33 @@ class StubModel:
 
 
 @pytest.fixture()
-def train_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
+def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     recorder = Recorder(return_value=StubModel())
     monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: f"spec:{name}")
     monkeypatch.setattr("drevalpy.data.load", lambda name: FakeDataset(name="StubDataset"))
-    patch_worker(monkeypatch, "drevalpy._train", "train", recorder)
+    patch_worker(monkeypatch, "drevalpy._final_model", "final_model", recorder)
     return recorder
 
 
-def _invoke_train(tmp_path: UPath, *extra: str):
-    return runner.invoke(app, ["train", "ElasticNet", "-d", "toy.h5mu", "-o", str(tmp_path / "model"), *extra])
+def _invoke_final_model(tmp_path: UPath, *extra: str):
+    return runner.invoke(app, ["final-model", "ElasticNet", "-d", "toy.h5mu", "-o", str(tmp_path / "model"), *extra])
 
 
 def test_help_lists_the_options() -> None:
-    output = plain(runner.invoke(app, ["train", "-h"], env=HELP_ENV).output)
+    output = plain(runner.invoke(app, ["final-model", "-h"], env=HELP_ENV).output)
 
     for option in ("--dataset", "--output", "--hpo", "--seed", "--response-transformation", "--no-quality-filter"):
         assert option in output
 
 
-class TestTrainForwarding:
-    def test_forwards_the_defaults(self, train_worker: Recorder, tmp_path: UPath) -> None:
-        result = _invoke_train(tmp_path)
+class TestFinalModelForwarding:
+    def test_forwards_the_defaults(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+        result = _invoke_final_model(tmp_path)
 
         assert result.exit_code == 0, result.output
-        spec, dataset = train_worker.args
+        spec, dataset = final_model_worker.args
         assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
-        forwarded = dict(train_worker.kwargs)
+        forwarded = dict(final_model_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("quality") == CurveQuality.default()
         assert forwarded.pop("tuning") == Tuning()
@@ -70,37 +70,37 @@ class TestTrainForwarding:
             "n_jobs": 1,
         }
 
-    def test_forwards_overridden_options(self, train_worker: Recorder, tmp_path: UPath) -> None:
-        _invoke_train(
+    def test_forwards_overridden_options(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+        _invoke_final_model(
             tmp_path, "--hpo-metric", "Pearson", "--hpo-trials", "2", "--hpo-random-state", "9",
             "--seed", "3", "--response-transformation", "standard", "--min-abs-fold-change", "1.5",
         )  # fmt: skip
 
-        assert train_worker.kwargs["tuning"] == Tuning(Metric.PEARSON, n_trials=2, seed=9)
-        assert train_worker.kwargs["seed"] == 3
-        assert isinstance(train_worker.kwargs["response_transformation"], StandardScaler)
-        assert not hasattr(train_worker.kwargs["response_transformation"], "mean_")
-        assert train_worker.kwargs["quality"].min_abs_fold_change == 1.5
+        assert final_model_worker.kwargs["tuning"] == Tuning(Metric.PEARSON, n_trials=2, seed=9)
+        assert final_model_worker.kwargs["seed"] == 3
+        assert isinstance(final_model_worker.kwargs["response_transformation"], StandardScaler)
+        assert not hasattr(final_model_worker.kwargs["response_transformation"], "mean_")
+        assert final_model_worker.kwargs["quality"].min_abs_fold_change == 1.5
 
-    def test_forwards_the_measure_and_records_it(self, train_worker: Recorder, tmp_path: UPath) -> None:
-        _invoke_train(tmp_path, "--measure", "LN_IC50")
+    def test_forwards_the_measure_and_records_it(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+        _invoke_final_model(tmp_path, "--measure", "LN_IC50")
 
-        assert train_worker.args[1].measure == "LN_IC50"
+        assert final_model_worker.args[1].measure == "LN_IC50"
         assert json.loads((tmp_path / "model" / "metadata.json").read_text())["measure"] == "pEC50"
 
-    def test_no_quality_filter_turns_the_rule_off(self, train_worker: Recorder, tmp_path: UPath) -> None:
-        _invoke_train(tmp_path, "--no-quality-filter")
+    def test_no_quality_filter_turns_the_rule_off(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+        _invoke_final_model(tmp_path, "--no-quality-filter")
 
-        assert train_worker.kwargs["quality"] == CurveQuality.off()
+        assert final_model_worker.kwargs["quality"] == CurveQuality.off()
 
 
-class TestTrainOutput:
+class TestFinalModelOutput:
     def test_saves_the_checkpoint_the_training_record_and_echoes_the_destination(
-        self, train_worker: Recorder, tmp_path: UPath
+        self, final_model_worker: Recorder, tmp_path: UPath
     ) -> None:
-        result = _invoke_train(tmp_path, "--no-hpo", "--seed", "5", "--response-transformation", "minmax")
+        result = _invoke_final_model(tmp_path, "--no-hpo", "--seed", "5", "--response-transformation", "minmax")
 
-        assert train_worker.return_value.saved == [str(tmp_path / "model" / "model.zip")]
+        assert final_model_worker.return_value.saved == [str(tmp_path / "model" / "model.zip")]
         record = json.loads((tmp_path / "model" / "metadata.json").read_text())
         assert record["model_name"] == "StubModel"
         assert record["dataset_name"] == "StubDataset"
@@ -112,9 +112,9 @@ class TestTrainOutput:
         assert f"StubModel trained on StubDataset (pEC50) -> {tmp_path / 'model'}" in result.output
 
 
-class TestTrainErrors:
+class TestFinalModelErrors:
     def test_an_unknown_model_fails_before_the_dataset_is_read(self, tmp_path: UPath) -> None:
-        result = runner.invoke(app, ["train", "NoSuchModel", "-d", "missing.h5mu", "-o", str(tmp_path / "m")])
+        result = runner.invoke(app, ["final-model", "NoSuchModel", "-d", "missing.h5mu", "-o", str(tmp_path / "m")])
 
         assert result.exit_code == 1
         assert "Error: " in result.output
@@ -122,7 +122,9 @@ class TestTrainErrors:
         assert "Traceback" not in result.output
 
     def test_an_unknown_dataset_is_an_error_line(self, tmp_path: UPath) -> None:
-        result = runner.invoke(app, ["train", "NaivePredictor", "-d", "no_such_dataset", "-o", str(tmp_path / "m")])
+        result = runner.invoke(
+            app, ["final-model", "NaivePredictor", "-d", "no_such_dataset", "-o", str(tmp_path / "m")]
+        )
 
         assert result.exit_code == 1
         assert "Error: Cannot locate .h5mu for dataset 'no_such_dataset'" in result.output
@@ -280,14 +282,14 @@ def model_dir(dataset_file: str, tmp_path_factory: pytest.TempPathFactory) -> UP
     directory = UPath(tmp_path_factory.mktemp("cli_model")) / "model"
     result = runner.invoke(
         app,
-        ["train", "NaiveSampleMeanPredictor", "-d", dataset_file, "-o", str(directory), "--no-hpo"]
+        ["final-model", "NaiveSampleMeanPredictor", "-d", dataset_file, "-o", str(directory), "--no-hpo"]
         + ["--response-transformation", "standard"],
     )
     assert result.exit_code == 0, result.output
     return directory
 
 
-def test_train_then_predict_writes_a_run_file_for_every_observed_pair(
+def test_final_model_then_predict_writes_a_run_file_for_every_observed_pair(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
     out = tmp_path / "predictions.npz"

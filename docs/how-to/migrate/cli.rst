@@ -107,7 +107,7 @@ Map the ``drevalpy`` flags
      - ``drevalpy curate run --cores`` and ``--normalize``. See
        `Fit your own raw data`_.
    * - ``--measure``
-     - ``--measure`` on ``experiment``, ``train``, ``run`` and ``data split``. The default
+     - ``--measure`` on ``experiment``, ``final-model``, ``run`` and ``data split``. The default
        is still ``LN_IC50`` (``LN_IC50_curvecurator`` in 1.6); ``--measure pEC50`` trains on
        the measure ``X`` holds. See
        :ref:`how-to/run_experiment:Choose the response measure`.
@@ -130,14 +130,14 @@ Map the ``drevalpy`` flags
      - Removed (it started Ray). Run folds in parallel with ``run``; see
        :doc:`/how-to/run_folds_in_parallel`.
    * - ``--n_jobs``
-     - ``--n-jobs`` on ``experiment``, ``run`` and ``train``. It fits the per-drug models of
+     - ``--n-jobs`` on ``experiment``, ``run`` and ``final-model``. It fits the per-drug models of
        single-drug models in parallel and does not change the results. See
        :doc:`/how-to/run_experiment`.
    * - ``--model_checkpoint_dir``
      - Removed from the command line. Checkpoints are zip archives written
        with ``DRPModel.save``; see :doc:`/how-to/train_save_load`.
    * - ``--final_model_on_full_data``
-     - ``drevalpy train`` and ``drevalpy predict``. See `Replace the pipeline scripts`_.
+     - ``drevalpy final-model`` and ``drevalpy predict``. See `Replace the pipeline scripts`_.
    * - ``--no_hyperparameter_tuning``
      - ``--no-hpo``. The default is ``--hpo``.
    * - ``--custom_splitter_path``, ``--custom_split_name``
@@ -193,7 +193,7 @@ command covers the job.
        the randomized datasets.
    * - ``drevalpy-make-final-split-pkls``, ``drevalpy-tune-final-model``,
        ``drevalpy-train-final-model``
-     - ``drevalpy train MODEL --dataset DATASET --output MODEL_DIR`` trains on all
+     - ``drevalpy final-model MODEL --dataset DATASET --output MODEL_DIR`` trains on all
        pairs of the dataset. It tunes on a random 10% validation slice, sets aside
        the early-stopping set that a run uses and applies
        ``--response-transformation``, so no split or hyperparameter files are

@@ -294,9 +294,9 @@ model has a preset of the same name, except ``NaiveCellLineMeanPredictor``, whic
 New commands and functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- ``drevalpy train MODEL --dataset DATASET --output MODEL_DIR`` trains a final model on all pairs of a
+- ``drevalpy final-model MODEL --dataset DATASET --output MODEL_DIR`` trains a final model on all pairs of a
   dataset, and ``drevalpy predict MODEL_DIR --dataset DATASET --output FILE`` applies it. In Python they are
-  ``drevalpy.train`` and the saved ``DRPModel``. See :doc:`/how-to/train_save_load`.
+  ``drevalpy.final_model`` and the saved ``DRPModel``. See :doc:`/how-to/train_save_load`.
 - ``drevalpy --version`` prints the installed version.
 - ``drevalpy describe MODEL...`` prints the components of each model, whether it uses an
   accelerator, whether it uses early stopping and the licenses of its code and downloaded files.

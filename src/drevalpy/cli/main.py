@@ -14,10 +14,10 @@ from drevalpy.cli.curate import curate_app
 from drevalpy.cli.data import data_app
 from drevalpy.cli.describe import describe_cmd
 from drevalpy.cli.experiment import experiment_cmd
+from drevalpy.cli.final_model import final_model_cmd
 from drevalpy.cli.predict import predict_cmd
 from drevalpy.cli.report import report_cmd
 from drevalpy.cli.run import run_cmd
-from drevalpy.cli.train import train_cmd
 from drevalpy.errors import DrEvalError
 
 
@@ -102,7 +102,7 @@ app.add_typer(list_app, name="list")
 app.command("experiment")(experiment_cmd)
 app.command("run")(run_cmd)
 app.command("describe")(describe_cmd)
-app.command("train")(train_cmd)
+app.command("final-model")(final_model_cmd)
 app.command("predict")(predict_cmd)
 app.command("aggregate")(aggregate_cmd)
 app.add_typer(curate_app, name="curate")

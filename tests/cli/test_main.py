@@ -24,7 +24,7 @@ COMMANDS = (
     "experiment",
     "run",
     "describe",
-    "train",
+    "final-model",
     "predict",
     "aggregate",
     "curate",
@@ -61,10 +61,10 @@ class TestHelp:
 
 
 MISSING_ARGUMENTS = [
-    ["train"],
-    ["train", "ElasticNet"],
-    ["train", "ElasticNet", "-d", "toy.h5mu"],
-    ["train", "ElasticNet", "-o", "model"],
+    ["final-model"],
+    ["final-model", "ElasticNet"],
+    ["final-model", "ElasticNet", "-d", "toy.h5mu"],
+    ["final-model", "ElasticNet", "-o", "model"],
     ["run"],
     ["run", "ElasticNet"],
     ["run", "ElasticNet", "ds.h5mu", "fold.npz"],

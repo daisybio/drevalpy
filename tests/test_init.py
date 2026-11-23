@@ -16,11 +16,13 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "DRPModel": "drevalpy.models",
     "Tuning": "drevalpy.models.tuning",
     "experiment": "drevalpy._experiment",
+    "final_model": "drevalpy._final_model",
     "load": "drevalpy.data.datasets",
     "randomization": "drevalpy.execution",
     "robustness": "drevalpy.execution",
     "run": "drevalpy._run",
     "split": "drevalpy.data",
+    "synthetic": "drevalpy.data",
 }
 
 

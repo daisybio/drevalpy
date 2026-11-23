@@ -219,7 +219,7 @@ In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validati
 Predictions file
 ----------------
 
-``drevalpy predict MODEL_DIR -d DATASET -o OUT`` applies a model saved by ``drevalpy train`` to
+``drevalpy predict MODEL_DIR -d DATASET -o OUT`` applies a model saved by ``drevalpy final-model`` to
 every pair of the dataset that has an observed value of the model's response measure. It writes a run file, so ``RunResult.load``
 reads it and the arrays are those of `Run file`_. The differences are in the content:
 
@@ -241,7 +241,7 @@ The file uses the run-file layout rather than a table so that no new reader is n
 predictions and observed responses stay aligned in one archive. To get a table, build one from the
 arrays, for example with ``pandas.DataFrame``.
 
-The model directory that ``drevalpy train`` writes holds ``model.zip``, the archive that
+The model directory that ``drevalpy final-model`` writes holds ``model.zip``, the archive that
 ``DRPModel.save`` writes, and ``metadata.json`` with the model name, dataset name, ``measure``,
 ``seed``, ``response_transformation``, ``tuning`` (the ``Tuning`` value as JSON or ``null``) and
 ``drevalpy_version``.

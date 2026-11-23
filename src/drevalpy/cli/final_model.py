@@ -1,4 +1,4 @@
-"""``drevalpy train`` command."""
+"""``drevalpy final-model`` command."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ MODEL_FILE = "model.zip"
 METADATA_FILE = "metadata.json"
 
 
-def train_cmd(
+def final_model_cmd(
     model: Annotated[str, typer.Argument(help="Zoo name or recipe, such as ElasticNet or pca[gene_expression]:ridge.")],
     dataset: Annotated[
         str, typer.Option("--dataset", "-d", help="Dataset name or .h5mu path; every observed pair is used.")
@@ -56,7 +56,7 @@ def train_cmd(
 ) -> None:
     """Train a final model on all pairs of a dataset and save it."""
     from drevalpy import __version__
-    from drevalpy._train import train
+    from drevalpy._final_model import final_model
     from drevalpy.data import load
     from drevalpy.models import ModelSpec
 
@@ -67,7 +67,7 @@ def train_cmd(
     data = load(dataset)
     if measure is not None:
         data = data.with_measure(measure)
-    fitted = train(
+    fitted = final_model(
         spec,
         data,
         tuning=tuning,

@@ -123,7 +123,7 @@ class TestRunAndSingle:
 class TestFittedModel:
     @pytest.fixture(scope="class")
     def model(self, dataset: Dataset) -> DRPModel:
-        return drevalpy.train(
+        return drevalpy.final_model(
             "NaiveDrugMeanPredictor", dataset.with_measure("AUC"), tuning=None, quality=CurveQuality.off()
         )
 

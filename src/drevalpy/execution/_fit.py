@@ -1,7 +1,7 @@
 """Tune and train the final model of one fold, then predict its test scope.
 
 :func:`fit` prepares the fold and fits the model for ``drevalpy.experiment``, ``drevalpy.run``,
-``drevalpy.train`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
+``drevalpy.final_model`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
 is always fitted on the untransformed response. For runs with tuning disabled, the tuner returns the
 model recipe's values.
 
@@ -72,7 +72,7 @@ def fit(
     :param wandb_project: W&B project to log to; ``None`` disables tracking.
     :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in.
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
-        predictions and metrics, which are empty when the fold has no test scope (``drevalpy.train``).
+        predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
     mode = canonical(fold.metadata.get("split_mode", ""))
     fold = prepare_fold(spec, dataset, fold, mode)
@@ -123,7 +123,7 @@ def fit(
         logger.info("Training %s on %d pairs", spec.name, len(training))
         model.train(dataset, training, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
         test = ResponseTable.from_dataset(dataset, fold.test)
-        if len(test.response) == 0:  # ``drevalpy.train`` has no test set
+        if len(test.response) == 0:  # ``drevalpy.final_model`` has no test set
             predictions, metrics = np.empty(0), {}
         else:
             predictions = model.predict(dataset, fold.test)

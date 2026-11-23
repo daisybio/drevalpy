@@ -187,7 +187,7 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment``, ``drevalpy train``, ``drevalpy run`` and ``drevalpy data split`` take
+      ``drevalpy experiment``, ``drevalpy final-model``, ``drevalpy run`` and ``drevalpy data split`` take
       ``--measure``.
 
       .. code-block:: bash
@@ -201,7 +201,7 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
       ``dataset.measures()`` lists the names a dataset accepts: the measure in ``X``
       first, then every response layer. Call ``dataset.with_measure("LN_IC50")`` to get the same
       data with that measure as its ``response_matrix``, then pass it to ``drevalpy.experiment``,
-      ``drevalpy.train`` or ``drevalpy.run``. An unknown name raises ``UnknownNameError``, which
+      ``drevalpy.final_model`` or ``drevalpy.run``. An unknown name raises ``UnknownNameError``, which
       lists the available ones. ``drevalpy.split`` takes ``measure=``.
 
       .. code-block:: python
@@ -295,7 +295,7 @@ tests because they need a dataset with several drugs and omics data.
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment``, ``drevalpy run`` and ``drevalpy train`` take ``--n-jobs``.
+      ``drevalpy experiment``, ``drevalpy run`` and ``drevalpy final-model`` take ``--n-jobs``.
 
       .. snippet: skip
 
@@ -307,7 +307,7 @@ tests because they need a dataset with several drugs and omics data.
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.train`` take ``n_jobs``.
+      ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.final_model`` take ``n_jobs``.
 
       .. snippet: skip
 

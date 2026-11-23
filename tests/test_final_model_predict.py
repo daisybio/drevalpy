@@ -1,4 +1,4 @@
-"""Tests for the final-model fit (:mod:`drevalpy._train`) and predicting observed pairs (:mod:`drevalpy._predict`)."""
+"""Tests for the final model (:mod:`drevalpy._final_model`) and predicting observed pairs (:mod:`drevalpy._predict`)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types import SelectionMask
 from drevalpy.types.results.run import RunResult
 
-TRAIN_MODULE = importlib.import_module("drevalpy._train")
+FINAL_MODEL_MODULE = importlib.import_module("drevalpy._final_model")
 FIT_MODULE = importlib.import_module("drevalpy.execution._fit")
 
 RESOLVE_MODULE = importlib.import_module("drevalpy.data._resolve")
@@ -59,22 +59,22 @@ def _observed(dataset) -> np.ndarray:
 
 
 def test_a_real_model_is_fitted_and_predicts_every_pair(synthetic_dataset) -> None:
-    fitted = drevalpy.train("ElasticNet", synthetic_dataset, tuning=None)
+    fitted = drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None)
     scope = SelectionMask(_observed(synthetic_dataset))
 
     predictions = fitted.predict(synthetic_dataset, scope)
 
-    assert drevalpy.train is TRAIN_MODULE.train
+    assert drevalpy.final_model is FINAL_MODEL_MODULE.final_model
     assert fitted.name == "ElasticNet"
     assert fitted.hyperparameters == dict(ModelSpec.from_name("ElasticNet").hyperparameters)
     assert predictions.shape == (len(scope),)
     assert np.isfinite(predictions).all()
-    again = drevalpy.train(ModelSpec.from_name("ElasticNet"), synthetic_dataset, tuning=None, seed=42)
+    again = drevalpy.final_model(ModelSpec.from_name("ElasticNet"), synthetic_dataset, tuning=None, seed=42)
     np.testing.assert_array_equal(again.predict(synthetic_dataset, scope), predictions)
 
 
 def test_a_single_drug_model_fits_an_estimator_for_every_drug(synthetic_dataset) -> None:
-    fitted = drevalpy.train("SingleDrugElasticNet", synthetic_dataset, tuning=None)
+    fitted = drevalpy.final_model("SingleDrugElasticNet", synthetic_dataset, tuning=None)
     scope = SelectionMask(_observed(synthetic_dataset))
 
     assert set(fitted._predictor._models) == {str(drug) for drug in synthetic_dataset.drug_ids}
@@ -83,7 +83,7 @@ def test_a_single_drug_model_fits_an_estimator_for_every_drug(synthetic_dataset)
 
 def test_the_response_transformation_is_fitted_on_a_copy_and_inverted_when_predicting(synthetic_dataset) -> None:
     prototype = StandardScaler()
-    fitted = drevalpy.train("NaivePredictor", synthetic_dataset, tuning=None, response_transformation=prototype)
+    fitted = drevalpy.final_model("NaivePredictor", synthetic_dataset, tuning=None, response_transformation=prototype)
 
     predictions = fitted.predict(synthetic_dataset, SelectionMask(_observed(synthetic_dataset)))
 
@@ -93,10 +93,10 @@ def test_the_response_transformation_is_fitted_on_a_copy_and_inverted_when_predi
 
 
 def test_the_normalization_reference_trains_on_the_untransformed_response(synthetic_dataset) -> None:
-    fitted = drevalpy.train(
+    fitted = drevalpy.final_model(
         "NaiveMeanEffectsPredictor", synthetic_dataset, tuning=None, response_transformation=StandardScaler()
     )
-    plain = drevalpy.train("NaiveMeanEffectsPredictor", synthetic_dataset, tuning=None)
+    plain = drevalpy.final_model("NaiveMeanEffectsPredictor", synthetic_dataset, tuning=None)
 
     scope = SelectionMask(_observed(synthetic_dataset))
     assert fitted._fitted_response_transformation is None
@@ -107,7 +107,7 @@ class TestScopes:
     def test_a_model_without_early_stopping_trains_on_every_observed_pair(
         self, synthetic_dataset, recorded_fits
     ) -> None:
-        drevalpy.train("ElasticNet", synthetic_dataset, tuning=None)
+        drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None)
 
         (fit,) = recorded_fits
         assert fit["early_stopping_scope"] is None
@@ -117,10 +117,10 @@ class TestScopes:
         self, synthetic_dataset, recorded_fits, monkeypatch
     ) -> None:
         monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda spec: True))
-        n_validation = max(1, int(int(_observed(synthetic_dataset).sum()) * TRAIN_MODULE.VALIDATION_RATIO))
+        n_validation = max(1, int(int(_observed(synthetic_dataset).sum()) * FINAL_MODEL_MODULE.VALIDATION_RATIO))
 
         for seed in (1, 1, 2):
-            drevalpy.train("ElasticNet", synthetic_dataset, tuning=None, seed=seed)
+            drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None, seed=seed)
 
         first, repeated, other = recorded_fits
         stopping, training = first["early_stopping_scope"], first["scope"]
@@ -133,8 +133,8 @@ class TestScopes:
     def test_pairs_failing_the_quality_rule_are_not_used(self, recorded_fits) -> None:
         dataset = synthetic(low_quality_fraction=0.2)
 
-        drevalpy.train("ElasticNet", dataset, tuning=None)
-        drevalpy.train("ElasticNet", dataset, tuning=None, quality=CurveQuality.off())
+        drevalpy.final_model("ElasticNet", dataset, tuning=None)
+        drevalpy.final_model("ElasticNet", dataset, tuning=None, quality=CurveQuality.off())
 
         default_fit, unfiltered_fit = recorded_fits
         assert len(default_fit["scope"]) < len(unfiltered_fit["scope"]) == int(_observed(dataset).sum())
@@ -145,7 +145,7 @@ class TestTuning:
         self, synthetic_dataset, recorded_fits, tuner
     ) -> None:
 
-        fitted = drevalpy.train(
+        fitted = drevalpy.final_model(
             "ElasticNet", synthetic_dataset, tuning=Tuning(metric=Metric.PEARSON, n_trials=3, seed=9), n_jobs=3
         )
 
@@ -160,7 +160,7 @@ class TestTuning:
     @pytest.mark.slow
     def test_tuning_a_real_model_returns_a_fitted_model(self, synthetic_dataset) -> None:
 
-        fitted = drevalpy.train("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=2))
+        fitted = drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=2))
 
         assert np.isfinite(fitted.predict(synthetic_dataset, SelectionMask(_observed(synthetic_dataset)))).all()
 
@@ -168,13 +168,13 @@ class TestTuning:
 class TestInputs:
     def test_an_unknown_model_name_is_rejected(self, synthetic_dataset) -> None:
         with pytest.raises(UnknownNameError):
-            drevalpy.train("NoSuchModel", synthetic_dataset)
+            drevalpy.final_model("NoSuchModel", synthetic_dataset)
 
     def test_a_dataset_name_is_loaded(self, synthetic_dataset, monkeypatch) -> None:
         loaded: list[str] = []
         monkeypatch.setattr(RESOLVE_MODULE, "load", lambda name: loaded.append(name) or synthetic_dataset)
 
-        assert drevalpy.train("NaivePredictor", "anything", tuning=None).name == "NaivePredictor"
+        assert drevalpy.final_model("NaivePredictor", "anything", tuning=None).name == "NaivePredictor"
         assert loaded == ["anything"]
 
     def test_fewer_than_two_usable_pairs_are_rejected(self) -> None:
@@ -184,21 +184,21 @@ class TestInputs:
         dataset.response.layers["LN_IC50"] = ln_ic50
 
         with pytest.raises(InvalidInputError, match="at least 2"):
-            drevalpy.train("NaivePredictor", dataset, tuning=None, quality=CurveQuality.off())
+            drevalpy.final_model("NaivePredictor", dataset, tuning=None, quality=CurveQuality.off())
 
     def test_n_jobs_reaches_the_final_fit_and_an_unusable_count_is_rejected(
         self, recorded_fits, synthetic_dataset
     ) -> None:
-        drevalpy.train("ElasticNet", synthetic_dataset, tuning=None, n_jobs=2)
+        drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None, n_jobs=2)
         assert recorded_fits[0]["n_jobs"] == 2
 
         with pytest.raises(InvalidInputError, match="n_jobs"):
-            drevalpy.train("ElasticNet", synthetic_dataset, n_jobs=0)
+            drevalpy.final_model("ElasticNet", synthetic_dataset, n_jobs=0)
 
 
 @pytest.fixture(scope="module")
 def trained(synthetic_dataset) -> DRPModel:
-    return drevalpy.train(
+    return drevalpy.final_model(
         "NaiveSampleMeanPredictor",
         synthetic_dataset,
         tuning=None,

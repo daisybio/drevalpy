@@ -227,7 +227,7 @@ space raises. Fixed constructor values that are not tuned go under ``options``.
 Tuning
 ------
 
-With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy train`` and their Python
+With tuning enabled, ``drevalpy experiment``, ``drevalpy run``, ``drevalpy final-model`` and their Python
 functions draw each trial from the model's space with an Optuna ``TPESampler``.
 
 .. list-table::

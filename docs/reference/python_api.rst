@@ -16,7 +16,7 @@ else is imported from the subpackages in the next section.
 
    drevalpy.experiment
    drevalpy.experiment
-   drevalpy.train
+   drevalpy.final_model
    drevalpy.load
    drevalpy.split
    drevalpy.synthetic
