@@ -10,6 +10,7 @@ is ``drevalpy.curation.plan``. The command reads its file arguments, calls the f
 parameters and writes what it returns to ``--output``; ``tests/cli/test_surface.py`` checks the names.
 """
 
+import logging
 from importlib.metadata import version
 
 from . import registry as registry
@@ -29,5 +30,7 @@ from .execution import robustness as robustness
 from .models import DRPModel as DRPModel
 from .models import ModelSpec as ModelSpec
 from .models.tuning import Tuning as Tuning
+
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __version__ = version("drevalpy")

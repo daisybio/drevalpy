@@ -9,18 +9,18 @@ name, never a built-in one.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from upath import UPath as Path
 
-from drevalpy.log import get_logger
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.io import from_dict, from_yaml, read_yaml_mapping
 from drevalpy.registry._registry import Registry
 from drevalpy.types.enums import ModelScope
 
 _BUILTIN_ZOO_DIR = Path(__file__).resolve().parent
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 _ZOO: Registry[ModelConfig] = Registry("zoo entry")
 
 

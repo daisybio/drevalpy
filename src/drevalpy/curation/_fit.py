@@ -28,6 +28,7 @@ depend on the chunk size or on where the chunks ran.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Sequence
@@ -39,9 +40,8 @@ import pandas as pd
 
 from drevalpy.curation._series import split_names
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Column of :func:`combine_fits`'s result telling whether a curve was fitted.
 STATUS_COLUMN = "status"

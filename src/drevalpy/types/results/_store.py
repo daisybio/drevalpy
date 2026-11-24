@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -31,12 +32,11 @@ from upath import UPath as Path
 
 from drevalpy._utils.filenames import safe_filename, unique_safe_filenames
 from drevalpy.errors import InvalidInputError, OutputDirectoryConflictError
-from drevalpy.log import get_logger
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.failure import FAILURES_FILE, RunFailure, write_failures
 from drevalpy.types.results.run import RunResult
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: File name, inside an experiment directory, of the model order, the normalization and the run settings.
 METADATA_FILE = "metadata.json"

@@ -24,6 +24,7 @@ What a workflow manager does for separate jobs, ``experiment`` does itself, each
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from itertools import islice, product
@@ -40,7 +41,6 @@ from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
-from drevalpy.log import get_logger
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
@@ -54,7 +54,7 @@ from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @contextmanager

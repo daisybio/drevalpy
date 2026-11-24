@@ -8,6 +8,7 @@ path of every CLI invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -22,7 +23,6 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin, run_epoch
 from drevalpy.execution._tracking import log_metrics
-from drevalpy.log import get_logger
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
     from .model_utils import PrecilyNetwork
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _REFERENCE = LiteratureReference(
     repo_url="https://github.com/SmritiChawla/Precily",

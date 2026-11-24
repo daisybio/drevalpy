@@ -86,7 +86,7 @@ reporting:
 - **`curation/`** fits dose-response curves from raw well tables using CurveCurator.
   {py:func}`~drevalpy.curation.curate` groups wells into dose series, fits pooled and replicate
   curves, and returns an {py:class}`anndata.AnnData`, importing heavy libraries (`anndata`,
-  `pandas`, `curve_curator`) only when called. It depends only on `errors.py` and `log.py` from
+  `pandas`, `curve_curator`) only when called. It depends only on `errors.py` from
   Layer 1. See {doc}`dataset_lifecycle`.
 - **`data/`** handles loading, splitting, concatenating, precomputing, and generating synthetic
   datasets: {py:func}`~drevalpy.data.datasets._load.load`,
@@ -145,7 +145,8 @@ Everything above builds on a small set of shared types, metrics, and utilities:
   {py:func}`~drevalpy.evaluation._scoring.evaluate`, and
   {py:func}`~drevalpy.evaluation._scoring.evaluate_per_group`. Its only internal dependency is the
   `STUDY_SEPARATOR` constant imported from `types/data/views.py` for grouping pairs by study.
-- **`errors.py`**, **`log.py`**, and **`_utils/`** provide custom exceptions, logging, and small
+- **`errors.py`**, **`log.py`**, and **`_utils/`** provide custom exceptions, the Rich output the CLI
+  switches on (modules log through the standard `logging.getLogger(__name__)`), and small
   shared helpers such as filename sanitizing and accelerator selection.
 
 ## Three rules that keep the layers clean

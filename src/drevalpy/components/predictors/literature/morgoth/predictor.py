@@ -7,18 +7,18 @@ imported inside the methods that fit: ``drevalpy.registry`` imports this module 
 
 from __future__ import annotations
 
+import logging
 from typing import Any, ClassVar
 
 import numpy as np
 
 from drevalpy.components.predictors.single_drug_sklearn import SingleDrugSklearnPredictor
-from drevalpy.log import get_logger
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Response layer with the CurveCurator verdict of each pair: -1 down, 0 not, 1 up, NaN none.
 REGULATION = "regulation"

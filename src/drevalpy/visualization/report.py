@@ -12,7 +12,6 @@ from upath import UPath
 
 from drevalpy._utils._progress import log_stage, rss_gb
 from drevalpy._utils.filenames import safe_filename
-from drevalpy.log import get_logger
 from drevalpy.types.enums import randomization_label
 from drevalpy.types.results import ExperimentResult, ModelResult, RunResult
 from drevalpy.visualization.base import Plot, Section, is_matplotlib_figure, plotly_png_supported, write_png
@@ -22,7 +21,7 @@ if TYPE_CHECKING:
 
     from drevalpy.types.results.failure import RunFailure
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _add_module(sections: Sequence[Section], name: str, anchor: str) -> None:

@@ -12,12 +12,12 @@ backend-independent.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy.evaluation import Metric
-from drevalpy.log import get_logger
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot
 from drevalpy.visualization.plots._utils import placeholder_figure
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from drevalpy.types.results import ExperimentResult
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:

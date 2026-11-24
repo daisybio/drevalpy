@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
@@ -10,7 +11,6 @@ from upath import UPath as Path
 
 from drevalpy._utils.filenames import unique_safe_filenames
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE, normalize_run, reference_summary
 from drevalpy.types.results._store import load_runs, read_metadata, write_metadata
 from drevalpy.types.results.failure import RunFailure, read_failures
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from drevalpy.evaluation._grouping import GroupBy
     from drevalpy.types.data.dataset import Dataset
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class ExperimentResult:

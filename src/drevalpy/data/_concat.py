@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
 
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     import anndata as ad
     import pandas as pd
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _OWN_UNS_KEYS = frozenset({"dataset_name", "randomization", "randomization_provenance"})
 _NEW_OBS_COLUMNS = ("study", "source_sample_id")

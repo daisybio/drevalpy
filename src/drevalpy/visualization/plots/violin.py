@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from drevalpy.evaluation import Metric
-from drevalpy.log import get_logger
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot
 from drevalpy.visualization.plots._utils import runs_frame
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
     from drevalpy.types.results import ExperimentResult
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @register("violin", description="Violin plots of evaluation metrics across CV folds")

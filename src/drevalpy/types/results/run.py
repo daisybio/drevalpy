@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from upath import UPath as Path
 
-from drevalpy.log import get_logger
 from drevalpy.types.enums import randomization_label
 
 from ._identity import RunIdentity
@@ -17,7 +17,7 @@ from ._identity import RunIdentity
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 @dataclass

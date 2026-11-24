@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import copy
+import logging
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from drevalpy.log import get_logger
 from drevalpy.types.data.views import find_view
 from drevalpy.types.enums import RandomizationType
 
@@ -16,7 +16,7 @@ from ._anndata import to_dense
 if TYPE_CHECKING:
     import mudata as md
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _randomize_matrix(data: np.ndarray, rng: np.random.Generator, randomization_type: RandomizationType) -> np.ndarray:

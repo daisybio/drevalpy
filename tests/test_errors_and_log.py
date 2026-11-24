@@ -19,7 +19,7 @@ from drevalpy.errors import (
     OutputDirectoryConflictError,
     UnknownNameError,
 )
-from drevalpy.log import get_logger, setup_logging
+from drevalpy.log import setup_logging
 from tests._trusted_subprocess import run_trusted_python
 
 
@@ -88,15 +88,6 @@ def drevalpy_logger() -> Iterator[logging.Logger]:
     logger.setLevel(level)
 
 
-def test_get_logger_matches_the_standard_library_and_propagates(caplog: pytest.LogCaptureFixture) -> None:
-    logger = get_logger("drevalpy.models.foo")
-
-    assert logger is logging.getLogger("drevalpy.models.foo")
-    with caplog.at_level(logging.INFO, logger="drevalpy"):
-        logger.info("hello")
-    assert "hello" in caplog.text
-
-
 def test_import_attaches_no_rich_handler() -> None:
     script = (
         "import logging, drevalpy\n"
@@ -152,6 +143,6 @@ class TestSetupLogging:
         setup_logging(logging.WARNING)
 
         with caplog.at_level(logging.DEBUG, logger="drevalpy"):
-            get_logger("drevalpy.models.foo").warning("warned")
+            logging.getLogger("drevalpy.models.foo").warning("warned")
 
         assert [r.message for r in caplog.records] == ["warned"]

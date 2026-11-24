@@ -14,12 +14,11 @@ the CLI for everyone else.
 from __future__ import annotations
 
 import importlib.metadata
+import logging
 import os
 import traceback
 
-from drevalpy.log import get_logger
-
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 ENTRY_POINT_GROUP = "drevalpy.plugins"
 STRICT_ENV_VAR = "DREVALPY_STRICT_PLUGINS"

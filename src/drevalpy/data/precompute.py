@@ -14,16 +14,16 @@ source views the dataset holds.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import numpy as np
 
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource, Side, precomputed_views
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _store_view(

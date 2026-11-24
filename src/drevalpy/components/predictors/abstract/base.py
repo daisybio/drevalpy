@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -11,13 +12,12 @@ import numpy as np
 from drevalpy.components.hyperparameter_space import TunableComponent
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.errors import NotFittedError
-from drevalpy.log import get_logger
 from drevalpy.types.enums import Accelerator, ModelScope, PredictionMode
 
 if TYPE_CHECKING:
     from drevalpy.types.data.predictor_input import PredictorInput
 
-_logger = get_logger(__name__)
+_logger = logging.getLogger(__name__)
 
 
 def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:

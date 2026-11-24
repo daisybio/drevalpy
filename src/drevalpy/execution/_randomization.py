@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 
 from drevalpy._utils.seed import digest32
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
-from drevalpy.log import get_logger
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import RandomizationMode, RandomizationType
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 #: Mode code -> (the views it ranges over, whether each test randomizes that view alone, not all the others).

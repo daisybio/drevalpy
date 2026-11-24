@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import numpy as np
 
 from drevalpy.components.featurizers.featurizer import Featurizer
-from drevalpy.log import get_logger
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
-_logger = get_logger(__name__)
+_logger = logging.getLogger(__name__)
 
 _BLOCK = "drug_graph"
 

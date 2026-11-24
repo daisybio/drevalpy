@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Iterable
 
@@ -10,9 +11,8 @@ from upath import UPath as Path
 
 from drevalpy.data._paths import get_default_data_dir
 from drevalpy.data._transfer import download_file, download_files
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _DEFAULT_ARTIFACTS_URI = "s3://orakl-open-source-data/drevalpy/artifacts/"
 _URI_ENV_VAR = "DREVALPY_ARTIFACTS_URI"

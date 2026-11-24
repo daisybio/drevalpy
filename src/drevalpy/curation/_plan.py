@@ -17,6 +17,7 @@ options and group descriptions of the plan are those of its chunks.
 from __future__ import annotations
 
 import json
+import logging
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
@@ -34,7 +35,6 @@ from drevalpy.curation._fit import (
 )
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     import anndata
     from upath import UPath
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Parquet schema metadata key holding a chunk's description.
 _CHUNK_KEY = b"drevalpy.curation.chunk"

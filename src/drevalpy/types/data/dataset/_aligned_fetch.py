@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from drevalpy.log import get_logger
-
 if TYPE_CHECKING:
     import pandas as pd
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def aligned_fetch(

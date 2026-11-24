@@ -8,13 +8,13 @@ prediction time.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy.components.featurizers.featurizer import FitEntities
-from drevalpy.log import get_logger
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from drevalpy.types.data.feature_source import FeatureSource
     from drevalpy.types.data.response_table import ResponseTable
 
-_logger = get_logger(__name__)
+_logger = logging.getLogger(__name__)
 
 
 def unique_entity_ids(entity_ids: np.ndarray) -> np.ndarray:

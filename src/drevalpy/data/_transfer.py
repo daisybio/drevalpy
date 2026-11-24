@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from collections.abc import Iterable
 
@@ -10,9 +11,8 @@ from rich.progress import DownloadColumn, Progress, TimeRemainingColumn, Transfe
 from upath import UPath as Path
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _CHUNK_SIZE = 1024 * 256
 _HASH_CHUNK_SIZE = 1024 * 1024

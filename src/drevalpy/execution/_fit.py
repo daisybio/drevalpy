@@ -12,6 +12,7 @@ trials are not checked.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -21,7 +22,6 @@ from drevalpy.errors import NaNPredictionError
 from drevalpy.evaluation import evaluate
 from drevalpy.execution._execution import prepare_fold, result_metadata
 from drevalpy.execution._tracking import Tracking, log_summary
-from drevalpy.log import get_logger
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.hpo import hpam_tune
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from drevalpy.types.data.dataset import Dataset
     from drevalpy.types.data.fold import Fold
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Largest share of non-finite (NaN or infinite) test predictions, among pairs with a finite response, that a run may
 #: have and still be scored; a larger share raises :class:`~drevalpy.errors.NaNPredictionError`.

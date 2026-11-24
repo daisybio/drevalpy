@@ -7,6 +7,7 @@ chosen metric.
 
 from __future__ import annotations
 
+import logging
 import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -16,7 +17,6 @@ import numpy as np
 from drevalpy.errors import DrEvalError
 from drevalpy.evaluation._scoring import evaluate
 from drevalpy.execution._tracking import Tracking, log_summary, require_tracking
-from drevalpy.log import get_logger
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.search_space import draw
 from drevalpy.types.data.dataset import Dataset
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from drevalpy.models.tuning import Tuning
     from drevalpy.types.data.fold import Fold
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class HPOTrialsFailedError(DrEvalError, RuntimeError):

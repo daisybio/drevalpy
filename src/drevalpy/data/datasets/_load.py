@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from upath import UPath as Path
 
 from drevalpy.data.datasets._cache import fetch_registered
 from drevalpy.errors import InputNotFoundError
-from drevalpy.log import get_logger
 from drevalpy.registry.dataset._registry import dataset_registry
 from drevalpy.types.data.dataset import Dataset
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def load(name: str | os.PathLike[str] | Path) -> Dataset:
