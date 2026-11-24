@@ -7,7 +7,7 @@ from typing import Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -33,32 +33,13 @@ class ViewSampleFeaturizer(Featurizer):
         self._gene_list = gene_list
         self._names: tuple[str, ...] | None = None
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the bound view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Bind the pass-through to the genes of the gene list, or to the whole view without one.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Unused; nothing is learned from the rows.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: Unused; nothing is learned from the rows.
         :returns: This featurizer, fitted.
         """
-        _ = train_ids, train_pair_ids, es_pair_ids
         self._names = view_genes(source, self._view, self._gene_list)
         return self
 

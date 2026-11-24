@@ -7,7 +7,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -81,24 +81,14 @@ class OneHotFeaturizer(Featurizer):
         _ = config
         return (BlockSpec(ONE_HOT),)
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn the category order from the training entity IDs.
 
         :param source: Unused.
-        :param train_ids: Training entity IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
-        _ = source, train_pair_ids, es_pair_ids
-        self._encoder.fit_categories(train_ids)
+        self._encoder.fit_categories(entities.train)
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:

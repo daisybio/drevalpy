@@ -49,9 +49,6 @@ class ToySampleFeaturizer(Featurizer):
     def output_blocks(cls, config):
         return (BlockSpec("toy", FeatureFormat.NUMERIC_MATRIX),)
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        return self
-
     def transform(self, source, ids):
         values = np.ones((len(ids), 1), dtype=np.float32)
         return FeaturizerOutput(ids, {{"toy": FeatureBlock(values)}})

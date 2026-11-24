@@ -18,7 +18,7 @@ from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     encode_smiles,
     randomize_smiles,
 )
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
@@ -125,23 +125,14 @@ class SmilesTokensFeaturizer(Featurizer):
             warnings.warn(f"{err} Tokenizing SMILES without augmentation.", stacklevel=2)
             return [[smiles] for smiles in unique_smiles]
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn the vocabulary and draw the variant bank from the training drugs.
 
         :param source: Drug feature source.
-        :param train_ids: Usable training drug IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
-        unique_smiles = sorted(set(self._smiles(source, train_ids)))
+        unique_smiles = sorted(set(self._smiles(source, entities.train)))
         variants = self._build_bank(unique_smiles)
         self._vocabulary = build_vocabulary(variant for molecule in variants for variant in molecule)
         self._bank = dict(zip(unique_smiles, variants, strict=True))

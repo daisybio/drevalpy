@@ -30,6 +30,7 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "PrecomputableFeaturizer": "drevalpy.components.featurizers._dense",
     "FeatureSource": "drevalpy.types.data.feature_source",
     "Featurizer": "drevalpy.components.featurizers.featurizer",
+    "FitEntities": "drevalpy.components.featurizers.featurizer",
     "FeaturizerOutput": "drevalpy.types.data.feature_block",
     "Inputs": "drevalpy.components.predictors.inputs",
     "InvalidInputError": "drevalpy.errors",
@@ -156,9 +157,6 @@ class TestFacadeIsSelfContained:
                 '''Probe.'''
 
                 input_views = ("probe",)
-
-                def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                    return self
 
                 def transform(self, source, ids):
                     return dense_result(ids, "probe", np.zeros((len(ids), 1)), None)

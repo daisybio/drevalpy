@@ -7,7 +7,7 @@ from typing import ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -27,20 +27,11 @@ class ViewDrugFeaturizer(Featurizer):
         self._view = view or self.input_views[0]
         self._view_names: tuple[str, ...] | None = None
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Record the view's feature names.
 
         :param source: Drug feature source.
-        :param train_ids: Usable training drug IDs; unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer.
         """
         self._view_names = source.feature_names(self._view)

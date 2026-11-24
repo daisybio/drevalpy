@@ -7,6 +7,7 @@ import pickle
 import numpy as np
 import pytest
 
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
 from drevalpy.components.featurizers.shared.concat import ConcatFeaturizer
 from drevalpy.components.featurizers.shared.constant import ConstantFeaturizer
@@ -167,7 +168,7 @@ def test_concat_requires_early_stopping_when_a_child_does() -> None:
     featurizer = ConcatFeaturizer(featurizers=[child])
 
     with pytest.raises(ValueError, match="OneHotFeaturizer requires a usable early-stopping holdout"):
-        featurizer.fit(_sample_features(), _IDS)
+        featurizer.fit(_sample_features(), FitEntities(_IDS))
 
 
 def test_a_fitted_concat_pickles() -> None:
@@ -197,7 +198,7 @@ def test_constant_is_a_ones_column(side: str) -> None:
 def test_identity_one_hot_blocks_and_pickling(side: str) -> None:
     source = MockFeatureSource({}, side=side)
     featurizer = OneHotFeaturizer()
-    featurizer.fit(source, np.array(["e2", "e1"], dtype=str))
+    featurizer.fit(source, FitEntities(np.array(["e2", "e1"], dtype=str)))
     ids = np.array(["e2", "e1", "e3"], dtype=str)
 
     result = prepare_features(featurizer, source, ids)

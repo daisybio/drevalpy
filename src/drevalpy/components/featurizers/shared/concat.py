@@ -13,7 +13,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers.featurizer import CONCAT, Featurizer
+from drevalpy.components.featurizers.featurizer import CONCAT, Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -70,27 +70,18 @@ class ConcatFeaturizer(Featurizer):
         """
         return np.logical_and.reduce([child.valid_mask(source, ids) for child in self._children])
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit every child on the same usable entities.
 
         :param source: Feature source of the featurizer's side.
-        :param train_ids: Training entity IDs usable for every child.
-        :param train_pair_ids: Entity ID of every usable training pair.
-        :param es_pair_ids: Entity ID of every usable early-stopping pair.
+        :param entities: Entity IDs usable for every child.
         :returns: This featurizer, fitted.
         :raises ValueError: If a child requires early stopping and no usable early-stopping pair is given.
         """
         for child in self._children:
-            if child.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
+            if child.requires_early_stopping and (entities.es_pairs is None or len(entities.es_pairs) == 0):
                 raise ValueError(f"{type(child).__name__} requires a usable early-stopping holdout")
-            child.fit(source, train_ids, train_pair_ids=train_pair_ids, es_pair_ids=es_pair_ids)
+            child.fit(source, entities)
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:

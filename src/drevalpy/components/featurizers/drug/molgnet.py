@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -47,24 +47,6 @@ class MolGNetDrugFeaturizer(Featurizer):
         :returns: One ragged block spec.
         """
         return (BlockSpec(_BLOCK, FeatureFormat.RAGGED_SEQUENCE),)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Learn nothing: the tensors are read or computed per drug at transform.
-
-        :param source: Drug feature source; unused.
-        :param train_ids: Usable training drug IDs; unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
-        :returns: This featurizer.
-        """
-        return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one MolGNet node matrix per drug.

@@ -58,9 +58,6 @@ def register_featurizer_stub(
             view = config.get("view")
             return (BlockSpec(view if isinstance(view, str) else name, output_format),)
 
-        def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-            return self
-
         def transform(self, source, ids) -> FeaturizerOutput:
             return FeaturizerOutput(ids, {})
 

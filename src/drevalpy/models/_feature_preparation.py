@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.log import get_logger
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 
@@ -124,12 +125,7 @@ def prepare_features(
     else:
         if featurizer.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
             raise ValueError(f"{type(featurizer).__name__} requires a usable early-stopping holdout")
-        featurizer.fit(
-            source,
-            unique_entity_ids(train_pair_ids),
-            train_pair_ids=train_pair_ids,
-            es_pair_ids=es_pair_ids,
-        )
+        featurizer.fit(source, FitEntities(unique_entity_ids(train_pair_ids), train_pair_ids, es_pair_ids))
         valid = np.ones(len(ids), dtype=bool)
     features = featurizer.transform(source, ids[valid])
     if not np.array_equal(features.entity_ids, ids[valid]):

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -43,36 +43,17 @@ class PCASampleFeaturizer(Featurizer):
             "n_components": {"type": "int", "low": 8, "high": 512, "default": 128},
         }
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the bound view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit PCA on the training rows, capping the component count by the matrix shape.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
         from sklearn.decomposition import PCA
 
-        _ = train_pair_ids, es_pair_ids
         self._names = source.feature_names(self._view)
-        matrix = view_matrix(source, self._view, train_ids, self._names)
+        matrix = view_matrix(source, self._view, entities.train, self._names)
         self._pca = PCA(n_components=min(self._n_components, matrix.shape[0], matrix.shape[1])).fit(matrix)
         return self
 

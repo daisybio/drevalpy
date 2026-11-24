@@ -24,6 +24,7 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
     VARIANTS_BLOCK,
     SmilesTokensFeaturizer,
 )
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import featurizer_registry
 from drevalpy.types.data.feature_source import FeatureSource
@@ -149,7 +150,7 @@ def test_rejects_non_positive_sizes(kwargs: dict[str, int]) -> None:
 
 
 def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> None:
-    featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), IDS)
+    featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), FitEntities(IDS))
 
     result = featurizer.transform(_source(), IDS)
 
@@ -167,7 +168,7 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
 
 
 def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
-    featurizer = SmilesTokensFeaturizer(padding_length=40, n_variants=5).fit(_source(), IDS)
+    featurizer = SmilesTokensFeaturizer(padding_length=40, n_variants=5).fit(_source(), FitEntities(IDS))
 
     blocks = _blocks(featurizer, IDS)
     variants = blocks[VARIANTS_BLOCK].values
@@ -187,7 +188,7 @@ def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
 
 
 def test_fit_is_fold_specific_and_drugs_outside_the_fit_use_their_own_smiles() -> None:
-    featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), np.array(["d1"]))
+    featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), FitEntities(np.array(["d1"])))
 
     tokens = featurizer.transform(_source(), np.array(["d1", "d3"])).matrix
     assert 1 not in tokens[0]
@@ -198,7 +199,7 @@ def test_fit_is_fold_specific_and_drugs_outside_the_fit_use_their_own_smiles() -
 
 
 def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
-    featurizer = SmilesTokensFeaturizer(padding_length=6, n_variants=20, augment=False).fit(_source(), IDS)
+    featurizer = SmilesTokensFeaturizer(padding_length=6, n_variants=20, augment=False).fit(_source(), FitEntities(IDS))
 
     blocks = _blocks(featurizer, IDS)
 
@@ -207,8 +208,8 @@ def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
 
 
 def test_fitting_twice_on_the_same_drugs_draws_the_same_bank_and_pickling_keeps_it() -> None:
-    first = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), IDS)
-    second = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), IDS[::-1])
+    first = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS))
+    second = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS[::-1]))
     restored = pickle.loads(pickle.dumps(first))  # noqa: S301 -- pickled on this line
 
     expected = _blocks(first, IDS)
@@ -234,7 +235,7 @@ def _fitted(
 ) -> tuple[BpePharmaformerDrugFeaturizer, np.ndarray]:
     drug_ids = drug_ids[_IDS_SLICE]
     featurizer = BpePharmaformerDrugFeaturizer(num_symbols=50, **kwargs)
-    return featurizer.fit(drug_source, drug_ids), drug_ids
+    return featurizer.fit(drug_source, FitEntities(drug_ids)), drug_ids
 
 
 def test_bpe_registration_and_hyperparameter_space() -> None:
@@ -252,7 +253,7 @@ def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_e
     with pytest.raises(RuntimeError, match="must be fit before transform"):
         featurizer_cls().transform(source, np.array(["d1"]))
     with pytest.raises(ValueError, match=fit_error):
-        featurizer_cls().fit(source, np.array(["d1"]))
+        featurizer_cls().fit(source, FitEntities(np.array(["d1"])))
 
 
 def test_transform_without_smiles_raises(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
@@ -308,7 +309,7 @@ def test_learn_bpe_reports_missing_subword_nmt(
     block_imports(monkeypatch, "subword_nmt")
 
     with pytest.raises(ImportError, match="subword-nmt is required"):
-        BpePharmaformerDrugFeaturizer().fit(drug_source, drug_ids[_IDS_SLICE])
+        BpePharmaformerDrugFeaturizer().fit(drug_source, FitEntities(drug_ids[_IDS_SLICE]))
 
 
 def test_learning_bpe_silences_progress_and_restores_the_module_binding(

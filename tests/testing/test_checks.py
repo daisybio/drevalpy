@@ -71,8 +71,8 @@ class GoodFeaturizer(Featurizer):
     def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
         return (BlockSpec(BLOCK, FeatureFormat.NUMERIC_MATRIX),)
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        self._offset = float(len(train_ids))
+    def fit(self, source, entities):
+        self._offset = float(len(entities.train))
         return self
 
     def transform(self, source, ids):
@@ -133,9 +133,9 @@ class ForgetfulStateFeaturizer(GoodFeaturizer):
 class UnpicklableFeaturizer(GoodFeaturizer):
     """Defect: holds a lambda, which pickle cannot serialize."""
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
+    def fit(self, source, entities):
         self._hook = lambda: None
-        return super().fit(source, train_ids)
+        return super().fit(source, entities)
 
 
 class GoodPredictor(MatrixPredictor):
@@ -497,9 +497,6 @@ def fake_plugin_package(monkeypatch):
         @classmethod
         def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
             return (BlockSpec("fake", FeatureFormat.NUMERIC_MATRIX),)
-
-        def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-            return self
 
         def transform(self, source, ids):
             values = np.zeros((len(ids), 1), dtype=np.float32)

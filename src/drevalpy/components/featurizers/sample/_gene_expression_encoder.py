@@ -1,4 +1,8 @@
-"""Gene expression Autoencoder for DIPK model."""
+"""The gene-expression autoencoder of DIPK, trained by the ``aeGeneExpression`` and ``dipkGeneExpression`` featurizers.
+
+The module is private: the featurizers are its only users, and import it inside their methods because
+it defines ``torch.nn.Module`` subclasses (see ``_autoencoder_featurizer``).
+"""
 
 import logging
 from copy import deepcopy
@@ -142,7 +146,7 @@ def validation_loss(
     return squared_error / elements
 
 
-def train_gene_expession_autoencoder(
+def train_gene_expression_autoencoder(
     gene_expression_input: np.ndarray,
     gene_expression_input_early_stopping: np.ndarray,
     epochs_autoencoder: int = 100,

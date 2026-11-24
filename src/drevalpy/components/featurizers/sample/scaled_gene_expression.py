@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
 from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import register
@@ -79,36 +79,17 @@ class ScaledGeneExpressionFeaturizer(Featurizer):
         _ = config
         return (BlockSpec(_BLOCK),)
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the bound view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit the rank reference (for ``rank``) and the scaler on the sorted unique training samples.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
         from sklearn.preprocessing import StandardScaler
 
-        _ = train_pair_ids, es_pair_ids
         self._names = view_genes(source, self._view, self._gene_list)
-        raw = view_matrix(source, self._view, np.unique(train_ids), self._names)
+        raw = view_matrix(source, self._view, np.unique(entities.train), self._names)
         if self._transform == "rank":
             self._rank_reference = np.sort(raw.astype(np.float64), axis=0)
         self._scaler = StandardScaler().fit(self._transform_values(raw))

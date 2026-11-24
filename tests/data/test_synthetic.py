@@ -7,6 +7,7 @@ import pytest
 
 import drevalpy
 from drevalpy import ModelSpec, Tuning
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import GENE_LISTS_BY_VIEW, resolve_gene_list, view_gene_union
 from drevalpy.data._synthetic import (
     DATASET_NAME,
@@ -218,7 +219,7 @@ class TestOmicsViews:
         built = synthetic()
         ids = np.asarray(built.sample_ids)
         source = FeatureSource(built, "sample")
-        featurizer = LandmarkGenesFeaturizer().fit(source, ids)
+        featurizer = LandmarkGenesFeaturizer().fit(source, FitEntities(ids))
 
         result = featurizer.transform(source, ids)
 

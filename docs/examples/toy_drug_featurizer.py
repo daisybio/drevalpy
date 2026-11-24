@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from typing import Any, Self
+from typing import Any
 
 import numpy as np
 
@@ -45,18 +45,6 @@ class ToyDrugHashFeaturizer(Featurizer):
         """Declare the one numeric block, whatever the config."""
         _ = config
         return (BlockSpec(BLOCK),)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Do nothing: hashing needs no statistics from the training drugs."""
-        _ = source, train_ids, train_pair_ids, es_pair_ids
-        return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one row of hashed bytes per drug."""

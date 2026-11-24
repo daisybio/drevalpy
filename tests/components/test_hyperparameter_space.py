@@ -83,9 +83,6 @@ def test_featurizer_registration_rejects_space_without_default() -> None:
 
         @register_featurizer("badSpaceFeat", side="sample", description="missing default")
         class BadSpaceFeat(Featurizer):
-            def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                return self
-
             def transform(self, source, ids):
                 raise NotImplementedError
 

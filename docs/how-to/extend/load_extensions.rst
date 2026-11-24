@@ -49,9 +49,6 @@ only, so a predictor needs a preset before ``drevalpy experiment`` can use it.
          class LogExpressionFeaturizer(Featurizer):
              input_views = ("gene_expression",)
 
-             def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                 return self
-
              def transform(self, source, ids):
                  matrix = source.view("gene_expression", ids)
                  return dense_result(ids, "gene_expression", np.log1p(np.clip(matrix, 0.0, None)), None)
@@ -102,9 +99,6 @@ only, so a predictor needs a preset before ``drevalpy experiment`` can use it.
          @register_featurizer("logExpression", side=Side.SAMPLE, description="log1p of the gene_expression view.")
          class LogExpressionFeaturizer(Featurizer):
              input_views = ("gene_expression",)
-
-             def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                 return self
 
              def transform(self, source, ids):
                  matrix = source.view("gene_expression", ids)
