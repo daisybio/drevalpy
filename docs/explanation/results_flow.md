@@ -102,7 +102,7 @@ print(f"  test:      {len(fold.test)} pairs")
 
 # A model that supports early stopping gets a stopping holdout cut from val.
 early_stopping_model = ModelSpec.from_name("SimpleNeuralNetwork")
-prepared_with_stopping = prepare_fold(early_stopping_model, dataset, fold, fold.metadata["split_mode"])
+prepared_with_stopping = prepare_fold(early_stopping_model, dataset, fold)
 print(f"Early-stopping holdout: {len(prepared_with_stopping.stopping)} pairs")
 print(f"Remaining validation:  {len(prepared_with_stopping.val)} pairs")
 ```

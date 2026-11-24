@@ -197,6 +197,7 @@ matrix predictors receive the horizontal concatenation through `.matrix`.
 
 ```{code-cell} ipython3
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.shared.concat import ConcatFeaturizer
@@ -212,10 +213,10 @@ drug_featurizer = FingerprintsFeaturizer()
 all_sample_ids = np.union1d(train_table.sample_ids, val_table.sample_ids)
 all_drug_ids = np.union1d(train_table.drug_ids, val_table.drug_ids)
 
-sample_featurizer.fit(sample_source, sample_ids)
+sample_featurizer.fit(sample_source, FitEntities(train=sample_ids))
 sample_output = sample_featurizer.transform(sample_source, all_sample_ids)
 
-drug_featurizer.fit(drug_source, drug_ids)
+drug_featurizer.fit(drug_source, FitEntities(train=drug_ids))
 drug_output = drug_featurizer.transform(drug_source, all_drug_ids)
 
 print("Unique samples featurized:", len(sample_output.entity_ids), "(vs", len(train_table), "training pairs)")
