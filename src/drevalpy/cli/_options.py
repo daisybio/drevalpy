@@ -93,7 +93,7 @@ GroupByOption = Annotated[
         callback=normalize_group_by,
         help="Also print the metrics computed within each group instead of pooled over all pairs: drug, sample, "
         "study, or a sample/drug annotation column of the dataset such as tissue or ncit_class "
-        "(sample:<column> or drug:<column> if a name is on both).",
+        "(`sample:<column>` or `drug:<column>` if a name is on both).",
     ),
 ]
 
