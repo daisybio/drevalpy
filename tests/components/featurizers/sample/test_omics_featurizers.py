@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.molir_omics import MOLIROmicsFeaturizer
 from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import (
     PharmaFormerGeneExpressionFeaturizer,
@@ -33,7 +34,7 @@ def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None
             "copy_number_variation_gistic": ["c1", "c2"],
         },
     )
-    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, np.array(["cl0", "cl1"]))
+    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert set(blocks) == {"gene_expression", "mutations", "copy_number_variation_gistic"}
     assert blocks["gene_expression"].values.shape == (2, 2)
@@ -61,7 +62,7 @@ def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width
             "copy_number_variation_gistic": ["c1", "c2"],
         },
     )
-    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, np.array(["cl0", "cl1"]))
+    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
 
     blocks = featurizer.transform(features, np.array([], dtype=str)).blocks
 
@@ -87,7 +88,7 @@ def test_molir_omics_unfitted_and_without_metadata() -> None:
         }
     )
 
-    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, features.identifiers)
+    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(features.identifiers))
 
     blocks = featurizer.transform(features, features.identifiers).blocks
     assert blocks["gene_expression"].feature_names is None
@@ -106,7 +107,7 @@ def test_selection_ranks_training_variance_before_standardization() -> None:
         },
         meta_info={"gene_expression": ["variable", "nearly_constant"]},
     )
-    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=1).fit(features, np.array(["cl0", "cl1"]))
+    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=1).fit(features, FitEntities(np.array(["cl0", "cl1"])))
     result = featurizer.transform(features, np.array(["cl0", "cl1"]))
     assert result.blocks["gene_expression"].feature_names == ("variable",)
     np.testing.assert_allclose(result.blocks["gene_expression"].values, [[-1.0], [1.0]])
@@ -137,7 +138,7 @@ def test_molir_omics_gene_lists_select_each_view_and_name_the_variance_selection
     ids = np.array(["cl0", "cl1", "cl2"])
     featurizer = MOLIROmicsFeaturizer(
         n_gene_expression_features=2, gene_lists={"gene_expression": "ge", "mutations": "mut"}
-    ).fit(_molir_omics(), ids)
+    ).fit(_molir_omics(), FitEntities(ids))
 
     blocks = featurizer.transform(_molir_omics(), ids).blocks
 
@@ -156,7 +157,7 @@ def test_molir_omics_gene_lists_select_each_view_and_name_the_variance_selection
 def test_molir_omics_gene_lists_raise_when_a_view_lacks_genes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mut": ["m1", "missing"]})
     with pytest.raises(InvalidInputError, match="view 'mutations' lacks 1 of 2 genes in 'mut'"):
-        MOLIROmicsFeaturizer(gene_lists={"mutations": "mut"}).fit(_molir_omics(), np.array(["cl0"]))
+        MOLIROmicsFeaturizer(gene_lists={"mutations": "mut"}).fit(_molir_omics(), FitEntities(np.array(["cl0"])))
 
 
 def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> None:
@@ -178,7 +179,7 @@ def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> 
             )
         },
     )
-    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, np.array(["cl0", "cl1"]))
+    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert all(block.values.shape == (2, 2) for block in blocks.values())
     np.testing.assert_allclose(
@@ -201,7 +202,7 @@ def test_superfeltr_omics_without_metadata_and_before_fit() -> None:
         }
     )
 
-    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, features.identifiers)
+    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, FitEntities(features.identifiers))
 
     blocks = featurizer.transform(features, features.identifiers).blocks
     assert blocks["gene_expression"].feature_names == ()
@@ -230,7 +231,7 @@ def test_expression_transform_precedes_training_only_selection() -> None:
             },
         }
     )
-    fitted = SuperFELTROmicsFeaturizer(n_features_per_view=1).fit(features, np.array(["train0", "train1"]))
+    fitted = SuperFELTROmicsFeaturizer(n_features_per_view=1).fit(features, FitEntities(np.array(["train0", "train1"])))
     blocks = fitted.transform(features, np.array(["train0", "heldout"])).blocks
     assert fitted._masks is not None
     np.testing.assert_array_equal(fitted._masks["gene_expression"], [False, True])
@@ -253,7 +254,7 @@ def test_superfeltr_omics_gene_lists_restrict_the_variance_selection_per_view(
     use_gene_lists(monkeypatch, tmp_path, {"two": ["mutations3", "mutations0"]})
     ids = np.array(["cl0", "cl1", "cl2"])
     featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=1, gene_lists={"mutations": "two"}).fit(
-        _superfeltr_omics(), ids
+        _superfeltr_omics(), FitEntities(ids)
     )
 
     blocks = featurizer.transform(_superfeltr_omics(), ids).blocks
@@ -273,7 +274,9 @@ def test_superfeltr_omics_gene_lists_raise_when_a_view_lacks_genes(
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"bad": ["gene_expression0", "nope"]})
     with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'bad'"):
-        SuperFELTROmicsFeaturizer(gene_lists={"gene_expression": "bad"}).fit(_superfeltr_omics(), np.array(["cl0"]))
+        SuperFELTROmicsFeaturizer(gene_lists={"gene_expression": "bad"}).fit(
+            _superfeltr_omics(), FitEntities(np.array(["cl0"]))
+        )
 
 
 def _features() -> MockFeatureSource:
@@ -288,7 +291,7 @@ def test_pharmaformer_gene_expression_round_trips_through_pickle() -> None:
     featurizer = PharmaFormerGeneExpressionFeaturizer()
     with pytest.raises(RuntimeError, match="must be fit before transform"):
         featurizer.transform(features, np.array(["cl0"]))
-    featurizer.fit(features, np.array(["cl0", "cl1"]), train_pair_ids=np.array(["cl0", "cl1", "cl0"]))
+    featurizer.fit(features, FitEntities(np.array(["cl0", "cl1"]), train_pairs=np.array(["cl0", "cl1", "cl0"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert blocks["gene_expression"].feature_names == ("a", "b")
     np.testing.assert_allclose(
@@ -305,10 +308,10 @@ def _scaler_mean(featurizer: PharmaFormerGeneExpressionFeaturizer) -> np.ndarray
 
 def test_pharmaformer_gene_expression_fits_the_scaler_once_per_unique_sample() -> None:
     featurizer = PharmaFormerGeneExpressionFeaturizer().fit(
-        _features(), np.array(["cl0", "cl1"]), train_pair_ids=np.array(["cl0", "cl0", "cl0", "cl1"])
+        _features(), FitEntities(np.array(["cl0", "cl1"]), train_pairs=np.array(["cl0", "cl0", "cl0", "cl1"]))
     )
     np.testing.assert_allclose(_scaler_mean(featurizer), [0.5, 2.5])
-    every = PharmaFormerGeneExpressionFeaturizer().fit(_features(), np.array(["cl1", "cl0", "cl2", "cl0"]))
+    every = PharmaFormerGeneExpressionFeaturizer().fit(_features(), FitEntities(np.array(["cl1", "cl0", "cl2", "cl0"])))
     np.testing.assert_allclose(_scaler_mean(every), [1.0, 3.0])
 
 
@@ -318,7 +321,7 @@ def test_pharmaformer_gene_expression_gene_list_selects_and_round_trips(
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["b"]})
     features = _features()
     ids = np.array(["cl0", "cl1", "cl0"])
-    featurizer = PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(features, ids)
+    featurizer = PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(features, FitEntities(ids))
 
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
 
@@ -336,7 +339,7 @@ def test_pharmaformer_gene_expression_gene_list_raises_when_genes_are_missing(
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["a", "z"]})
     with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'mine'"):
-        PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(_features(), np.array(["cl0"]))
+        PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(_features(), FitEntities(np.array(["cl0"])))
 
 
 @pytest.mark.parametrize(

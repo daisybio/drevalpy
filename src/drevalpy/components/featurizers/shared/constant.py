@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Self
+from typing import Any
 
 import numpy as np
 
@@ -26,25 +26,6 @@ class ConstantFeaturizer(Featurizer):
         """
         _ = config
         return (BlockSpec("constant"),)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Fit nothing: a constant column has no state.
-
-        :param source: Unused.
-        :param train_ids: Unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
-        :returns: This featurizer.
-        """
-        _ = source, train_ids, train_pair_ids, es_pair_ids
-        return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return a ``(len(ids), 1)`` float32 ``constant`` block of ones.

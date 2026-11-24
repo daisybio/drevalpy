@@ -7,7 +7,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
@@ -48,27 +48,17 @@ class TissueFeaturizer(Featurizer):
         _ = config
         return (BlockSpec("tissue"),)
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn the tissue vocabulary from the training samples.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         :raises ValueError: If a sample lacks a tissue annotation and *allow_missing* is false, or
             no sample has one.
         """
-        _ = train_pair_ids, es_pair_ids
         available: list[str] = []
-        for label in _tissue_labels(source, train_ids):
+        for label in _tissue_labels(source, entities.train):
             if label is None:
                 if not self._allow_missing:
                     raise ValueError(_MISSING_MESSAGE)

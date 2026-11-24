@@ -25,9 +25,6 @@ class _Probe(Featurizer):
     def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
         return (BlockSpec("probe", FeatureFormat.NUMERIC_MATRIX),)
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        return self
-
     def transform(self, source, ids) -> FeaturizerOutput:
         values = np.zeros((len(ids), 1), dtype=np.float32)
         return FeaturizerOutput(ids, {"probe": FeatureBlock(values)})
@@ -122,5 +119,5 @@ def test_malformed_view_declarations_are_rejected(attr: str, views) -> None:
 def test_a_featurizer_with_unimplemented_abstract_methods_is_rejected() -> None:
     abstract = type("AbstractFeaturizer", (Featurizer,), {})
 
-    with pytest.raises(ValueError, match=r"does not implement fit, transform"):
+    with pytest.raises(ValueError, match=r"does not implement transform"):
         register("abstractFeaturizer", side=Side.SAMPLE, description="abstract")(abstract)

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_lists, view_genes
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
@@ -63,28 +63,18 @@ class MOLIROmicsFeaturizer(Featurizer):
         """
         return {"n_gene_expression_features": {"type": "int", "low": 1, "high": 1000, "default": 1000}}
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit the scaler and pick the highest-variance gene-expression features of the sorted unique samples.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
         from sklearn.preprocessing import StandardScaler
 
-        _ = train_pair_ids, es_pair_ids
         self._view_names = {view: view_genes(source, view, self._gene_lists.get(view)) for view in _VIEWS}
         ge_names = self._view_names["gene_expression"]
-        matrix = np.arcsinh(view_matrix(source, "gene_expression", np.unique(train_ids), ge_names))
+        matrix = np.arcsinh(view_matrix(source, "gene_expression", np.unique(entities.train), ge_names))
         self._scaler = StandardScaler().fit(matrix)
         # Standardization makes every nonconstant variance approximately one;
         # rank expression variance before that step, using training rows only.

@@ -72,6 +72,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     :raises ValueError: If the featurizer cannot be precomputed (it is not a ``PrecomputableFeaturizer``).
     """
     from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
+    from drevalpy.components.featurizers.featurizer import FitEntities
     from drevalpy.registry.featurizer import get_featurizer
 
     cls = get_featurizer(featurizer_name, side)
@@ -84,7 +85,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     if featurizer.reads_view(source):
         return None
     logger.info("Precomputing %s into view %r", featurizer_name, featurizer.view)
-    matrix = featurizer.fit(source, ids).transform(source, ids).matrix
+    matrix = featurizer.fit(source, FitEntities(ids)).transform(source, ids).matrix
     _store_view(dataset, side, featurizer.view, ids, matrix, featurizer.settings)
     return featurizer.view
 

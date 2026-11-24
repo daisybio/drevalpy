@@ -131,18 +131,24 @@ def _drug_graphs(dataset: Dataset) -> dict[str, dict[str, np.ndarray]]:
 
     drug_ids = dataset.drug_ids
     source = FeatureSource(dataset, Side.DRUG)
-    graphs = DrugGraphFeaturizer().fit(source, drug_ids).transform(source, drug_ids).blocks["drug_graph"].values
+    graphs = DrugGraphFeaturizer().transform(source, drug_ids).blocks["drug_graph"].values
     return {str(drug_id): _graph_to_dict(graph) for drug_id, graph in zip(drug_ids, graphs, strict=True)}
 
 
 def _fingerprints(dataset: Dataset) -> np.ndarray:
     """Featurize every drug's SMILES into Morgan fingerprints with the real featurizer."""
     from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
+    from drevalpy.components.featurizers.featurizer import FitEntities
     from drevalpy.types.data.feature_source import FeatureSource, Side
 
     drug_ids = dataset.drug_ids
     source = FeatureSource(dataset, Side.DRUG)
-    return FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS).fit(source, drug_ids).transform(source, drug_ids).matrix
+    return (
+        FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS)
+        .fit(source, FitEntities(drug_ids))
+        .transform(source, drug_ids)
+        .matrix
+    )
 
 
 def add_drug_views(dataset: Dataset, views: Sequence[str], rng: np.random.Generator) -> None:

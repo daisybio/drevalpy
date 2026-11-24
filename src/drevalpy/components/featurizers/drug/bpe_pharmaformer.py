@@ -10,7 +10,7 @@ from typing import Any, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -98,24 +98,15 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         """
         return (BlockSpec(_BLOCK),)
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn BPE codes from training SMILES.
 
         :param source: Drug feature source.
-        :param train_ids: Usable training drug IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         :raises ValueError: If the source has no SMILES for the training drugs.
         """
-        smiles = source.smiles(train_ids)
+        smiles = source.smiles(entities.train)
         if smiles is None:
             msg = "Cannot learn BPE codes: no SMILES available."
             raise ValueError(msg)

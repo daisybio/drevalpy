@@ -172,10 +172,10 @@ are not all `NaN`) and drops pairs whose sample or drug is unusable.
 `prepare_features` then drives each featurizer on **unique entity IDs** rather than repeated
 pairs:
 
-1. During training, `featurizer.fit` receives the unique training entity IDs (plus
-   `train_pair_ids` and `es_pair_ids` for featurizers that need pair counts or an
-   early-stopping holdout), and `featurizer.transform` runs once on the union of unique
-   training and early-stopping entity IDs.
+1. During training, `featurizer.fit` receives one `FitEntities`: the unique training entity IDs
+   (`train`) plus the entity ID of every training and early-stopping pair (`train_pairs` and
+   `es_pairs`) for featurizers that need pair counts or an early-stopping holdout, and
+   `featurizer.transform` runs once on the union of unique training and early-stopping entity IDs.
 2. During prediction, `valid_mask` filters out unusable entities before `transform`, and
    `prepare_features` pads `NaN` (or `None` for object blocks) back in for them afterwards.
    Featurizers therefore never have to handle all-`NaN` entities themselves.

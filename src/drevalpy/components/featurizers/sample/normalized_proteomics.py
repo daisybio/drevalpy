@@ -7,7 +7,7 @@ from typing import Any, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -128,34 +128,15 @@ class NormalizedProteomicsSampleFeaturizer(Featurizer):
             "proteomics_normalization_width": {"type": "float", "low": 0.1, "high": 0.6, "default": 0.3},
         }
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the bound view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Select the proteins and the median to center on from the log10 rows of the unique training samples.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
-        _ = train_pair_ids, es_pair_ids
         self._names = source.feature_names(self._view)
-        matrix = log10_and_set_na(view_matrix(source, self._view, np.unique(train_ids), self._names))
+        matrix = log10_and_set_na(view_matrix(source, self._view, np.unique(entities.train), self._names))
         self._protein_indices, self._mean_median = _select_proteins(matrix, self._feature_threshold, self._n_features)
         return self
 

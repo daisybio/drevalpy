@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers._dense import FeatureMismatchError, dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.models._feature_preparation import prepare_features, usable_pairs
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
@@ -46,16 +46,13 @@ class _Counting(Featurizer):
         self.calls["compute"] += 1
         return source.view("raw", ids) / 10
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         self.calls["fit"] += 1
-        self.fit_args = {"train_ids": train_ids, "train_pair_ids": train_pair_ids, "es_pair_ids": es_pair_ids}
+        self.fit_args = {
+            "train_ids": entities.train,
+            "train_pair_ids": entities.train_pairs,
+            "es_pair_ids": entities.es_pairs,
+        }
         self.names = source.feature_names("expr") if "expr" in source else None
         return self
 

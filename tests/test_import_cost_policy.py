@@ -52,11 +52,11 @@ DEFERRED_TRAINING_SYMBOLS = (
     ("drevalpy.components.predictors.literature.sparsego.utils", "load_ontology"),
     ("drevalpy.components.predictors.literature.paccmann.network", "PaccMannNetwork"),
     ("drevalpy.components.predictors.literature.morgoth._forest", "MorgothRegressor"),
-    ("drevalpy.components.predictors.literature.dipk.gene_expression_encoder", "GeneExpressionEncoder"),
-    ("drevalpy.components.predictors.literature.dipk.gene_expression_encoder", "encode_gene_expression"),
+    ("drevalpy.components.featurizers.sample._gene_expression_encoder", "GeneExpressionEncoder"),
+    ("drevalpy.components.featurizers.sample._gene_expression_encoder", "encode_gene_expression"),
     (
-        "drevalpy.components.predictors.literature.dipk.gene_expression_encoder",
-        "train_gene_expession_autoencoder",
+        "drevalpy.components.featurizers.sample._gene_expression_encoder",
+        "train_gene_expression_autoencoder",
     ),
 )
 
