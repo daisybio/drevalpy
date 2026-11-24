@@ -1,15 +1,17 @@
 """A curation split into steps that can run in one process or as separate jobs.
 
-:func:`plan` numbers the series of a well table and splits the pooled fit (and, with replicate
-fits, the per-series fit) into chunks; :meth:`Chunk.run` fits one chunk; :func:`assemble`
-turns the fitted chunks into the curve AnnData. :func:`drevalpy.curation.curate` runs the three
-steps in one process. A workflow manager runs them as separate jobs through ``drevalpy curation
-plan``, ``fit-chunk`` and ``collect``, with the files :func:`write_plan`, :func:`write_chunk`
-and :func:`write_fitted` produce in between.
+:func:`make_plan` numbers the series of a well table and splits the pooled fit (and, with replicate
+fits, the per-series fit) into chunks; :meth:`~drevalpy.curation._fit.Chunk.run` fits one chunk;
+:func:`assemble` turns the fitted chunks into the curve AnnData. :func:`drevalpy.curation.curate` runs
+the three steps in one process. A workflow manager runs them as separate jobs through
+``drevalpy curation plan``, ``fit-chunk`` and ``collect`` (:mod:`drevalpy.curation._steps`), with the
+files :func:`write_plan`, :func:`write_chunk` and :func:`write_fitted` produce in between.
 
 A chunk file carries everything its fit needs (its curves, its group's description and the fit
 options) and nothing else, so equal chunks are equal files: a workflow manager that caches tasks
-by input content refits only the chunks whose curves or options changed.
+by input content refits only the chunks whose curves or options changed. Each value is stored
+once: ``plan.json`` holds only the chunk names and whether the replicate fits are on, and the
+options and group descriptions of the plan are those of its chunks.
 """
 
 from __future__ import annotations
@@ -23,16 +25,15 @@ import pandas as pd
 
 from drevalpy.curation._fit import (
     STATUS_COLUMN,
+    Chunk,
     FitOptions,
-    GroupInfo,
     Source,
     Status,
-    collect,
-    fit_chunk,
-    fit_config,
+    combine_fits,
     split,
 )
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
+from drevalpy.errors import InvalidInputError
 from drevalpy.log import get_logger
 
 if TYPE_CHECKING:
@@ -49,56 +50,25 @@ _PLAN_FILE = "plan.json"
 _SERIES_FILE = "series.parquet"
 _CHUNK_DIR = "chunks"
 #: Version of the files this module writes; :func:`read_plan` and :func:`read_chunk` reject others.
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 _DEFAULT_OPTIONS = FitOptions()
-
-
-@dataclass(frozen=True)
-class Chunk:
-    """One unit of fitting work: up to ``max_chunk_size`` curves of one dose-range group.
-
-    :param name: Unique name within its plan, such as ``pooled-00003``.
-    :param fit: The fit the chunk belongs to.
-    :param group: Index of its dose-range group within that fit.
-    :param info: Its group's description.
-    :param options: How its curves are fitted.
-    :param frame: Its curves, in CurveCurator's wide format.
-    """
-
-    name: str
-    fit: Source
-    group: int
-    info: GroupInfo
-    options: FitOptions
-    frame: pd.DataFrame
-
-    def run(self) -> pd.DataFrame:
-        """Fit the chunk's curves.
-
-        :returns: The fitted curves, empty if CurveCurator dropped every curve.
-        """
-        return fit_chunk(self.frame, fit_config(self.info, self.options, normalize=False))
 
 
 @dataclass(frozen=True)
 class Plan:
     """The work of one curation, before any curve is fitted.
 
-    :param options: How every curve is fitted.
     :param replicate_fits: Whether every series is also fitted on its own.
     :param series: The series table of :func:`drevalpy.curation._series.number_series`.
-    :param infos: The dose-range groups of each fit.
-    :param chunks: Every chunk of both fits.
+    :param chunks: Every chunk of both fits; each carries its fit options and group description.
     """
 
-    options: FitOptions
     replicate_fits: bool
     series: pd.DataFrame
-    infos: dict[Source, list[GroupInfo]]
     chunks: list[Chunk]
 
 
-def plan(
+def make_plan(
     df: pd.DataFrame,
     *,
     replicate_fits: bool = False,
@@ -126,16 +96,9 @@ def plan(
     tables = {Source.POOLED: viability}
     if replicate_fits:
         tables[Source.REPLICATE] = tag_replicates(viability)
-    infos: dict[Source, list[GroupInfo]] = {}
-    chunks: list[Chunk] = []
-    for fit, table in tables.items():
-        frames, infos[fit] = split(table, options)
-        chunks.extend(
-            Chunk(f"{fit.value}-{i:05d}", fit, group, infos[fit][group], options, frame)
-            for i, (frame, group) in enumerate(frames)
-        )
+    chunks = [chunk for fit, table in tables.items() for chunk in split(table, options, fit)]
     logger.info("Planned %d chunks for %d series", len(chunks), len(series))
-    return Plan(options, replicate_fits, series, infos, chunks)
+    return Plan(replicate_fits, series, chunks)
 
 
 def run_chunks(chunks: Sequence[Chunk], max_workers: int) -> dict[str, pd.DataFrame]:
@@ -157,7 +120,7 @@ def assemble(plan: Plan, fitted: Mapping[str, pd.DataFrame]) -> anndata.AnnData:
     :param plan: The plan.
     :param fitted: Every chunk's fit, by chunk name.
     :returns: See :func:`drevalpy.curation.curate`.
-    :raises KeyError: If a chunk's fit is missing.
+    :raises InvalidInputError: If a chunk's fit is missing.
     """
     import anndata
 
@@ -165,28 +128,24 @@ def assemble(plan: Plan, fitted: Mapping[str, pd.DataFrame]) -> anndata.AnnData:
 
     missing = [chunk.name for chunk in plan.chunks if chunk.name not in fitted]
     if missing:
-        raise KeyError(f"{len(missing)} chunk(s) have no fit: {missing[:5]}")
-    results = {fit: _collect(plan, fit, fitted) for fit in plan.infos}
-    pooled = results[Source.POOLED]
+        raise InvalidInputError(f"{len(missing)} chunk(s) have no fit: {missing[:5]}")
+    pooled = _combine(plan, Source.POOLED, fitted)
     fitted_pooled = pooled[pooled[STATUS_COLUMN] == Status.FITTED.value].drop(columns=STATUS_COLUMN)
     adata = build_anndata(fitted_pooled) if not fitted_pooled.empty else anndata.AnnData()
     if plan.replicate_fits:
         from drevalpy.curation._replicate_fits import replicate_table, untag_replicates
         from drevalpy.data._replicate_fits import KEY
 
-        adata.uns[KEY] = replicate_table(untag_replicates(results[Source.REPLICATE]), pooled, plan.series)
+        adata.uns[KEY] = replicate_table(
+            untag_replicates(_combine(plan, Source.REPLICATE, fitted)), pooled, plan.series
+        )
     return adata
 
 
-def _collect(plan: Plan, fit: Source, fitted: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
-    """Collect the chunks of one fit."""
+def _combine(plan: Plan, fit: Source, fitted: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
+    """Combine the fitted chunks of one fit."""
     chunks = [chunk for chunk in plan.chunks if chunk.fit == fit]
-    return collect(
-        [(chunk.frame, chunk.group) for chunk in chunks],
-        [fitted[chunk.name] for chunk in chunks],
-        plan.infos[fit],
-        plan.options,
-    )
+    return combine_fits(chunks, [fitted[chunk.name] for chunk in chunks])
 
 
 def write_plan(plan: Plan, directory: UPath) -> None:
@@ -198,9 +157,7 @@ def write_plan(plan: Plan, directory: UPath) -> None:
     (directory / _CHUNK_DIR).mkdir(parents=True, exist_ok=True)
     description = {
         "format": FORMAT_VERSION,
-        "options": asdict(plan.options),
         "replicate_fits": plan.replicate_fits,
-        "infos": {fit.value: infos for fit, infos in plan.infos.items()},
         "chunks": [chunk.name for chunk in plan.chunks],
     }
     (directory / _PLAN_FILE).write_text(json.dumps(description, indent=2, sort_keys=True), encoding="utf-8")
@@ -219,10 +176,8 @@ def read_plan(directory: UPath) -> Plan:
     _check_format(description, directory / _PLAN_FILE)
     chunks = [read_chunk(directory / _CHUNK_DIR / f"{name}.parquet") for name in description["chunks"]]
     return Plan(
-        options=FitOptions(**description["options"]),
         replicate_fits=bool(description["replicate_fits"]),
         series=pd.read_parquet(directory / _SERIES_FILE),
-        infos={Source(fit): infos for fit, infos in description["infos"].items()},
         chunks=chunks,
     )
 
@@ -279,7 +234,7 @@ def read_chunk(path: UPath) -> Chunk:
 def write_fitted(fitted: pd.DataFrame, path: UPath) -> None:
     """Write one chunk's fit as Parquet.
 
-    :param fitted: :meth:`Chunk.run`'s result.
+    :param fitted: :meth:`~drevalpy.curation._fit.Chunk.run`'s result.
     :param path: The file.
     """
     fitted = fitted.rename(columns=str)

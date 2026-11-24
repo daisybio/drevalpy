@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from drevalpy.curation._anndata import build_anndata
-from drevalpy.curation._fit import DEFAULT_FIT_SPEED, FIT_SPEEDS, SUPPORTED_FIT_TYPES, FitOptions, Source, Status
+from drevalpy.curation._fit import FitOptions, FitSpeed, Source, Status
 from drevalpy.curation._replicate_fits import METRICS
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 from drevalpy.curation._steps import collect, fit_chunk, plan
@@ -34,10 +34,8 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "DEFAULT_FIT_SPEED",
-    "FIT_SPEEDS",
+    "FitSpeed",
     "METRICS",
-    "SUPPORTED_FIT_TYPES",
     "Source",
     "Status",
     "build_anndata",
@@ -55,8 +53,7 @@ def curate(
     min_doses: int = DEFAULT_MIN_DOSES,
     metadata: Sequence[str] = (),
     normalize: bool = False,
-    fit_type: str = FitOptions.fit_type,
-    fit_speed: str = FitOptions.fit_speed,
+    fit_speed: FitSpeed = FitOptions.fit_speed,
     max_chunk_size: int = FitOptions.max_chunk_size,
     max_workers: int = 4,
 ) -> anndata.AnnData:
@@ -68,8 +65,7 @@ def curate(
     agree. See :mod:`drevalpy.curation._series` for how series are formed and numbered.
 
     Before anything is fitted, :class:`~drevalpy.errors.InvalidInputError` rejects a *df* that
-    lacks a required column or has an unexpected one, and an unsupported *fit_type* or
-    *fit_speed*.
+    lacks a required column or has an unexpected one, and an unsupported *fit_speed*.
 
     :param df: Well-level table. Required columns: ``sample``, ``drug``, ``concentration``
         (in µM) and ``intensity`` (viability relative to the untreated control). Optional:
@@ -88,8 +84,8 @@ def curate(
         lowercased. Values that differ within one series are ``;``-joined.
     :param normalize: Whether to apply median-centric normalization before fitting. Factors are
         computed once per dose-range group, not per chunk.
-    :param fit_type: Fitting method, one of :data:`SUPPORTED_FIT_TYPES`.
-    :param fit_speed: Fitting thoroughness, one of :data:`FIT_SPEEDS`.
+    :param fit_speed: Fitting thoroughness; the default is the only level that gives reproducible
+        pEC50 values, see :class:`FitSpeed`.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
         The result does not depend on this value.
     :param max_workers: Number of local processes fitting the chunks.
@@ -101,9 +97,8 @@ def curate(
         ``front_error``/``back_error``. No quality filtering is applied. With
         *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series.
     """
-    from drevalpy.curation._plan import assemble, run_chunks
-    from drevalpy.curation._plan import plan as plan_chunks
+    from drevalpy.curation._plan import assemble, make_plan, run_chunks
 
-    options = FitOptions(normalize=normalize, fit_type=fit_type, fit_speed=fit_speed, max_chunk_size=max_chunk_size)
-    work = plan_chunks(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=options)
+    options = FitOptions(normalize=normalize, fit_speed=fit_speed, max_chunk_size=max_chunk_size)
+    work = make_plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=options)
     return assemble(work, run_chunks(work.chunks, max_workers))

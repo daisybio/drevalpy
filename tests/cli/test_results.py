@@ -12,7 +12,7 @@ import pytest
 from upath import UPath
 
 from drevalpy.cli.main import app
-from drevalpy.curation import FIT_SPEEDS
+from drevalpy.curation import FitSpeed
 from drevalpy.types.results import ExperimentResult
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
 from tests.curation.conftest import build_dose_response_df, build_replicated_wells
@@ -246,15 +246,15 @@ def test_replicate_fit_options_reach_the_fitter(curate_worker: Recorder, input_c
     }
 
 
-@pytest.mark.parametrize("speed", FIT_SPEEDS)
+@pytest.mark.parametrize("speed", list(FitSpeed))
 def test_every_library_fit_speed_is_accepted_case_insensitively(
-    curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, speed: str
+    curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, speed: FitSpeed
 ) -> None:
     runner.invoke(
         app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()]
     )
 
-    assert curate_worker.kwargs["fit_speed"] == speed
+    assert curate_worker.kwargs["fit_speed"] is speed
 
 
 @pytest.mark.parametrize(

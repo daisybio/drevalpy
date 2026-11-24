@@ -13,16 +13,16 @@ from typing import TYPE_CHECKING
 
 from upath import UPath
 
-from drevalpy.curation._fit import FitOptions
+from drevalpy.curation._fit import FitOptions, FitSpeed
 from drevalpy.curation._plan import (
     assemble,
+    make_plan,
     read_chunk,
     read_fitted,
     read_plan,
     write_fitted,
     write_plan,
 )
-from drevalpy.curation._plan import plan as plan_chunks
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 from drevalpy.errors import InvalidInputError
 
@@ -56,12 +56,12 @@ def plan(
     min_doses: int = DEFAULT_MIN_DOSES,
     metadata: Sequence[str] = (),
     normalize: bool = False,
-    fit_speed: str = FitOptions.fit_speed,
+    fit_speed: FitSpeed = FitOptions.fit_speed,
     max_chunk_size: int = FitOptions.max_chunk_size,
 ) -> None:
     """Split a curation into chunks of curves, written as ``plan_dir/chunks/<name>.parquet``.
 
-    The options are those of :func:`~drevalpy.curation.curate`; the plan records them, so :func:`fit_chunk` and
+    The options are those of :func:`~drevalpy.curation.curate`; the chunk files record them, so :func:`fit_chunk` and
     :func:`collect` need none.
 
     :param input_path: CSV or Parquet file of the well-level table, as for :func:`~drevalpy.curation.curate`.
@@ -70,10 +70,10 @@ def plan(
     :param min_doses: Minimum number of distinct doses for a series to be fitted.
     :param metadata: Further columns to keep per series in the replicate-fits table.
     :param normalize: Whether to apply median-centric normalization before fitting.
-    :param fit_speed: Fitting thoroughness, one of :data:`~drevalpy.curation.FIT_SPEEDS`.
+    :param fit_speed: Fitting thoroughness.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
     """
-    work = plan_chunks(
+    work = make_plan(
         read_table(input_path),
         replicate_fits=replicate_fits,
         min_doses=min_doses,
@@ -98,12 +98,11 @@ def collect(plan_dir: str, fitted_dir: str, output: str) -> None:
     :param plan_dir: Directory written by :func:`plan`.
     :param fitted_dir: Directory holding ``<chunk name>.parquet`` from :func:`fit_chunk` for every chunk.
     :param output: ``.h5ad`` file the AnnData is written to.
-    :raises InvalidInputError: If a chunk of the plan has no fitted file in *fitted_dir*.
+
+    A chunk of the plan without a fitted file in *fitted_dir* raises
+    :class:`~drevalpy.errors.InvalidInputError`, which names the chunks.
     """
     work = read_plan(UPath(plan_dir))
-    fitted_root = UPath(fitted_dir)
-    missing = [chunk.name for chunk in work.chunks if not (fitted_root / f"{chunk.name}.parquet").exists()]
-    if missing:
-        raise InvalidInputError(f"{len(missing)} chunk(s) have no fit in {fitted_dir}: {missing[:5]}")
-    fitted = {chunk.name: read_fitted(fitted_root / f"{chunk.name}.parquet") for chunk in work.chunks}
+    files = {chunk.name: UPath(fitted_dir) / f"{chunk.name}.parquet" for chunk in work.chunks}
+    fitted = {name: read_fitted(file) for name, file in files.items() if file.exists()}
     assemble(work, fitted).write_h5ad(UPath(output))

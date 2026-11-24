@@ -52,7 +52,7 @@ def isolated_drevalpy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
 
     Curve fits are cheap here. The pages curate tiny tables to show the API, not to
     publish pEC50 values, and the default ``fit_speed="exhaustive"`` costs seconds per
-    18-curve fit (``fast`` about ten times less), so ``curation._plan.plan`` and
+    18-curve fit (``fast`` about ten times less), so ``curation._plan.make_plan`` and
     ``run_chunks`` are wrapped to plan every curation with ``fit_speed="fast"`` and to
     fit its chunks in this process. Both ``curate(...)`` and ``drevalpy curation curate`` go
     through them; the chunks carry their options, so nothing else needs patching. The
@@ -60,18 +60,18 @@ def isolated_drevalpy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     """
     from drevalpy.curation import _plan
 
-    plan, run_chunks = _plan.plan, _plan.run_chunks
+    make_plan, run_chunks = _plan.make_plan, _plan.run_chunks
 
     def cheap_plan(
         df: pd.DataFrame, *, replicate_fits: bool, min_doses: int, metadata: Sequence[str], options: FitOptions
     ) -> Plan:
         fast = dataclasses.replace(options, fit_speed="fast")
-        return plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=fast)
+        return make_plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=fast)
 
     def serial_run_chunks(chunks: Sequence[Chunk], max_workers: int) -> dict[str, pd.DataFrame]:
         return run_chunks(chunks, 1)
 
-    monkeypatch.setattr(_plan, "plan", cheap_plan)
+    monkeypatch.setattr(_plan, "make_plan", cheap_plan)
     monkeypatch.setattr(_plan, "run_chunks", serial_run_chunks)
     monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.delenv("DREVALPY_EXTENSIONS_DIR", raising=False)

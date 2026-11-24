@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from drevalpy.curation._anndata import _LAYER_METRICS, X_MEASURE, build_anndata
-from drevalpy.curation._fit import FitOptions, fit_config, split
+from drevalpy.curation._fit import FitOptions, Source, fit_config, split
 from drevalpy.curation._normalize import PRE_NORM_SIGNAL_QUALITY, normalize_group, restore_signal_quality
 from drevalpy.curation._postprocess import _COLUMN_RENAME, DERIVED_METRICS, postprocess
 from drevalpy.curation._preprocess import preprocess
@@ -124,12 +124,12 @@ class TestRestoreSignalQuality:
 class TestSplitNormalization:
     def test_chunks_are_prenormalized_when_the_group_is_normalized(self) -> None:
         options = FitOptions(normalize=True, fit_speed="fast", max_chunk_size=2)
-        chunks, _ = split(build_normalizable_df(), options)
-        plain, _ = split(build_normalizable_df(), FitOptions(fit_speed="fast", max_chunk_size=2))
+        chunks = split(build_normalizable_df(), options, Source.POOLED)
+        plain = split(build_normalizable_df(), FitOptions(fit_speed="fast", max_chunk_size=2), Source.POOLED)
 
-        assert all(PRE_NORM_SIGNAL_QUALITY in chunk.columns for chunk, _ in chunks)
-        assert all(PRE_NORM_SIGNAL_QUALITY not in chunk.columns for chunk, _ in plain)
-        assert [len(chunk) for chunk, _ in chunks] == [len(chunk) for chunk, _ in plain]
+        assert all(PRE_NORM_SIGNAL_QUALITY in chunk.frame.columns for chunk in chunks)
+        assert all(PRE_NORM_SIGNAL_QUALITY not in chunk.frame.columns for chunk in plain)
+        assert [len(chunk.frame) for chunk in chunks] == [len(chunk.frame) for chunk in plain]
 
 
 def _make_mock_fitted_df() -> pd.DataFrame:

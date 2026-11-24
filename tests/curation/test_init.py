@@ -9,9 +9,6 @@ import pytest
 
 import drevalpy.curation as curation
 from drevalpy.curation import (
-    DEFAULT_FIT_SPEED,
-    FIT_SPEEDS,
-    SUPPORTED_FIT_TYPES,
     Source,
     Status,
     build_anndata,
@@ -25,6 +22,7 @@ from tests.curation.conftest import build_dose_response_df, build_replicated_wel
 class TestCurationSurface(DeclaredSurface):
     barrel = curation
     origins = {
+        "FitSpeed": "drevalpy.curation._fit",
         "METRICS": "drevalpy.curation._replicate_fits",
         "Source": "drevalpy.curation._fit",
         "Status": "drevalpy.curation._fit",
@@ -33,29 +31,14 @@ class TestCurationSurface(DeclaredSurface):
         "fit_chunk": "drevalpy.curation._steps",
         "plan": "drevalpy.curation._steps",
     }
-    unpinned_names = ("DEFAULT_FIT_SPEED", "FIT_SPEEDS", "SUPPORTED_FIT_TYPES", "curate")
+    unpinned_names = ("curate",)
     callable_names = ("build_anndata", "collect", "curate", "fit_chunk", "plan")
 
 
 class TestFitOptionValidation:
-    def test_only_ols_and_the_exhaustive_default_speed_are_advertised(self) -> None:
-        assert SUPPORTED_FIT_TYPES == ("OLS",)
-        assert DEFAULT_FIT_SPEED == "exhaustive"
-        assert DEFAULT_FIT_SPEED in FIT_SPEEDS
-
-    @pytest.mark.parametrize(
-        ("kwargs", "match"),
-        [
-            ({"fit_type": "MLE"}, "fit_mle"),
-            ({"fit_type": "nonsense"}, r"expected one of \['OLS'\]"),
-            ({"fit_speed": "turbo"}, "fit_speed='turbo'"),
-        ],
-    )
-    def test_unsupported_options_are_rejected_before_any_fitting(
-        self, dose_response_df: pd.DataFrame, kwargs: dict, match: str
-    ) -> None:
-        with pytest.raises(InvalidInputError, match=match):
-            curate(dose_response_df, max_workers=1, **{"fit_speed": "fast", **kwargs})
+    def test_an_unsupported_speed_is_rejected_before_any_fitting(self, dose_response_df: pd.DataFrame) -> None:
+        with pytest.raises(InvalidInputError, match="fit_speed='turbo'"):
+            curate(dose_response_df, max_workers=1, fit_speed="turbo")
 
 
 @pytest.mark.slow

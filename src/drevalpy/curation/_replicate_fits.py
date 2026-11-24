@@ -82,7 +82,7 @@ def tag_replicates(viability: pd.DataFrame) -> pd.DataFrame:
 def untag_replicates(fits: pd.DataFrame) -> pd.DataFrame:
     """Decode the fits of a :func:`tag_replicates` table back to (sample, drug, replicate).
 
-    :param fits: :func:`~drevalpy.curation._fit.collect`'s result on the tagged table.
+    :param fits: :func:`~drevalpy.curation._fit.combine_fits`'s result on the tagged table.
     :returns: One row per attempted (sample, drug, replicate): ``sample``, ``drug``,
         ``replicate``, :data:`~drevalpy.curation._fit.STATUS_COLUMN` and the metric columns.
     """
@@ -100,7 +100,7 @@ def replicate_table(own: pd.DataFrame, pooled: pd.DataFrame, series: pd.DataFram
     """Build the replicate-fits table in its stored schema.
 
     :param own: :func:`untag_replicates`'s result.
-    :param pooled: :func:`~drevalpy.curation._fit.collect`'s result on the pooled table.
+    :param pooled: :func:`~drevalpy.curation._fit.combine_fits`'s result on the pooled table.
     :param series: The series table of :func:`drevalpy.curation._series.number_series`.
     :returns: One row per series.
     """
@@ -127,7 +127,7 @@ def build(own: pd.DataFrame, pooled: pd.DataFrame, series: pd.DataFrame) -> pd.D
     """Assemble the table from the replicates' own fits and the pooled fits.
 
     :param own: :func:`untag_replicates`'s result.
-    :param pooled: :func:`~drevalpy.curation._fit.collect`'s result on the pooled table.
+    :param pooled: :func:`~drevalpy.curation._fit.combine_fits`'s result on the pooled table.
     :param series: The series table.
     :returns: One row per series with every column of the schema except ``sample_id`` and
         ``pubchem_id``.

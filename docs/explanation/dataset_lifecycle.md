@@ -27,7 +27,7 @@ Well table (CSV / Parquet)
   │  drevalpy.curation.curate(df)
   │  validates columns, numbers dose series, tags replicates
   ▼
-_plan.plan
+_plan.make_plan
   │  splits into dose-range groups, normalizes group-wide, chunks into work units
   ▼
 _plan.run_chunks (local) or Chunk.run per chunk (cluster / workflow manager)
@@ -145,13 +145,13 @@ Fitting tens of thousands of curves on a large screen can take hours. To make th
 parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation._plan` breaks
 curation into three stages:
 
-1. **Plan** ({py:func}`~drevalpy.curation._plan.plan`): checks the columns of the well table,
+1. **Plan** ({py:func}`~drevalpy.curation._plan.make_plan`): checks the columns of the well table,
    numbers dose series, groups wells by dose range, runs any group-wide normalization once (so results never depend on chunk size), and
    splits each group into chunks of at most `max_chunk_size` curves. Each
-   {py:class}`~drevalpy.curation._plan.Chunk` is self-contained — identical curves and fit options
+   {py:class}`~drevalpy.curation._fit.Chunk` is self-contained — identical curves and fit options
    produce identical chunk files, so content-addressed workflow caches only refit chunks that
    actually changed.
-2. **Fit** ({py:meth}`Chunk.run <drevalpy.curation._plan.Chunk.run>`): runs CurveCurator on a
+2. **Fit** ({py:meth}`Chunk.run <drevalpy.curation._fit.Chunk.run>`): runs CurveCurator on a
    single chunk on one core. Failures are turned into clean rows rather than crashes: a dropped
    curve gets `status = "fit_failed"` with `NaN` metrics, and even a chunk where CurveCurator
    drops every curve (triggering an internal `exit()`) is caught and returned as an empty result.
@@ -170,12 +170,12 @@ separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `dr
 :tags: [remove-stderr]
 
 from drevalpy.curation._fit import FitOptions
-from drevalpy.curation._plan import plan
+from drevalpy.curation._plan import make_plan
 
-work = plan(wells, options=FitOptions(fit_speed="fast"))
+work = make_plan(wells, options=FitOptions(fit_speed="fast"))
 print(f"Planned {len(work.chunks)} chunks for {len(work.series)} series")
 print(f"Chunk 0: {len(work.chunks[0].frame)} curves, group {work.chunks[0].group}")
-print(f"Group info: {work.infos[work.chunks[0].fit][work.chunks[0].group]}")
+print(f"Group info: {work.chunks[0].info}")
 ```
 
 ## Step 3: Assembling the `MuData` file

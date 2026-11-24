@@ -104,7 +104,8 @@ Then plan, fit and collect:
 ``plan`` writes the directory ``plan/``:
 
 ``plan.json``
-   The fit options and the names of the chunks, under ``"chunks"``.
+   The names of the chunks, under ``"chunks"``, and whether ``--replicate-fits`` is on. The fit
+   options are in each chunk file.
 ``series.parquet``
    The dose series of every pair, from which ``collect`` builds the replicate-fits table.
 ``chunks/<name>.parquet``

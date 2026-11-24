@@ -12,7 +12,7 @@ from upath import UPath
 from drevalpy.curation._fit import FitOptions, Source
 from drevalpy.curation._plan import (
     assemble,
-    plan,
+    make_plan,
     read_chunk,
     read_fitted,
     read_plan,
@@ -21,12 +21,13 @@ from drevalpy.curation._plan import (
     write_fitted,
     write_plan,
 )
+from drevalpy.errors import InvalidInputError
 from tests.curation.conftest import build_dose_response_df, build_replicated_wells
 
 
 def _plan(max_chunk_size: int = FitOptions.max_chunk_size):
     options = FitOptions(fit_speed="fast", max_chunk_size=max_chunk_size)
-    return plan(build_replicated_wells(), replicate_fits=True, metadata=("plate_date",), options=options)
+    return make_plan(build_replicated_wells(), replicate_fits=True, metadata=("plate_date",), options=options)
 
 
 class TestPlan:
@@ -38,15 +39,14 @@ class TestPlan:
         assert len({chunk.name for chunk in work.chunks}) == len(work.chunks)
 
     def test_without_replicate_fits_there_is_only_the_pooled_fit(self) -> None:
-        work = plan(build_dose_response_df(), options=FitOptions(fit_speed="fast"))
+        work = make_plan(build_dose_response_df(), options=FitOptions(fit_speed="fast"))
 
-        assert set(work.infos) == {Source.POOLED}
         assert {chunk.fit for chunk in work.chunks} == {Source.POOLED}
 
     def test_a_missing_fit_is_named(self) -> None:
         work = _plan()
 
-        with pytest.raises(KeyError, match="pooled-00000"):
+        with pytest.raises(InvalidInputError, match="pooled-00000"):
             assemble(work, {})
 
 
@@ -57,9 +57,7 @@ class TestFiles:
         write_plan(work, tmp_path / "plan")
         read = read_plan(tmp_path / "plan")
 
-        assert read.options == work.options
         assert read.replicate_fits
-        assert read.infos == work.infos
         assert [chunk.name for chunk in read.chunks] == [chunk.name for chunk in work.chunks]
         for ours, theirs in zip(work.chunks, read.chunks, strict=True):
             assert (ours.fit, ours.group, ours.info, ours.options) == (
@@ -70,6 +68,15 @@ class TestFiles:
             )
             pd.testing.assert_frame_equal(ours.frame, theirs.frame)
         pd.testing.assert_frame_equal(read.series, work.series.reset_index(drop=True), check_dtype=False)
+
+    def test_plan_json_holds_nothing_a_chunk_file_holds(self, tmp_path: UPath) -> None:
+        work = _plan(max_chunk_size=2)
+
+        write_plan(work, tmp_path)
+
+        description = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+        assert set(description) == {"format", "replicate_fits", "chunks"}
+        assert description["chunks"] == [chunk.name for chunk in work.chunks]
 
     def test_equal_chunks_are_equal_files(self, tmp_path: UPath) -> None:
         chunk = _plan().chunks[0]

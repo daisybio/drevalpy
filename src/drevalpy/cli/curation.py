@@ -13,22 +13,17 @@ and ``collect``).
 
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from drevalpy.curation import DEFAULT_FIT_SPEED, FIT_SPEEDS, FitOptions
+from drevalpy.curation._fit import FitOptions, FitSpeed
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 from drevalpy.curation._steps import collect, fit_chunk, plan, read_table
 from drevalpy.errors import InvalidInputError
 
 if TYPE_CHECKING:
     import pandas as pd
-
-FitSpeed = StrEnum("FitSpeed", {speed.upper(): speed for speed in FIT_SPEEDS}, module=__name__)
-FitSpeed.__doc__ = "Values of ``--fit-speed``, one per level in :data:`drevalpy.curation.FIT_SPEEDS`."
-_DEFAULT_FIT_SPEED = FitSpeed(DEFAULT_FIT_SPEED)
 
 curation_app = typer.Typer(
     name="curation",
@@ -73,7 +68,7 @@ def curate_cmd(
     output: Annotated[str, typer.Option("--output", "-o", help="Output .h5ad file path.")],
     max_workers: Annotated[int, typer.Option("--max-workers", help="Number of worker processes.")] = 4,
     normalize: _Normalize = False,
-    fit_speed: _FitSpeedOption = _DEFAULT_FIT_SPEED,
+    fit_speed: _FitSpeedOption = FitOptions.fit_speed,
     replicate_fits: _ReplicateFits = False,
     min_doses: _MinDoses = DEFAULT_MIN_DOSES,
     metadata: _Metadata = None,
@@ -91,7 +86,7 @@ def curate_cmd(
         min_doses=min_doses,
         metadata=tuple(metadata or ()),
         normalize=normalize,
-        fit_speed=fit_speed.value,
+        fit_speed=fit_speed,
         max_chunk_size=max_chunk_size,
         max_workers=max_workers,
     )
@@ -103,7 +98,7 @@ def plan_cmd(
     input_path: _Input,
     output: Annotated[str, typer.Option("--output", "-o", help="Directory to write the plan and its chunks/ to.")],
     normalize: _Normalize = False,
-    fit_speed: _FitSpeedOption = _DEFAULT_FIT_SPEED,
+    fit_speed: _FitSpeedOption = FitOptions.fit_speed,
     replicate_fits: _ReplicateFits = False,
     min_doses: _MinDoses = DEFAULT_MIN_DOSES,
     metadata: _Metadata = None,
@@ -117,7 +112,7 @@ def plan_cmd(
         min_doses=min_doses,
         metadata=tuple(metadata or ()),
         normalize=normalize,
-        fit_speed=fit_speed.value,
+        fit_speed=fit_speed,
         max_chunk_size=max_chunk_size,
     )
 
