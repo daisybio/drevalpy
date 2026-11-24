@@ -143,8 +143,9 @@ Everything above builds on a small set of shared types, metrics, and utilities:
   from its defining module.
 - **`evaluation/`** owns metrics and scoring: {py:class}`~drevalpy.evaluation._metrics.Metric`,
   {py:func}`~drevalpy.evaluation._scoring.evaluate`, and
-  {py:func}`~drevalpy.evaluation._scoring.evaluate_per_group`. Its only internal dependency is the
-  `STUDY_SEPARATOR` constant imported from `types/data/views.py` for grouping pairs by study.
+  {py:func}`~drevalpy.evaluation._scoring.evaluate_per_group`. Its only internal dependencies are the
+  `STUDY_SEPARATOR` constant from `types/data/views.py`, for grouping pairs by study, and the
+  `Side` enum from `types/data/feature_source.py`, for grouping by a sample or drug annotation.
 - **`errors.py`**, **`log.py`**, and **`_utils/`** provide custom exceptions, the Rich output the CLI
   switches on (modules log through the standard `logging.getLogger(__name__)`), and small
   shared helpers such as filename sanitizing and accelerator selection.

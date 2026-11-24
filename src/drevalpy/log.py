@@ -32,4 +32,3 @@ def setup_logging(level: int = _LOG_LEVEL) -> None:
         handler.setFormatter(logging.Formatter(_FORMAT))
         logger.addHandler(handler)
     logger.setLevel(level)
-

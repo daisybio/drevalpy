@@ -77,7 +77,7 @@ def feature_source_for(cls: type[Featurizer], dataset: Dataset) -> FeatureSource
 
 
 def _entity_ids(cls: type[Featurizer], dataset: Dataset) -> np.ndarray:
-    return np.asarray(dataset.drug_ids if _side(cls) == "drug" else dataset.sample_ids)
+    return np.asarray(dataset.drug_ids if _side(cls) == Side.DRUG else dataset.sample_ids)
 
 
 def _features(featurizer: Featurizer, source: FeatureSource, ids: np.ndarray, *, fit: bool) -> FeaturizerOutput:

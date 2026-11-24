@@ -17,6 +17,7 @@ from typing import Any, TypeVar
 from drevalpy.components.predictors.inputs import predictor_inputs
 from drevalpy.registry._license import distribution_license, spdx
 from drevalpy.registry._registry import Registry
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import Accelerator
 
 C = TypeVar("C", bound=type[Any])
@@ -247,6 +248,6 @@ def predictor_component_metadata(registry: Registry[type[Any]], name: str) -> di
     """
     cls = registry.get(name)
     meta = _component_metadata(registry, name)
-    kinds = {predictor_inputs(cls, "sample").kind, predictor_inputs(cls, "drug").kind}
+    kinds = {predictor_inputs(cls, Side.SAMPLE).kind, predictor_inputs(cls, Side.DRUG).kind}
     meta["input_interface"] = "block" if "blocks" in kinds else "matrix" if "matrix" in kinds else "feature_free"
     return meta

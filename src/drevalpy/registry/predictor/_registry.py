@@ -9,6 +9,7 @@ from drevalpy.components.hyperparameter_space import validate_component_hyperpar
 from drevalpy.components.predictors.inputs import predictor_inputs
 from drevalpy.registry._component import LiteratureReference, component_decorator
 from drevalpy.registry._registry import Registry
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import Accelerator
 
 #: Every registered predictor class, in registration order.
@@ -23,7 +24,7 @@ def _validate(name: str, cls: type[Any]) -> None:
     :param name: Registry name under which *cls* is being registered.
     :param cls: Predictor class.
     """
-    for side in ("sample", "drug"):
+    for side in Side:
         predictor_inputs(cls, side)
     validate_component_hyperparameter_space(name, cls)
 
