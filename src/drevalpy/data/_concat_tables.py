@@ -4,19 +4,16 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.data.views import SMILES_COLUMN
+from drevalpy.types.data.views import SMILES_COLUMN, STUDY_SEPARATOR
 
 if TYPE_CHECKING:
     import pandas as pd
 
-#: Separates the study from the source sample ID in the sample IDs of a concatenated dataset;
-#: the ``"study"`` grouping of :mod:`drevalpy.evaluation._grouping` reads it back.
-STUDY_SEPARATOR: Final[str] = "::"
 _MAX_LISTED = 8
 
 

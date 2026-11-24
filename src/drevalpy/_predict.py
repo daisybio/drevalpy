@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import numpy as np
 
-from drevalpy.data._resolve import resolve_dataset
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import evaluate
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.types import SelectionMask
-from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results.run import RunResult
 
 
-def predict(model: DRPModel, dataset: Dataset | str | Sequence[Dataset | str]) -> RunResult:
+def predict(model: DRPModel, dataset: DatasetLike) -> RunResult:
     """Predict every sample-drug pair of *dataset*, measured or not.
 
     The dataset need not be the one the model was trained on. Predictions are in the units of the response, since the

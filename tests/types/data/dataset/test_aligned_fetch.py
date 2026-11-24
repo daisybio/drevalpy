@@ -14,8 +14,8 @@ INDEX = pd.Index(["a", "b", "c"])
 DATA = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
 
 
-def _fetch(ids: list[str], *, strict: bool = False) -> np.ndarray:
-    return aligned_fetch(INDEX, np.array(ids), DATA, strict=strict, entity_label="sample")
+def _fetch(ids: list[str]) -> np.ndarray:
+    return aligned_fetch(INDEX, np.array(ids), DATA, entity_label="sample")
 
 
 class TestAlignment:
@@ -67,18 +67,3 @@ class TestMissingIds:
             _fetch(["a", "b"])
 
         assert caplog.text == ""
-
-
-class TestStrictMode:
-    def test_strict_mode_raises_for_a_missing_id(self):
-        with pytest.raises(KeyError, match="1 of 2 sample IDs not found"):
-            _fetch(["a", "absent"], strict=True)
-
-    def test_strict_mode_passes_when_every_id_is_present(self):
-        result = _fetch(["a", "b"], strict=True)
-
-        assert result.shape == (2, 2)
-
-    def test_the_entity_label_appears_in_the_error(self):
-        with pytest.raises(KeyError, match="drug IDs not found"):
-            aligned_fetch(INDEX, np.array(["absent"]), DATA, strict=True, entity_label="drug")

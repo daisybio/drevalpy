@@ -35,7 +35,7 @@ from drevalpy._aggregate import aggregate
 from drevalpy._run import run
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality, split
-from drevalpy.data._resolve import resolve_dataset
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
@@ -154,7 +154,7 @@ def _settings(
 # Exempt from the complexity check, so the steps stay readable in one place.
 def experiment(  # complexipy: ignore
     models: Sequence[ModelSpec | str],
-    dataset: Dataset | str | Sequence[Dataset | str],
+    dataset: DatasetLike,
     split_mode: str,
     *,
     randomization_modes: Sequence[RandomizationMode | str] = (),
@@ -163,7 +163,7 @@ def experiment(  # complexipy: ignore
     robustness_repeats: int = 0,
     seed: int = 42,
     response_transformation: ResponseTransformer | None = None,
-    quality: CurveQuality | None = None,
+    quality: CurveQuality = CurveQuality(),
     wandb_project: str | None = None,
     on_error: OnError | str = OnError.RECORD,
     n_jobs: int = 1,
@@ -192,7 +192,7 @@ def experiment(  # complexipy: ignore
     :param seed: Root seed driving the splits, the HPO, feature randomization, and every model fit.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
-    :param quality: Curve-quality rule passed to the splitter; ``None`` means ``CurveQuality.default()``.
+    :param quality: Curve-quality rule passed to the splitter; the default is ``CurveQuality()``.
     :param wandb_project: Weights & Biases project to log to; ``None`` disables tracking.
     :param on_error: ``OnError.RECORD`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
         the result; ``OnError.RAISE`` re-raises the first error. A string is looked up as an ``OnError``.
@@ -219,7 +219,6 @@ def experiment(  # complexipy: ignore
     model_specs = [resolve_model(model) for model in models]
     _check_arguments(model_specs, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
-    quality = quality or CurveQuality.default()
 
     settings = _settings(
         model_specs,

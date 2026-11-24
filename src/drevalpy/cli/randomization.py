@@ -31,13 +31,9 @@ def randomization_cmd(
     """
     from rich.progress import Progress
 
-    from drevalpy.data import load
     from drevalpy.execution._randomization import randomization
-    from drevalpy.models import ModelSpec
 
-    randomized = randomization(
-        ModelSpec.from_name(model), load(dataset), modes, randomization_type=randomization_type, seed=seed
-    )
+    randomized = randomization(model, dataset, modes, randomization_type=randomization_type, seed=seed)
     out = UPath(output)
     with Progress() as progress:
         task = progress.add_task("Writing randomized datasets", total=len(randomized))

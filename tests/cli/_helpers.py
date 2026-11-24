@@ -38,9 +38,10 @@ def patch_worker(monkeypatch: pytest.MonkeyPatch, module_name: str, attribute: s
 
 
 def patch_loader(monkeypatch: pytest.MonkeyPatch, worker: _Worker) -> _Worker:
-    """Replace ``drevalpy.data.load`` at its definition and at its re-export with *worker*; return *worker*."""
+    """Replace ``drevalpy.data.load`` at its definition, its re-export and the dataset resolver with *worker*."""
     patch_worker(monkeypatch, "drevalpy.data.datasets._load", "load", worker)
     patch_worker(monkeypatch, "drevalpy.data", "load", worker)
+    patch_worker(monkeypatch, "drevalpy.data._resolve", "load", worker)
     return worker
 
 

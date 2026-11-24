@@ -6,8 +6,9 @@ import hashlib
 import json
 from collections.abc import Sequence
 
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.log import get_logger
-from drevalpy.models.spec import ModelSpec
+from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import RandomizationMode, RandomizationType
@@ -41,8 +42,8 @@ def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) ->
 
 
 def randomization(
-    model: ModelSpec,
-    dataset: Dataset,
+    model: ModelSpec | str,
+    dataset: DatasetLike,
     modes: Sequence[RandomizationMode | str],
     *,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
@@ -57,15 +58,17 @@ def randomization(
     no other view to randomize, is skipped with a warning, so no returned dataset
     carries a randomization label it did not earn.
 
-    :param model: Model whose config defines the available views.
-    :param dataset: Original dataset to randomize.
+    :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
+    :param dataset: Original dataset to randomize, or the name or ``.h5mu`` path of one, or several to concatenate.
     :param modes: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
         ``ValueError`` for an unknown one.
     :param randomization_type: How to replace the view.
     :param seed: Root seed; each test derives its own seed from it.
     :returns: List of randomized datasets.
     """
-    tests = _planned_tests(model, [RandomizationMode(mode) for mode in modes])
+    model_spec = resolve_model(model)
+    dataset = resolve_dataset(dataset)
+    tests = _planned_tests(model_spec, [RandomizationMode(mode) for mode in modes])
 
     results: list[Dataset] = []
     for (mode, view), views in tests.items():

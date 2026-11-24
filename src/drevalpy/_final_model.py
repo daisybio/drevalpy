@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality
-from drevalpy.data._resolve import resolve_dataset
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.splitters import observed_mask
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
@@ -26,16 +25,16 @@ if TYPE_CHECKING:
 VALIDATION_RATIO = 0.1
 
 
-def _holdout_fold(dataset: Dataset, quality: CurveQuality | None, seed: int) -> Fold:
+def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int) -> Fold:
     """Split all usable pairs into a training set and the validation slice a run would set aside.
 
     :param dataset: Dataset whose usable pairs are the final training set.
-    :param quality: Curve-quality rule a pair must pass, or ``None`` for the default rule.
+    :param quality: Curve-quality rule a pair must pass.
     :param seed: Root seed of the holdout draw.
     :returns: One fold with an empty test set.
     :raises InvalidInputError: If fewer than two pairs are usable.
     """
-    observed = observed_mask(dataset, CurveQuality.default() if quality is None else quality)
+    observed = observed_mask(dataset, quality)
     pairs = np.argwhere(observed)
     if len(pairs) < 2:
         raise InvalidInputError(f"Dataset '{dataset.name}' has {len(pairs)} usable pair(s); training needs at least 2.")
@@ -49,11 +48,11 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality | None, seed: int) -> 
 
 def final_model(
     model: ModelSpec | str,
-    dataset: Dataset | str | Sequence[Dataset | str],
+    dataset: DatasetLike,
     *,
     tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
-    quality: CurveQuality | None = None,
+    quality: CurveQuality = CurveQuality(),
     seed: int = 42,
     n_jobs: int = 1,
 ) -> DRPModel:
@@ -72,8 +71,7 @@ def final_model(
     :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
-    :param quality: Curve-quality rule a pair must pass to be used; ``None`` means
-        ``CurveQuality.default()``, as for :func:`drevalpy.experiment`.
+    :param quality: Curve-quality rule a pair must pass to be used, as for :func:`drevalpy.experiment`.
     :param seed: Root seed of the validation slice, the tuning and the final fit.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
         final fit; ``-1`` uses all CPUs. The model does not depend on it, and other models ignore it.

@@ -17,13 +17,11 @@ of ``Fold``, one per fold. The ``quality`` keyword is required: registering a fu
 without a ``quality`` parameter raises ``InvalidInputError`` (a ``ValueError``). Each ``Fold`` holds ``train``, ``test`` and ``val`` masks shaped like the
 response matrix.
 
-The dataset argument is typed as ``Dataset`` from ``drevalpy.plugin``, a runtime-checkable
-protocol with seven members: the ``sample_ids``, ``drug_ids`` and ``response_matrix`` properties,
-plus ``get_tissue(ids)``, ``sample_column(column, ids)``, ``response_layer_names()`` and
-``get_response_layer(name)``. A real ``Dataset`` satisfies it. If you write a test double by hand,
-implement all seven, or ``isinstance`` checks against the protocol fail. ``sample_column`` returns one
-per-sample metadata column, such as ``study``, and raises ``KeyError`` for a column the dataset
-does not have.
+The dataset argument is a ``Dataset`` from ``drevalpy.plugin``. A splitter reads its ``sample_ids``,
+``drug_ids`` and ``response_matrix`` properties and calls ``sample_column(column, ids)``,
+``response_layer_names()`` and ``get_response_layer(name)``. A test double needs those six.
+``sample_column`` returns one per-sample metadata column, such as ``tissue`` or ``study``, and raises
+``KeyError`` for a column the dataset does not have.
 
 ``drevalpy.split`` and ``drevalpy.experiment`` hand your function the unfiltered dataset and the
 curve-quality rule as ``quality``, a ``CurveQuality`` from ``drevalpy.plugin``. Call
@@ -124,7 +122,7 @@ To tighten the rule, change it before the call:
    from drevalpy.plugin import CurveQuality, observed_mask
 
    dataset = synthetic()
-   strict = observed_mask(dataset, replace(CurveQuality.default(), min_r2=0.8))
+   strict = observed_mask(dataset, replace(CurveQuality(), min_r2=0.8))
    everything = observed_mask(dataset, CurveQuality.off())
    assert strict.sum() <= everything.sum()
 
@@ -176,4 +174,4 @@ Test the splitter
 -----------------
 
 Resolve your mode through the registry rather than calling the function directly, so the
-leakage check runs, and pass ``quality=CurveQuality.default()`` (or ``CurveQuality.off()``). :doc:`test_components` shows how to use ``drevalpy.testing`` for this.
+leakage check runs, and pass ``quality=CurveQuality()`` (or ``CurveQuality.off()``). :doc:`test_components` shows how to use ``drevalpy.testing`` for this.

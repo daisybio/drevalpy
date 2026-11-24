@@ -184,7 +184,7 @@ def quality_from_cli(
     :param no_filter: ``--no-quality-filter``: no rule at all.
     :param min_relevance_score: ``--min-relevance-score``, or ``None`` for the default threshold.
     :param min_abs_fold_change: ``--min-abs-fold-change``, or ``None`` for the default threshold.
-    :returns: ``CurveQuality.off()``, or the default rule with every given threshold replaced.
+    :returns: ``CurveQuality.off()``, or the default :class:`CurveQuality` with every given threshold replaced.
     :raises typer.BadParameter: If *no_filter* is combined with a threshold.
     """
     from drevalpy.data.quality import CurveQuality
@@ -199,4 +199,4 @@ def quality_from_cli(
         raise typer.BadParameter(f"{flags} cannot be combined with --no-quality-filter.")
     if no_filter:
         return CurveQuality.off()
-    return replace(CurveQuality.default(), **given)
+    return replace(CurveQuality(), **given)

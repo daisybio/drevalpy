@@ -48,11 +48,6 @@ class TestImmutability:
 
         assert SelectionMask(scope.mask).mask is scope.mask
 
-    def test_from_pairs_carries_the_pair_seed(self):
-        scope = SelectionMask.from_pairs(np.array([[0, 0], [1, 1]]), shape=(2, 2), pair_seed=4)
-
-        assert scope.pair_seed == 4
-
 
 class TestPairs:
     def test_pairs_match_the_mask_in_row_major_order(self):
@@ -165,7 +160,7 @@ class TestFold:
         assert loaded.val.shape == (2, 2)
         assert loaded.metadata == {}
 
-    def test_pair_order_seeds_round_trip_and_legacy_files_have_none(self, tmp_path):
+    def test_pair_order_seeds_round_trip(self, tmp_path):
         shape = (3, 2)
         fold = Fold(
             train=_pairs_mask(shape, (0, 0)).shuffled(1),
@@ -174,11 +169,6 @@ class TestFold:
         )
         fold.save(tmp_path / "fold.npz")
         assert _seeds(Fold.load(tmp_path / "fold.npz")) == [1, 2, 3]
-
-        np.savez_compressed(
-            tmp_path / "legacy.npz", **{n: np.zeros((2, 2), dtype=bool) for n in ("train", "test", "val")}
-        )
-        assert _seeds(Fold.load(tmp_path / "legacy.npz")) == [None, None, None]
 
     def test_fold_id_is_deterministic_and_sensitive_to_masks(self):
         shape = (3, 2)

@@ -78,7 +78,7 @@ class Fold:
         """
         data = np.load(Path(path), allow_pickle=False)
         metadata = json.loads(str(data["_metadata"])) if "_metadata" in data else {}
-        seeds = json.loads(str(data["pair_seeds"])) if "pair_seeds" in data else {}
+        seeds = json.loads(str(data["pair_seeds"]))
         stopping = SelectionMask(data["stopping"], seeds.get("stopping")) if "stopping" in data else None
         return cls(
             train=SelectionMask(data["train"], seeds.get("train")),

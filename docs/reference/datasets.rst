@@ -397,8 +397,8 @@ use only the pairs that pass it. The rule is a ``drevalpy.data.CurveQuality``. T
    abs(fold_change) >= 0.45
 
 A pair whose ``relevance_score`` or ``fold_change`` is NaN fails. Pass the rule as the
-``quality`` argument of ``drevalpy.split`` and ``drevalpy.experiment``; ``None`` means
-``CurveQuality.default()``. The rule is recorded in the metadata of each fold under ``quality``.
+``quality`` argument of ``drevalpy.split`` and ``drevalpy.experiment``; it defaults to
+``CurveQuality()``. The rule is recorded in the metadata of each fold under ``quality``.
 
 .. list-table::
    :header-rows: 1
@@ -407,10 +407,10 @@ A pair whose ``relevance_score`` or ``fold_change`` is NaN fails. Pass the rule 
    * - Rule
      - How to get it
    * - Default
-     - ``CurveQuality.default()``; on the command line, no option
+     - ``CurveQuality()``; on the command line, no option
    * - Other thresholds
      - ``CurveQuality(min_relevance_score=2.0, min_r2=0.8)`` or
-       ``dataclasses.replace(CurveQuality.default(), ...)``; on the command line,
+       ``dataclasses.replace(CurveQuality(), ...)``; on the command line,
        ``--min-relevance-score`` and ``--min-abs-fold-change``
    * - No rule
      - ``CurveQuality.off()``; on the command line, ``--no-quality-filter``. Every pair with a

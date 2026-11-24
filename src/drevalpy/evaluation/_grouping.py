@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
-from drevalpy.data._concat_tables import STUDY_SEPARATOR
+from drevalpy.types.data.views import STUDY_SEPARATOR
 
 if TYPE_CHECKING:
     from collections.abc import Callable

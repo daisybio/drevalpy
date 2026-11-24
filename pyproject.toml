@@ -157,7 +157,12 @@ select = [
 
 [tool.ruff.lint.flake8-bugbear]
 # Frozen values, safe as argument defaults.
-extend-immutable-calls = ["drevalpy.Tuning", "drevalpy.models.tuning.Tuning"]
+extend-immutable-calls = [
+    "drevalpy.Tuning",
+    "drevalpy.models.tuning.Tuning",
+    "drevalpy.data.CurveQuality",
+    "drevalpy.data.quality.CurveQuality",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

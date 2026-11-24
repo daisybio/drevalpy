@@ -10,7 +10,6 @@ from tests.cli._helpers import (
     FakeDataset,
     Recorder,
     make_runner,
-    patch_loader,
     patch_worker,
     plain,
     write_synthetic_fold,
@@ -23,24 +22,8 @@ RANDOMIZED = (("SVRC", "gene_expression"), ("SVRC", "methylation"))
 
 
 @pytest.fixture()
-def constructed() -> list[str]:
-    return []
-
-
-@pytest.fixture()
-def loader(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    return patch_loader(monkeypatch, Recorder(return_value=FakeDataset()))
-
-
-@pytest.fixture()
-def worker(monkeypatch: pytest.MonkeyPatch, constructed: list[str], loader: Recorder) -> Recorder:
-
-    def fake_construct_model(name: str) -> type:
-        constructed.append(name)
-        return type(f"Stub{name}", (), {})
-
+def worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     recorder = Recorder(return_value=[FakeDataset(randomization=tag) for tag in RANDOMIZED])
-    monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", fake_construct_model)
     patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", recorder)
     return recorder
 
@@ -52,18 +35,11 @@ def _invoke_randomization(tmp_path: UPath, *extra: str, modes: tuple[str, ...] =
     )
 
 
-def test_forwards_the_model_dataset_and_defaults(
-    worker: Recorder, loader: Recorder, tmp_path: UPath, constructed: list[str]
-) -> None:
+def test_forwards_the_model_dataset_and_defaults(worker: Recorder, tmp_path: UPath) -> None:
     result = _invoke_randomization(tmp_path)
 
     assert result.exit_code == 0, result.output
-    assert constructed == ["ElasticNet"]
-    assert loader.args == ("TOYv1",)
-    model_class, dataset, modes = worker.args
-    assert model_class.__name__ == "StubElasticNet"
-    assert isinstance(dataset, FakeDataset)
-    assert modes == ["SVRC"]
+    assert worker.args == ("ElasticNet", "TOYv1", ["SVRC"])
     assert worker.kwargs == {"randomization_type": "permutation", "seed": 42}
 
 
@@ -111,13 +87,11 @@ def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Rec
 )
 def test_untagged_and_empty_results(
     monkeypatch: pytest.MonkeyPatch,
-    loader: Recorder,
     tmp_path: UPath,
     datasets: list[FakeDataset],
     filename: str | None,
     message: str,
 ) -> None:
-    monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: type("Stub", (), {}))
     patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Recorder(return_value=datasets))
 
     result = _invoke_randomization(tmp_path)
@@ -128,7 +102,7 @@ def test_untagged_and_empty_results(
 
 
 def test_an_unknown_model_is_reported_and_creates_no_output_directory(
-    monkeypatch: pytest.MonkeyPatch, loader: Recorder, tmp_path: UPath
+    monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
 ) -> None:
     from drevalpy.models.spec import UnknownModelError
 

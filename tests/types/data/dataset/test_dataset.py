@@ -117,9 +117,9 @@ class TestMetadata:
         meta = dataset.sample_meta
         assert "tissue" in meta.columns
         assert "cell_line_name" not in meta.columns  # a dataset without the optional cell-line columns
-        assert len(dataset.get_tissue(dataset.sample_ids[:5])) == 5
-        assert len(dataset.get_tissue(np.array(["FAKE_ID"]))) == 1
-        assert len(np.unique(dataset.get_tissue(dataset.sample_ids))) >= 3
+        assert len(dataset.sample_column("tissue", dataset.sample_ids[:5])) == 5
+        assert len(dataset.sample_column("tissue", np.array(["FAKE_ID"]))) == 1
+        assert len(np.unique(dataset.sample_column("tissue", dataset.sample_ids))) >= 3
 
 
 class TestReplicateFitsRoundTrip:
@@ -192,12 +192,3 @@ class TestSampleColumn:
     def test_missing_column_names_the_available_ones(self, annotated: Dataset) -> None:
         with pytest.raises(KeyError, match=r"'nope'.*Available:.*tissue.*study"):
             annotated.sample_column("nope", annotated.sample_ids)
-
-    def test_get_tissue_delegates_to_the_tissue_column(self, annotated: Dataset) -> None:
-        ids = np.array([*annotated.sample_ids, "NOPE"])
-
-        expected = annotated.sample_column("tissue", ids)
-        actual = annotated.get_tissue(ids)
-
-        assert actual[:-1].tolist() == expected[:-1].tolist()
-        assert np.isnan(actual[-1])

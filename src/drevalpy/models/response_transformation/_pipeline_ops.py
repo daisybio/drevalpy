@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
+from drevalpy.types.data.views import TISSUE_IDENTIFIER
 
 from ._protocol import ResponseTransformer
 
@@ -35,7 +36,7 @@ def group_labels(transformer: object, dataset: Dataset, response: ResponseTable)
             columns.append(np.asarray(response.drug_ids).astype(str))
         elif level == "tissue":
             try:
-                tissues = dataset.get_tissue(response.sample_ids)
+                tissues = dataset.sample_column(TISSUE_IDENTIFIER, response.sample_ids)
             except KeyError as error:
                 raise InvalidInputError(
                     f"{type(transformer).__name__} groups the response by tissue, but the dataset has no "
