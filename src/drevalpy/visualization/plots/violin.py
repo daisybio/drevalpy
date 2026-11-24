@@ -29,7 +29,7 @@ def _run_metrics(result: ExperimentResult) -> dict[str, dict[str, float]]:
     return {run.run_id: dict(run.metrics) for model in result.models for run in model.select_runs()}
 
 
-@register("violin", "Violin plots of evaluation metrics across CV folds")
+@register("violin", description="Violin plots of evaluation metrics across CV folds")
 class ViolinPlot(Plot):
     """Violin plot showing metric distributions across folds per model."""
 

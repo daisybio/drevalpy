@@ -57,6 +57,7 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
         "accelerator": Accelerator.NONE,
         "license": None,
         "artifact_license": None,
+        "replace": False,
         "validate": _no_checks,
     } | kwargs
     return component_decorator(registry, name, **options)
@@ -241,11 +242,11 @@ def test_featurizer_metadata(kwargs: dict, output_format: str) -> None:
     cls = _featurizer(**kwargs)
     featurizer_registry("drug").register("f", cls, metadata={"description": "d", "tags": frozenset({"t"})})
 
-    meta = featurizer_component_metadata("featurizer", "f", cls)
+    meta = featurizer_component_metadata(featurizer_registry("drug"), "f")
 
     assert meta["output_format"] == output_format
     assert "precompute" not in meta
-    assert (meta["registry"], meta["name"], meta["class_name"]) == ("featurizer", "f", "Featurizer")
+    assert (meta["registry"], meta["name"], meta["class_name"]) == ("drug featurizer", "f", "Featurizer")
     assert (meta["description"], meta["tags"], meta["side"]) == ("d", frozenset({"t"}), "drug")
     assert (meta["repo_url"], meta["citation"], meta["deviations"]) == ("", "", "")
     assert (meta["accelerator"], meta["license"], meta["artifact_license"]) == ("none", "NOASSERTION", "")
@@ -279,10 +280,10 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
     )
     predictor_registry.register("declared", cls, metadata={"description": "p", "tags": frozenset()})
 
-    meta = predictor_component_metadata("predictors", "declared", cls)
+    meta = predictor_component_metadata(predictor_registry, "declared")
 
     assert meta["input_interface"] == interface
-    assert (meta["registry"], meta["description"], meta["tags"]) == ("predictors", "p", frozenset())
+    assert (meta["registry"], meta["description"], meta["tags"]) == ("predictor", "p", frozenset())
     assert meta["citation"] == "https://doi.org/10.1234/example"
     assert (meta["citation_doi"], meta["repo_url"], meta["deviations"]) == (
         "10.1234/example",
@@ -294,3 +295,15 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
         "Apache-2.0",
         "CC-BY-4.0",
     )
+
+
+def test_replace_swaps_a_registered_component() -> None:
+    registry: Registry[type] = Registry("demo")
+    _decorator(registry)(_Plain)
+    replacement = type("Replacement", (), {})
+
+    with pytest.raises(ValueError, match="already registered"):
+        _decorator(registry)(replacement)
+    _decorator(registry, replace=True)(replacement)
+
+    assert registry.get("demo") is replacement

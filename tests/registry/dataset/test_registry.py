@@ -12,9 +12,8 @@ import pytest
 from upath import UPath
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.registry import dataset as dataset_facade
 from drevalpy.registry.dataset._models import DatasetEntry, SourceEntry
-from drevalpy.registry.dataset._registry import DatasetRegistry, dataset_registry
+from drevalpy.registry.dataset._registry import DatasetRegistry
 
 _BUILTIN_DATASET = "GDSC1"
 _BUILTIN_SOURCE = "orakl"
@@ -55,6 +54,8 @@ def test_reads_match_the_generic_registry(registry: DatasetRegistry) -> None:
     assert [name for name, _ in registry.items()] == list(registry.names())
     with pytest.raises(UnknownNameError, match="Unknown dataset 'NotADataset'"):
         registry.get("NotADataset")
+    with pytest.raises(UnknownNameError, match=r"Did you mean 'GDSC1' or 'GDSC2'\? "):
+        registry.get("gdsc1x")
 
 
 class TestRegisterSource:
@@ -191,24 +192,3 @@ def test_to_dataframe_labels_origins_and_repr_has_no_index(registry: DatasetRegi
     assert frame.loc["Toy", "Origin"] == "custom"
     assert frame.loc[_BUILTIN_DATASET, "Origin"] == "built-in"
     assert not repr(registry).startswith("0")
-
-
-class TestFacade:
-    def test_module_functions_delegate_to_the_singleton(self) -> None:
-        assert dataset_registry.metadata(_BUILTIN_DATASET)["origin"] == "built-in"
-        assert list(dataset_registry.to_dataframe().columns) == ["Name", "Source", "File", "Origin"]
-
-    def test_register_forwards_replace(self, registry: DatasetRegistry, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(dataset_facade, "dataset_registry", registry)
-        dataset_facade.register_source("local", "file:///data")
-        dataset_facade.register_dataset("Toy", _BUILTIN_SOURCE, "toy.h5mu")
-
-        with pytest.raises(ValueError, match="already registered"):
-            dataset_facade.register_source("local", "file:///elsewhere")
-        with pytest.raises(ValueError, match="already registered"):
-            dataset_facade.register_dataset("Toy", _BUILTIN_SOURCE, "other.h5mu")
-        dataset_facade.register_source("local", "file:///elsewhere", replace=True)
-        dataset_facade.register_dataset("Toy", _BUILTIN_SOURCE, "other.h5mu", replace=True)
-
-        assert registry.sources["local"].url == "file:///elsewhere"
-        assert registry.custom_datasets["Toy"].file == "other.h5mu"

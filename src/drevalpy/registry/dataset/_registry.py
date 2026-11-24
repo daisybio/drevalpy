@@ -7,7 +7,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.registry._registry import TableReprMixin
+from drevalpy.registry._registry import TableReprMixin, raise_unknown_name
 
 from ._io import config_lock, load_config, save_config
 from ._models import DatasetEntry, DrevalConfig, SourceEntry
@@ -76,13 +76,14 @@ class DatasetRegistry(TableReprMixin):
     def get(self, name: str) -> DatasetEntry:
         """Return the entry of the dataset registered under *name*.
 
+        An unknown *name* raises :class:`~drevalpy.errors.UnknownNameError`.
+
         :param name: Dataset name.
         :returns: Its source and file.
-        :raises UnknownNameError: If *name* is not registered.
         """
         entry = self.datasets.get(name)
         if entry is None:
-            raise UnknownNameError(f"Unknown dataset {name!r}. Available: {', '.join(self.names()) or '<none>'}")
+            raise_unknown_name("dataset", name, self.names())
         return entry
 
     def metadata(self, name: str) -> dict[str, str]:

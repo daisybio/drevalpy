@@ -1,4 +1,4 @@
-"""The featurizer registries, one per side, their ``register`` decorator and the lookup.
+"""The featurizer registries, one per side, their ``register`` decorator and the lookup ``get``.
 
 A featurizer works on exactly one side, which it names when it registers. Each side has a
 registry of its own, so a name is unique within a side: ``oneHot`` exists as a sample
@@ -85,6 +85,7 @@ def register(
     accelerator: Accelerator | str = Accelerator.NONE,
     license: str | None = None,
     artifact_license: str | None = None,
+    replace: bool = False,
 ) -> Callable[[C], C]:
     """Return a class decorator that registers a featurizer under *name* on *side*.
 
@@ -102,6 +103,7 @@ def register(
     :param license: SPDX license of the code the featurizer was ported from; required with a
         *reference*. Without one, the featurizer has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the featurizer downloads.
+    :param replace: Replace a featurizer already registered under *name* on *side* instead of raising.
     :returns: Class decorator that registers and returns the decorated class.
     """
     resolved = _side(side)
@@ -119,6 +121,7 @@ def register(
         accelerator=accelerator,
         license=license,
         artifact_license=artifact_license,
+        replace=replace,
         validate=validate,
     )
 
@@ -140,7 +143,7 @@ def featurizer_registry(side: Side | str) -> Registry[type[Any]]:
     return featurizer_registries[_side(side)]
 
 
-def get_featurizer(name: str, side: Side | str) -> type[Any]:
+def get(name: str, side: Side | str) -> type[Any]:
     """Return the featurizer class registered under *name* on *side*.
 
     An unknown *name* raises :class:`~drevalpy.errors.UnknownNameError`, which says so when

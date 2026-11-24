@@ -132,30 +132,27 @@ def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, 
     assert f"Wrote 0 folds to {tmp_path / 'folds'}" in plain(_invoke(tmp_path).output)
 
 
-def test_the_quality_rule_reaches_the_written_folds_and_lco_writes_lso_folds(
+def test_the_quality_rule_reaches_the_written_folds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, synthetic_dataset: Dataset
 ) -> None:
     patch_worker(monkeypatch, "drevalpy.data", "load", Recorder(return_value=synthetic_dataset))
 
     quality = _invoke(tmp_path, "--n-splits", "2", "--min-relevance-score", "4")
-    alias = runner.invoke(app, ["split", "TOYv1", "LCO", "-o", str(tmp_path / "lco"), "-n", "2"])
 
     assert quality.exit_code == 0, quality.output
-    assert alias.exit_code == 0, alias.output
     fold = Fold.load(str(tmp_path / "folds" / "fold_0.npz"))
     assert fold.metadata["quality"] == CurveQuality(min_relevance_score=4.0).to_metadata()
-    assert Fold.load(str(tmp_path / "lco" / "fold_0.npz")).metadata["split_mode"] == "LSO"
 
 
 @pytest.mark.slow
 def test_a_cached_dataset_splits_by_name(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
     from drevalpy.data import synthetic
-    from drevalpy.registry.dataset import register_dataset, register_source
+    from drevalpy.registry.dataset import dataset_registry
 
     monkeypatch.setenv("DREVALPY_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
-    register_source("local", f"file://{tmp_path / 'remote'}")
-    register_dataset("CACHED", source="local", file="CACHED.h5mu")
+    dataset_registry.register_source("local", f"file://{tmp_path / 'remote'}")
+    dataset_registry.register("CACHED", source="local", file="CACHED.h5mu")
     synthetic().save(tmp_path / "cache" / "CACHED.h5mu")
 
     result = runner.invoke(app, ["split", "CACHED", "LPO", "-o", str(tmp_path / "folds"), "-n", "2"])

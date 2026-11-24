@@ -151,7 +151,7 @@ def _critical_difference_diagram(ranks: pd.Series, sig_matrix: pd.DataFrame, col
         )
 
 
-@register("critical_difference", "Critical difference diagram with Friedman test and model rankings")
+@register("critical_difference", description="Critical difference diagram with Friedman test and model rankings")
 class CriticalDifferencePlot(Plot):
     """Critical difference rank diagram using Matplotlib."""
 

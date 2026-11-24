@@ -12,25 +12,10 @@ from __future__ import annotations
 import importlib.metadata
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 from drevalpy.registry import get_failed_plugins
+from drevalpy.registry._all import all_registries
 from drevalpy.registry._plugins import ENTRY_POINT_GROUP, declared_entry_points
-from drevalpy.registry._registry import Registry
-from drevalpy.registry.featurizer import featurizer_registries
-from drevalpy.registry.predictor import predictor_registry
-from drevalpy.registry.splitter import splitter_registry
-from drevalpy.registry.visualization import visualization_registry
-from drevalpy.types.data.feature_source import Side
-
-#: The registries a plugin can contribute to, keyed by the name used in reports.
-_REGISTRIES: Mapping[str, Registry[Any]] = {
-    "sample_featurizer": featurizer_registries[Side.SAMPLE],
-    "drug_featurizer": featurizer_registries[Side.DRUG],
-    "predictor": predictor_registry,
-    "splitter": splitter_registry,
-    "visualization": visualization_registry,
-}
 
 
 class PluginCheckError(AssertionError):
@@ -99,10 +84,11 @@ def _contributed(root_package: str) -> dict[str, tuple[str, ...]]:
     """Return every registered name whose implementation lives in *root_package*.
 
     :param root_package: Top-level import package of the plugin.
-    :returns: Mapping of registry name to the sorted names it holds for the plugin.
+    :returns: Mapping of registry kind (the keys of :func:`~drevalpy.registry._all.all_registries`) to the
+        sorted names it holds for the plugin.
     """
     contributed: dict[str, tuple[str, ...]] = {}
-    for registry_name, registry in _REGISTRIES.items():
+    for registry_name, registry in all_registries().items():
         owned = [name for name, obj in registry.items() if getattr(obj, "__module__", "").split(".")[0] == root_package]
         if owned:
             contributed[registry_name] = tuple(sorted(owned))
@@ -124,7 +110,7 @@ def check_plugin(name: str) -> PluginReport:
     if not components:
         msg = (
             f"Plugin {name!r} imported cleanly but registered nothing under {root_package!r}. "
-            f"Registries checked: {sorted(_REGISTRIES)}. "
+            f"Registries checked: {sorted(all_registries())}. "
             "Check that the entry-point module imports the modules holding the @register decorators."
         )
         raise PluginCheckError(msg)

@@ -27,7 +27,8 @@ from drevalpy.registry._extensions import (
     load_extensions,
 )
 from drevalpy.registry.dataset._registry import DatasetRegistry
-from drevalpy.registry.featurizer import featurizer_registry, get_featurizer
+from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from tests._trusted_subprocess import run_trusted_python
@@ -461,7 +462,7 @@ class TestSubprocessImportIsolation:
 
     def test_subprocess_native_lookup_does_not_import_optional_families(self) -> None:
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent("""
-            from drevalpy.registry.featurizer import get_featurizer
+            from drevalpy.registry.featurizer import get as get_featurizer
             from drevalpy.registry.predictor import get as get_predictor
 
             get_featurizer("oneHot", "sample")

@@ -58,7 +58,7 @@ def _pearson(x: np.ndarray, y: np.ndarray) -> float:
     return float(np.corrcoef(x, y)[0, 1])
 
 
-@register("regression_scatter", "Density of predicted vs. observed drug response values")
+@register("regression_scatter", description="Density of predicted vs. observed drug response values")
 class RegressionScatterPlot(Plot):
     """Predicted vs. ground-truth hexbin density for a single model."""
 

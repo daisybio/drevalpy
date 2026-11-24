@@ -137,15 +137,15 @@ def _load_yaml_extension(path: Path) -> None:
         return
 
     if "sources" in data or "datasets" in data:
-        from drevalpy.registry.dataset import register_dataset, register_source
+        from drevalpy.registry.dataset import dataset_registry
         from drevalpy.registry.dataset._models import DrevalConfig
 
         # Read as DrevalConfig.from_raw reads the config file: a source is a plain URL or a mapping.
         config = DrevalConfig.from_raw({kind: data.get(kind) or {} for kind in ("sources", "datasets")})
         for name, source in config.sources.items():
-            register_source(name, source.url, source.storage_options)
+            dataset_registry.register_source(name, source.url, source.storage_options)
         for name, dataset in config.datasets.items():
-            register_dataset(name, dataset.source, dataset.file)
+            dataset_registry.register(name, dataset.source, dataset.file)
     else:
         from drevalpy.models.zoo import load_external_zoo_file
 

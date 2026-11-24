@@ -23,7 +23,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, NoReturn, TypeVar
 
 from drevalpy.errors import UnknownNameError
 
@@ -76,6 +76,18 @@ def _suggestion(name: str, names: Collection[str]) -> str:
     quoted = [repr(by_lower[match]) for match in matches]
     options = quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} or {quoted[-1]}"
     return f"Did you mean {options}? "
+
+
+def raise_unknown_name(kind: str, name: str, names: Collection[str]) -> NoReturn:
+    """Fail a lookup of an unregistered *name*; every registry raises through here.
+
+    :param kind: What the entries are, such as ``"predictor"``.
+    :param name: The unknown name.
+    :param names: The registered names.
+    :raises UnknownNameError: Always, naming the close matches and every registered name.
+    """
+    available = ", ".join(names) or "<none>"
+    raise UnknownNameError(f"Unknown {kind} {name!r}. {_suggestion(name, names)}Available: {available}")
 
 
 def _cell(value: Any) -> Any:
@@ -144,16 +156,15 @@ class Registry(TableReprMixin, Generic[T]):
     def _entry(self, name: str) -> tuple[T, Mapping[str, Any]]:
         """Return the stored entry for *name*.
 
+        An unknown *name* raises :class:`~drevalpy.errors.UnknownNameError`.
+
         :param name: Entry name.
         :returns: The ``(object, metadata)`` pair.
-        :raises UnknownNameError: If *name* is not registered.
         """
         with self._lock:
             entry = self._entries.get(name)
             if entry is None:
-                available = ", ".join(self._entries) or "<none>"
-                msg = f"Unknown {self.kind} {name!r}. {_suggestion(name, self._entries)}Available: {available}"
-                raise UnknownNameError(msg)
+                raise_unknown_name(self.kind, name, self._entries)
             return entry
 
     def names(self) -> tuple[str, ...]:

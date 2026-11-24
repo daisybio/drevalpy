@@ -91,7 +91,9 @@ def _panels(df: pd.DataFrame, normalized: bool) -> list[Panel]:
     return panels
 
 
-@register("leaderboard", "Leaderboard visualization of normalized PCC, RMSE, raw and per-drug Pearson rankings")
+@register(
+    "leaderboard", description="Leaderboard visualization of normalized PCC, RMSE, raw and per-drug Pearson rankings"
+)
 class LeaderboardPlot(Plot):
     """Leaderboard of up to four ranked panels using Matplotlib."""
 

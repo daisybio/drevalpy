@@ -111,7 +111,7 @@ def _mean_trace(df: pd.DataFrame, ps: str, metric_cols: list[str]) -> go.Heatmap
     )
 
 
-@register("heatmap", "Heatmap of mean metrics per model")
+@register("heatmap", description="Heatmap of mean metrics per model")
 class HeatmapPlot(Plot):
     """Heatmap showing mean metric values (rows=models, cols=metrics) with SSMD subplots."""
 

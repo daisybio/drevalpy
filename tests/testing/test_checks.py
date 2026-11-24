@@ -21,8 +21,10 @@ from drevalpy.data import synthetic
 from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import Predictor
 from drevalpy.registry import predictor
+from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, get_featurizer, register
+from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, register
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.testing import plugins as plugins_module
 from drevalpy.testing.conformance import (
     FEATURIZER_CHECKS,
@@ -583,15 +585,16 @@ def test_plugin_check_error_is_an_assertion_error():
     ],
 )
 def test_builtins_are_attributed_to_the_drevalpy_package(registry_name, component_name):
-    resolved = plugins_module._REGISTRIES[registry_name].get(component_name)
+    resolved = all_registries()[registry_name].get(component_name)
     assert resolved.__module__.split(".")[0] == "drevalpy"
 
 
 def test_every_component_registry_is_inspected():
-    assert set(plugins_module._REGISTRIES) == {
+    assert set(all_registries()) == {
         "sample_featurizer",
         "drug_featurizer",
         "predictor",
         "splitter",
         "visualization",
+        "zoo",
     }

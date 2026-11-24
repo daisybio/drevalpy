@@ -66,7 +66,7 @@ SHA-256 in the same way.
 -----------------------
 
 The configuration directory. It holds ``datasets.json``, the file that stores sources and
-datasets registered by ``register_source`` and ``register_dataset``, and a ``.lock`` file
+datasets registered by ``dataset_registry.register_source`` and ``dataset_registry.register``, and a ``.lock`` file
 used while that file is written. See :doc:`extension_files` for the registration forms.
 
 ``DREVALPY_EXTENSIONS_DIR``

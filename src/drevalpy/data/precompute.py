@@ -72,7 +72,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     :raises ValueError: If the featurizer cannot be precomputed (it is not a ``PrecomputableFeaturizer``).
     """
     from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
-    from drevalpy.registry.featurizer import get_featurizer
+    from drevalpy.registry.featurizer import get as get_featurizer
 
     cls = get_featurizer(featurizer_name, side)
     if not issubclass(cls, PrecomputableFeaturizer):

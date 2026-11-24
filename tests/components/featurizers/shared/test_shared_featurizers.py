@@ -13,7 +13,7 @@ from drevalpy.components.featurizers.shared.constant import ConstantFeaturizer
 from drevalpy.components.featurizers.shared.one_hot import OneHotFeaturizer
 from drevalpy.models._feature_preparation import prepare_features
 from drevalpy.models.config import FeaturizerConfig
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests.conftest import MockFeatureSource
