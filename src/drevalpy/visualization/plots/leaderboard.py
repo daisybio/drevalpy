@@ -28,6 +28,7 @@ from drevalpy.visualization.plots._leaderboard_draw import (
     draw_legend,
     draw_ranked_metric_axis,
     get_test_mode_name,
+    rc_theme,
 )
 from drevalpy.visualization.plots._leaderboard_table import build_leaderboard_df
 from drevalpy.visualization.plots._utils import placeholder_figure
@@ -100,7 +101,7 @@ class LeaderboardPlot(Plot):
     def figure(self, result: ExperimentResult) -> Figure:
         """Rank the models and draw the leaderboard panels.
 
-        Drawing updates the global Matplotlib ``rcParams`` with the dark theme.
+        The dark theme is applied with :func:`matplotlib.rc_context`, so drawing leaves ``rcParams`` as they were.
 
         :param result: Experiment result with multiple models and folds.
         :returns: The leaderboard, or a placeholder figure when no model has a finite Pearson or RMSE.
@@ -124,47 +125,33 @@ class LeaderboardPlot(Plot):
         row_height, font_adder = _figure_geometry(n_ranked)
         fig_height = row_height * n_rows
 
-        matplotlib.rcParams.update(
-            {
-                "figure.facecolor": colors["background"],
-                "axes.facecolor": colors["background"],
-                "axes.edgecolor": colors["grid"],
-                "axes.labelcolor": colors["text"],
-                "text.color": colors["text"],
-                "xtick.color": colors["text"],
-                "ytick.color": colors["text"],
-                "grid.color": colors["grid"],
-                "font.family": "sans-serif",
-                "font.size": 11 + font_adder,
-                "axes.spines.top": False,
-                "axes.spines.right": False,
-            }
-        )
+        # The theme applies while the artists are built; every size and color a later draw would read from
+        # rcParams is set on the artist, so saving the figure outside the context renders the same.
+        with matplotlib.rc_context(rc_theme(font_adder)):
+            fig = Figure(figsize=(16, fig_height), facecolor=colors["background"])
+            axes = np.atleast_1d(fig.subplots(n_rows, 2)).ravel()
+            fig.subplots_adjust(wspace=0.4, hspace=0.3)
+            for ax in axes[len(panels) :]:
+                ax.axis("off")
+            for ax, panel in zip(axes, panels, strict=False):
+                draw_ranked_metric_axis(ax, df, panel, font_adder)
 
-        fig = Figure(figsize=(16, fig_height), facecolor=colors["background"])
-        axes = np.atleast_1d(fig.subplots(n_rows, 2)).ravel()
-        fig.subplots_adjust(wspace=0.4, hspace=0.3)
-        for ax in axes[len(panels) :]:
-            ax.axis("off")
-        for ax, panel in zip(axes, panels, strict=False):
-            draw_ranked_metric_axis(ax, df, panel, font_adder)
+            # Header and footer are placed in figure fractions but should occupy a constant
+            # number of inches, or a 96-model figure reserves a third of its canvas for them.
+            header = 1.8 / fig_height
+            footer = 0.9 / fig_height
+            draw_gradient_title(fig, "DrEval Challenge Leaderboard", font_adder, y=1 - header * 0.28)
+            test_mode = get_test_mode_name(result.split_mode, result.max_folds)
+            fig.text(
+                0.5,
+                1 - header * 0.75,
+                f"{result.dataset_name} Dataset  \u2022  {result.measure}  \u2022  {test_mode}",
+                ha="center",
+                fontsize=12 + font_adder,
+                color=colors["text_secondary"],
+            )
+            draw_legend(fig, font_adder, y=footer * 0.25)
 
-        # Header and footer are placed in figure fractions but should occupy a constant
-        # number of inches, or a 96-model figure reserves a third of its canvas for them.
-        header = 1.8 / fig_height
-        footer = 0.9 / fig_height
-        draw_gradient_title(fig, "DrEval Challenge Leaderboard", font_adder, y=1 - header * 0.28)
-        test_mode = get_test_mode_name(result.split_mode, result.max_folds)
-        fig.text(
-            0.5,
-            1 - header * 0.75,
-            f"{result.dataset_name} Dataset  \u2022  {result.measure}  \u2022  {test_mode}",
-            ha="center",
-            fontsize=12 + font_adder,
-            color=colors["text_secondary"],
-        )
-        draw_legend(fig, font_adder, y=footer * 0.25)
-
-        fig.tight_layout(rect=(0, footer, 1, 1 - header))
+            fig.tight_layout(rect=(0, footer, 1, 1 - header))
 
         return fig

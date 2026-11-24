@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 
+import matplotlib.colors
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -187,12 +188,15 @@ class TestFigure:
 
         assert fig.get_size_inches()[1] > 12.0
 
-    def test_mutates_the_global_rcparams_with_the_dark_theme(self, experiment):
-        plt.rcParams["figure.facecolor"] = "white"
+    def test_leaves_the_global_rcparams_untouched_and_the_figure_dark(self, experiment, tmp_path):
+        before = dict(plt.rcParams)
 
-        LeaderboardPlot().figure(experiment)
+        fig = LeaderboardPlot().figure(experiment)
+        fig.savefig(tmp_path / "leaderboard.png")
 
-        assert plt.rcParams["figure.facecolor"] == DARK_THEME["background"]
+        assert dict(plt.rcParams) == before
+        assert fig.get_facecolor()[:3] == matplotlib.colors.to_rgb(DARK_THEME["background"])
+        assert fig.axes[0].get_facecolor()[:3] == matplotlib.colors.to_rgb(DARK_THEME["background"])
 
 
 class TestRendering:
