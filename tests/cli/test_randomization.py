@@ -196,12 +196,12 @@ class TestOnRealFiles:
 
     def test_a_cached_dataset_is_randomized_by_name(self, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
         from drevalpy.data import synthetic
-        from drevalpy.registry.dataset import register_dataset, register_source
+        from drevalpy.registry.dataset import dataset_registry
 
         monkeypatch.setenv("DREVALPY_CACHE_DIR", str(tmp_path / "cache"))
         monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
-        register_source("local", f"file://{tmp_path / 'remote'}")
-        register_dataset("CACHED", source="local", file="CACHED.h5mu")
+        dataset_registry.register_source("local", f"file://{tmp_path / 'remote'}")
+        dataset_registry.register("CACHED", source="local", file="CACHED.h5mu")
         synthetic().save(tmp_path / "cache" / "CACHED.h5mu")
 
         result = runner.invoke(app, ["randomization", "ElasticNet", "CACHED", "SVRC", "-o", str(tmp_path / "rand")])

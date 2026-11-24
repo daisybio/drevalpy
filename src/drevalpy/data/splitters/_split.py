@@ -24,7 +24,7 @@ def split(
     """Split a dataset using a registered splitter.
 
     :param dataset: Dataset instance.
-    :param mode: Splitter mode or alias (e.g. "LSO", "LPO", "LDO", "LTO"). Metadata records the canonical mode.
+    :param mode: Registered splitter mode (e.g. "LSO", "LPO", "LDO", "LTO").
     :param n_splits: Number of CV folds.
     :param validation_ratio: Fraction of training data for validation.
     :param seed: Seed for reproducibility; handed to the splitter as ``random_state``.

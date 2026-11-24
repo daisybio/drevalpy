@@ -13,7 +13,7 @@ Declare what the predictor reads
 
 A predictor subclasses one of four bases from ``drevalpy.plugin`` and registers with
 ``register_predictor(name, *, description, tags=None, reference=None, accelerator=Accelerator.NONE,
-license=None, artifact_license=None)``. What it reads from each
+license=None, artifact_license=None, replace=False)``. What it reads from each
 side is its ``sample_inputs`` and ``drug_inputs`` declaration, an ``Inputs``:
 
 ``Inputs.none()``

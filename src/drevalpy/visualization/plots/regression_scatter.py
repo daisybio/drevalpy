@@ -48,7 +48,7 @@ def _pooled_predictions(result: ModelResult) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(truths), np.concatenate(predictions)
 
 
-@register("regression_scatter", "Density of predicted vs. observed drug response values")
+@register("regression_scatter", description="Density of predicted vs. observed drug response values")
 class RegressionScatterPlot(Plot):
     """Predicted vs. ground-truth hexbin density for a single model."""
 

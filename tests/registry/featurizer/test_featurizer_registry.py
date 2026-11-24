@@ -8,7 +8,8 @@ import pytest
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.errors import UnknownNameError
 from drevalpy.registry._component import featurizer_component_metadata
-from drevalpy.registry.featurizer import featurizer_registry, get_featurizer, register
+from drevalpy.registry.featurizer import featurizer_registry, register
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import Side
@@ -52,15 +53,15 @@ def test_registration_sets_the_name_and_side_and_stores_description_and_tags_onl
 
 
 def test_registry_metadata_is_description_and_tags() -> None:
-    cls = register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
+    register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
 
     assert dict(featurizer_registry("sample").metadata("baseline")) == {
         "description": "baseline",
         "tags": frozenset({"baseline"}),
     }
-    catalog = featurizer_component_metadata("featurizer", "baseline", cls)
+    catalog = featurizer_component_metadata(featurizer_registry("sample"), "baseline")
     assert (catalog["registry"], catalog["output_format"], catalog["side"]) == (
-        "featurizer",
+        "sample featurizer",
         "numeric_matrix",
         "sample",
     )

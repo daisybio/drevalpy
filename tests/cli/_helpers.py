@@ -70,6 +70,8 @@ class FakeDataset:
         self.measure = measure
 
     def save(self, path: str | UPath) -> None:
+        """Write like ``Dataset.save``, which creates the parent directory."""
+        UPath(path).parent.mkdir(parents=True, exist_ok=True)
         self.mdata.write(str(path))
 
     def with_measure(self, measure: str) -> FakeDataset:

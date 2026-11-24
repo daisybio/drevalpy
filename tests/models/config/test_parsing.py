@@ -17,7 +17,7 @@ from drevalpy.models.config._parse import (
     parse_featurizer_atoms,
     parse_model_recipe,
 )
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 
 

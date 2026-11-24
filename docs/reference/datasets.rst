@@ -71,7 +71,7 @@ checks.
 
 Pairs counts the sample-drug pairs with a pEC50 value.
 
-A dataset registered with ``register_dataset`` or a declaration file has the origin
+A dataset registered with ``dataset_registry.register`` or a declaration file has the origin
 ``custom``; see :doc:`extension_files`.
 
 Loading

@@ -142,8 +142,7 @@ Map the ``drug_response_experiment`` parameters
    * - ``response_data``
      - ``dataset``
    * - ``test_mode``
-     - ``split_mode``, one mode per call. ``"LCO"`` is accepted as an alias of
-       ``"LSO"``. The default ``"LPO"`` is gone: the Python function requires
+     - ``split_mode``, one mode per call. ``"LCO"`` was renamed ``"LSO"``. The default ``"LPO"`` is gone: the Python function requires
        ``split_mode``.
    * - ``response_transformation``
      - ``response_transformation``. An unfitted sklearn transformer, or

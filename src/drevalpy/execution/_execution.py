@@ -9,7 +9,7 @@ from typing import Any, cast
 from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.spec import ModelSpec
-from drevalpy.registry.splitter import Validation, canonical, splitter_registry
+from drevalpy.registry.splitter import Validation, splitter_registry
 from drevalpy.registry.splitter._groups import MODES
 from drevalpy.registry.splitter._validation import validate_folds
 from drevalpy.types import Dataset, Fold, SelectionMask
@@ -40,7 +40,6 @@ def _fold_provenance(fold: Fold) -> dict[str, Any]:
 
 def _validation_of(mode: str) -> Validation:
     """Return the leakage constraint of split *mode*; an unregistered mode is checked as its own name or LPO."""
-    mode = canonical(mode)
     validation = splitter_registry.metadata(mode)["validation"] if mode in splitter_registry else mode
     return cast(Validation, validation if validation in MODES else "LPO")
 
@@ -52,7 +51,7 @@ def check_mode_supported(model: ModelSpec, mode: str) -> None:
     drugs of a mode that holds drugs out (LDO).
 
     :param model: Named model recipe.
-    :param mode: Split mode the model would be evaluated under, or an alias of one.
+    :param mode: Split mode the model would be evaluated under.
     :raises InvalidInputError: If *model* is a single-drug model and *mode* holds out drugs.
     """
     from drevalpy.registry.predictor import get as get_predictor
@@ -60,7 +59,7 @@ def check_mode_supported(model: ModelSpec, mode: str) -> None:
     if _validation_of(mode) == "LDO" and get_predictor(model.config.predictor.name).scope is ModelScope.SINGLE_DRUG:
         raise InvalidInputError(
             f"{model.name} is a single-drug model: it fits one model per drug and cannot predict the unseen "
-            f"drugs of {canonical(mode)}; evaluate it under another split mode."
+            f"drugs of {mode}; evaluate it under another split mode."
         )
 
 

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-@register("violin", "Violin plots of evaluation metrics across CV folds")
+@register("violin", description="Violin plots of evaluation metrics across CV folds")
 class ViolinPlot(Plot):
     """Violin plot showing metric distributions across folds per model."""
 

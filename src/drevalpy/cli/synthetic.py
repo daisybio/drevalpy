@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 from drevalpy.data._synthetic import DATASET_NAME, MAX_SYNTHETIC_DRUGS, N_DRUGS, N_SAMPLES, N_TISSUES, SEED
 
@@ -32,8 +31,5 @@ def synthetic_cmd(
     from drevalpy.data import synthetic
 
     dataset = synthetic(name=name, seed=seed, n_samples=n_samples, n_drugs=n_drugs, n_tissues=n_tissues)
-
-    path = UPath(output)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    dataset.save(str(path))
-    typer.echo(f"Wrote {dataset.name} to {path}")
+    dataset.save(output)
+    typer.echo(f"Wrote {dataset.name} to {output}")

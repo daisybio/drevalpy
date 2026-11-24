@@ -86,19 +86,6 @@ def test_original_overlap_is_rejected_before_execution(monkeypatch):
         _fit(spec, dataset, replace(original, test=original.train))
 
 
-def test_a_stored_lco_mode_is_recorded_as_lso():
-    dataset = synthetic_model_dataset()
-    fold = Fold(
-        SelectionMask(np.array([[True, True], [False, False]]), 17),
-        SelectionMask(np.array([[False, False], [False, False]]), 17),
-        SelectionMask(np.array([[False, False], [True, True]]), 17),
-        {"split_mode": "LCO", "fold_index": 0},
-    )
-    result = _fit(ModelSpec.from_name("NaivePredictor"), dataset, fold)
-    assert result.split_mode == "LSO"
-    assert result.fold_metadata["split_mode"] == "LSO"
-
-
 def test_lsto_folds_are_validated_as_lsto_not_as_lpo(monkeypatch):
     seen = []
     monkeypatch.setattr(

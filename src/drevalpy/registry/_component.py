@@ -116,11 +116,13 @@ def component_decorator(
     accelerator: Accelerator | str,
     license: str | None,
     artifact_license: str | None,
+    replace: bool,
     validate: Callable[[str, type[Any]], None],
 ) -> Callable[[C], C]:
     """Return a class decorator that checks a component and registers it under *name*.
 
-    A duplicate *name* makes :meth:`Registry.register` raise ``ValueError`` when the decorator runs.
+    A duplicate *name* makes :meth:`Registry.register` raise ``ValueError`` when the decorator runs,
+    unless *replace* is true.
 
     :param registry: Registry of the component kind.
     :param name: Registry name of the component.
@@ -134,6 +136,7 @@ def component_decorator(
         package that ships the component.
     :param artifact_license: SPDX license of the third-party files the component downloads, set
         as the class's ``artifact_license``; ``None`` when it downloads none.
+    :param replace: Replace a component already registered under *name* instead of raising.
     :param validate: Invariants of the component kind, called as ``validate(name, cls)``.
     :returns: Decorator that registers and returns the decorated class.
     :raises ValueError: If *description* is blank, *accelerator* is not a level, a
@@ -169,7 +172,7 @@ def component_decorator(
             )
             raise ValueError(msg)
         validate(name, cls)
-        registry.register(name, cls, metadata=metadata)
+        registry.register(name, cls, metadata=metadata, replace=replace)
         cls.reference = reference
         cls.accelerator = level
         cls.license = code_license
@@ -179,19 +182,19 @@ def component_decorator(
     return decorate
 
 
-def _component_metadata(registry: Registry[type[Any]], registry_name: str, name: str, cls: type[Any]) -> dict[str, Any]:
+def _component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, Any]:
     """Return the catalog facts every component shares.
 
-    :param registry: Registry holding *name*, whose metadata gives the description and tags.
-    :param registry_name: Catalog name of the registry, reported as ``registry``.
+    :param registry: Registry holding *name*; its metadata gives the description and tags and its ``kind``
+        is reported as ``registry``.
     :param name: Name the class is registered under.
-    :param cls: Registered component class.
     :returns: Catalog metadata dict.
     """
+    cls = registry.get(name)
     entry = registry.metadata(name)
     reference = getattr(cls, "reference", None)
     return {
-        "registry": registry_name,
+        "registry": registry.kind,
         "name": name,
         "class_name": cls.__name__,
         "description": entry.get("description", ""),
@@ -215,39 +218,35 @@ def _output_format(cls: type[Any]) -> str:
     return ", ".join(dict.fromkeys(block.format.value for block in blocks))
 
 
-def featurizer_component_metadata(registry_name: str, name: str, cls: type[Any]) -> dict[str, Any]:
+def featurizer_component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, Any]:
     """Return the catalog facts of a registered featurizer: the shared ones, its side and output format.
 
     A featurizer that declares its blocks through ``output_blocks`` reports the formats of its
     default-config blocks, joined; one that emits none reports ``""``.
 
-    :param registry_name: Catalog name of the registry, reported as ``registry``.
-    :param name: Name the class is registered under in the featurizer registry.
-    :param cls: Registered featurizer class.
+    :param registry: Featurizer registry of one side, holding *name*.
+    :param name: Name the class is registered under.
     :returns: Catalog metadata dict.
     """
-    from drevalpy.registry.featurizer import featurizer_registry
-
-    meta = _component_metadata(featurizer_registry(cls.side), registry_name, name, cls)
+    cls = registry.get(name)
+    meta = _component_metadata(registry, name)
     meta["side"] = cls.side
     meta["output_format"] = _output_format(cls)
     return meta
 
 
-def predictor_component_metadata(registry_name: str, name: str, cls: type[Any]) -> dict[str, Any]:
+def predictor_component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, Any]:
     """Return the catalog facts of a registered predictor: the shared ones and its input interface.
 
     The input interface is ``"block"`` when either side reads named blocks, else ``"matrix"``
     when either side reads a matrix, else ``"feature_free"``.
 
-    :param registry_name: Catalog name of the registry, reported as ``registry``.
-    :param name: Name the class is registered under in the predictor registry.
-    :param cls: Registered predictor class.
+    :param registry: The predictor registry, holding *name*.
+    :param name: Name the class is registered under.
     :returns: Catalog metadata dict.
     """
-    from drevalpy.registry.predictor import predictor_registry
-
-    meta = _component_metadata(predictor_registry, registry_name, name, cls)
+    cls = registry.get(name)
+    meta = _component_metadata(registry, name)
     kinds = {predictor_inputs(cls, "sample").kind, predictor_inputs(cls, "drug").kind}
     meta["input_interface"] = "block" if "blocks" in kinds else "matrix" if "matrix" in kinds else "feature_free"
     return meta

@@ -31,7 +31,7 @@ Implement ``fit`` and ``transform``
 
 Subclass ``Featurizer`` and register the class with ``register_featurizer(name, *, side,
 description, tags=None, reference=None, accelerator=Accelerator.NONE, license=None,
-artifact_license=None)``. ``reference``, ``accelerator``, ``license`` and
+artifact_license=None, replace=False)``. ``reference``, ``accelerator``, ``license`` and
 ``artifact_license`` work as for a predictor; see
 :ref:`how-to/extend/write_predictor:Declare accelerator use and licenses`. Declare
 ``artifact_license`` when the featurizer downloads files such as pretrained embeddings. ``side`` is ``Side.SAMPLE`` or ``Side.DRUG``: a

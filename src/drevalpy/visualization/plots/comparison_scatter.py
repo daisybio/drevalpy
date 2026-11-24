@@ -184,7 +184,7 @@ def _matrices(result: ExperimentResult) -> dict[str, pd.DataFrame]:
 
 @register(
     "comparison_scatter",
-    "Per-drug, per-sample and per-study correlation compared between two selectable models",
+    description="Per-drug, per-sample and per-study correlation compared between two selectable models",
 )
 class ComparisonScatterPlot(Plot):
     """Model-against-model comparison of per-group correlation (Plotly)."""

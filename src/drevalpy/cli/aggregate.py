@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 from ._options import GroupByOption
 from ._summary import format_grouped_summary, resolve_group_by_dataset
@@ -32,10 +31,8 @@ def aggregate_cmd(
 
     group_dataset = resolve_group_by_dataset(group_by, dataset)
     experiment = aggregate(runs)
-    out = UPath(output)
-    out.mkdir(parents=True, exist_ok=True)
-    experiment.save(str(out))
-    typer.echo(f"Aggregated {len(runs)} runs into ExperimentResult at {out}")
+    experiment.save(output)
+    typer.echo(f"Aggregated {len(runs)} runs into ExperimentResult at {output}")
     typer.echo(repr(experiment))
     if group_by is not None:
         typer.echo(format_grouped_summary(experiment, group_by, group_dataset))

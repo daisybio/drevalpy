@@ -14,7 +14,7 @@ from drevalpy.models import ModelSpec
 from drevalpy.models._combinations import Combinations, SkippedCombination, combinations
 from drevalpy.models.spec import UnknownModelError, resolve_model
 from drevalpy.models.zoo import get_zoo_config
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import register as register_predictor

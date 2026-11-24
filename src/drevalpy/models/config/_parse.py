@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import pyparsing as pp
 
 from drevalpy.components.featurizers.featurizer import CONCAT
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 
 if TYPE_CHECKING:

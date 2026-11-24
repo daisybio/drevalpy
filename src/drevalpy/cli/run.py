@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
@@ -70,8 +69,6 @@ def run_cmd(
     ds = load(dataset)
     if measure is not None:
         ds = ds.with_measure(measure)
-    out = UPath(output)
-    out.parent.mkdir(parents=True, exist_ok=True)
     result = run(
         ModelSpec.from_name(model),
         ds,
@@ -83,5 +80,5 @@ def run_cmd(
         n_jobs=n_jobs,
         original=None if original is None else RunResult.load(original),
     )
-    result.save(str(out))
-    typer.echo(f"Result: {result.model_name} on {result.dataset_name} (fold {result.fold_index}) -> {out}")
+    result.save(output)
+    typer.echo(f"Result: {result.model_name} on {result.dataset_name} (fold {result.fold_index}) -> {output}")

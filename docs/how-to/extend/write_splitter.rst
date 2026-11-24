@@ -10,8 +10,8 @@ a mode name. Once registered, the mode works anywhere a split mode is accepted: 
 Register a splitter function
 ----------------------------
 
-Decorate a function with ``register_splitter(mode, description, validation, *, replace=False,
-aliases=())``. The registry calls it as
+Decorate a function with ``register_splitter(mode, *, description, validation, replace=False)``.
+The registry calls it as
 ``fn(dataset, n_splits, validation_ratio, random_state, quality=quality)`` and expects a list
 of ``Fold``, one per fold. The ``quality`` keyword is required: registering a function
 without a ``quality`` parameter raises ``InvalidInputError`` (a ``ValueError``). Each ``Fold`` holds ``train``, ``test`` and ``val`` masks shaped like the
@@ -45,26 +45,19 @@ Declare the leakage constraint
 - ``"LStO"``: no study appears in both train and test (the ``study`` sample column).
 
 The registry wraps your function, so the check also runs when someone calls the registered
-splitter directly. A violation raises ``SplitValidationError``. ``validation`` takes only these
-canonical names, not mode aliases such as ``"LCO"``.
+splitter directly. A violation raises ``SplitValidationError``. ``validation`` takes a
+``Validation`` member or its value, which are the names above.
 
-Avoid name clashes and keep old names working
----------------------------------------------
+Avoid name clashes
+------------------
 
 Registering a mode that already exists raises ``ValueError``. Pass ``replace=True`` when you
 mean to replace it, so one package cannot quietly change another package's split semantics.
 
-Pass ``aliases=("OLD_NAME",)`` to keep a renamed mode reachable under its former name. An alias
-resolves to the canonical mode wherever a mode is looked up (``drevalpy.split``,
-``drevalpy list splitters``, the split mode of ``drevalpy experiment`` and ``drevalpy split``), while results and file names always carry the
-canonical name. An alias that collides with an existing mode or alias raises. The built-in ``LSO``
-is itself registered with an alias for its former name.
-
 Try it
 ------
 
-This compact splitter holds out the even-numbered samples. It calls the registry with the alias
-and gets the canonical mode back.
+This compact splitter holds out the even-numbered samples.
 
 .. code-block:: python
 
@@ -76,9 +69,8 @@ and gets the canonical mode back.
 
    @register_splitter(
        "EVEN_ODD_LSO",
-       "Leave-Sample-Out: even-numbered samples are the test set",
+       description="Leave-Sample-Out: even-numbered samples are the test set",
        validation="LSO",
-       aliases=("PARITY",),
    )
    def even_odd(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
        observed = observed_mask(dataset, quality)
@@ -100,7 +92,7 @@ and gets the canonical mode back.
 
 
    dataset = drevalpy.synthetic()
-   folds = drevalpy.split(dataset, mode="PARITY", n_splits=1)
+   folds = drevalpy.split(dataset, mode="EVEN_ODD_LSO", n_splits=1)
    assert folds[0].metadata["split_mode"] == "EVEN_ODD_LSO"
 
 For the command line, put the function in a ``.py`` file in an extension directory and pass it

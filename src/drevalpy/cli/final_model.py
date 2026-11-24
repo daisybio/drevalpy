@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Annotated
 
 import typer
@@ -27,16 +26,12 @@ from ._options import (
 
 #: File of the model directory that holds the checkpoint.
 MODEL_FILE = "model.zip"
-#: File of the model directory that records how the model was trained.
-METADATA_FILE = "metadata.json"
 
 
 def final_model_cmd(
     model: Annotated[str, typer.Argument(help="Zoo name or recipe, such as ElasticNet or pca[gene_expression]:ridge.")],
     dataset: Annotated[str, typer.Argument(help="Dataset name or .h5mu path; every observed pair is used.")],
-    output: Annotated[
-        str, typer.Option("--output", "-o", help="Model directory to create; it receives model.zip and metadata.json.")
-    ],
+    output: Annotated[str, typer.Option("--output", "-o", help="Model directory to create; it receives model.zip.")],
     tuning: TuningOption = None,
     tuning_metric: TuningMetric = None,
     tuning_trials: TuningTrials = None,
@@ -52,7 +47,6 @@ def final_model_cmd(
     n_jobs: NJobs = 1,
 ) -> None:
     """Train a final model on all pairs of a dataset and save it."""
-    from drevalpy import __version__
     from drevalpy._final_model import final_model
     from drevalpy.data import load
     from drevalpy.models import ModelSpec
@@ -75,16 +69,5 @@ def final_model_cmd(
     )
 
     out = UPath(output)
-    out.mkdir(parents=True, exist_ok=True)
     fitted.save(out / MODEL_FILE)
-    metadata = {
-        "model_name": fitted.name,
-        "dataset_name": data.name,
-        "measure": fitted.measure,
-        "seed": seed,
-        "response_transformation": response_transformation.value,
-        "tuning": None if search is None else search.to_metadata(seed),
-        "drevalpy_version": __version__,
-    }
-    (out / METADATA_FILE).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     typer.echo(f"Model: {fitted.name} trained on {data.name} ({fitted.measure}) -> {out}")

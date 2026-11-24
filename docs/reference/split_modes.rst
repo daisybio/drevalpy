@@ -52,8 +52,7 @@ registered dataset name or the path of a ``.h5mu`` file.
 see :doc:`/how-to/run_cross_study`. It raises ``KeyError`` without the column and ``ValueError``
 with fewer than two studies.
 
-``LCO`` is accepted as an alias of ``LSO``, the former name of that split mode. A split made
-with ``LCO`` is recorded as ``LSO``.
+``LCO`` was renamed ``LSO``; the name ``LCO`` is no longer accepted.
 
 Folds
 ~~~~~

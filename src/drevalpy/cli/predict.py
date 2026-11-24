@@ -45,8 +45,7 @@ def predict_cmd(
     checkpoint = _checkpoint_path(UPath(model))
     result = predict(DRPModel.load(checkpoint), dataset)
 
-    out = UPath(output if output.endswith(".npz") else f"{output}.npz")
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output if output.endswith(".npz") else f"{output}.npz"
     result.save(out)
     typer.echo(
         f"Predictions: {result.model_name} on {result.dataset_name} ({result.measure}), "

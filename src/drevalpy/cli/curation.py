@@ -104,7 +104,7 @@ def plan_cmd(
     metadata: _Metadata = None,
     max_chunk_size: _MaxChunkSize = FitOptions.max_chunk_size,
 ) -> None:
-    """Split a curation into chunks of curves, written as PLAN_DIR/chunks/<name>.parquet."""
+    """Split a curation into chunks of curves, written as `PLAN_DIR/chunks/<name>.parquet`."""
     plan(
         input_path,
         output,

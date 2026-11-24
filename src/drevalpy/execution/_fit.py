@@ -25,7 +25,6 @@ from drevalpy.log import get_logger
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.hpo import hpam_tune
-from drevalpy.registry.splitter import canonical
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
@@ -73,7 +72,7 @@ def fit(
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
         predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
-    mode = canonical(fold.metadata.get("split_mode", ""))
+    mode = fold.metadata.get("split_mode", "")
     fold = prepare_fold(spec, dataset, fold, mode)
     if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)

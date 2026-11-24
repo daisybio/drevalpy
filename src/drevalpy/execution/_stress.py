@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.spec import ModelSpec
-from drevalpy.registry.splitter import canonical
 from drevalpy.types import Fold
 from drevalpy.types.results import RunResult
 
@@ -31,7 +30,7 @@ def stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
         "model_name": model.name,
         "fold_index": fold.metadata.get("fold_index", 0),
         "fold_id": fold.metadata.get("fold_id", ""),
-        "split_mode": canonical(fold.metadata.get("split_mode", "")),
+        "split_mode": fold.metadata.get("split_mode", ""),
         "randomization": None,
         "robustness_repeat": None,
     }

@@ -54,7 +54,7 @@ MuData (.h5mu)
   ▼
 Registration
   Built-in: available_datasets.json (name, file, sha256, source)
-  User: register_source + register_dataset → config_dir/datasets.json
+  User: register_source + register → config_dir/datasets.json
   ▼
 drevalpy.load(name_or_path)
   │  local .h5mu path → Dataset.load(path)
@@ -258,8 +258,8 @@ DrEvalPy checks two registries:
   datasets (`GDSC1`, `GDSC2`, `CTRPv1`, `CTRPv2`, `CCLE`, `PRISM_19Q4`, `PRISM_20Q2`, `BeatAML2`,
   `PDX_Bruna`, `TOYv1`) with their filenames, SHA-256 checksums, and remote source names.
 - **User datasets**:
-  {py:func}`register_source <drevalpy.registry.dataset._registry.register_source>` and
-  {py:func}`register_dataset <drevalpy.registry.dataset._registry.register_dataset>` write entries
+  {py:meth}`register_source <drevalpy.registry.dataset._registry.DatasetRegistry.register_source>` and
+  {py:meth}`register <drevalpy.registry.dataset._registry.DatasetRegistry.register>` write entries
   to `datasets.json` in your config directory ({py:func}`~drevalpy.data._paths.get_config_dir`,
   overridable with `DREVALPY_CONFIG_DIR`). A source holds a base URL and optional
   `storage_options` (such as S3 credentials); a dataset entry names the file within that source and
@@ -311,7 +311,7 @@ from unittest import mock
 
 import drevalpy
 from drevalpy.data._paths import get_default_data_dir
-from drevalpy.registry.dataset import register_dataset, register_source
+from drevalpy.registry.dataset import dataset_registry
 
 with (
     tempfile.TemporaryDirectory() as temp_config,
@@ -321,8 +321,8 @@ with (
     sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
     print(f"File sha256: {sha256[:16]}...")
 
-    register_source("local_demo", base_url=str(path.parent))
-    register_dataset("toy_demo", source="local_demo", file=path.name)
+    dataset_registry.register_source("local_demo", base_url=str(path.parent))
+    dataset_registry.register("toy_demo", source="local_demo", file=path.name)
 
     # First load: registry lookup → cache miss → copy from local source into cache.
     loaded_by_name = drevalpy.load("toy_demo")

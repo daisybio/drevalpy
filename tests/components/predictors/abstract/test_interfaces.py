@@ -100,8 +100,8 @@ def test_predictor_config_create_instance_passes_hyperparameters() -> None:
 
 def test_builtin_predictor_interfaces_partition() -> None:
     observed: dict[str, set[str]] = {"feature_free": set(), "matrix": set(), "block": set()}
-    for name, cls in predictor_registry.items():
-        observed[predictor_component_metadata("predictors", name, cls)["input_interface"]].add(name)
+    for name in predictor_registry.names():
+        observed[predictor_component_metadata(predictor_registry, name)["input_interface"]].add(name)
     assert observed == EXPECTED
 
 

@@ -57,7 +57,7 @@ result it works on, so one instance can draw any number of results.
 Register the plot
 -----------------
 
-``register_visualization(name, description="", *, replace=False)`` registers the class and sets
+``register_visualization(name, *, description, replace=False)`` registers the class and sets
 its ``name``. A class that is not a ``Plot`` raises ``TypeError``, and a name that is already
 registered raises ``ValueError`` unless you pass ``replace=True``.
 
@@ -76,7 +76,7 @@ This plot draws predicted against observed response for one model. It runs on a 
    from drevalpy.types.results import RunResult
 
 
-   @register_visualization("predictionScatter", "Predicted against observed response for one model.")
+   @register_visualization("predictionScatter", description="Predicted against observed response for one model.")
    class PredictionScatter(Plot):
        """Scatter the pooled predictions of every fold."""
 

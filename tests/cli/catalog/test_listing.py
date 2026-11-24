@@ -72,15 +72,29 @@ def test_single_predictor_prints_its_description_but_not_the_whole_table() -> No
     assert "elasticNet" not in printed
 
 
-def test_splitter_aliases_are_shown_and_resolved() -> None:
-    printed = invoke("splitters")
-    row = next(line for line in printed.splitlines() if "LSO" in line)
-    result = runner.invoke(app, ["list", "splitters", "LCO"], env=HELP_ENV)
+@pytest.mark.parametrize(
+    ("command", "misspelled", "suggestion"),
+    [
+        ("predictors", "naivemean", "naiveMean"),
+        ("splitters", "lpo", "LPO"),
+        ("zoo-presets", "elasticnet", "ElasticNet"),
+        ("datasets", "toyv1", "TOYv1"),
+    ],
+)
+def test_an_unknown_entry_suggests_the_closest_registered_name(command: str, misspelled: str, suggestion: str) -> None:
+    result = runner.invoke(app, ["list", command, misspelled], env=HELP_ENV)
 
-    assert "Aliases" in printed
-    assert "LCO" in row
-    assert result.exit_code == 0, result.output
-    assert "LSO" in plain(result.output)
+    assert result.exit_code == 1
+    assert f"Did you mean '{suggestion}'" in plain(result.output)
+
+
+def test_the_splitter_table_lists_the_leakage_constraint_of_every_mode() -> None:
+    printed = invoke("splitters")
+    row = next(line for line in printed.splitlines() if "LStO" in line)
+
+    assert "Validation" in printed
+    assert row.split()[-1] == "LStO"
+    assert "LCO" not in printed
 
 
 @pytest.mark.parametrize(("command", "attribute", "entry"), REGISTRY_COMMANDS)
@@ -144,7 +158,7 @@ def test_single_zoo_preset_prints_its_fields_and_unknown_one_fails() -> None:
     assert "scaledGeneExpression:fingerprints:elasticNet" in printed
     assert "RandomForest" not in printed
     assert missing.exit_code == 1
-    assert plain(missing.output).startswith("Error: Unknown zoo preset 'definitely-not-registered'")
+    assert plain(missing.output).startswith("Error: Unknown zoo entry 'definitely-not-registered'")
     assert "ElasticNet" in plain(missing.output)
 
 
@@ -332,25 +346,6 @@ def test_skipped_builtins_are_reported_but_are_not_plugin_failures(
 )
 def test_failure_reason_keeps_the_last_line(recorded: str, expected: str) -> None:
     assert plugins_module.failure_reason(recorded) == expected
-
-
-def test_a_registry_import_failure_exits_one_and_explains(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = importlib.import_module
-
-    def fake(name: str, package: str | None = None) -> Any:
-        if name == "drevalpy.registry":
-            raise RuntimeError("plugin blew up during discovery")
-        return real(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", fake)
-
-    result = invoke_plugins()
-
-    assert result.exit_code == 1
-    assert isinstance(result.exception, SystemExit)
-    printed = plain(result.output)
-    assert "Importing drevalpy.registry failed while loading plugins." in printed
-    assert "plugin blew up during discovery" in printed
 
 
 @pytest.fixture(autouse=True)
