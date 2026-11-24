@@ -47,7 +47,7 @@ class Splitter(Protocol):
         ...
 
 
-#: Every registered splitter, wrapped with its validation, under its canonical mode name.
+#: Every registered splitter, wrapped with its validation, under its mode name.
 splitter_registry: Registry[Splitter] = Registry("split mode")
 
 

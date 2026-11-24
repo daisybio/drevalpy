@@ -97,7 +97,7 @@ Each fold carries this metadata:
    * - Key
      - Content
    * - ``split_mode``
-     - The canonical split mode
+     - The split mode
    * - ``fold_index``
      - Position of the fold in the list
    * - ``n_splits``, ``validation_ratio``, ``random_state``

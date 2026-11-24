@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 
 from drevalpy.errors import InputNotFoundError, InvalidInputError, UnknownNameError
-from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.models import DRPModel, ModelSpec, zoo
 from drevalpy.models.config import ModelConfig
-from drevalpy.models.zoo import get_zoo_config, list_zoo_names, load_external_zoo_file
+from drevalpy.models.zoo import list_zoo_names, load_external_zoo_file
 from drevalpy.registry._extensions import (
     EXTENSIONS_DIR_ENV_VAR,
     _extension_module_name,
@@ -242,7 +242,7 @@ def test_external_zoo_references_extension_components(tmp_path: Path) -> None:
     load_extensions(directories=[ext_dir], zoo_files=[zoo_file])
 
     assert "externalToy" in list_zoo_names(include_external=True)
-    model = DRPModel(ModelSpec("externalToy", get_zoo_config("externalToy")))
+    model = DRPModel(ModelSpec("externalToy", zoo.get("externalToy")))
     dataset, fold = synthetic_model_dataset(), lso_fold()
     model.train(dataset, fold.train)
     assert np.isfinite(model.predict(dataset, fold.test)).all()
@@ -254,7 +254,7 @@ def test_load_external_zoo_single_entry_file(tmp_path: Path) -> None:
 
     assert load_external_zoo_file(zoo_file) == ["customNaive"]
 
-    config = get_zoo_config("customNaive")
+    config = zoo.get("customNaive")
     assert isinstance(config, ModelConfig)
     assert config.predictor.name == "naiveMean"
 

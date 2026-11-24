@@ -91,7 +91,9 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``register_predictor``, ``register_splitter`` and ``register_visualization`` take ``description=``
   as a keyword and ``replace=``. Split modes have no aliases, so ``aliases=`` of ``register_splitter``
   and ``drevalpy.registry.splitter.canonical`` are removed. ``get_featurizer`` is
-  ``drevalpy.registry.featurizer.get``, and the dataset functions ``register_source`` and
+  ``drevalpy.registry.featurizer.get``, a zoo preset is ``drevalpy.models.zoo.get``
+  (not ``get_zoo_config``), ``drevalpy.models.zoo.load_external_zoo_file`` raises for a name that is
+  taken by a different preset unless it is called with ``replace=True``, and the dataset functions ``register_source`` and
   ``register_dataset`` of ``drevalpy.registry.dataset`` are the methods ``register_source`` and
   ``register`` of ``dataset_registry``. ``Validation`` is an enum, and ``drevalpy.cli`` no longer
   writes ``final-model/metadata.json``.

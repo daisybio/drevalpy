@@ -10,10 +10,9 @@ import pytest
 
 from drevalpy import models
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.models import ModelSpec
+from drevalpy.models import ModelSpec, zoo
 from drevalpy.models._combinations import Combinations, SkippedCombination, combinations
 from drevalpy.models.spec import UnknownModelError, resolve_model
-from drevalpy.models.zoo import get_zoo_config
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import get as get_predictor
@@ -54,7 +53,7 @@ def test_with_hyperparameters_accepts_short_and_qualified_keys() -> None:
 
 
 def test_hyperparameters_must_be_qualified_keys_of_the_config() -> None:
-    config = get_zoo_config("ElasticNet")
+    config = zoo.get("ElasticNet")
 
     assert (
         ModelSpec("custom", config, {"predictor.elasticNet.alpha": 0.3}).hyperparameters["predictor.elasticNet.alpha"]
@@ -95,7 +94,7 @@ def test_config_recipe_names_the_components() -> None:
 
 
 def test_spec_shares_its_deep_frozen_model_config() -> None:
-    config = get_zoo_config("ElasticNet")
+    config = zoo.get("ElasticNet")
     spec = ModelSpec("custom", config)
 
     assert spec.config is config
@@ -115,7 +114,7 @@ def test_with_hyperparameters_keeps_the_config_and_the_computed_space() -> None:
 def test_invalid_constructor_arguments_are_rejected() -> None:
     for name in ("", "  "):
         with pytest.raises(ValueError, match="non-empty"):
-            ModelSpec(name, get_zoo_config("ElasticNet"))
+            ModelSpec(name, zoo.get("ElasticNet"))
     with pytest.raises(TypeError, match="ModelConfig"):
         ModelSpec("bad", object())  # type: ignore[arg-type]
 

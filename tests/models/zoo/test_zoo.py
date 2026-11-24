@@ -11,7 +11,6 @@ from drevalpy.errors import UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec, zoo
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.zoo import (
-    get_zoo_config,
     list_zoo_names,
     load_external_zoo_file,
     zoo_registry,
@@ -76,7 +75,7 @@ def test_scope_listing_partitions_the_zoo() -> None:
     }
     assert set(single).isdisjoint(multi)
     assert set(single) | set(multi) == set(list_zoo_names(include_external=False))
-    assert all(get_zoo_config(name).scope == ModelScope.SINGLE_DRUG for name in single)
+    assert all(zoo.get(name).scope == ModelScope.SINGLE_DRUG for name in single)
     assert all(ModelSpec.from_name(name).config.scope is ModelScope.MULTI_DRUG for name in multi)
 
 
@@ -98,7 +97,7 @@ def test_scope_listing_partitions_the_zoo() -> None:
     ],
 )
 def test_preset_featurizer_wiring(name: str, sample, drug, predictor) -> None:
-    config = get_zoo_config(name)
+    config = zoo.get(name)
     actual = (
         config.sample_featurizer and config.sample_featurizer.name,
         config.drug_featurizer and config.drug_featurizer.name,
@@ -110,7 +109,7 @@ def test_preset_featurizer_wiring(name: str, sample, drug, predictor) -> None:
 
 
 def test_naive_mean_effects_concatenates_identity_and_a_tolerant_tissue() -> None:
-    sample = get_zoo_config("NaiveMeanEffectsPredictor").sample_featurizer
+    sample = zoo.get("NaiveMeanEffectsPredictor").sample_featurizer
     assert sample is not None
     children = sample.featurizers
     assert children is not None
@@ -121,7 +120,7 @@ def test_naive_mean_effects_concatenates_identity_and_a_tolerant_tissue() -> Non
 
 @pytest.mark.parametrize("name", ["MultiViewRandomForest", "MultiViewXGBoost", "MultiViewLightGBM"])
 def test_multi_view_zoo_presets_use_the_1_6_1_default_views(name: str) -> None:
-    sample = get_zoo_config(name).sample_featurizer
+    sample = zoo.get(name).sample_featurizer
     assert sample is not None
     assert sample.name == "concatFeaturizers"
     assert sample.featurizers is not None
@@ -137,9 +136,9 @@ def test_multi_view_zoo_presets_use_the_1_6_1_default_views(name: str) -> None:
     )
 
 
-def test_get_zoo_config_rejects_an_unknown_name_with_unknown_name_error() -> None:
+def test_get_rejects_an_unknown_name_with_unknown_name_error() -> None:
     with pytest.raises(UnknownNameError, match=r"Unknown zoo entry 'NoSuchPreset'\. Available: ") as caught:
-        get_zoo_config("NoSuchPreset")
+        zoo.get("NoSuchPreset")
     assert isinstance(caught.value, KeyError)
 
 
@@ -161,7 +160,7 @@ def test_builtin_presets_are_marked_in_the_registry_metadata() -> None:
     assert all(registry.metadata(name)["builtin"] for name in registry.names())
 
 
-def test_an_external_entry_is_listed_and_replaced_by_a_later_load(tmp_path) -> None:
+def test_an_external_entry_is_listed_and_a_second_load_of_the_same_file_changes_nothing(tmp_path) -> None:
     entry = "  sample_featurizer: scaledGeneExpression\n  drug_featurizer: fingerprints\n  predictor: elasticNet\n"
     path = tmp_path / "zoo.yaml"
     path.write_text(f"myElasticNet:\n{entry}", encoding="utf-8")
@@ -173,8 +172,40 @@ def test_an_external_entry_is_listed_and_replaced_by_a_later_load(tmp_path) -> N
     assert "myElasticNet" not in list_zoo_names(include_external=False)
 
 
-def test_get_zoo_config_returns_the_frozen_entry() -> None:
-    config = get_zoo_config("Ridge")
+def test_get_suggests_the_close_names_of_an_unknown_preset() -> None:
+    with pytest.raises(UnknownNameError, match=r"Did you mean 'ElasticNet' or "):
+        zoo.get("elasticnet")
+
+
+def test_a_different_external_preset_of_a_taken_name_raises_unless_replace_is_given(tmp_path) -> None:
+    path = tmp_path / "zoo.yaml"
+    path.write_text("taken:\n  predictor: naiveMean\n", encoding="utf-8")
+    load_external_zoo_file(path)
+    path.write_text(
+        "other:\n  predictor: naiveMean\n"
+        "taken:\n  sample_featurizer: constant\n  drug_featurizer: oneHot\n  predictor: naiveDrugMean\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="zoo entry 'taken' already registered"):
+        load_external_zoo_file(path)
+    assert "other" not in list_zoo_names()
+    assert zoo.get("taken").predictor.name == "naiveMean"
+
+    assert load_external_zoo_file(path, replace=True) == ["other", "taken"]
+    assert zoo.get("taken").predictor.name == "naiveDrugMean"
+
+
+def test_replace_never_replaces_a_builtin_preset(tmp_path) -> None:
+    path = tmp_path / "zoo.yaml"
+    path.write_text("Ridge:\n  predictor: naiveMean\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="collides with a built-in"):
+        load_external_zoo_file(path, replace=True)
+
+
+def test_get_returns_the_frozen_entry() -> None:
+    config = zoo.get("Ridge")
 
     assert config is zoo_registry().get("Ridge")
     with pytest.raises(ValidationError, match="frozen"):
@@ -182,7 +213,7 @@ def test_get_zoo_config_returns_the_frozen_entry() -> None:
 
 
 def test_single_drug_knn_zoo_entry_standardizes_per_drug() -> None:
-    config = get_zoo_config("SingleDrugKNN")
+    config = zoo.get("SingleDrugKNN")
 
     assert config.predictor.name == "singleDrugKnn"
     assert config.sample_featurizer is not None
@@ -200,7 +231,7 @@ def test_single_drug_knn_zoo_entry_standardizes_per_drug() -> None:
 
 
 def test_random_forest_ae_molgnet_zoo_entry_has_the_1_6_1_defaults() -> None:
-    config = get_zoo_config("RandomForestAEMolGNet")
+    config = zoo.get("RandomForestAEMolGNet")
 
     assert config.predictor.name == "randomForest"
     assert config.sample_featurizer is not None
@@ -224,7 +255,7 @@ def test_random_forest_ae_molgnet_zoo_entry_has_the_1_6_1_defaults() -> None:
 
 
 def test_multi_drug_sklearn_predictor_without_drug_featurizer_fails() -> None:
-    preset = get_zoo_config("ElasticNet")
+    preset = zoo.get("ElasticNet")
     with pytest.raises(ValidationError, match="requires a drug_featurizer"):
         ModelConfig(
             sample_featurizer=preset.sample_featurizer,
@@ -236,7 +267,7 @@ def test_multi_drug_sklearn_predictor_without_drug_featurizer_fails() -> None:
 
 @pytest.mark.parametrize("name", LITERATURE_ZOO_NAMES)
 def test_literature_zoo_entries_validate_and_build_a_model(name: str) -> None:
-    config = get_zoo_config(name)
+    config = zoo.get(name)
 
     assert config.sample_featurizer is not None
     if name in BLOCK_ZOO_NAMES:
@@ -246,7 +277,7 @@ def test_literature_zoo_entries_validate_and_build_a_model(name: str) -> None:
 
 
 def test_ensemble_mf_zoo_entry_matches_the_1_6_1_defaults() -> None:
-    config = get_zoo_config("EnsembleMF")
+    config = zoo.get("EnsembleMF")
 
     assert config.predictor.name == "ensembleMF"
     assert config.sample_featurizer is not None
@@ -260,7 +291,7 @@ def test_ensemble_mf_zoo_entry_matches_the_1_6_1_defaults() -> None:
 
 
 def test_paccmann_zoo_entry_matches_the_1_6_1_defaults() -> None:
-    config = get_zoo_config("PaccMann")
+    config = zoo.get("PaccMann")
 
     assert config.sample_featurizer is not None
     assert config.sample_featurizer.name == "landmarkGenes"
@@ -300,7 +331,7 @@ def test_a_single_config_zoo_file_is_named_by_its_name_key(tmp_path) -> None:
     )
 
     assert load_external_zoo_file(path) == ["customEntry"]
-    assert get_zoo_config("customEntry").predictor.name == "elasticNet"
+    assert zoo.get("customEntry").predictor.name == "elasticNet"
 
 
 def test_an_invalid_external_entry_names_the_entry_and_the_file(tmp_path) -> None:

@@ -113,7 +113,7 @@ Model zoo
 ---------
 
 ``drevalpy.models.zoo`` looks up zoo presets and loads external ones:
-``list_zoo_names``, ``get_zoo_config`` and ``load_external_zoo_file``. It is generated with
+``list_zoo_names``, ``get`` and ``load_external_zoo_file``. It is generated with
 ``drevalpy.models``.
 
 Plugin facade

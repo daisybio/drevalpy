@@ -254,7 +254,7 @@ constraint of a split mode, the URL of a dataset.
 
       .. code-block:: python
 
-         print(zoo.get_zoo_config("ElasticNet").predictor.name)
+         print(zoo.get("ElasticNet").predictor.name)
          print(registry.predictor.predictor_registry.metadata("elasticNet")["description"])
          print(registry.splitter.splitter_registry.metadata("LSO"))
 

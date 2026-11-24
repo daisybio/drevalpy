@@ -153,7 +153,7 @@ featurizers and predictors behind them. Look up one preset to see its parts:
 
          from drevalpy.models import zoo
 
-         config = zoo.get_zoo_config("RandomForest")
+         config = zoo.get("RandomForest")
          print(config.scope.value, config.sample_featurizer.name, config.predictor.name)
 
       .. code-block:: text

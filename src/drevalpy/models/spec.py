@@ -79,11 +79,11 @@ class ModelSpec:
         :raises UnknownModelError: If *name* is neither a zoo name nor a valid recipe; ``detail``
             on the error says why the recipe reading failed.
         """
+        from drevalpy.models import zoo
         from drevalpy.models.config.io import from_recipe
-        from drevalpy.models.zoo import get_zoo_config
 
         try:
-            return cls(name, get_zoo_config(name))
+            return cls(name, zoo.get(name))
         except UnknownNameError:
             pass
         try:
