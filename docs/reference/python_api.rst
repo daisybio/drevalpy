@@ -112,9 +112,8 @@ serves both sides; each featurizer declares the sides it supports.
 Model zoo
 ---------
 
-``drevalpy.models.zoo`` looks up zoo presets and registers external ones:
-``list_zoo_names``, ``get_zoo_config``, ``load_external_zoo_file``,
-``register_external_zoo_entry`` and ``clear_external_zoo``. It is generated with
+``drevalpy.models.zoo`` looks up zoo presets and loads external ones:
+``list_zoo_names``, ``get_zoo_config`` and ``load_external_zoo_file``. It is generated with
 ``drevalpy.models``.
 
 Plugin facade

@@ -3,8 +3,7 @@
 Every preset lives in one :class:`~drevalpy.registry._registry.Registry` of ``ModelConfig``,
 reached through :func:`zoo_registry`. The built-in presets are the ``*.yaml`` files in this
 directory, parsed on first access; each carries ``builtin=True`` in its registry metadata.
-External presets come from :func:`register_external_zoo_entry` and
-:func:`load_external_zoo_file`. An external preset may replace an external one of the same
+External presets come from :func:`load_external_zoo_file`. An external preset may replace an external one of the same
 name, never a built-in one.
 """
 
@@ -17,7 +16,7 @@ from upath import UPath as Path
 from drevalpy.log import get_logger
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.io import from_dict, from_yaml, read_yaml_mapping
-from drevalpy.registry._registry import Registry, Snapshot
+from drevalpy.registry._registry import Registry
 from drevalpy.types.enums import ModelScope
 
 _BUILTIN_ZOO_DIR = Path(__file__).resolve().parent
@@ -100,28 +99,6 @@ def get_zoo_config(name: str) -> ModelConfig:
 def _assert_not_builtin(name: str) -> None:
     if name in _builtin_names():
         raise ValueError(f"External zoo entry {name!r} collides with a built-in preset")
-
-
-def register_external_zoo_entry(name: str, config: ModelConfig, *, replace: bool = True) -> None:
-    """Register an external zoo entry.
-
-    Raises ``ValueError`` if ``name`` collides with a built-in preset, or is already
-    registered and *replace* is false.
-
-    :param name: Preset name; must not be a built-in preset name.
-    :param config: Validated model configuration for the preset.
-    :param replace: Allow replacing an existing external entry with the same name.
-    """
-    _assert_not_builtin(name)
-    zoo_registry().register(name, config, replace=replace)
-
-
-def clear_external_zoo() -> None:
-    """Remove all externally registered zoo entries, keeping the built-in ones."""
-    registry = zoo_registry()
-    builtin = _builtin_names()
-    kept = tuple(entry for entry in registry.snapshot().entries if entry[0] in builtin)
-    registry.restore(Snapshot(registry.kind, kept))
 
 
 def _parse_zoo_file(data: dict[str, Any], source: Path) -> list[tuple[str, ModelConfig]]:

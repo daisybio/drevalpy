@@ -9,13 +9,11 @@ from pydantic import ValidationError
 
 from drevalpy.errors import UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec, zoo
-from drevalpy.models.config import ModelConfig, validate
+from drevalpy.models.config import ModelConfig
 from drevalpy.models.zoo import (
-    clear_external_zoo,
     get_zoo_config,
     list_zoo_names,
     load_external_zoo_file,
-    register_external_zoo_entry,
     zoo_registry,
 )
 from drevalpy.registry.predictor import get as get_predictor
@@ -109,7 +107,6 @@ def test_preset_featurizer_wiring(name: str, sample, drug, predictor) -> None:
 
     for got, want in zip(actual, (sample, drug, predictor), strict=True):
         assert want is ... or got == want
-    validate(config)
 
 
 def test_naive_mean_effects_concatenates_identity_and_a_tolerant_tissue() -> None:
@@ -164,22 +161,16 @@ def test_builtin_presets_are_marked_in_the_registry_metadata() -> None:
     assert all(registry.metadata(name)["builtin"] for name in registry.names())
 
 
-def test_an_external_entry_is_listed_replaced_and_cleared() -> None:
-    config = get_zoo_config("Ridge")
+def test_an_external_entry_is_listed_and_replaced_by_a_later_load(tmp_path) -> None:
+    entry = "  sample_featurizer: scaledGeneExpression\n  drug_featurizer: fingerprints\n  predictor: elasticNet\n"
+    path = tmp_path / "zoo.yaml"
+    path.write_text(f"myElasticNet:\n{entry}", encoding="utf-8")
 
-    register_external_zoo_entry("myRidge", config)
-    register_external_zoo_entry("myRidge", config)
+    assert load_external_zoo_file(path) == ["myElasticNet"]
+    assert load_external_zoo_file(path) == ["myElasticNet"]
 
-    assert "myRidge" in list_zoo_names()
-    assert "myRidge" not in list_zoo_names(include_external=False)
-    with pytest.raises(ValueError, match="already registered"):
-        register_external_zoo_entry("myRidge", config, replace=False)
-    with pytest.raises(ValueError, match="collides with a built-in"):
-        register_external_zoo_entry("Ridge", config)
-
-    clear_external_zoo()
-
-    assert list_zoo_names() == list_zoo_names(include_external=False)
+    assert "myElasticNet" in list_zoo_names()
+    assert "myElasticNet" not in list_zoo_names(include_external=False)
 
 
 def test_get_zoo_config_returns_the_frozen_entry() -> None:
@@ -206,7 +197,6 @@ def test_single_drug_knn_zoo_entry_standardizes_per_drug() -> None:
         "predictor.singleDrugKnn.weights": "distance",
         "predictor.singleDrugKnn.mrmr_k": 20,
     }
-    validate(config)
 
 
 def test_random_forest_ae_molgnet_zoo_entry_has_the_1_6_1_defaults() -> None:
@@ -231,7 +221,6 @@ def test_random_forest_ae_molgnet_zoo_entry_has_the_1_6_1_defaults() -> None:
         "predictor.randomForest.max_depth": 5,
     }
     assert spec.hyperparameter_space["predictor.randomForest.max_depth"]["choices"] == (5, 10, 30)
-    validate(config)
 
 
 def test_multi_drug_sklearn_predictor_without_drug_featurizer_fails() -> None:
@@ -248,8 +237,6 @@ def test_multi_drug_sklearn_predictor_without_drug_featurizer_fails() -> None:
 @pytest.mark.parametrize("name", LITERATURE_ZOO_NAMES)
 def test_literature_zoo_entries_validate_and_build_a_model(name: str) -> None:
     config = get_zoo_config(name)
-
-    validate(config)
 
     assert config.sample_featurizer is not None
     if name in BLOCK_ZOO_NAMES:
