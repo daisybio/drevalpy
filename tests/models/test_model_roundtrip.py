@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.models.config import from_dict, from_recipe, validate
+from drevalpy.models.config import from_dict, from_recipe
 from drevalpy.models.zoo import list_zoo_names
 from drevalpy.types.data.selection_mask import SelectionMask
 from tests._trusted_subprocess import run_trusted_python
@@ -26,7 +26,6 @@ from tests.synthetic.variants import small_hyperparameters
 @pytest.mark.parametrize("name", list_zoo_names(include_external=False))
 def test_zoo_entries_resolve_and_build_models(name: str) -> None:
     spec = ModelSpec.from_name(name)
-    validate(spec.config)
     assert spec.config.predictor.name
     assert DRPModel(spec).name == name
 
@@ -71,13 +70,12 @@ def test_direct_component_round_trip(preset: str, naive: bool, tmp_path) -> None
 
 def test_featurizer_requirements_by_predictor_scope() -> None:
     with pytest.raises(ValueError, match="requires a drug_featurizer"):
-        validate(from_dict({"sample_featurizer": "scaledGeneExpression", "predictor": "elasticNet"}))
+        from_dict({"sample_featurizer": "scaledGeneExpression", "predictor": "elasticNet"})
 
     single = from_dict({"sample_featurizer": "scaledGeneExpression", "predictor": "singleDrugElasticNet"})
-    validate(single)
     assert single.drug_featurizer is None
 
-    validate(from_dict({"predictor": "naiveMean"}))
+    from_dict({"predictor": "naiveMean"})
 
 
 @pytest.mark.slow

@@ -12,18 +12,16 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "from_dict": "drevalpy.models.config.io",
     "from_recipe": "drevalpy.models.config.io",
     "from_yaml": "drevalpy.models.config.io",
-    "validate": "drevalpy.models.config.validation",
 }
 
 
 class TestConfigSurface(DeclaredSurface):
     barrel = config
     origins = EXPECTED_ORIGINS
-    callable_names = ("from_dict", "from_recipe", "from_yaml", "validate")
+    callable_names = ("from_dict", "from_recipe", "from_yaml")
 
 
-def test_from_recipe_and_validate() -> None:
+def test_from_recipe() -> None:
     cfg = config.from_recipe("scaledGeneExpression:fingerprints:elasticNet")
     assert isinstance(cfg, config.ModelConfig)
     assert cfg.predictor.name == "elasticNet"
-    config.validate(cfg)

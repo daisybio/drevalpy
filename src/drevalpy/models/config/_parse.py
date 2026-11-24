@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import pyparsing as pp
 
 from drevalpy.components.featurizers.featurizer import CONCAT
+from drevalpy.components.hyperparameter_space import effective_space
 from drevalpy.registry.featurizer import get_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 
@@ -191,8 +192,7 @@ def _space_with_defaults(cls: type[Any], declared: Any, defaults: Any, what: str
     """
     if not isinstance(defaults, Mapping):
         raise ValueError(f"defaults of {what} must be a mapping of hyperparameter name to value")
-    base = cls.get_hyperparameter_space() if declared is None else declared
-    space = {key: dict(spec) if isinstance(spec, Mapping) else spec for key, spec in base.items()}
+    space = effective_space(declared, cls)
     tunable = sorted(key for key, spec in space.items() if isinstance(spec, dict))
     for key, value in defaults.items():
         if key not in tunable:
@@ -213,7 +213,7 @@ def _reject_tunable_options(cls: type[Any], declared: Any, options: Any, what: s
     :param what: The component, for messages.
     :raises ValueError: If an option key is an entry of the search space.
     """
-    space = cls.get_hyperparameter_space() if declared is None else declared
+    space = effective_space(declared, cls)
     clashes = sorted(key for key in options if isinstance(space.get(key), Mapping))
     if clashes:
         raise ValueError(
