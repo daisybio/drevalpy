@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import numpy as np
+
+from drevalpy import synthetic
+from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.results._identity import RunIdentity
 from tests.synthetic import make_run_result
 
@@ -60,9 +64,34 @@ def test_run_id_distinguishes_stress_tests() -> None:
     assert ordinary.run_id != robustness.run_id
 
 
-def test_from_fold_reads_the_index_and_id_of_the_fold_with_defaults():
-    named = RunIdentity.from_fold("model", "data", "LPO", {"fold_index": 2, "fold_id": "fold"}, None)
-    bare = RunIdentity.from_fold("model", "data", "LPO", {}, ("SVRC", "gene_expression"))
+def _fold(metadata):
+    mask = SelectionMask(np.zeros((2, 2), dtype=bool))
+    return Fold(mask, mask, mask, metadata)
 
-    assert named == _identity()
-    assert (bare.fold_index, bare.fold_id, bare.randomization) == (0, "", ("SVRC", "gene_expression"))
+
+def test_from_fold_reads_the_dataset_and_the_fold_with_defaults():
+    dataset = synthetic(name="data", n_samples=4, n_drugs=3).with_measure("pEC50")
+    named = RunIdentity.from_fold("model", dataset, _fold({"split_mode": "LPO", "fold_index": 2, "fold_id": "fold"}))
+    dataset.randomization = ("SVRC", "gene_expression")
+    bare = RunIdentity.from_fold("model", dataset, _fold({"robustness_repeat": 1}))
+
+    assert (named.dataset_name, named.measure, named.split_mode, named.fold_index, named.fold_id) == (
+        "data",
+        "pEC50",
+        "LPO",
+        2,
+        "fold",
+    )
+    assert (named.randomization, named.provenance) == (None, "{}")
+    assert (bare.split_mode, bare.fold_index, bare.fold_id) == ("", 0, "")
+    assert (bare.randomization, bare.robustness_repeat) == (("SVRC", "gene_expression"), 1)
+
+
+def test_from_fold_takes_the_fields_and_the_provenance_from_the_given_metadata():
+    dataset = synthetic(name="data", n_samples=4, n_drugs=3)
+    fold = _fold({"split_mode": "LPO", "fold_index": 2})
+
+    fitted = RunIdentity.from_fold("model", dataset, fold, {**fold.metadata, "execution": {"seed": 7}})
+
+    assert fitted.checkpoint_key == RunIdentity.from_fold("model", dataset, fold).checkpoint_key
+    assert fitted.run_key != RunIdentity.from_fold("model", dataset, fold).run_key

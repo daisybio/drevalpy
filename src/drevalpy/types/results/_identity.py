@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
+
+if TYPE_CHECKING:
+    from drevalpy.types.data.dataset import Dataset
+    from drevalpy.types.data.fold import Fold
 
 
 @dataclass(frozen=True)
@@ -82,29 +86,24 @@ class RunIdentity:
 
     @classmethod
     def from_fold(
-        cls,
-        model_name: str,
-        dataset_name: str,
-        split_mode: str,
-        fold_metadata: dict[str, Any],
-        randomization: tuple[str, str] | None,
+        cls, model_name: str, dataset: Dataset, fold: Fold, metadata: dict[str, Any] | None = None
     ) -> RunIdentity:
-        """Build an identity from the metadata of a fold that is about to be run.
+        """Build the identity of *model_name*'s run on *dataset* and *fold*.
 
         :param model_name: Named recipe.
-        :param dataset_name: Dataset identity.
-        :param split_mode: Canonical split mode of the fold (``types`` cannot resolve aliases itself).
-        :param fold_metadata: Metadata of the fold: ``fold_index`` (0 when absent) and ``fold_id`` (empty when
-            absent) among others.
-        :param randomization: Optional ``(mode, view)`` stress test.
+        :param dataset: Source of the dataset name, the measure and the randomization.
+        :param fold: The fold; its split mode must already be canonical (``types`` cannot resolve aliases itself).
+        :param metadata: Metadata to read the fold fields and the provenance from, such as the run metadata of a
+            fit; ``None`` reads the fold's own metadata, which has no provenance.
         :returns: Immutable run identity.
         """
+        metadata = fold.metadata if metadata is None else metadata
         return cls.from_metadata(
             model_name,
-            dataset_name,
-            split_mode,
-            fold_metadata.get("fold_index", 0),
-            fold_metadata.get("fold_id", ""),
-            randomization,
-            fold_metadata,
+            dataset.name,
+            metadata.get("split_mode", ""),
+            metadata.get("fold_index", 0),
+            metadata.get("fold_id", ""),
+            dataset.randomization,
+            {**metadata, "measure": dataset.measure},
         )

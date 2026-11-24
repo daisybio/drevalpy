@@ -22,7 +22,6 @@ from drevalpy.evaluation import evaluate
 from drevalpy.execution._execution import prepare_fold, result_metadata
 from drevalpy.execution._tracking import log_summary, tracking_run
 from drevalpy.log import get_logger
-from drevalpy.models.config.immutable import freeze_value, thaw_value
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.hpo import hpam_tune
@@ -87,8 +86,7 @@ def fit(
         hpo=None if tuning is None else tuning.to_metadata(seed),
         seed=seed,
     )
-    identity = RunIdentity.from_fold(spec.name, dataset.name, mode, metadata, dataset.randomization)
-    metadata = thaw_value(freeze_value(metadata))
+    identity = RunIdentity.from_fold(spec.name, dataset, fold, metadata)
     base_config = {
         "model_name": identity.model_name,
         "dataset": dataset.name,

@@ -58,12 +58,6 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-def _identity(model: ModelSpec, dataset: Dataset, fold: Fold) -> RunIdentity:
-    """Return the key a run is saved under, known before it is fitted."""
-    split_mode = canonical(fold.metadata.get("split_mode", ""))
-    return RunIdentity.from_fold(model.name, dataset.name, split_mode, fold.metadata, dataset.randomization)
-
-
 @contextmanager
 def _recorded(on_error: OnError, failures: list[RunFailure], identities: Sequence[RunIdentity]) -> Iterator[None]:
     """If the block raises, record the error as a failure of *identities* and carry on.
@@ -261,18 +255,20 @@ def experiment(  # complexipy: ignore
     for model in model_specs:
         # 3. Make datasets with randomized features (`drevalpy randomization`).
         randomized: list[Dataset] = []
-        with _recorded(on_error, failures, [_identity(model, ds, fold) for group in groups for fold in group]):
+        with _recorded(
+            on_error, failures, [RunIdentity.from_fold(model.name, ds, fold) for group in groups for fold in group]
+        ):
             randomized = randomization(model, ds, randomization_modes, randomization_type=randomization_type, seed=seed)
         for group in groups:
             # 4. Original run: real data, tuned (`drevalpy run`).
             original = None
-            identity = _identity(model, ds, group[0])
+            identity = RunIdentity.from_fold(model.name, ds, group[0])
             with _recorded(on_error, failures, [identity]):
                 original = store.load(identity) or store.save(run(model, ds, group[0], tuning=tuning, **shared))
                 runs.append(original)
             # 5. Stress tests: the other fold/dataset pairs, untuned (`drevalpy run --original`).
             for fold, variant in islice(product(group, [ds, *randomized]), 1, None):
-                identity = _identity(model, variant, fold)
+                identity = RunIdentity.from_fold(model.name, variant, fold)
                 with _recorded(on_error, failures, [identity]):
                     original_run = _succeeded(original, fold)
                     runs.append(

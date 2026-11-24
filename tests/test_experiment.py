@@ -92,7 +92,7 @@ class _SingleRecorder:
             dataset_name=dataset.name,
             fold_index=fold.metadata["fold_index"],
             split_mode=fold.metadata["split_mode"],
-            fold_metadata=dict(fold.metadata),
+            fold_metadata={**fold.metadata, "measure": dataset.measure},
             randomization=dataset.randomization,
             best_hyperparameters=best,
         )
