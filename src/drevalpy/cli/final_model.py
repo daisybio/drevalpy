@@ -54,14 +54,14 @@ def final_model_cmd(
     """Train a final model on all pairs of a dataset and save it."""
     from drevalpy import __version__
     from drevalpy._final_model import final_model
-    from drevalpy.data import load
+    from drevalpy.data._resolve import resolve_dataset
     from drevalpy.models import ModelSpec
 
     spec = ModelSpec.from_name(model)
     search = tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed)
     transformer = get_response_transformation(response_transformation.value)
     quality = quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change)
-    data = load(dataset)
+    data = resolve_dataset(dataset)
     if measure is not None:
         data = data.with_measure(measure)
     fitted = final_model(

@@ -21,7 +21,7 @@ from drevalpy.types.data.selection_mask import SelectionMask
 from tests._fake_dataset import FakeResponseDataset
 
 _SHAPE = (4, 3)
-QUALITY = CurveQuality.default()
+QUALITY = CurveQuality()
 
 
 def _mask(rows: tuple[int, ...]) -> SelectionMask:

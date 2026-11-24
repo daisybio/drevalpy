@@ -34,6 +34,8 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from drevalpy.types.data.views import TISSUE_IDENTIFIER
+
 if TYPE_CHECKING:
     from drevalpy.types import Dataset
 
@@ -97,7 +99,7 @@ def _source_samples(dataset: Dataset) -> np.ndarray:
 
 
 def _tissues(dataset: Dataset) -> np.ndarray:
-    return np.asarray(dataset.get_tissue(dataset.sample_ids))
+    return np.asarray(dataset.sample_column(TISSUE_IDENTIFIER, dataset.sample_ids))
 
 
 def _studies(dataset: Dataset) -> np.ndarray:

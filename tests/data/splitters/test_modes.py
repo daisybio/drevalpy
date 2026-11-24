@@ -16,7 +16,7 @@ from drevalpy.registry.splitter._validation import validate_folds
 from tests._fake_dataset import FakeResponseDataset
 from tests.data.splitters._helpers import covered_pairs, first_measured_pairs
 
-QUALITY = CurveQuality.default()
+QUALITY = CurveQuality()
 
 
 def test_no_drug_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
@@ -44,7 +44,7 @@ def test_low_quality_pairs_appear_in_no_fold(mock_dataset: FakeResponseDataset, 
 def test_no_tissue_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
     folds = get_splitter("LTO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
-    tissues = mock_dataset.get_tissue(mock_dataset.sample_ids)
+    tissues = mock_dataset.sample_column("tissue", mock_dataset.sample_ids)
     for fold in folds:
         train_rows = np.where(fold.train.mask.any(axis=1))[0]
         test_rows = np.where(fold.test.mask.any(axis=1))[0]

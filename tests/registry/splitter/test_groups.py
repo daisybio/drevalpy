@@ -24,9 +24,6 @@ class _Dataset:
     def response_matrix(self) -> np.ndarray:
         return np.ones((3, 2))
 
-    def get_tissue(self, ids: np.ndarray) -> np.ndarray:
-        return self.sample_column("tissue", ids)
-
     def sample_column(self, column: str, ids: np.ndarray) -> np.ndarray:
         if column not in self._columns:
             raise KeyError(f"Sample column '{column}' not found.")

@@ -38,10 +38,10 @@ def split_cmd(
     """
     from rich.progress import Progress
 
-    from drevalpy.data import load, split
+    from drevalpy.data import split
 
     folds = split(
-        load(dataset),
+        dataset,
         mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,

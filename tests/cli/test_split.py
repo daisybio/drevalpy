@@ -10,7 +10,7 @@ from drevalpy.cli.main import app
 from drevalpy.data.quality import CurveQuality
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
-from tests.cli._helpers import FakeDataset, Recorder, make_runner, patch_loader, patch_worker, plain
+from tests.cli._helpers import Recorder, make_runner, patch_loader, patch_worker, plain
 
 runner = make_runner()
 
@@ -33,13 +33,7 @@ def _make_fold(fold_index: int) -> Fold:
 
 
 @pytest.fixture()
-def loader(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    return patch_loader(monkeypatch, Recorder(return_value=FakeDataset()))
-
-
-@pytest.fixture()
-def splitter(monkeypatch: pytest.MonkeyPatch, loader: Recorder) -> Recorder:
-
+def splitter(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     recorder = Recorder(return_value=[_make_fold(i) for i in range(N_FOLDS)])
     patch_worker(monkeypatch, "drevalpy.data", "split", recorder)
     return recorder
@@ -49,18 +43,16 @@ def _invoke(tmp_path: UPath, *extra: str, mode: str = "LPO"):
     return runner.invoke(app, ["split", "TOYv1", mode, "-o", str(tmp_path / "folds"), *extra])
 
 
-def test_forwards_the_loaded_dataset_and_defaults(splitter: Recorder, loader: Recorder, tmp_path: UPath) -> None:
+def test_forwards_the_dataset_argument_and_defaults(splitter: Recorder, tmp_path: UPath) -> None:
     result = _invoke(tmp_path)
 
     assert result.exit_code == 0, result.output
-    assert loader.args == ("TOYv1",)
-    assert isinstance(splitter.args[0], FakeDataset)
-    assert splitter.args[1] == "LPO"
+    assert splitter.args == ("TOYv1", "LPO")
     assert splitter.kwargs == {
         "n_splits": 5,
         "validation_ratio": 0.1,
         "seed": 42,
-        "quality": CurveQuality.default(),
+        "quality": CurveQuality(),
         "measure": None,
     }
 
@@ -126,7 +118,6 @@ def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Reco
 
 
 def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-    patch_worker(monkeypatch, "drevalpy.data", "load", Recorder(return_value=FakeDataset()))
     patch_worker(monkeypatch, "drevalpy.data", "split", Recorder(return_value=[]))
 
     assert f"Wrote 0 folds to {tmp_path / 'folds'}" in plain(_invoke(tmp_path).output)
@@ -135,7 +126,7 @@ def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, 
 def test_the_quality_rule_reaches_the_written_folds_and_lco_writes_lso_folds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, synthetic_dataset: Dataset
 ) -> None:
-    patch_worker(monkeypatch, "drevalpy.data", "load", Recorder(return_value=synthetic_dataset))
+    patch_loader(monkeypatch, Recorder(return_value=synthetic_dataset))
 
     quality = _invoke(tmp_path, "--n-splits", "2", "--min-relevance-score", "4")
     alias = runner.invoke(app, ["split", "TOYv1", "LCO", "-o", str(tmp_path / "lco"), "-n", "2"])

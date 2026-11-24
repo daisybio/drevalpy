@@ -45,6 +45,12 @@ class _StubDataset:
         return child
 
 
+@pytest.fixture(autouse=True)
+def _stub_models_are_their_own_specs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the stub models below stand in for a ``ModelSpec``."""
+    monkeypatch.setattr("drevalpy.execution._randomization.resolve_model", lambda model: model)
+
+
 def _stub_model(*, samples: list[str] | None = None, drugs: list[str] | None = None) -> SimpleNamespace:
     return SimpleNamespace(config=_StubConfig(samples=samples or [], drugs=drugs or []))
 
@@ -150,3 +156,21 @@ def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pyt
         bare = synthetic(n_samples=6, n_drugs=2, n_tissues=2)
         assert randomization(spec, bare, ["SVRD", "SVCD", "SVCC"]) == []
     assert "'morgan_fingerprint'" in caplog.text
+
+
+class TestArgumentForms:
+    """``randomization`` takes the model and dataset forms ``run`` takes."""
+
+    pytestmark = pytest.mark.slow
+
+    def test_a_zoo_name_and_a_dataset_name_give_the_datasets_of_the_spec_and_the_dataset(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.undo()  # the real resolver, not the autouse stand-in
+        dataset = synthetic()
+        monkeypatch.setattr("drevalpy.data._resolve.load", lambda name: dataset)
+
+        by_name = randomization("ElasticNet", "TOY", ["SVRC"])
+        by_object = randomization(ModelSpec.from_name("ElasticNet"), dataset, ["SVRC"])
+
+        assert [d.randomization for d in by_name] == [d.randomization for d in by_object] != []

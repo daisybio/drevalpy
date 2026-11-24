@@ -396,7 +396,7 @@ class TestForwardedArguments:
         _run("M", dataset, mode="LDO", quality=rule)
 
         assert [(entry[1], entry[3]) for entry in split_calls] == [("LDO", rule)]
-        assert inspect.signature(experiment).parameters["quality"].default is None
+        assert inspect.signature(experiment).parameters["quality"].default == CurveQuality()
 
     def test_n_splits_reaches_split_and_defaults_to_five(self, recorder, dataset, monkeypatch) -> None:
         split_calls: list[Any] = []

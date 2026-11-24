@@ -65,7 +65,7 @@ Folds
    * - Property
      - Value
    * - Signature
-     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, seed=42, *, quality=None, measure=None)``
+     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, seed=42, *, quality=CurveQuality(), measure=None)``
    * - Fold assignment
      - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
        or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
@@ -80,7 +80,7 @@ Folds
      - ``measure``, ``pEC50`` or a response layer; ``None`` keeps the dataset's measure, ``LN_IC50``
        unless it was set
    * - Curve-quality rule
-     - ``quality``, a ``CurveQuality``; ``None`` means ``CurveQuality.default()``. ``split``
+     - ``quality``, a ``CurveQuality``, by default ``CurveQuality()``. ``split``
        passes it to the splitter, and the built-in modes leave out the pairs that fail it
    * - Leakage check
      - Each fold is validated; a violation raises ``SplitValidationError``

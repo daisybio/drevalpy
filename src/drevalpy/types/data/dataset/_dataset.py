@@ -22,7 +22,6 @@ import numpy as np
 from upath import UPath as Path
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.types.data.views import TISSUE_IDENTIFIER
 from drevalpy.types.enums import RandomizationType, randomization_label
 
 from ._anndata import layer_names, plain_value, stored_randomization, to_dense
@@ -250,14 +249,6 @@ class Dataset:
         :returns: DataFrame from mdata.obs, indexed by sample ID.
         """
         return self._mdata.obs
-
-    def get_tissue(self, ids: np.ndarray) -> np.ndarray:
-        """Get tissue labels for the given sample IDs.
-
-        :param ids: 1-D array of sample IDs.
-        :returns: 1-D array of tissue labels (NaN for unknown IDs).
-        """
-        return self.sample_column(TISSUE_IDENTIFIER, ids)
 
     def sample_column(self, column: str, ids: np.ndarray) -> np.ndarray:
         """Return one ``obs`` column for the given sample IDs.

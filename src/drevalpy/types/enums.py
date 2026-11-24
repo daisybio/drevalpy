@@ -1,4 +1,4 @@
-"""Closed sets of choices shared across the package: accelerator need, model scope, prediction mode, randomization."""
+"""Closed sets of choices shared across the package: error handling, accelerator, scope, prediction, randomization."""
 
 from __future__ import annotations
 

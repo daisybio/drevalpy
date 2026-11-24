@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from upath import UPath as Path
 
 from drevalpy.data.datasets._cache import fetch_registered
@@ -13,7 +15,7 @@ from drevalpy.types.data.dataset import Dataset
 logger = get_logger(__name__)
 
 
-def load(name: str) -> Dataset:
+def load(name: str | os.PathLike[str] | Path) -> Dataset:
     """Load a dataset as a :class:`Dataset` from a ``.h5mu`` path or a registered name.
 
     Resolution order:
@@ -24,7 +26,7 @@ def load(name: str) -> Dataset:
 
     Direct paths are always taken at face value and never deleted.
 
-    :param name: Path to a ``.h5mu`` file or a registered dataset name.
+    :param name: Path (``str``, ``Path`` or ``UPath``) to a ``.h5mu`` file, or a registered dataset name.
     :returns: Loaded Dataset.
     :raises InputNotFoundError: If the ``.h5mu`` file cannot be found or downloaded.
     """
@@ -33,9 +35,9 @@ def load(name: str) -> Dataset:
         logger.info("Loading dataset from file %s", candidate)
         return Dataset.load(candidate)
 
-    entry = dataset_registry.datasets.get(name)
+    entry = dataset_registry.datasets.get(str(name))
     if entry is not None:
-        return fetch_registered(name, entry, dataset_registry.sources[entry.source])
+        return fetch_registered(str(name), entry, dataset_registry.sources[entry.source])
 
     logger.debug("Dataset %r not found as a local .h5mu file or in registry", name)
     raise InputNotFoundError(

@@ -38,7 +38,7 @@ class StubModel:
 def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     recorder = Recorder(return_value=StubModel())
     monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: f"spec:{name}")
-    monkeypatch.setattr("drevalpy.data.load", lambda name: FakeDataset(name="StubDataset"))
+    monkeypatch.setattr("drevalpy.data._resolve.load", lambda name: FakeDataset(name="StubDataset"))
     patch_worker(monkeypatch, "drevalpy._final_model", "final_model", recorder)
     return recorder
 
@@ -72,7 +72,7 @@ class TestFinalModelForwarding:
         assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
         forwarded = dict(final_model_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
-        assert forwarded.pop("quality") == CurveQuality.default()
+        assert forwarded.pop("quality") == CurveQuality()
         assert forwarded.pop("tuning") == Tuning()
         assert forwarded == {
             "seed": 42,
@@ -178,7 +178,7 @@ def dataset() -> FakeDataset:
 def run_worker(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Recorder:
     recorder = Recorder(return_value=StubRunResult())
     monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: type(f"Stub{name}", (), {}))
-    monkeypatch.setattr("drevalpy.data.load", lambda path: dataset)
+    monkeypatch.setattr("drevalpy.data._resolve.load", lambda path: dataset)
     patch_worker(monkeypatch, "drevalpy._run", "run", recorder)
     return recorder
 

@@ -54,7 +54,7 @@ def check_splitter() -> None:
     check, so a splitter that leaked would raise here.
     """
     dataset = synthetic()
-    folds = splitter.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality.default())
+    folds = splitter.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality())
     if len(folds) != 3:
         msg = f"TOY_LSO produced {len(folds)} folds, expected 3"
         raise AssertionError(msg)

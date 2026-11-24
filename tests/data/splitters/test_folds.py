@@ -21,7 +21,7 @@ def dataset() -> FakeResponseDataset:
 
 @pytest.fixture(scope="module")
 def observed(dataset) -> np.ndarray:
-    return observed_mask(dataset, CurveQuality.default())
+    return observed_mask(dataset, CurveQuality())
 
 
 def test_observed_mask_marks_the_measured_pairs(dataset, observed):
@@ -39,11 +39,11 @@ def test_observed_mask_drops_the_pairs_that_fail_the_rule_and_off_ignores_it_and
     dataset = FakeResponseDataset(failing_pairs=failing)
     layers = {name: dataset.get_response_layer(name).copy() for name in dataset.response_layer_names()}
 
-    filtered = observed_mask(dataset, CurveQuality.default())
+    filtered = observed_mask(dataset, CurveQuality())
     unfiltered = observed_mask(dataset, CurveQuality.off())
 
     assert not any(filtered[row, column] for row, column in failing)
-    assert filtered.sum() == observed_mask(clean, CurveQuality.default()).sum() - len(failing)
+    assert filtered.sum() == observed_mask(clean, CurveQuality()).sum() - len(failing)
     np.testing.assert_array_equal(unfiltered, observed_mask(clean, CurveQuality.off()))
     for name, values in layers.items():
         np.testing.assert_array_equal(dataset.get_response_layer(name), values)
@@ -117,9 +117,7 @@ def _parts(fold) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 class TestGroupedFolds:
     @pytest.mark.parametrize("mode", ["LSO", "LDO", "LTO", "LPO"])
     def test_the_parts_partition_the_observed_pairs_and_each_pair_is_tested_once(self, dataset, observed, mode):
-        folds = grouped_folds(
-            dataset, CurveQuality.default(), mode=mode, n_splits=3, validation_ratio=0.3, random_state=0
-        )
+        folds = grouped_folds(dataset, CurveQuality(), mode=mode, n_splits=3, validation_ratio=0.3, random_state=0)
 
         tested = np.zeros_like(observed, dtype=int)
         for fold in folds:

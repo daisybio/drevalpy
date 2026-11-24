@@ -52,7 +52,7 @@ def run_cmd(
     The model is tuned unless --no-tuning is given or --original is.
     """
     from drevalpy._run import run
-    from drevalpy.data import load
+    from drevalpy.data._resolve import resolve_dataset
     from drevalpy.models import ModelSpec
     from drevalpy.types import Fold
     from drevalpy.types.results import RunResult
@@ -67,7 +67,7 @@ def run_cmd(
     loaded = Fold.load(fold)
     if "split_mode" not in loaded.metadata:
         raise InvalidInputError(f"{fold} records no split_mode; is it a fold written by 'drevalpy split'?")
-    ds = load(dataset)
+    ds = resolve_dataset(dataset)
     if measure is not None:
         ds = ds.with_measure(measure)
     out = UPath(output)

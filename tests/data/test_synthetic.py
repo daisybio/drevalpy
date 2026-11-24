@@ -62,7 +62,7 @@ def test_no_omics_leaves_only_the_response(omics):
 
 def test_metadata_layout(dataset):
     obs = dataset.response.obs
-    tissues = dataset.get_tissue(np.asarray(dataset.sample_ids))
+    tissues = dataset.sample_column(TISSUE_IDENTIFIER, np.asarray(dataset.sample_ids))
 
     assert list(obs.columns) == [TISSUE_IDENTIFIER]
     assert obs.index.name is None
@@ -385,7 +385,7 @@ def test_omics_features_are_centred_on_six_and_share_hidden_factors():
 def test_every_builtin_splitter_accepts_it_and_never_selects_unmeasured_pairs(dataset, mode):
     from drevalpy.registry import splitter
 
-    folds = splitter.get(mode)(dataset, n_splits=2, validation_ratio=0.1, quality=CurveQuality.default())
+    folds = splitter.get(mode)(dataset, n_splits=2, validation_ratio=0.1, quality=CurveQuality())
     unmeasured = ~_measured(dataset.response_matrix)
 
     assert len(folds) == 2

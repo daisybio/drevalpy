@@ -351,7 +351,7 @@ benefits:
   {py:attr}`~drevalpy.components.predictors.abstract.base.Predictor.response_layers`) and lets you
   inspect the quality of held-out curves.
 
-{py:meth}`CurveQuality.default <drevalpy.data.quality.CurveQuality.default>` matches CurveCurator's
+The default {py:class}`~drevalpy.data.quality.CurveQuality` matches CurveCurator's
 `alpha = 0.05` (`min_relevance_score >= -log10(0.05)`) and `fc_lim = 0.45`
 (`min_abs_fold_change >= 0.45`). {py:meth}`CurveQuality.off <drevalpy.data.quality.CurveQuality.off>`
 keeps every finite response without reading quality layers — useful for datasets that carry only a
@@ -366,7 +366,7 @@ from drevalpy.data.splitters import observed_mask
 loaded = Dataset.load(path)
 print("Layers CurveQuality reads:", sorted({layer for layer, _, _ in _RULES.values()}))
 
-rule = CurveQuality.default()
+rule = CurveQuality()
 mask = rule.mask(loaded)
 print(f"\nDefault rule: {rule.to_metadata()}")
 print(f"Quality mask passes: {mask.sum()} / {mask.size}")

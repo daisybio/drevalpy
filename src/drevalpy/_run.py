@@ -7,18 +7,16 @@ fold and the same settings give the same ``RunResult`` from ``run`` as from ``dr
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
-from drevalpy.data._resolve import resolve_dataset
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.execution._stress import stress_spec
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold
-from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:
@@ -27,7 +25,7 @@ if TYPE_CHECKING:
 
 def run(
     model: ModelSpec | str,
-    dataset: Dataset | str | Sequence[Dataset | str],
+    dataset: DatasetLike,
     fold: Fold,
     *,
     tuning: Tuning | None = Tuning(),

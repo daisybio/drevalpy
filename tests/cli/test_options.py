@@ -163,7 +163,7 @@ def test_tuning_from_cli() -> None:
 
 
 def test_quality_from_cli_rules() -> None:
-    default = CurveQuality.default()
+    default = CurveQuality()
     assert quality_from_cli(False, None, None) == default
     assert quality_from_cli(True, None, None) == CurveQuality.off()
     assert quality_from_cli(False, 3.0, None) == CurveQuality(3.0, default.min_abs_fold_change)
@@ -199,7 +199,7 @@ def _app() -> typer.Typer:
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        ([], str(CurveQuality.default().to_metadata())),
+        ([], str(CurveQuality().to_metadata())),
         (
             ["--min-relevance-score", "2.5", "--min-abs-fold-change", "0.1"],
             str({"min_relevance_score": 2.5, "min_abs_fold_change": 0.1}),

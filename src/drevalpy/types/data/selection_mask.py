@@ -29,18 +29,17 @@ class SelectionMask:
         object.__setattr__(self, "mask", mask)
 
     @classmethod
-    def from_pairs(cls, pairs: np.ndarray, shape: tuple[int, int], pair_seed: int | None = None) -> SelectionMask:
+    def from_pairs(cls, pairs: np.ndarray, shape: tuple[int, int]) -> SelectionMask:
         """Construct from a (n_pairs, 2) index array and matrix shape.
 
         :param pairs: (n_pairs, 2) array of (sample, drug) indices.
         :param shape: Shape (n_samples, n_drugs) of the mask.
-        :param pair_seed: Seed that shuffles the order of ``.pairs``; ``None`` keeps row-major order.
         :returns: The mask with True at *pairs*.
         """
         mask = np.zeros(shape, dtype=bool)
         if len(pairs) > 0:
             mask[pairs[:, 0], pairs[:, 1]] = True
-        return cls(mask, pair_seed)
+        return cls(mask)
 
     def shuffled(self, seed: int) -> SelectionMask:
         """Return a new SelectionMask whose .pairs are in shuffled order.
