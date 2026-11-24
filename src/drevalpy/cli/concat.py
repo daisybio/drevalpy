@@ -6,7 +6,6 @@ from enum import StrEnum
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 
 class Join(StrEnum):
@@ -45,7 +44,5 @@ def concat_cmd(
     from drevalpy.data import concat, load
 
     combined = concat([load(item) for item in datasets], join=join.value, name=name)
-    path = UPath(output)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    combined.save(str(path))
-    typer.echo(f"Wrote {combined.name} to {path}")
+    combined.save(output)
+    typer.echo(f"Wrote {combined.name} to {output}")

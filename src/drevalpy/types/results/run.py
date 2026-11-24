@@ -138,7 +138,7 @@ class RunResult:
     def save(self, path: str | Path) -> None:
         """Save to a compressed .npz file.
 
-        :param path: Output file path (should end in .npz).
+        :param path: Output file path (should end in .npz); its parent directory is created if needed.
         """
         arrays: dict[str, np.ndarray] = {
             "predictions": self.predictions,
@@ -156,7 +156,9 @@ class RunResult:
         meta["fold_metadata"] = self._unique_fold_metadata()
         meta["trials"] = trials_meta
         arrays["_metadata"] = np.array(json.dumps(meta))
-        with Path(path).open("wb") as handle:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("wb") as handle:
             np.savez_compressed(handle, **arrays)
 
     @classmethod

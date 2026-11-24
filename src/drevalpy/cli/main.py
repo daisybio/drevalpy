@@ -49,6 +49,7 @@ app = typer.Typer(
     name="drevalpy",
     help="Drug response evaluation framework.",
     no_args_is_help=True,
+    rich_markup_mode="markdown",
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 

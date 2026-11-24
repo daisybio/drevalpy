@@ -61,6 +61,17 @@ class TestHelp:
         assert result.exit_code == 0
         assert "Usage" in plain(result.output)
 
+    @pytest.mark.parametrize("command", [*COMMANDS, "curation plan", "list plugins"])
+    def test_help_renders_literals_instead_of_showing_rst_markup(self, command: str) -> None:
+        result = runner.invoke(app, [*command.split(), "-h"], env=HELP_ENV)
+
+        assert "``" not in plain(result.output)
+
+    def test_a_literal_in_the_help_is_shown_without_its_backticks(self) -> None:
+        printed = plain(runner.invoke(app, ["split", "-h"], env=HELP_ENV).output)
+
+        assert "fold_<i>.npz" in printed
+
     def test_unknown_command_is_a_usage_error(self) -> None:
         assert runner.invoke(app, ["not-a-command"], env=HELP_ENV).exit_code == 2
 

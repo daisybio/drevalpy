@@ -28,8 +28,7 @@ def robustness_cmd(
     if "fold_index" not in original.metadata:
         raise InvalidInputError(f"{fold} records no fold_index; is it a fold written by 'drevalpy split'?")
     out = UPath(output)
-    out.mkdir(parents=True, exist_ok=True)
     copies = robustness(original, n_repeats)
     for repeat, copy in enumerate(copies):
-        copy.save(str(out / f"fold_{original.metadata['fold_index']}_repeat_{repeat}.npz"))
+        copy.save(out / f"fold_{original.metadata['fold_index']}_repeat_{repeat}.npz")
     typer.echo(f"Wrote {len(copies)} robustness folds to {out}")

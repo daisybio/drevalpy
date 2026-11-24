@@ -85,8 +85,16 @@ These affect only code, configurations and datasets written for an unreleased 2.
   are ``DatasetRegistry.builtin_sources``, ``builtin_datasets``, ``custom_sources``,
   ``source_names``, ``unregister_dataset`` and ``unregister_source``. The built-in splitters
   live in ``drevalpy.data.splitters.builtins``, and the built-in split modes are listed as LDO, LSO,
-  LPO, LStO, LTO. ``register_splitter(validation=...)`` takes only canonical names, not ``"LCO"``.
+  LPO, LStO, LTO. ``register_splitter(validation=...)`` takes the names of ``Validation``, not ``"LCO"``.
   ``curve_quality_mask`` is removed in favour of ``CurveQuality(...).mask(dataset)``.
+- **Registration is spelled the same in every registry.** ``register_featurizer``,
+  ``register_predictor``, ``register_splitter`` and ``register_visualization`` take ``description=``
+  as a keyword and ``replace=``. Split modes have no aliases, so ``aliases=`` of ``register_splitter``
+  and ``drevalpy.registry.splitter.canonical`` are removed. ``get_featurizer`` is
+  ``drevalpy.registry.featurizer.get``, and the dataset functions ``register_source`` and
+  ``register_dataset`` of ``drevalpy.registry.dataset`` are the methods ``register_source`` and
+  ``register`` of ``dataset_registry``. ``Validation`` is an enum, and ``drevalpy.cli`` no longer
+  writes ``final-model/metadata.json``.
 - ``ModelInputBatch`` is now ``PredictorInput``, ``ResponseBatch`` is ``ResponseTable``,
   ``FeaturizerResult`` is ``FeaturizerOutput``, and ``build_synthetic_batch`` in
   ``drevalpy.testing`` is ``build_synthetic_input``. The three data modules moved out of
@@ -185,8 +193,8 @@ that said "cell line" now says "sample".
   ``drevalpy list cell-line-featurizers`` is ``drevalpy list sample-featurizers``, and
   ``n_cell_lines=`` of the synthetic dataset builder is ``n_samples=``.
   ``NaiveCellLineMeanPredictor`` is ``NaiveSampleMeanPredictor``.
-- The split mode leave-cell-line-out (LCO) is leave-sample-out (LSO). ``LCO`` is still accepted
-  as an alias, for example in ``drevalpy experiment DATASET LCO``, and results always record ``LSO``.
+- The split mode leave-cell-line-out (LCO) is renamed leave-sample-out (LSO). ``LCO`` is not
+  accepted any more; write ``LSO``, for example in ``drevalpy experiment DATASET LSO``.
 - A dataset needs a unique observation index and a ``tissue`` column. The columns
   ``cellosaurus_id`` and ``cell_line_name`` are optional and only make sense for datasets whose
   samples are cell lines. See :doc:`/reference/datasets`.
@@ -341,7 +349,7 @@ New commands and functions
   pass to ``experiment`` and the datasets you can load by name.
 - ``DREVALPY_EXTENSIONS_DIR`` is read by ``load_extensions()`` in Python, not only by the
   command line. It can name several directories, separated by ``:`` on Linux and macOS.
-- ``register_source`` and ``register_dataset`` raise ``ValueError`` when the name is already
+- ``register_source`` and ``register`` of the dataset registry raise ``ValueError`` when the name is already
   registered with a different entry, including a built-in one. Pass ``replace=True`` to
   replace it. Registering an identical entry again does nothing.
 

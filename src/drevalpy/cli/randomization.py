@@ -39,11 +39,10 @@ def randomization_cmd(
         ModelSpec.from_name(model), load(dataset), modes, randomization_type=randomization_type, seed=seed
     )
     out = UPath(output)
-    out.mkdir(parents=True, exist_ok=True)
     with Progress() as progress:
         task = progress.add_task("Writing randomized datasets", total=len(randomized))
         for rds in randomized:
             mode_tag, view_tag = rds.randomization or ("unknown", "0")
-            rds.save(str(out / f"{mode_tag}__{view_tag}.h5mu"))
+            rds.save(out / f"{mode_tag}__{view_tag}.h5mu")
             progress.advance(task)
     typer.echo(f"Wrote {len(randomized)} randomized datasets to {out}")

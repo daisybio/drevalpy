@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 
 def load_cmd(
@@ -18,8 +17,6 @@ def load_cmd(
     """
     from drevalpy.data import load
 
-    path = UPath(output)
     dataset = load(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    dataset.save(path)
-    typer.echo(f"Wrote {dataset.name} to {path}")
+    dataset.save(output)
+    typer.echo(f"Wrote {dataset.name} to {output}")

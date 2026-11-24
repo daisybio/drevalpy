@@ -27,6 +27,14 @@ def _roundtrip(run: RunResult, tmp_path, **load_kwargs) -> RunResult:
     return RunResult.load(path, **load_kwargs)
 
 
+def test_save_creates_the_parent_directory(tmp_path) -> None:
+    path = UPath(tmp_path) / "new" / "dir" / "fold.npz"
+
+    make_run_result().save(path)
+
+    assert RunResult.load(path).model_name == make_run_result().model_name
+
+
 class TestDefaults:
     def test_optional_metadata_defaults_to_empty(self) -> None:
         run = RunResult(

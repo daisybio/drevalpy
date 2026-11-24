@@ -50,10 +50,9 @@ def split_cmd(
         measure=measure,
     )
     out = UPath(output)
-    out.mkdir(parents=True, exist_ok=True)
     with Progress() as progress:
         task = progress.add_task("Writing folds", total=len(folds))
         for i, fold in enumerate(folds):
-            fold.save(str(out / f"fold_{i}.npz"))
+            fold.save(out / f"fold_{i}.npz")
             progress.advance(task)
     typer.echo(f"Wrote {len(folds)} folds to {out}")

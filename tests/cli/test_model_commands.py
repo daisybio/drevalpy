@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
@@ -91,11 +89,10 @@ class TestFinalModelForwarding:
         assert not hasattr(final_model_worker.kwargs["response_transformation"], "mean_")
         assert final_model_worker.kwargs["quality"].min_abs_fold_change == 1.5
 
-    def test_forwards_the_measure_and_records_it(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+    def test_forwards_the_measure(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
         _invoke_final_model(tmp_path, "--measure", "LN_IC50")
 
         assert final_model_worker.args[1].measure == "LN_IC50"
-        assert json.loads((tmp_path / "model" / "metadata.json").read_text())["measure"] == "pEC50"
 
     def test_no_quality_filter_turns_the_rule_off(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
         _invoke_final_model(tmp_path, "--no-quality-filter")
@@ -104,20 +101,13 @@ class TestFinalModelForwarding:
 
 
 class TestFinalModelOutput:
-    def test_saves_the_checkpoint_the_training_record_and_echoes_the_destination(
+    def test_saves_only_the_checkpoint_and_echoes_the_destination(
         self, final_model_worker: Recorder, tmp_path: UPath
     ) -> None:
         result = _invoke_final_model(tmp_path, "--no-tuning", "--seed", "5", "--response-transformation", "minmax")
 
         assert final_model_worker.return_value.saved == [str(tmp_path / "model" / "model.zip")]
-        record = json.loads((tmp_path / "model" / "metadata.json").read_text())
-        assert record["model_name"] == "StubModel"
-        assert record["dataset_name"] == "StubDataset"
-        assert record["seed"] == 5
-        assert record["measure"] == "pEC50"
-        assert record["response_transformation"] == "minmax"
-        assert record["tuning"] is None
-        assert record["drevalpy_version"]
+        assert not (tmp_path / "model" / "metadata.json").exists()
         assert f"StubModel trained on StubDataset (pEC50) -> {tmp_path / 'model'}" in result.output
 
 
@@ -243,11 +233,11 @@ class TestFoldSplitMode:
 
     def test_the_fold_is_forwarded_as_written(self, run_worker: Recorder, tmp_path: UPath) -> None:
         fold_file = tmp_path / "fold.npz"
-        _write_fold(fold_file, metadata={"fold_index": 3, "split_mode": "LCO"})
+        _write_fold(fold_file, metadata={"fold_index": 3, "split_mode": "LSO"})
 
         _invoke_run(fold_file, tmp_path)
 
-        assert run_worker.args[2].metadata == {"fold_index": 3, "split_mode": "LCO"}
+        assert run_worker.args[2].metadata == {"fold_index": 3, "split_mode": "LSO"}
 
     def test_a_fold_without_a_split_mode_fails_before_anything_runs(
         self, run_worker: Recorder, tmp_path: UPath
@@ -323,13 +313,10 @@ class TestRunOriginal:
 
 
 class TestRunOutput:
-    def test_creates_the_parent_saves_and_echoes_a_summary(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath
-    ) -> None:
+    def test_saves_and_echoes_a_summary(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
         result = _invoke_run(fold_file, tmp_path)
 
         destination = tmp_path / "out" / "result.npz"
-        assert (tmp_path / "out").is_dir()
         assert run_worker.return_value.saved == [str(destination)]
         assert f"Result: StubElasticNet on StubDataset (fold 3) -> {destination}" in plain(result.output)
 
