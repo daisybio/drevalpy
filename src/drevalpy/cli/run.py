@@ -6,11 +6,9 @@ from typing import Annotated
 
 import typer
 
-from drevalpy.errors import InvalidInputError
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
 
 from ._options import (
-    Measure,
     NJobs,
     ResponseTransformationOption,
     TuningMetric,
@@ -18,6 +16,7 @@ from ._options import (
     TuningSeed,
     TuningTrials,
     WandbProject,
+    fold_from_cli,
     tuning_from_cli,
 )
 
@@ -42,18 +41,16 @@ def run_cmd(
     seed: Annotated[int, typer.Option("--seed", help="Root seed for tuning and model fits.")] = 42,
     tuning_seed: TuningSeed = None,
     response_transformation: ResponseTransformationOption = ResponseTransformation.NONE,
-    measure: Measure = None,
     wandb_project: WandbProject = None,
     n_jobs: NJobs = 1,
 ) -> None:
     """Train a model on one fold, predict on the test set, and save the run.
 
-    The model is tuned unless --no-tuning is given or --original is.
+    The model is tuned unless --no-tuning is given or --original is. It trains and scores on the response measure the
+    fold was split on.
     """
     from drevalpy._run import run
-    from drevalpy.data._resolve import resolve_dataset
     from drevalpy.models import ModelSpec
-    from drevalpy.types import Fold
     from drevalpy.types.results import RunResult
 
     tuning_given = tuning or any(value is not None for value in (tuning_metric, tuning_trials, tuning_seed))
@@ -63,16 +60,10 @@ def run_cmd(
             "drop --tuning and the --tuning-* options.",
             param_hint="--original",
         )
-    loaded = Fold.load(fold)
-    if "split_mode" not in loaded.metadata:
-        raise InvalidInputError(f"{fold} records no split_mode; is it a fold written by 'drevalpy split'?")
-    ds = resolve_dataset(dataset)
-    if measure is not None:
-        ds = ds.with_measure(measure)
     result = run(
         ModelSpec.from_name(model),
-        ds,
-        loaded,
+        dataset,
+        fold_from_cli(fold),
         tuning=None if original is not None else tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
         response_transformation=get_response_transformation(response_transformation.value),
         seed=seed,
@@ -81,4 +72,5 @@ def run_cmd(
         original=None if original is None else RunResult.load(original),
     )
     result.save(output)
-    typer.echo(f"Result: {result.model_name} on {result.dataset_name} (fold {result.fold_index}) -> {output}")
+    identity = result.identity
+    typer.echo(f"Result: {identity.model_name} on {identity.dataset_name} (fold {identity.fold_index}) -> {output}")

@@ -15,22 +15,35 @@ from tests.synthetic import make_model_result, make_run_result
 
 def _two_fold_mse() -> ModelResult:
     return ModelResult(
-        "ElasticNet",
-        "SyntheticDataset",
-        [make_run_result(fold_index=0, metrics={"MSE": 0.2}), make_run_result(fold_index=1, metrics={"MSE": 0.4})],
+        [make_run_result(fold_index=0, metrics={"MSE": 0.2}), make_run_result(fold_index=1, metrics={"MSE": 0.4})]
     )
+
+
+class TestConstruction:
+    def test_the_names_are_those_of_the_runs(self) -> None:
+        result = make_model_result(model_name="RandomForest", dataset_name="Data")
+
+        assert (result.model_name, result.dataset_name) == ("RandomForest", "Data")
+
+    def test_no_run_is_rejected(self) -> None:
+        with pytest.raises(InvalidInputError, match="at least one run"):
+            ModelResult([])
+
+    @pytest.mark.parametrize("other", [{"model_name": "Other"}, {"dataset_name": "Other"}])
+    def test_runs_of_another_model_or_dataset_are_rejected(self, other) -> None:
+        with pytest.raises(InvalidInputError, match="share the model and dataset"):
+            ModelResult([make_run_result(), make_run_result(**other)])
 
 
 class TestFoldCount:
     def test_counts_runs(self) -> None:
         assert make_model_result(n_folds=4).n_folds == 4
-        assert ModelResult("ElasticNet", "SyntheticDataset").n_folds == 0
 
     def test_distinct_folds_are_counted_separately_from_stress_test_runs(self) -> None:
         ordinary = make_run_result(fold_index=0)
-        robustness = make_run_result(fold_index=0, fold_metadata={"robustness_repeat": 0})
+        robustness = make_run_result(fold_index=0, robustness_repeat=0)
         randomized = make_run_result(fold_index=0, randomization=("SVRC", "gene_expression"))
-        result = ModelResult("ElasticNet", "SyntheticDataset", [ordinary, robustness, randomized])
+        result = ModelResult([ordinary, robustness, randomized])
 
         assert result.n_folds == 1
         assert len(result.runs) == 3
@@ -39,9 +52,6 @@ class TestFoldCount:
 
 
 class TestAggregateGroupMetrics:
-    def test_is_empty_without_runs(self) -> None:
-        assert ModelResult("ElasticNet", "SyntheticDataset").aggregate_group_metrics("drug") == {}
-
     def test_reports_a_mean_and_a_group_count_per_metric(self) -> None:
         stats = make_model_result(n_folds=2, n_pairs=40).aggregate_group_metrics("drug")["Pearson"]
 
@@ -50,36 +60,29 @@ class TestAggregateGroupMetrics:
         assert make_model_result(n_folds=1, n_pairs=40).aggregate_group_metrics("sample")["MSE"]["n_groups"] == 5
 
     def test_covers_the_metrics_the_runs_carry(self) -> None:
-        result = ModelResult(
-            "ElasticNet", "SyntheticDataset", [make_run_result(metrics={"MSE": 0.2, "Not a metric": 1.0}, n_pairs=40)]
-        )
+        result = ModelResult([make_run_result(metrics={"MSE": 0.2, "Not a metric": 1.0}, n_pairs=40)])
 
         assert list(result.aggregate_group_metrics("drug")) == ["MSE"]
 
     def test_an_unknown_grouping_is_rejected_even_without_metrics(self) -> None:
-        result = ModelResult("ElasticNet", "SyntheticDataset", [make_run_result(metrics={})])
+        result = ModelResult([make_run_result(metrics={})])
 
         with pytest.raises(ValueError, match="Unknown grouping"):
             result.aggregate_group_metrics("tissue")  # type: ignore[arg-type]
 
 
 class TestAggregateMetrics:
-    def test_is_empty_without_runs(self) -> None:
-        assert ModelResult("ElasticNet", "SyntheticDataset").aggregate_metrics == {}
-
     def test_reports_mean_and_sample_std_across_folds(self) -> None:
         assert _two_fold_mse().aggregate_metrics["MSE"]["mean"] == pytest.approx(0.3)
         assert _two_fold_mse().aggregate_metrics["MSE"]["std"] == pytest.approx(0.2 / np.sqrt(2))
 
     def test_std_is_zero_for_a_single_fold(self) -> None:
-        result = ModelResult("ElasticNet", "SyntheticDataset", [make_run_result(metrics={"MSE": 0.7})])
+        result = ModelResult([make_run_result(metrics={"MSE": 0.7})])
 
         assert result.aggregate_metrics["MSE"] == {"mean": pytest.approx(0.7), "std": pytest.approx(0.0)}
 
     def test_unions_metric_keys_across_folds(self) -> None:
         result = ModelResult(
-            "ElasticNet",
-            "SyntheticDataset",
             [
                 make_run_result(fold_index=0, metrics={"MSE": 0.2}),
                 make_run_result(fold_index=1, metrics={"MSE": 0.4, "Pearson": 0.9}),
@@ -109,20 +112,20 @@ class TestPersistence:
         loaded = ModelResult.load(directory)
 
         assert (loaded.model_name, loaded.dataset_name, loaded.n_folds) == ("RandomForest", "SyntheticDataset", 3)
-        assert [r.fold_index for r in loaded.runs] == [0, 1, 2]
+        assert [r.identity.fold_index for r in loaded.runs] == [0, 1, 2]
         np.testing.assert_allclose(loaded.runs[1].predictions, result.runs[1].predictions)
 
     def test_double_digit_run_order_and_resave_do_not_revive_old_runs(self, tmp_path) -> None:
         result = make_model_result(n_folds=12)
         result.save(tmp_path)
-        assert [r.fold_index for r in ModelResult.load(tmp_path).runs] == list(range(12))
+        assert [r.identity.fold_index for r in ModelResult.load(tmp_path).runs] == list(range(12))
         result.runs = result.runs[:2]
         result.save(tmp_path)
-        assert [r.fold_index for r in ModelResult.load(tmp_path).runs] == [0, 1]
+        assert [r.identity.fold_index for r in ModelResult.load(tmp_path).runs] == [0, 1]
 
     def test_a_directory_without_runs_is_rejected_and_a_string_directory_is_accepted(self, tmp_path) -> None:
         empty = UPath(tmp_path) / "empty"
-        ModelResult("ElasticNet", "SyntheticDataset").save(empty)
+        empty.mkdir()
         with pytest.raises(InvalidInputError, match="holds no run .npz file"):
             ModelResult.load(empty)
 
@@ -131,7 +134,7 @@ class TestPersistence:
         assert ModelResult.load(directory).n_folds == 1
 
     def test_two_runs_of_the_same_fold_are_rejected(self, tmp_path) -> None:
-        result = ModelResult("ElasticNet", "SyntheticDataset", [make_run_result(), make_run_result()])
+        result = ModelResult([make_run_result(), make_run_result()])
 
         with pytest.raises(InvalidInputError, match="same fold and stress test"):
             result.save(UPath(tmp_path))
@@ -158,5 +161,5 @@ class TestRepr:
         assert "Folds: 2" in text
         assert "        MSE: 0.3000 +/- 0.1414" in repr(_two_fold_mse()).splitlines()
 
-    def test_omits_the_metric_block_without_runs(self) -> None:
-        assert "Metrics" not in repr(ModelResult("ElasticNet", "SyntheticDataset"))
+    def test_omits_the_metric_block_when_no_run_has_metrics(self) -> None:
+        assert "Metrics" not in repr(ModelResult([make_run_result(metrics={})]))

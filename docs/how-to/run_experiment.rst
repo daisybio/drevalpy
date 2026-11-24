@@ -188,8 +188,8 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment``, ``drevalpy final-model``, ``drevalpy run`` and ``drevalpy split`` take
-      ``--measure``.
+      ``drevalpy experiment``, ``drevalpy final-model`` and ``drevalpy split`` take
+      ``--measure``; ``drevalpy run`` uses the measure of its fold.
 
       .. code-block:: bash
 
@@ -221,8 +221,9 @@ still reads its own layers, and its pEC50 thresholds read the pEC50 in ``X``; se
 :doc:`/reference/datasets`. Pairs without a value of the measure are left out.
 
 The folds depend on the measure, because only the pairs that have it are split. A fold records
-its measure in ``fold.metadata["measure"]``. Split with the same measure you train on:
-``drevalpy run`` takes the measure from the fold and rejects a different one. The results
+its measure in ``fold.measure``. Split with the measure you want to train on:
+``drevalpy run`` and ``drevalpy.run`` train and score on the measure of the fold, whichever measure the
+dataset is set to, so ``drevalpy run`` has no ``--measure`` option. The results
 record the measure too, and runs of different measures cannot be combined into one experiment. A
 fitted model remembers its measure: ``drevalpy predict`` compares the predictions with it, and
 a dataset set to another measure is an error.

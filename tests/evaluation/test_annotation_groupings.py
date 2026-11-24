@@ -193,7 +193,7 @@ class TestAxisSelection:
 class TestScoringWithADataset:
     def test_aggregate_group_metrics_matches_hand_built_labels(self, dataset: Dataset) -> None:
         runs = [_run(seed=seed) for seed in range(3)]
-        model = ModelResult("ElasticNet", "SyntheticDataset", runs)
+        model = ModelResult(runs)
         hand_built = [TISSUES[i % N_SAMPLES] for i in range(runs[0].predictions.size)]
 
         result = model.aggregate_group_metrics("sample:tissue", dataset)
@@ -208,7 +208,7 @@ class TestScoringWithADataset:
     def test_the_annotation_is_resolved_once_per_call_not_per_run(
         self, dataset: Dataset, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        model = ModelResult("ElasticNet", "SyntheticDataset", [_run(seed=seed) for seed in range(4)])
+        model = ModelResult([_run(seed=seed) for seed in range(4)])
         calls: list[int] = []
         original = grouping_module._clean_annotation
 
@@ -252,6 +252,6 @@ class TestScoringWithADataset:
         with pytest.raises(ValueError, match="dataset="):
             experiment.summary_group_counts("tissue")
 
-    def test_an_invalid_grouping_is_rejected_even_without_runs(self, dataset: Dataset) -> None:
+    def test_an_invalid_grouping_is_rejected_even_without_metrics(self, dataset: Dataset) -> None:
         with pytest.raises(ValueError, match="Unknown grouping 'nope'"):
-            ModelResult("ElasticNet", "SyntheticDataset", []).aggregate_group_metrics("nope", dataset)
+            ModelResult([_run(seed=0)]).aggregate_group_metrics("nope", dataset)

@@ -23,6 +23,7 @@ from drevalpy.registry.splitter import SplitValidationError
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.results.run import RunResult, TrialResult
 from tests._fake_wandb import FakeWandb, install_fake_wandb
+from tests.synthetic.results import make_randomization
 
 FIT_MODULE = importlib.import_module("drevalpy.execution._fit")
 
@@ -111,7 +112,8 @@ def _fold_with_val_pairs(shape: tuple[int, int], n_val: int) -> Fold:
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
-        metadata={"split_mode": "LSO", "fold_index": 0, "fold_id": "abc123"},
+        split_mode="LSO",
+        fold_id="abc123",
     )
 
 
@@ -127,7 +129,7 @@ def test_end_to_end_with_a_real_model(synthetic_dataset) -> None:
     pairs = fold.test.pairs
 
     assert isinstance(result, RunResult)
-    assert (result.model_name, result.dataset_name) == ("ElasticNet", synthetic_dataset.name)
+    assert (result.identity.model_name, result.identity.dataset_name) == ("ElasticNet", synthetic_dataset.name)
     assert len(result.predictions) == len(result.ground_truth) == len(pairs)
     assert np.isfinite(result.predictions).all()
     assert set(result.metrics) == set(Metric)
@@ -144,23 +146,21 @@ def test_accepts_model_name_as_string(synthetic_dataset) -> None:
 
     result = run("ElasticNet", synthetic_dataset, fold, tuning=None)
 
-    assert result.model_name == "ElasticNet"
+    assert result.identity.model_name == "ElasticNet"
     assert isinstance(result, RunResult)
 
 
-class TestFoldMetadata:
-    def test_fold_metadata_is_copied_not_aliased(self, synthetic_dataset, folds, stub_model) -> None:
+class TestFoldIdentity:
+    def test_the_identity_is_that_of_the_fold(self, synthetic_dataset, folds, stub_model) -> None:
         result = run(stub_model.recipe, synthetic_dataset, folds[1], tuning=None)
 
-        assert result.split_mode == folds[1].metadata["split_mode"]
-        assert result.fold_index == folds[1].metadata["fold_index"]
-        assert result.fold_id == folds[1].metadata["fold_id"]
-        assert {key: result.fold_metadata[key] for key in folds[1].metadata} == folds[1].metadata
-        assert "execution" in result.fold_metadata
-        result.fold_metadata["injected"] = "value"
-        assert "injected" not in folds[1].metadata
+        identity = result.identity
+        assert identity.split_mode == folds[1].split_mode
+        assert identity.fold_index == folds[1].fold_index
+        assert identity.fold_id == folds[1].fold_id
+        assert "scopes" in result.execution
 
-    def test_absent_metadata_falls_back_to_defaults(self, synthetic_dataset, stub_model) -> None:
+    def test_a_fold_without_a_record_has_the_default_identity(self, synthetic_dataset, stub_model) -> None:
         shape = synthetic_dataset.response_matrix.shape
         fold = Fold(
             train=SelectionMask(np.eye(*shape, dtype=bool)),
@@ -170,16 +170,16 @@ class TestFoldMetadata:
 
         result = run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
 
-        assert (result.split_mode, result.fold_index, result.fold_id) == ("", 0, "")
+        identity = result.identity
+        assert (identity.split_mode, identity.fold_index, identity.fold_id) == ("", 0, "")
 
-    def test_the_dataset_randomization_tag_is_propagated(self, synthetic_dataset, folds, stub_model) -> None:
-        randomized = synthetic_dataset.with_randomized_views(
-            ["gene_expression"], random_state=0, randomization=("SVRC", "gene_expression")
-        )
+    def test_the_dataset_randomization_is_propagated(self, synthetic_dataset, folds, stub_model) -> None:
+        test = make_randomization()
+        randomized = synthetic_dataset.with_randomization(test)
 
         result = run(stub_model.recipe, randomized, folds[0], tuning=None)
 
-        assert result.randomization == ("SVRC", "gene_expression")
+        assert result.identity.randomization == test
 
 
 class TestTraining:
@@ -323,7 +323,7 @@ class TestHyperparameterTuning:
 
         assert tuner["tuning"] is None
         assert tuner["spec"].hyperparameters["predictor.elasticNet.alpha"] == 7.5
-        assert result.fold_metadata["execution"]["hpo"] is None
+        assert result.execution["hpo"] is None
 
     @pytest.mark.slow
     def test_the_best_hyperparameters_of_a_tuned_run_refit_the_same_model(self, synthetic_dataset, folds) -> None:
@@ -417,7 +417,7 @@ class TestNJobs:
 
         assert [call.train_calls[0]["n_jobs"] for call in stub_model.instances] == [1, 3, 2]
         assert tuner["n_jobs"] == 2
-        assert one.fold_metadata == two.fold_metadata
+        assert one.execution == two.execution
 
     @pytest.mark.parametrize("n_jobs", [0, -2])
     def test_an_unusable_count_is_rejected_before_any_fit(self, synthetic_dataset, folds, stub_model, n_jobs) -> None:
@@ -446,7 +446,7 @@ class TestSeeding:
         assert seeded[0::2] == seeded[1::2]
         assert seeded[0] == seeded[4]
         assert seeded[0] != seeded[2]
-        assert first.fold_metadata["execution"]["seed"] == 3
+        assert first.execution["seed"] == 3
 
     def test_hpo_and_the_final_fit_are_both_seeded_and_the_sampler_defaults_to_the_seed(
         self, synthetic_dataset, folds, stub_model, seeded, monkeypatch
@@ -580,7 +580,7 @@ class TestStressTestRuns:
         assert stub_model.instances[-1].hyperparameters == original.best_hyperparameters
         assert result.best_hyperparameters == original.best_hyperparameters
         assert result.trials is None
-        assert result.robustness_repeat == 0
+        assert result.identity.robustness_repeat == 0
 
     def test_a_tuning_together_with_an_original_is_refused(
         self, synthetic_dataset, folds, stub_model, original
@@ -595,15 +595,21 @@ class TestStressTestRuns:
             ({"fold_index": 3}, "fold_index"),
             ({"fold_id": "other"}, "fold_id"),
             ({"split_mode": "LDO"}, "split_mode"),
-            ({"randomization": ("SVRC", "gene_expression")}, "randomization"),
-            ({"fold_metadata": {"robustness_repeat": 0}}, "robustness_repeat"),
+            ({"randomization": make_randomization()}, "randomization"),
+            ({"robustness_repeat": 0}, "robustness_repeat"),
         ],
     )
     def test_an_original_that_is_not_the_original_run_of_the_fold_is_refused(
         self, synthetic_dataset, folds, stub_model, original, change, field
     ) -> None:
         with pytest.raises(InvalidInputError, match=f"its {field} is"):
-            run(stub_model.recipe, synthetic_dataset, folds[0], original=replace(original, **change), tuning=None)
+            run(
+                stub_model.recipe,
+                synthetic_dataset,
+                folds[0],
+                original=replace(original, identity=replace(original.identity, **change)),
+                tuning=None,
+            )
 
     @pytest.mark.slow
     def test_a_robustness_run_matches_the_one_of_an_experiment(self, synthetic_dataset) -> None:
@@ -612,8 +618,8 @@ class TestStressTestRuns:
             ["ElasticNet"], synthetic_dataset, "LSO", n_splits=2, robustness_repeats=1, tuning=tuning
         )
         runs = experiment.models[0].runs
-        original = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat is None)
-        expected = next(r for r in runs if r.fold_index == 0 and r.robustness_repeat == 0)
+        original = next(r for r in runs if r.identity.fold_index == 0 and r.identity.robustness_repeat is None)
+        expected = next(r for r in runs if r.identity.fold_index == 0 and r.identity.robustness_repeat == 0)
         fold = split(synthetic_dataset, "LSO", n_splits=2, seed=42)[0]
 
         result = run("ElasticNet", synthetic_dataset, robustness(fold, 1)[0], original=original, tuning=None)

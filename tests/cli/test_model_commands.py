@@ -14,6 +14,7 @@ from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InputNotFoundError
 from drevalpy.evaluation import Metric
 from drevalpy.types import Dataset, Fold, SelectionMask
+from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.run import RunResult
 from tests.cli._helpers import HELP_ENV, FakeDataset, Recorder, make_runner, patch_worker, plain
 
@@ -128,9 +129,7 @@ class TestFinalModelErrors:
 
 
 class StubRunResult:
-    model_name = "StubElasticNet"
-    dataset_name = "StubDataset"
-    fold_index = 3
+    identity = RunIdentity("StubElasticNet", "StubDataset", "LPO", 3)
 
     def __init__(self) -> None:
         """Record saved paths."""
@@ -140,7 +139,7 @@ class StubRunResult:
         self.saved.append(path)
 
 
-def _write_fold(path: UPath, *, metadata: dict[str, object] | None = None) -> None:
+def _write_fold(path: UPath, **record: object) -> None:
     """Write a real 2x2 ``Fold`` .npz so ``Fold.load`` stays unpatched."""
     train, test, val = (np.zeros((2, 2), dtype=bool) for _ in range(3))
     train[0, 0] = test[1, 1] = val[0, 1] = True
@@ -148,7 +147,7 @@ def _write_fold(path: UPath, *, metadata: dict[str, object] | None = None) -> No
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
-        metadata=dict(metadata or {"fold_index": 3, "split_mode": "LPO"}),
+        **({"fold_index": 3, "split_mode": "LPO"} if not record else record),
     ).save(path)
 
 
@@ -187,7 +186,7 @@ class TestRunForwarding:
         assert result.exit_code == 0, result.output
         model_class, passed_dataset, fold = run_worker.args
         assert model_class.__name__ == "StubElasticNet"
-        assert passed_dataset is dataset
+        assert passed_dataset == str(tmp_path / "ds.h5mu")
         assert isinstance(fold, Fold)
         forwarded = dict(run_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
@@ -202,10 +201,9 @@ class TestRunForwarding:
     def test_forwards_overridden_options(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
         _invoke_run(
             fold_file, tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
-            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project", "--measure", "AUC",
+            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project",
         )  # fmt: skip
 
-        assert run_worker.args[1].measure == "AUC"
         assert run_worker.kwargs == {
             "tuning": Tuning(Metric.PEARSON, n_trials=2, seed=9),
             "seed": 3,
@@ -233,17 +231,17 @@ class TestFoldSplitMode:
 
     def test_the_fold_is_forwarded_as_written(self, run_worker: Recorder, tmp_path: UPath) -> None:
         fold_file = tmp_path / "fold.npz"
-        _write_fold(fold_file, metadata={"fold_index": 3, "split_mode": "LSO"})
+        _write_fold(fold_file, fold_index=3, split_mode="LSO")
 
         _invoke_run(fold_file, tmp_path)
 
-        assert run_worker.args[2].metadata == {"fold_index": 3, "split_mode": "LSO"}
+        assert (run_worker.args[2].fold_index, run_worker.args[2].split_mode) == (3, "LSO")
 
     def test_a_fold_without_a_split_mode_fails_before_anything_runs(
         self, run_worker: Recorder, tmp_path: UPath
     ) -> None:
         fold_file = tmp_path / "fold.npz"
-        _write_fold(fold_file, metadata={"fold_index": 3})
+        _write_fold(fold_file, fold_index=3)
 
         result = _invoke_run(fold_file, tmp_path)
 
@@ -255,6 +253,12 @@ class TestFoldSplitMode:
         self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath
     ) -> None:
         assert _invoke_run(fold_file, tmp_path, "--split-mode", "LSO").exit_code == 2
+
+
+def test_run_has_no_measure_option_since_the_fold_records_it(
+    run_worker: Recorder, fold_file: UPath, tmp_path: UPath
+) -> None:
+    assert _invoke_run(fold_file, tmp_path, "--measure", "AUC").exit_code == 2
 
 
 class TestRunOriginal:
@@ -358,8 +362,8 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     assert np.isfinite(predictions.predictions).all()
     assert predictions.n_scored == np.isfinite(grid).sum()
     assert abs(predictions.predictions.mean() - np.nanmean(predictions.ground_truth)) < 0.5
-    assert predictions.model_name == "NaiveSampleMeanPredictor"
-    assert predictions.dataset_name == "SYNTHETIC"
+    assert predictions.identity.model_name == "NaiveSampleMeanPredictor"
+    assert predictions.identity.dataset_name == "SYNTHETIC"
     assert predictions.metrics
 
 

@@ -10,13 +10,15 @@ dataset and decides which pairs to use, normally ``observed_mask(dataset, qualit
 deliberately ignore the rule. Registering a function without a ``quality`` parameter raises.
 
 Register custom splitters with the ``@register`` decorator; validation runs automatically
-after each split, with no way to bypass it.
+after each split, with no way to bypass it. The registry also records the mode, the position and the split
+arguments in each returned fold, so a splitter leaves those fields of its folds unset.
 """
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from dataclasses import replace
 from functools import wraps
 from typing import TYPE_CHECKING, Protocol
 
@@ -52,7 +54,7 @@ splitter_registry: Registry[Splitter] = Registry("split mode")
 
 
 def _wrap_with_validation(fn: Splitter, mode: str, validation: Validation) -> Splitter:
-    """Wrap a splitter so validation runs and default metadata is injected."""
+    """Wrap a splitter so validation runs and each fold records its split mode, position and split arguments."""
 
     @wraps(fn)
     def wrapper(
@@ -65,13 +67,17 @@ def _wrap_with_validation(fn: Splitter, mode: str, validation: Validation) -> Sp
     ) -> list[Fold]:
         folds = fn(dataset, n_splits, validation_ratio, random_state, quality=quality)
         validate_folds(folds, validation, dataset)
-        for i, fold in enumerate(folds):
-            fold.metadata.setdefault("split_mode", mode)
-            fold.metadata.setdefault("fold_index", i)
-            fold.metadata.setdefault("n_splits", n_splits)
-            fold.metadata.setdefault("validation_ratio", validation_ratio)
-            fold.metadata.setdefault("random_state", random_state)
-        return folds
+        return [
+            replace(
+                fold,
+                split_mode=mode,
+                fold_index=i,
+                n_splits=len(folds),
+                validation_ratio=validation_ratio,
+                random_state=random_state,
+            )
+            for i, fold in enumerate(folds)
+        ]
 
     return wrapper  # type: ignore[return-value]
 

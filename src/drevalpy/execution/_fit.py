@@ -20,7 +20,7 @@ import numpy as np
 from drevalpy._utils.seed import fit_seed, seed_everything
 from drevalpy.errors import NaNPredictionError
 from drevalpy.evaluation import evaluate
-from drevalpy.execution._execution import prepare_fold, result_metadata
+from drevalpy.execution._execution import execution_record, prepare_fold
 from drevalpy.execution._tracking import Tracking, log_summary
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
@@ -61,7 +61,8 @@ def fit(
     test metrics.
 
     :param spec: Named, unfitted model recipe.
-    :param dataset: Full dataset with all features.
+    :param dataset: Full dataset with all features. It trains and scores on the response measure the fold was split
+        on, as :attr:`~drevalpy.types.data.fold.Fold.measure` records, when the fold has one.
     :param fold: Original fold before any early-stopping holdout.
     :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param seed: Root seed from which the fit seed is derived.
@@ -72,18 +73,14 @@ def fit(
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
         predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
+    if fold.measure is not None:
+        dataset = dataset.with_measure(fold.measure)
     fold = prepare_fold(spec, dataset, fold)
     if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
         response_transformation = None
-    metadata = result_metadata(
-        spec,
-        dataset,
-        fold,
-        hpo=None if tuning is None else tuning.to_metadata(seed),
-        seed=seed,
-    )
-    identity = RunIdentity.from_fold(spec.name, dataset, fold, metadata)
+    execution = execution_record(spec, fold, hpo=None if tuning is None else tuning.to_metadata(seed), seed=seed)
+    identity = RunIdentity.from_fold(spec.name, dataset, fold)
     tracking = Tracking(
         project=wandb_project,
         name=f"{identity.model_name}_split{identity.fold_index}",
@@ -125,20 +122,15 @@ def fit(
             metrics = evaluate(predictions, test.response)
             log_summary({f"test_{key}": value for key, value in metrics.items()})
     result = RunResult(
-        model_name=identity.model_name,
-        dataset_name=dataset.name,
-        split_mode=identity.split_mode,
-        fold_index=identity.fold_index,
-        fold_id=identity.fold_id,
+        identity=identity,
         predictions=predictions,
         ground_truth=test.response,
         sample_ids=test.sample_ids,
         drug_ids=test.drug_ids,
         best_hyperparameters=best,
         metrics=metrics,
-        fold_metadata=metadata,
+        execution=execution,
         trials=trials or None,
-        randomization=dataset.randomization,
     )
     return model, result
 

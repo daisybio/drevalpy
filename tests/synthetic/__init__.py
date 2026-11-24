@@ -28,6 +28,7 @@ from tests.synthetic.results import (
     make_experiment_result,
     make_metrics,
     make_model_result,
+    make_randomization,
     make_run_failure,
     make_run_result,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "make_experiment_result",
     "make_metrics",
     "make_model_result",
+    "make_randomization",
     "make_run_failure",
     "make_run_result",
     "synthetic_gene_symbols",

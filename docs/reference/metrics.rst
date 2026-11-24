@@ -155,7 +155,7 @@ The study of a pair is the part of its sample ID before ``::``, as written by
 Under the ``LStO`` split mode every fold has one test study, so the per-study score equals the
 pooled score; the grouping is informative with the other split modes on a concatenated dataset,
 whose test folds mix the studies. The score of each ``LStO`` fold is in
-``run.metrics`` and the study in ``run.fold_metadata["test_study"]``; see
+``run.metrics`` and the study in ``run.identity.test_study``; see
 :doc:`/how-to/run_cross_study`.
 
 A score within a group follows the rule above. It is undefined (``NaN``) when:

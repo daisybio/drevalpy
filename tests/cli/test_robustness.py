@@ -13,21 +13,21 @@ from tests.cli._helpers import make_runner, plain
 runner = make_runner()
 
 
-def _write_fold(path: UPath, *, metadata: dict[str, object]) -> None:
+def _write_fold(path: UPath, **record: object) -> None:
     train = np.zeros((2, 2), dtype=bool)
     train[0, 0] = True
     test = np.zeros((2, 2), dtype=bool)
     test[1, 1] = True
     val = np.zeros((2, 2), dtype=bool)
     val[0, 1] = True
-    Fold(SelectionMask(train), SelectionMask(test), SelectionMask(val), metadata).save(path)
+    Fold(SelectionMask(train), SelectionMask(test), SelectionMask(val), **record).save(path)
 
 
 @pytest.fixture()
 def fold_file(tmp_path: UPath) -> UPath:
     path = tmp_path / "in" / "fold_1.npz"
     path.parent.mkdir()
-    _write_fold(path, metadata={"fold_index": 1, "split_mode": "LPO"})
+    _write_fold(path, fold_index=1, split_mode="LPO")
     return path
 
 
@@ -41,8 +41,8 @@ def test_writes_one_shuffled_copy_per_repeat_named_after_the_fold_index(fold_fil
     assert f"Wrote 2 robustness folds to {out_dir}" in plain(result.output)
     variant = Fold.load(out_dir / "fold_1_repeat_1.npz")
     original = Fold.load(fold_file)
-    assert variant.metadata["robustness_repeat"] == 1
-    assert variant.metadata["fold_index"] == 1
+    assert variant.robustness_repeat == 1
+    assert variant.fold_index == 1
     np.testing.assert_array_equal(variant.train.mask, original.train.mask)
 
 
@@ -56,14 +56,14 @@ def test_a_non_positive_or_non_integer_repeat_count_is_a_usage_error(
     assert not (tmp_path / "rob").exists()
 
 
-def test_a_fold_without_a_fold_index_fails_clearly(tmp_path: UPath) -> None:
+def test_a_fold_without_a_split_mode_fails_clearly(tmp_path: UPath) -> None:
     path = tmp_path / "fold.npz"
-    _write_fold(path, metadata={})
+    _write_fold(path)
 
     result = runner.invoke(app, ["robustness", str(path), "1", "-o", str(tmp_path / "rob")])
 
     assert result.exit_code == 1
-    assert "records no fold_index" in plain(result.output)
+    assert "records no split_mode" in plain(result.output)
     assert not (tmp_path / "rob").exists()
 
 
@@ -90,5 +90,5 @@ def test_a_robustness_fold_records_its_repeat_in_the_run(tmp_path: UPath) -> Non
     assert robustness.exit_code == 0, robustness.output
     assert run.exit_code == 0, run.output
     result = RunResult.load(str(tmp_path / "r.npz"))
-    assert result.robustness_repeat == 1
-    assert result.randomization is None
+    assert result.identity.robustness_repeat == 1
+    assert result.identity.randomization is None

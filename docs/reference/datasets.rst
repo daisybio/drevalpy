@@ -339,8 +339,8 @@ columns can be used as a grouping for per-group scores, for example ``group_by="
      - Molecular graphs of the drugs
    * - ``pathways_gmt``
      - Pathway definitions
-   * - ``randomization``, ``randomization_provenance``
-     - Written on randomized copies; see :doc:`split_modes`
+   * - ``randomization``
+     - Written on randomized copies, as JSON; see :doc:`split_modes`
 
 Concatenated datasets
 ---------------------

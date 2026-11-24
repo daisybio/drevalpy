@@ -1,6 +1,8 @@
-"""Top-level ``split`` entry point: resolve a registered splitter and stamp fold metadata."""
+"""Top-level ``split`` entry point: resolve a registered splitter and record the dataset-level fold fields."""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.quality import CurveQuality
@@ -25,11 +27,11 @@ def split(
     :param validation_ratio: Fraction of training data for validation.
     :param seed: Seed for reproducibility; handed to the splitter as ``random_state``.
     :param quality: Curve-quality rule handed to the splitter as ``quality=``. The built-in splitters leave out the
-        pairs that fail it. The rule is recorded in each fold's metadata under ``quality`` as the one requested; a
+        pairs that fail it. The rule is recorded in each fold's ``quality`` as the one requested; a
         custom splitter may deliberately ignore it.
     :param measure: Response measure to split on, see :meth:`Dataset.with_measure`; ``None`` keeps the
-        dataset's. Only pairs that have it are split. It is recorded in each fold's metadata under
-        ``measure``, and a run on the fold must use the same measure.
+        dataset's. Only pairs that have it are split. It is recorded in each fold's ``measure``, and a run on the
+        fold trains and scores on it.
     :returns: List of Fold, one per fold.
     :raises ValueError: If two folds produce the same fold ID.
     """
@@ -41,14 +43,11 @@ def split(
     splitter = splitters.get(mode)
     folds = splitter(dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality)
 
-    fold_ids = [fold.fold_id for fold in folds]
-    for fold, fold_id in zip(folds, fold_ids, strict=True):
-        fold.metadata.setdefault("dataset", dataset.name)
-        fold.metadata.setdefault("fold_id", fold_id)
-        fold.metadata["quality"] = quality.to_metadata()
-        fold.metadata["measure"] = dataset.measure
-
+    fold_ids = [fold.digest for fold in folds]
     if len(set(fold_ids)) != len(fold_ids):
         raise ValueError(f"Duplicate fold_ids generated: {fold_ids}")
 
-    return folds
+    return [
+        replace(fold, fold_id=fold_id, quality=quality.to_metadata(), measure=dataset.measure)
+        for fold, fold_id in zip(folds, fold_ids, strict=True)
+    ]

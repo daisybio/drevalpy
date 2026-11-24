@@ -249,18 +249,18 @@ class TestRunsFrame:
         assert list(df.index) == list(range(len(df)))
 
     def test_randomized_runs_get_a_composite_setting_label(self):
-        result = ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
+        result = ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
 
         df = runs_frame(result, randomization="all")
 
-        assert df["rand_setting"].tolist() == ["gene_expression_permutation"]
+        assert df["rand_setting"].tolist() == ["SVRC_gene_expression"]
 
     def test_default_selection_excludes_randomized_and_robustness_variants(self):
         result = ExperimentResult(
             [
                 make_run_result(),
-                make_run_result(randomization=("gene_expression", "permutation")),
-                make_run_result(fold_metadata={"robustness_repeat": 0}),
+                make_run_result(randomization=("SVRC", "gene_expression")),
+                make_run_result(robustness_repeat=0),
             ]
         )
 

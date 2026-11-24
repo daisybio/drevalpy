@@ -113,7 +113,21 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - **``SplitMasks`` is now ``Fold`` and ``SplitMask`` is ``SelectionMask``**, in
   ``drevalpy.types.data.fold`` and ``drevalpy.types.data.selection_mask``. Parameters that take a fold
   are called ``fold``: ``drevalpy.run(..., fold, ...)``, ``drevalpy.robustness(fold, n_repeats)``
-  and the ``FOLD`` argument of ``drevalpy run``. Fold files keep their format.
+  and the ``FOLD`` argument of ``drevalpy run``.
+- **A fold, a run and a randomization are typed.** ``Fold.metadata`` is replaced by the fields
+  ``split_mode``, ``fold_index``, ``fold_id``, ``n_splits``, ``validation_ratio``, ``random_state``,
+  ``measure``, ``quality``, ``test_study`` and ``robustness_repeat``, which the fold file stores as
+  before, without ``dataset``; the digest of the masks is ``Fold.digest``, and ``fold_id`` is the one
+  ``split`` recorded. ``RunResult`` holds one ``identity`` (a ``RunIdentity``) instead of ``model_name``,
+  ``dataset_name``, ``split_mode``, ``fold_index``, ``fold_id``, ``randomization`` and ``fold_metadata``,
+  and an ``execution`` record; the identity is stored once in the run file and ``run_id``, ``run_key`` and
+  ``RunIdentity.provenance`` are removed. ``ModelResult(runs)`` takes its model and dataset name from the
+  runs. A randomization is a ``Randomization`` (mode, view, type, replaced views and seeds) set when
+  ``Dataset.with_randomization`` makes the dataset, and ``Dataset.randomization_provenance`` is removed;
+  ``select_runs(randomization=...)`` still takes ``(mode, view)``. Run files, fold files and
+  ``failures.json`` written by an earlier 2.0 build do not load.
+- **A run trains on the measure of its fold.** ``drevalpy run`` has no ``--measure`` option, since the
+  fold records the measure it was split on.
 - **Hyperparameter values are checked against the search space.** A ``default``, and every value
   given to ``with_hyperparameters`` or ``DRPModel``, must lie in the entry's range or choices;
   ``fixed`` entries take any value. Before, any value was accepted. Pass ``check_values=False`` to
@@ -206,12 +220,12 @@ Defaults and results that changed
 
 - **The response measure is a choice again, with LN_IC50 as the default, as in 1.x**
   (``LN_IC50_curvecurator`` there). A dataset without an ``LN_IC50`` layer trains on the pEC50
-  in ``X``. ``--measure`` on ``drevalpy experiment``, ``train``, ``run``
+  in ``X``. ``--measure`` on ``drevalpy experiment``, ``final-model``
   and ``split``, and ``measure=`` on ``drevalpy.split``,
   pick ``pEC50``, ``AUC`` or any other response layer. Call ``Dataset.with_measure(name)`` and
   pass the result to ``drevalpy.experiment``, ``train`` or ``run``. ``Dataset.measure`` and
   ``Dataset.measures()`` read it. The curve-quality
-  rule does not change with the measure. Folds, results (``RunResult.measure``,
+  rule does not change with the measure. Folds, results (``RunIdentity.measure``,
   ``ExperimentResult.measure``) and fitted models (``DRPModel.measure``) record it, and the
   leaderboard subtitle shows it. ``drevalpy predict`` scores against the model's measure. See
   :ref:`how-to/run_experiment:Choose the response measure`.

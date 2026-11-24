@@ -143,7 +143,7 @@ class TestFigure:
         assert ComparisonScatterPlot().figure(solo).data == ()
 
     def test_an_all_randomized_experiment_produces_nothing(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         result = ExperimentResult(
             [make_run_result(model_name=name, randomization=randomization) for name in ("A", "B")]
         )

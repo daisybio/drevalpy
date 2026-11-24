@@ -43,7 +43,7 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int) -> Fold:
     val = SelectionMask.from_pairs(pairs[order[:n_val]], observed.shape)
     train = SelectionMask.from_pairs(pairs[order[n_val:]], observed.shape)
     nothing = SelectionMask(np.zeros(observed.shape, dtype=bool))
-    return Fold(train, nothing, val, {"split_mode": "LPO", "fold_index": 0})
+    return Fold(train, nothing, val, split_mode="LPO")
 
 
 def final_model(

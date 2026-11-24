@@ -28,7 +28,7 @@ def _make_fold(fold_index: int) -> Fold:
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
-        metadata={"fold_index": fold_index},
+        fold_index=fold_index,
     )
 
 
@@ -113,7 +113,7 @@ def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Reco
     result = runner.invoke(app, ["split", "TOYv1", "LPO", "-o", str(out_dir)])
 
     assert sorted(p.name for p in out_dir.glob("*.npz")) == [f"fold_{i}.npz" for i in range(N_FOLDS)]
-    assert Fold.load(out_dir / "fold_1.npz").metadata["fold_index"] == 1
+    assert Fold.load(out_dir / "fold_1.npz").fold_index == 1
     assert f"Wrote {N_FOLDS} folds to {out_dir}" in plain(result.output)
 
 
@@ -132,7 +132,7 @@ def test_the_quality_rule_reaches_the_written_folds(
 
     assert quality.exit_code == 0, quality.output
     fold = Fold.load(str(tmp_path / "folds" / "fold_0.npz"))
-    assert fold.metadata["quality"] == CurveQuality(min_relevance_score=4.0).to_metadata()
+    assert fold.quality == CurveQuality(min_relevance_score=4.0).to_metadata()
 
 
 @pytest.mark.slow

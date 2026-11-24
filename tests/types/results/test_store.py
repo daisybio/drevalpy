@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -23,21 +24,26 @@ def _open(directory: UPath | None, settings: dict | None = None, *, overwrite: b
 class TestRunFilename:
     def test_the_name_is_a_readable_label_and_a_digest_of_the_checkpoint_key(self) -> None:
         plain = make_run_result(fold_index=3)
-        stressed = make_run_result(
-            fold_index=3, fold_metadata={"robustness_repeat": 1}, randomization=("SVRC", "gene_expression")
-        )
+        stressed = make_run_result(fold_index=3, robustness_repeat=1, randomization=("SVRC", "gene_expression"))
 
         assert run_filename(plain.identity).startswith("fold-3_")
         assert run_filename(stressed.identity).startswith("fold-3_SVRC_gene_expression_repeat-1_")
         assert run_filename(plain.identity).endswith(".npz")
         assert run_filename(plain.identity) != run_filename(stressed.identity)
 
-    def test_the_provenance_does_not_change_the_name(self) -> None:
-        bare = make_run_result()
-        fitted = make_run_result(fold_metadata={"execution": {"seed": 7}})
+    def test_the_seeds_of_the_randomization_do_not_change_the_name(self) -> None:
+        identity = make_run_result(randomization=("SVRC", "gene_expression")).identity
+        reseeded = replace(identity, randomization=replace(identity.randomization, effective_seed=8))
 
-        assert bare.identity.run_key != fitted.identity.run_key
-        assert run_filename(bare.identity) == run_filename(fitted.identity)
+        assert identity != reseeded
+        assert run_filename(identity) == run_filename(reseeded)
+
+    def test_the_name_is_byte_identical_to_the_one_the_tuple_keys_gave(self) -> None:
+        identity = make_run_result(
+            fold_index=1, randomization=("SVRC", "gene_expression"), robustness_repeat=2
+        ).identity
+
+        assert run_filename(identity) == "fold-1_SVRC_gene_expression_repeat-2_af4bfc1373a44f4d.npz"
 
 
 class TestOpen:
@@ -137,9 +143,9 @@ class TestRuns:
         assert (directory / "ElasticNet" / run_filename(runs[0].identity)).is_file()
         assert not list(directory.rglob("*.partial"))
         experiment = ExperimentResult.load(directory)
-        assert [[r.identity.run_key for r in m.runs] for m in experiment.models] == [
-            [r.identity.run_key for r in runs[:2]],
-            [runs[2].identity.run_key],
+        assert [[r.identity for r in m.runs] for m in experiment.models] == [
+            [r.identity for r in runs[:2]],
+            [runs[2].identity],
         ]
         assert experiment.failures == (failure,)
 

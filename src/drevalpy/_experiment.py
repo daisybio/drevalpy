@@ -87,9 +87,8 @@ def _succeeded(original: RunResult | None, fold: Fold) -> RunResult:
     :raises OriginalRunFailedError: If the original run failed.
     """
     if original is None:
-        fold_index = fold.metadata.get("fold_index", 0)
         raise OriginalRunFailedError(
-            f"the original run of fold {fold_index} failed, so this stress-test run was skipped"
+            f"the original run of fold {fold.fold_index} failed, so this stress-test run was skipped"
         )
     return original
 

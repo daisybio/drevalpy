@@ -15,6 +15,8 @@ import typer
 from typer.testing import CliRunner
 from upath import UPath
 
+from tests.synthetic import make_randomization
+
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 _Worker = TypeVar("_Worker", bound=Callable[..., Any])
@@ -66,7 +68,7 @@ class FakeDataset:
         measure: str = "pEC50",
     ) -> None:
         self.name = name
-        self.randomization = randomization
+        self.randomization = None if randomization is None else make_randomization(*randomization)
         self.mdata = FakeMuData()
         self.measure = measure
 

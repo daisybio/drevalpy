@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_OWN_UNS_KEYS = frozenset({"dataset_name", "randomization", "randomization_provenance"})
+_OWN_UNS_KEYS = frozenset({"dataset_name", "randomization"})
 _NEW_OBS_COLUMNS = ("study", "source_sample_id")
 
 

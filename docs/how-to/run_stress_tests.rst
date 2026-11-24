@@ -149,7 +149,7 @@ loses the values. The shuffle is seeded by ``--seed``.
              randomization_modes=["SVRC", "SVCC"],
              randomization_type="invariant",
          )
-         print([(run.randomization, run.robustness_repeat) for run in invariant.models[0].runs][:3])
+         print([(run.identity.randomization_key, run.identity.robustness_repeat) for run in invariant.models[0].runs][:3])
 
       Each run records the randomization and the robustness repeat it belongs to:
 

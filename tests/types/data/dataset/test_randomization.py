@@ -16,6 +16,7 @@ from drevalpy.types.data.dataset._randomization import (
     _randomize_uns_view,
 )
 from drevalpy.types.enums import RandomizationType
+from tests.synthetic import make_randomization
 
 
 def _degrees(edge_index: np.ndarray, n_nodes: int) -> list[int]:
@@ -178,13 +179,13 @@ class TestWithRandomizedViews:
         assert list(randomized.obs_names) == list(original.obs_names)
 
     def test_the_label_and_name_are_kept_in_the_copy(self, synthetic_dataset: Dataset):
-        randomized = synthetic_dataset.with_randomized_views(
-            ["gene_expression"], randomization=("SVRC", "gene_expression")
-        )
+        test = make_randomization()
+        randomized = synthetic_dataset.with_randomization(test)
 
         assert randomized.name == synthetic_dataset.name
-        assert randomized.randomization == ("SVRC", "gene_expression")
+        assert randomized.randomization == test
         assert synthetic_dataset.randomization is None
+        assert randomized.with_randomized_views(["gene_expression"]).randomization is None
 
 
 def _rows(matrix: np.ndarray) -> list[tuple[float, ...]]:

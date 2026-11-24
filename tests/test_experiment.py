@@ -25,9 +25,10 @@ from drevalpy.models import ModelSpec
 from drevalpy.models.response_transformation import get_response_transformation
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.enums import OnError
+from drevalpy.types.randomization import Randomization
 from drevalpy.types.results import ExperimentResult
 from drevalpy.types.results.failure import ExperimentFailedError
-from tests.synthetic.results import DEFAULT_DATASET_NAME, make_run_result
+from tests.synthetic.results import DEFAULT_DATASET_NAME, make_randomization, make_run_result
 
 # the orchestrator lives in the private module; ``drevalpy.experiment`` is the re-exported function
 RUN_MODULE = importlib.import_module("drevalpy._experiment")
@@ -39,7 +40,7 @@ class _FakeDataset:
     def __init__(self, name: str = DEFAULT_DATASET_NAME, tag: str = "original") -> None:
         self.name = name
         self.tag = tag
-        self.randomization: tuple[str, str] | None = None
+        self.randomization: Randomization | None = None
         self.measure = "pEC50"
 
 
@@ -66,7 +67,9 @@ def _make_fold(*, fold_index: int, shape: tuple[int, int] = (4, 3)) -> Fold:
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
-        metadata={"fold_index": fold_index, "split_mode": "LSO", "fold_id": f"fold_{fold_index}"},
+        split_mode="LSO",
+        fold_index=fold_index,
+        fold_id=f"fold_{fold_index}",
     )
 
 
@@ -86,14 +89,16 @@ class _SingleRecorder:
         # spec, which for a stress-test run are the best values of its original run.
         best = dict(spec.hyperparameters)
         if kwargs.get("tuning") is not None and TUNED_KEY in best:
-            best[TUNED_KEY] = fold.metadata["fold_index"]
+            best[TUNED_KEY] = fold.fold_index
+        randomization = dataset.randomization
         return None, make_run_result(
             model_name=spec.name,
             dataset_name=dataset.name,
-            fold_index=fold.metadata["fold_index"],
-            split_mode=fold.metadata["split_mode"],
-            fold_metadata={**fold.metadata, "measure": dataset.measure},
-            randomization=dataset.randomization,
+            fold_index=fold.fold_index,
+            split_mode=fold.split_mode,
+            robustness_repeat=fold.robustness_repeat,
+            measure=dataset.measure,
+            randomization=None if randomization is None else randomization.key,
             best_hyperparameters=best,
         )
 
@@ -145,7 +150,7 @@ def _set_randomizations(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
         copies = []
         for index in range(n):
             copy = _FakeDataset(name=ds.name, tag=f"random_{index}")
-            copy.randomization = (modes[0], f"view_{index}")
+            copy.randomization = make_randomization(modes[0], f"view_{index}")
             copies.append(copy)
         return copies
 
@@ -311,17 +316,17 @@ class TestRobustness:
 
         assert len(recorder.calls) == 3 * (1 + trials)
         if trials == 0:
-            assert all("robustness_repeat" not in fold.metadata for fold in recorder.folds)
+            assert all(fold.robustness_repeat is None for fold in recorder.folds)
 
     def test_trial_and_fold_indices_are_recorded(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 2)
 
         result = _run("A", dataset, robustness_repeats=2)
 
-        assert [fold.metadata.get("robustness_repeat") for fold in recorder.folds] == [None, 0, 1, None, 0, 1]
-        assert [fold.metadata["fold_index"] for fold in recorder.folds] == [0, 0, 0, 1, 1, 1]
+        assert [fold.robustness_repeat for fold in recorder.folds] == [None, 0, 1, None, 0, 1]
+        assert [fold.fold_index for fold in recorder.folds] == [0, 0, 0, 1, 1, 1]
         assert result.has_robustness
-        assert [r.robustness_repeat for r in result.models[0].runs][:3] == [None, 0, 1]
+        assert [r.identity.robustness_repeat for r in result.models[0].runs][:3] == [None, 0, 1]
 
 
 class TestNormalizationReference:
@@ -497,8 +502,8 @@ class TestStressTestHyperparameters:
 
         seen = [
             (
-                fold.metadata["fold_index"],
-                fold.metadata.get("robustness_repeat"),
+                fold.fold_index,
+                fold.robustness_repeat,
                 ds.tag,
                 kwargs["tuning"] is not None,
                 spec.hyperparameters[TUNED_KEY],
@@ -521,13 +526,13 @@ class TestStressTestHyperparameters:
     def test_the_stress_test_runs_of_a_failed_original_run_are_failures(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 2)
         _set_randomizations(monkeypatch, 1)
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 0
+        recorder.fail_when = lambda model, ds, fold: fold.fold_index == 0
 
         result = _run("A", dataset, randomization_modes=["SVRC"], robustness_repeats=1)
 
-        assert [fold.metadata["fold_index"] for fold in recorder.folds] == [0, 1, 1, 1, 1]
+        assert [fold.fold_index for fold in recorder.folds] == [0, 1, 1, 1, 1]
         failures = [
-            (f.identity.fold_index, f.identity.randomization, f.identity.robustness_repeat, f.error_type)
+            (f.identity.fold_index, f.identity.randomization_key, f.identity.robustness_repeat, f.error_type)
             for f in result.failures
         ]
         view = ("SVRC", "view_0")
@@ -550,9 +555,9 @@ class TestStressTestHyperparameters:
             if kwargs["tuning"]:
                 tuned.append(
                     (
-                        fold.metadata["fold_index"],
+                        fold.fold_index,
                         dataset.randomization,
-                        fold.metadata.get("robustness_repeat"),
+                        fold.robustness_repeat,
                     )
                 )
             return real_tune(spec, dataset, fold, **kwargs)
@@ -576,7 +581,9 @@ class TestStressTestHyperparameters:
             original = next(
                 r
                 for r in runs
-                if r.fold_index == run_result.fold_index and r.randomization is None and r.robustness_repeat is None
+                if r.identity.fold_index == run_result.identity.fold_index
+                and r.identity.randomization is None
+                and r.identity.robustness_repeat is None
             )
             assert run_result.best_hyperparameters == original.best_hyperparameters
             assert (run_result.trials is None) == (run_result is not original)
@@ -587,12 +594,12 @@ class TestFailures:
         self, recorder, dataset, monkeypatch, caplog
     ) -> None:
         _set_folds(monkeypatch, 3)
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
+        recorder.fail_when = lambda model, ds, fold: fold.fold_index == 1
 
         with caplog.at_level("WARNING"):
             result = _run("A", dataset)
 
-        assert [r.fold_index for r in result.models[0].runs] == [0, 2]
+        assert [r.identity.fold_index for r in result.models[0].runs] == [0, 2]
         assert [(f.identity.model_name, f.identity.fold_index, f.error_type, f.message) for f in result.failures] == [
             ("A", 1, "RuntimeError", "boom")
         ]
@@ -609,14 +616,12 @@ class TestFailures:
     def test_failed_randomized_and_robustness_runs_record_their_identity(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 1)
         _set_randomizations(monkeypatch, 1)
-        recorder.fail_when = lambda model, ds, fold: (
-            ds.randomization is not None or fold.metadata.get("robustness_repeat") == 1
-        )
+        recorder.fail_when = lambda model, ds, fold: ds.randomization is not None or fold.robustness_repeat == 1
 
         result = _run("A", dataset, randomization_modes=["SVRC"], robustness_repeats=2)
 
         view = ("SVRC", "view_0")
-        assert {(f.identity.randomization, f.identity.robustness_repeat) for f in result.failures} == {
+        assert {(f.identity.randomization_key, f.identity.robustness_repeat) for f in result.failures} == {
             (view, None),
             (view, 0),
             (view, 1),
@@ -657,7 +662,7 @@ class TestFailures:
 
     def test_on_error_raise_reraises_the_first_error(self, recorder, dataset, monkeypatch) -> None:
         _set_folds(monkeypatch, 3)
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
+        recorder.fail_when = lambda model, ds, fold: fold.fold_index == 1
         recorder.error = ValueError("first")
 
         with pytest.raises(ValueError, match="first"):
@@ -690,7 +695,7 @@ class TestFailures:
 
     def test_failures_round_trip_through_save_and_load(self, recorder, dataset, tmp_path) -> None:
         assert _run("A", dataset).failures == ()
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
+        recorder.fail_when = lambda model, ds, fold: fold.fold_index == 1
         result = _run("A", dataset)
 
         result.save(tmp_path)
@@ -723,7 +728,7 @@ class TestResume:
         second = self._stress_run(dataset, tmp_path, n_jobs=4, wandb_project="other", on_error=OnError.RAISE)
 
         assert recorder.calls == []
-        assert [r.identity.run_key for r in second.models[0].runs] == [r.identity.run_key for r in first.models[0].runs]
+        assert [r.identity for r in second.models[0].runs] == [r.identity for r in first.models[0].runs]
         assert [r.best_hyperparameters for r in second.models[0].runs] == [
             r.best_hyperparameters for r in first.models[0].runs
         ]
@@ -744,7 +749,7 @@ class TestResume:
         result = self._stress_run(dataset, tmp_path)
 
         seen = [
-            (fold.metadata["fold_index"], fold.metadata.get("robustness_repeat"), ds.tag, kwargs["tuning"] is not None)
+            (fold.fold_index, fold.robustness_repeat, ds.tag, kwargs["tuning"] is not None)
             for (_, ds, fold), kwargs in recorder.calls
         ]
         assert seen == [
@@ -758,7 +763,7 @@ class TestResume:
         assert len(result.models[0].runs) == 8
 
     def test_failures_are_not_saved_so_a_rerun_retries_them(self, recorder, dataset, tmp_path) -> None:
-        recorder.fail_when = lambda model, ds, fold: fold.metadata["fold_index"] == 1
+        recorder.fail_when = lambda model, ds, fold: fold.fold_index == 1
         _run("A", dataset, output_dir=str(tmp_path))
         assert (tmp_path / "failures.json").exists()
         recorder.calls.clear()
@@ -766,7 +771,7 @@ class TestResume:
 
         result = _run("A", dataset, output_dir=str(tmp_path))
 
-        assert [fold.metadata["fold_index"] for fold in recorder.folds] == [1]
+        assert [fold.fold_index for fold in recorder.folds] == [1]
         assert result.failures == ()
         assert not (tmp_path / "failures.json").exists()
 

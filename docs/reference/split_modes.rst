@@ -88,42 +88,43 @@ Folds
    * - ``drevalpy experiment`` and ``drevalpy.experiment``
      - Always ``n_splits=5``, ``seed=seed``
 
-Each fold carries this metadata:
+Each fold records where it comes from, in these fields:
 
 .. list-table::
    :header-rows: 1
    :widths: 26 74
 
-   * - Key
+   * - Field
      - Content
    * - ``split_mode``
      - The split mode
    * - ``fold_index``
      - Position of the fold in the list
    * - ``n_splits``, ``validation_ratio``, ``random_state``
-     - The arguments of ``split``; ``seed`` is recorded as ``random_state``
-   * - ``dataset``
-     - The dataset name
+     - The number of folds of the split and the ``validation_ratio`` of ``split``; ``seed`` is recorded as
+       ``random_state``
    * - ``fold_id``
-     - First 12 characters of the SHA-256 of the train, test and validation masks
+     - First 12 characters of the SHA-256 of the train, test and validation masks, which ``split`` records
+       (``Fold.digest`` computes it); empty on a fold made by hand
    * - ``quality``
      - The curve-quality rule of the split, as written by ``CurveQuality.to_metadata()``: a
        mapping from each threshold that is set to its value, such as ``min_abs_fold_change``
        ``0.45``; empty for ``CurveQuality.off()``
    * - ``measure``
-     - The response measure of the split, such as ``LN_IC50``. A run on the fold must use the
-       same measure
+     - The response measure of the split, such as ``LN_IC50``. A run on the fold trains and scores on
+       this measure, whichever measure the dataset is set to
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
 
-In ``LStO`` folds ``n_splits`` is the number of studies. Folds are ordered by study name. The
+In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
+``robustness_repeat``. Folds are ordered by study name. The
 sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell line measured in
 two studies is two samples, one per study, and the test study's cell lines may appear in training
 under the other studies' prefixes.
 
 ``drevalpy split DATASET MODE -o OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
 boolean arrays ``train``, ``test`` and ``val``, and two JSON entries: ``pair_seeds``, the pair-order seed of each mask, and
-``_metadata``.
+``_metadata``, the JSON of the fields above.
 
 Randomization tests
 -------------------
@@ -179,9 +180,8 @@ applies the tests to every model it is given.
        least ``1e-8``). The edges of drug graphs are also rewired, keeping the degree of every
        node
 
-Each randomized dataset has ``randomization = (mode, view)`` and
-``uns["randomization_provenance"]``, which records ``root_seed``, ``effective_seed``, ``type``
-and ``views``. The effective seed is derived from the SHA-256 of
+Each randomized dataset has a ``Randomization`` as its ``randomization``, which holds the ``mode``, the ``view``,
+the ``type``, the ``views``, the ``root_seed`` and the ``effective_seed``. The effective seed is derived from the SHA-256 of
 ``[seed, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
 ``seed`` is ``--seed``.
 
@@ -201,7 +201,7 @@ show how much the result depends on it.
 ``drevalpy.robustness(fold, n_repeats)`` returns ``n_repeats`` copies of a
 fold. Copy ``repeat`` has its ``train``, ``test`` and ``val`` pairs shuffled with
 ``shuffled(seed=repeat)``, for ``repeat`` in ``range(n_repeats)``. The masks stay the same
-and the metadata gets ``robustness_repeat``.
+and its ``robustness_repeat`` is set.
 
 ``drevalpy experiment --robustness-repeats N`` runs, for each fold, the original and then the ``N``
 variants. ``drevalpy robustness FOLD N -o DIR`` writes the copies of one fold file as ``fold_<i>_repeat_<r>.npz``.

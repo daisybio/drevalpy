@@ -219,8 +219,8 @@ def test_one_prediction_per_pair_of_the_grid_next_to_its_response(trained: DRPMo
         result.predictions, trained.predict(synthetic_dataset, SelectionMask(np.ones_like(matrix, dtype=bool)))
     )
     assert abs(np.nanmean(result.predictions) - np.nanmean(result.ground_truth)) < 0.5
-    assert result.model_name == "NaiveSampleMeanPredictor"
-    assert result.dataset_name == synthetic_dataset.name
+    assert result.identity.model_name == "NaiveSampleMeanPredictor"
+    assert result.identity.dataset_name == synthetic_dataset.name
     assert set(result.metrics) == set(Metric)
     assert result.best_hyperparameters == trained.hyperparameters
 
@@ -258,7 +258,7 @@ def test_applies_to_another_dataset(trained: DRPModel) -> None:
 
     result = predict(trained, other)
 
-    assert result.dataset_name == "OTHER"
+    assert result.identity.dataset_name == "OTHER"
     assert len(result.predictions) == other.response_matrix.size
 
 
@@ -276,4 +276,4 @@ def test_a_loaded_checkpoint_predicts_the_same_and_the_result_saves_as_a_run_fil
     np.testing.assert_array_equal(result.predictions, expected.predictions)
     np.testing.assert_array_equal(reloaded.predictions, result.predictions)
     np.testing.assert_array_equal(reloaded.sample_ids, result.sample_ids)
-    assert (reloaded.split_mode, reloaded.model_name) == ("", result.model_name)
+    assert (reloaded.identity.split_mode, reloaded.identity.model_name) == ("", result.identity.model_name)

@@ -34,7 +34,7 @@ Per model, fold, and dataset variant (experiment calls drevalpy.run for each)
 drevalpy.run → execution._fit.fit  ← shared by every entry point
   │  prepare Fold: train (A), optional stopping (E), val (V), test
   │    train_val (A ∪ V) is derived from train and val
-  │  capture run provenance and derive RunIdentity
+  │  capture the execution record and derive RunIdentity from the dataset and fold
   │  seed_everything(fit_seed(...))
   │  hpam_tune → best hyperparameters + TrialResult list
   │  DRPModel.train(dataset, fold.train_val, early_stopping_scope=fold.stopping)
@@ -59,7 +59,8 @@ visualization.report.create_report
 
 Before tuning starts, `fit` validates the original split and prepares the fold for the model.
 It resolves the sampler seed and records the tuning settings, mask checksums, and pair-order
-seeds as run provenance. Tuning and final training then use the same prepared fold.
+seeds in the run's `execution` record. A fold split on a response measure makes the run train and
+score on that measure. Tuning and final training then use the same prepared fold.
 
 Each scope in the {py:class}`~drevalpy.types.data.fold.Fold` uses a
 {py:class}`~drevalpy.types.data.selection_mask.SelectionMask`, a boolean mask of shape
@@ -146,20 +147,20 @@ print(f"Run predictions: {len(result.predictions)} pairs")
 print(f"Metrics: {', '.join(f'{k}={v:.3f}' for k, v in list(result.metrics.items())[:3])}")
 ```
 
-## Step 3: Identifying runs with three keys
+## Step 3: Identifying runs with two keys
 
-Every run carries a {py:class}`~drevalpy.types.results._identity.RunIdentity` recording the model
-name, dataset name, split mode, fold index or fold ID, and any stress-test settings (randomization
-or robustness repeat). From those fields, it derives three keys, each serving a different job:
+Every run carries a {py:class}`~drevalpy.types.results._identity.RunIdentity`, stored once in the run
+file, recording the model name, dataset name, split mode, fold index or fold ID, the response measure
+and any stress-test settings (randomization or robustness repeat).
+`RunIdentity.from_fold` builds it from the dataset and the fold. From those fields, it derives two keys,
+each serving a different job:
 
 - **`fold_key`**: identifies one fold across ordinary and stress-test runs
   (`(dataset_name, measure, split_mode, "id" or "index", fold_id or fold_index)`). Used to group
   runs that belong to the same fold.
-- **`checkpoint_key`**: adds the model name, randomization, and robustness repeat to `fold_key`.
-  Because every field is known _before_ training starts, `RunStore` can check whether a run is
-  already saved on disk.
-- **`run_key`**: adds execution provenance (a JSON digest of settings including seeds) to
-  `checkpoint_key`, so two runs with different seeds or settings never collide in reports.
+- **`checkpoint_key`**: adds the model name, the `(mode, view)` of the randomization, and the
+  robustness repeat to `fold_key`. Because every field is known _before_ training starts, `RunStore`
+  can check whether a run is already saved on disk.
 
 When a run is saved, `run_filename` combines a human-readable prefix with a 16-character SHA-256
 digest of `checkpoint_key` — for example `fold-0_SVRC_gene_expression_repeat-1_<digest>.npz`.
@@ -171,8 +172,6 @@ print(f"model_name:     {result.identity.model_name}")
 print(f"fold_index:     {result.identity.fold_index}")
 print(f"fold_id:        {result.identity.fold_id!r}")
 print(f"checkpoint_key: {result.identity.checkpoint_key}")
-print(f"run_key length: {len(result.identity.run_key)} items")
-print(f"run_id (JSON):  {result.run_id[:60]}...")
 ```
 
 ## Step 4: Atomic saves and resuming interrupted experiments

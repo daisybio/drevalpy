@@ -69,13 +69,3 @@ class RandomizationMode(StrEnum):
     SVCC = "SVCC"
     SVRD = "SVRD"
     SVCD = "SVCD"
-
-
-def randomization_label(randomization: tuple[str, str]) -> str:
-    """Name a randomization for logs, reports and tables.
-
-    :param randomization: The ``(mode, view)`` pair of a randomized run.
-    :returns: ``"<mode> (<view>)"``.
-    """
-    mode, view = randomization
-    return f"{mode} ({view})"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from drevalpy.types import Fold
 
 
@@ -17,11 +19,12 @@ def robustness(fold: Fold, n_repeats: int) -> list[Fold]:
     :returns: List of Fold with shuffled pair ordering, one per repeat.
     """
     return [
-        Fold(
+        replace(
+            fold,
             train=fold.train.shuffled(seed=repeat),
             test=fold.test.shuffled(seed=repeat),
             val=fold.val.shuffled(seed=repeat),
-            metadata={**fold.metadata, "robustness_repeat": repeat},
+            robustness_repeat=repeat,
         )
         for repeat in range(n_repeats)
     ]

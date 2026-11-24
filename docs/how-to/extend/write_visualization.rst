@@ -73,7 +73,7 @@ This plot draws predicted against observed response for one model. It runs on a 
    import numpy as np
 
    from drevalpy.plugin import ModelResult, Plot, register_visualization, save_png
-   from drevalpy.types.results import RunResult
+   from drevalpy.types.results import RunIdentity, RunResult
 
 
    @register_visualization("predictionScatter", description="Predicted against observed response for one model.")
@@ -95,15 +95,13 @@ This plot draws predicted against observed response for one model. It runs on a 
 
    rng = np.random.default_rng(0)
    run = RunResult(
-       model_name="demo",
-       dataset_name="SYNTHETIC",
-       fold_index=0,
+       identity=RunIdentity("demo", "SYNTHETIC", "LPO", 0),
        predictions=rng.normal(size=32),
        ground_truth=rng.normal(size=32),
        sample_ids=np.array([f"S{index:03d}" for index in range(32)]),
        drug_ids=np.array(["1"] * 32),
    )
-   result = ModelResult(model_name="demo", dataset_name="SYNTHETIC", runs=[run])
+   result = ModelResult([run])
    plot = PredictionScatter()
    save_png(plot, result, "scatter.png")
    assert plot.sections(result)

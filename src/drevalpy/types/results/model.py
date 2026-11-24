@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -22,11 +22,30 @@ if TYPE_CHECKING:
 
 @dataclass
 class ModelResult:
-    """Groups all fold results for a single model on a single dataset."""
+    """Groups all fold results for a single model on a single dataset, which are those of its runs."""
 
-    model_name: str
-    dataset_name: str
-    runs: list[RunResult] = field(default_factory=list)
+    runs: list[RunResult]
+
+    def __post_init__(self) -> None:
+        """Check that there is a run and that all runs are of one model on one dataset.
+
+        :raises InvalidInputError: If there is no run, or the runs are of several models or datasets.
+        """
+        if not self.runs:
+            raise InvalidInputError("A ModelResult needs at least one run")
+        names = {(run.identity.model_name, run.identity.dataset_name) for run in self.runs}
+        if len(names) > 1:
+            raise InvalidInputError(f"All runs of a ModelResult must share the model and dataset, got: {sorted(names)}")
+
+    @property
+    def model_name(self) -> str:
+        """Name of the model of the runs."""
+        return self.runs[0].identity.model_name
+
+    @property
+    def dataset_name(self) -> str:
+        """Name of the dataset of the runs."""
+        return self.runs[0].identity.dataset_name
 
     @property
     def n_folds(self) -> int:
@@ -41,15 +60,16 @@ class ModelResult:
     ) -> list[RunResult]:
         """Select runs, defaulting to ordinary runs only.
 
-        :param randomization: Exact setting, ``"all"``, or ``None`` for unrandomized data.
+        :param randomization: The ``(mode, view)`` of one randomization test, ``"all"``, or ``None`` for unrandomized
+            data.
         :param robustness: Exact repeat, ``"all"``, or ``None`` for ordinary pair ordering.
         :returns: Matching runs in their original order.
         """
         return [
             run
             for run in self.runs
-            if (randomization == "all" or run.randomization == randomization)
-            and (robustness == "all" or run.robustness_repeat == robustness)
+            if (randomization == "all" or run.identity.randomization_key == randomization)
+            and (robustness == "all" or run.identity.robustness_repeat == robustness)
         ]
 
     @property
@@ -58,8 +78,6 @@ class ModelResult:
 
         :returns: Mapping of metric_name -> {"mean": ..., "std": ...}.
         """
-        if not self.runs:
-            return {}
         all_metrics: dict[str, list[float]] = {}
         for run in self.select_runs():
             for key, value in run.metrics.items():
@@ -131,7 +149,7 @@ class ModelResult:
         runs = load_runs(path, with_trials=with_trials)
         if not runs:
             raise InvalidInputError(f"{path} holds no run .npz file")
-        return cls(model_name=runs[0].model_name, dataset_name=runs[0].dataset_name, runs=runs)
+        return cls(runs)
 
     def __repr__(self) -> str:
         """Return a formatted summary."""

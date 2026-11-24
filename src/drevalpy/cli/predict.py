@@ -47,7 +47,8 @@ def predict_cmd(
 
     out = output if output.endswith(".npz") else f"{output}.npz"
     result.save(out)
+    identity = result.identity
     typer.echo(
-        f"Predictions: {result.model_name} on {result.dataset_name} ({result.measure}), "
+        f"Predictions: {identity.model_name} on {identity.dataset_name} ({identity.measure}), "
         f"{len(result.predictions)} pairs, {result.n_scored} scored -> {out}"
     )

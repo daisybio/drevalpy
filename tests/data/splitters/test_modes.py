@@ -58,9 +58,9 @@ def test_folds_are_disjoint_boolean_masks_with_metadata(mock_dataset: FakeRespon
             assert part.shape == mock_dataset.response_matrix.shape
             assert part.mask.dtype == bool
         assert not (fold.train.mask & fold.test.mask).any()
-        assert fold.metadata["split_mode"] == "LPO"
-        assert fold.metadata["fold_index"] == i
-        assert fold.metadata["n_splits"] == 3
+        assert fold.split_mode == "LPO"
+        assert fold.fold_index == i
+        assert fold.n_splits == 3
 
 
 def test_no_sample_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
@@ -105,10 +105,10 @@ class TestLeaveStudyOut:
         folds = splitter(study_dataset, n_splits=7, quality=QUALITY)
 
         assert len(folds) == len(STUDIES)
-        assert {fold.metadata["n_splits"] for fold in folds} == {3}
-        assert [fold.metadata["fold_index"] for fold in folds] == [0, 1, 2]
-        assert {fold.metadata["split_mode"] for fold in folds} == {"LStO"}
-        assert [fold.metadata["test_study"] for fold in folds] == sorted(STUDIES)
+        assert {fold.n_splits for fold in folds} == {3}
+        assert [fold.fold_index for fold in folds] == [0, 1, 2]
+        assert {fold.split_mode for fold in folds} == {"LStO"}
+        assert [fold.test_study for fold in folds] == sorted(STUDIES)
 
     def test_the_test_set_is_every_observed_pair_of_the_study(
         self, splitter, study_dataset: FakeResponseDataset

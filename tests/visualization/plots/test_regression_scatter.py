@@ -14,7 +14,7 @@ from drevalpy.visualization.plots.regression_scatter import (
     RegressionScatterPlot,
     _pooled_predictions,
 )
-from tests.synthetic import DEFAULT_DATASET_NAME, make_model_result, make_run_result
+from tests.synthetic import make_model_result, make_run_result
 
 N_FOLDS = 2
 N_PAIRS = 40
@@ -22,7 +22,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def _model_result(runs) -> ModelResult:
-    return ModelResult(model_name="ElasticNet", dataset_name=DEFAULT_DATASET_NAME, runs=runs)
+    return ModelResult(runs)
 
 
 @pytest.fixture(scope="module")
@@ -62,7 +62,7 @@ class TestPooledPredictions:
         assert truth.size == prediction.size == 4
 
     def test_randomized_runs_are_excluded(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         runs = [
             make_run_result(fold_index=0, n_pairs=4),
             make_run_result(fold_index=1, n_pairs=4, randomization=randomization),
@@ -100,7 +100,7 @@ class TestFigure:
 
     def test_no_data_falls_back_to_a_placeholder(self):
         fig = RegressionScatterPlot().figure(
-            _model_result([make_run_result(randomization=("gene_expression", "permutation"))])
+            _model_result([make_run_result(randomization=("SVRC", "gene_expression"))])
         )
 
         assert fig.axes[0].texts[0].get_text() == "No data available"

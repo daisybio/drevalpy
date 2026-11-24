@@ -2,8 +2,8 @@
 
 The groups: the models (the MODELS argument, the ``--model`` option and the ``-S/-D/-P`` grid), hyperparameter
 tuning (``--tuning``, ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``, ``--wandb-project``),
-``--response-transformation``, ``--n-jobs``, ``--group-by`` and the curve-quality rule (``--no-quality-filter``,
-``--min-relevance-score``, ``--min-abs-fold-change``).
+``--response-transformation``, ``--n-jobs``, ``--group-by``, the curve-quality rule (``--no-quality-filter``,
+``--min-relevance-score``, ``--min-abs-fold-change``) and the FOLD argument.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation
 from drevalpy.models.tuning import Tuning
@@ -22,6 +23,7 @@ from ._summary import normalize_group_by
 if TYPE_CHECKING:
     from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
+    from drevalpy.types import Fold
 
 
 ModelsArgument = Annotated[
@@ -200,3 +202,18 @@ def quality_from_cli(
     if no_filter:
         return CurveQuality.off()
     return replace(CurveQuality(), **given)
+
+
+def fold_from_cli(path: str) -> Fold:
+    """Read the FOLD argument: a fold file that ``drevalpy split`` or ``drevalpy robustness`` wrote.
+
+    :param path: Path to the fold ``.npz`` file.
+    :returns: The fold.
+    :raises InvalidInputError: If the file records no split mode, as a fold that was not made by a split.
+    """
+    from drevalpy.types import Fold
+
+    fold = Fold.load(path)
+    if not fold.split_mode:
+        raise InvalidInputError(f"{path} records no split_mode; is it a fold written by 'drevalpy split'?")
+    return fold

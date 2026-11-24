@@ -48,12 +48,12 @@ def runs_frame(
     rows: list[dict] = []
     for model in result.models:
         for run in model.select_runs(randomization=randomization, robustness=robustness):
-            setting = "_".join(run.randomization) if run.randomization else "predictions"
+            setting = "_".join(run.identity.randomization_key or ()) or "predictions"
             row: dict = {
-                "algorithm": run.model_name,
+                "algorithm": run.identity.model_name,
                 "rand_setting": setting,
                 "test_mode": result.split_mode,
-                "CV_split": run.fold_index,
+                "CV_split": run.identity.fold_index,
             }
             row.update(run.metrics)
             rows.append(row)

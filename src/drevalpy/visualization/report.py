@@ -12,7 +12,6 @@ from upath import UPath
 
 from drevalpy._utils._progress import log_stage, rss_gb
 from drevalpy._utils.filenames import safe_filename
-from drevalpy.types.enums import randomization_label
 from drevalpy.types.results import ExperimentResult, ModelResult, RunResult
 from drevalpy.visualization.base import Plot, Section, is_matplotlib_figure, plotly_png_supported, write_png
 
@@ -57,9 +56,7 @@ def _add_failures_module(failures: Sequence[RunFailure]) -> None:
             {
                 "Model": failure.identity.model_name,
                 "Fold": failure.identity.fold_index,
-                "Randomization": randomization_label(failure.identity.randomization)
-                if failure.identity.randomization
-                else "",
+                "Randomization": failure.identity.randomization.label if failure.identity.randomization else "",
                 "Robustness repeat": ""
                 if failure.identity.robustness_repeat is None
                 else failure.identity.robustness_repeat,

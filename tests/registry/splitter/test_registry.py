@@ -108,28 +108,19 @@ def test_the_wrapper_runs_validation(dataset: FakeResponseDataset) -> None:
         leaky(dataset, quality=QUALITY)
 
 
-def test_the_wrapper_passes_quality_and_manages_metadata(dataset: FakeResponseDataset) -> None:
+def test_the_wrapper_passes_quality_and_records_the_split(dataset: FakeResponseDataset) -> None:
     seen: list[CurveQuality] = []
 
     def records(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
         seen.append(quality)
-        fold = _fold()
-        if n_splits == 9:
-            fold.metadata["split_mode"] = "custom"
-        return [fold]
+        return [_fold()]
 
     wrapped = register_splitter("RECORDS", description="records the rule", validation="LSO")(records)
     folds = wrapped(dataset, n_splits=3, validation_ratio=0.2, random_state=7, quality=CurveQuality.off())
 
     assert seen == [CurveQuality.off()]
-    assert folds[0].metadata == {
-        "split_mode": "RECORDS",
-        "fold_index": 0,
-        "n_splits": 3,
-        "validation_ratio": 0.2,
-        "random_state": 7,
-    }
-    assert wrapped(dataset, n_splits=9, quality=QUALITY)[0].metadata["split_mode"] == "custom"
+    assert (folds[0].split_mode, folds[0].fold_index, folds[0].n_splits) == ("RECORDS", 0, 1)
+    assert (folds[0].validation_ratio, folds[0].random_state) == (0.2, 7)
 
 
 def test_the_listing_has_a_validation_column(register: Callable) -> None:
