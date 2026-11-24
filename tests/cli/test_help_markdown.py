@@ -25,14 +25,14 @@ root = typer.main.get_command(app)
 
 def _commands(
     command: TyperCommand | TyperGroup, path: tuple[str, ...]
-) -> Iterator[tuple[tuple[str, ...], TyperCommand]]:
+) -> Iterator[tuple[tuple[str, ...], TyperCommand | TyperGroup]]:
     yield path, command
     if isinstance(command, TyperGroup):
         for name, sub in command.commands.items():
             yield from _commands(sub, (*path, name))
 
 
-def _helps(command: TyperCommand) -> Iterator[str]:
+def _helps(command: TyperCommand | TyperGroup) -> Iterator[str]:
     yield command.help or ""
     yield command.epilog or ""
     for param in command.params:
