@@ -44,7 +44,6 @@ from drevalpy.log import get_logger
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
-from drevalpy.registry.splitter import canonical
 from drevalpy.types import Dataset, Fold
 from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 from drevalpy.types.results import ExperimentResult, RunResult
@@ -220,7 +219,6 @@ def experiment(  # complexipy: ignore
     model_specs = [resolve_model(model) for model in models]
     _check_arguments(model_specs, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
-    split_mode = canonical(split_mode)
     quality = quality or CurveQuality.default()
 
     settings = _settings(

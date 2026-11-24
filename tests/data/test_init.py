@@ -38,20 +38,15 @@ def test_unknown_name_raises_rather_than_returning_none() -> None:
         getattr(data, "definitely_not_a_real_symbol")  # noqa: B009
 
 
-def test_split_accepts_the_lco_alias_and_reports_lso_and_rejects_an_unknown_mode(
+def test_split_records_its_mode_and_rejects_an_unknown_mode_including_the_old_lco(
     synthetic_dataset: data.Dataset,
 ) -> None:
-    via_alias = data.split(synthetic_dataset, "LCO", n_splits=2)
-    via_mode = data.split(synthetic_dataset, "LSO", n_splits=2)
+    folds = data.split(synthetic_dataset, "LSO", n_splits=2)
 
-    assert len(via_alias) == len(via_mode) == 2
-    for old, new in zip(via_alias, via_mode, strict=True):
-        assert old.metadata["split_mode"] == new.metadata["split_mode"] == "LSO"
-        assert old.metadata["split_mode"] == "LSO"
-        assert old.metadata["fold_id"] == new.metadata["fold_id"]
-        assert (old.test.mask == new.test.mask).all()
-    with pytest.raises(ValueError, match="Unknown split mode 'LXO'"):
-        data.split(synthetic_dataset, "LXO")
+    assert {fold.metadata["split_mode"] for fold in folds} == {"LSO"}
+    for mode in ("LXO", "LCO"):
+        with pytest.raises(ValueError, match=f"Unknown split mode '{mode}'"):
+            data.split(synthetic_dataset, mode)
 
 
 @pytest.fixture(scope="module")
@@ -130,7 +125,7 @@ class TestSplitQuality:
             seen.append((dataset, quality))
             return leave_pair_out(dataset, n_splits, validation_ratio, random_state, quality=quality)
 
-        register_splitter("P3_PLUGIN", "Records what it is given", validation="LPO")(plugin)
+        register_splitter("P3_PLUGIN", description="Records what it is given", validation="LPO")(plugin)
         data.split(low_quality_dataset, "P3_PLUGIN", n_splits=2)
         data.split(low_quality_dataset, "P3_PLUGIN", n_splits=2, quality=data.CurveQuality.off())
 
@@ -142,7 +137,7 @@ class TestSplitQuality:
         def plugin(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
             return leave_pair_out(dataset, n_splits, validation_ratio, random_state, quality=data.CurveQuality.off())
 
-        register_splitter("P3_IGNORES", "Ignores the rule", validation="LPO")(plugin)
+        register_splitter("P3_IGNORES", description="Ignores the rule", validation="LPO")(plugin)
         folds = data.split(low_quality_dataset, "P3_IGNORES", n_splits=2)
 
         failed = ~data.CurveQuality.default().mask(low_quality_dataset)

@@ -30,14 +30,24 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from enum import StrEnum
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 if TYPE_CHECKING:
     from drevalpy.types import Dataset
 
-Validation = Literal["LSO", "LDO", "LPO", "LTO", "LStO"]
+
+class Validation(StrEnum):
+    """The leakage constraints a split can enforce, one per split mode."""
+
+    LSO = "LSO"
+    LDO = "LDO"
+    LPO = "LPO"
+    LTO = "LTO"
+    LStO = "LStO"
+
 
 SOURCE_SAMPLE_COLUMN = "source_sample_id"
 """Sample column holding the ID a sample had in its own study before :func:`drevalpy.data.concat`."""
@@ -152,12 +162,12 @@ def _sample_drug_labels(dataset: Dataset, rows: np.ndarray, columns: np.ndarray)
 
 
 MODES: dict[Validation, LeakageGroups] = {
-    "LSO": LeakageGroups("samples", _sample_groups, _row_labels(_source_samples), cut="LSO"),
-    "LDO": LeakageGroups("drugs", _drug_groups, _drug_labels, cut="LDO"),
-    "LTO": LeakageGroups("tissues", _by_sorted_label(_tissues), _row_labels(_tissues), cut="LTO"),
+    Validation.LSO: LeakageGroups("samples", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO),
+    Validation.LDO: LeakageGroups("drugs", _drug_groups, _drug_labels, cut=Validation.LDO),
+    Validation.LTO: LeakageGroups("tissues", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO),
     # A study holds many samples and drugs, so validation and early stopping are cut by
     # (source sample, drug): a sample measured in two training studies stays on one side.
-    "LStO": LeakageGroups("studies", _by_sorted_label(_studies), _row_labels(_studies), cut="LPO"),
-    "LPO": LeakageGroups("(sample, drug) pairs", _sample_drug_groups, _sample_drug_labels, cut="LPO"),
+    Validation.LStO: LeakageGroups("studies", _by_sorted_label(_studies), _row_labels(_studies), cut=Validation.LPO),
+    Validation.LPO: LeakageGroups("(sample, drug) pairs", _sample_drug_groups, _sample_drug_labels, cut=Validation.LPO),
 }
 """The leakage groups of every split mode."""

@@ -29,7 +29,7 @@ dataset first, so it runs without a download:
    drevalpy synthetic --output toy.h5mu
    drevalpy experiment toy.h5mu LSO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning --output results/my_first_run
 
-The split mode ``LCO`` is accepted as an alias of ``LSO``. To cover several split
+The split mode ``LCO`` was renamed ``LSO``. To cover several split
 modes, as the 1.x ``--test_mode LPO LCO`` did, call ``experiment`` once per mode with
 its own output directory:
 

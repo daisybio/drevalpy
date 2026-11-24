@@ -1,4 +1,4 @@
-"""Tests for the built-in splitter modes: LDO, LTO, LPO, LSO (with its LCO alias) and LStO."""
+"""Tests for the built-in splitter modes: LDO, LTO, LPO, LSO and LStO."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import pytest
 import drevalpy
 from drevalpy.data.quality import CurveQuality
 from drevalpy.registry.splitter import get as get_splitter
-from drevalpy.registry.splitter import register as register_splitter
 from drevalpy.registry.splitter import splitter_registry
 from drevalpy.registry.splitter._validation import validate_folds
 from tests._fake_dataset import FakeResponseDataset
@@ -73,31 +72,6 @@ def test_no_sample_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> 
         assert train_rows & test_rows == set()
         for part in (fold.train, fold.val, fold.test):
             assert part.shape == mock_dataset.response_matrix.shape
-
-
-class TestLcoAlias:
-    """``LCO`` is the pre-rename name of ``LSO`` and must keep working."""
-
-    def test_the_alias_returns_the_same_splitter(self) -> None:
-        assert get_splitter("LCO") is get_splitter("LSO")
-
-    def test_the_alias_gives_the_same_folds_under_the_canonical_mode(self, mock_dataset: FakeResponseDataset) -> None:
-        via_alias = get_splitter("LCO")(mock_dataset, n_splits=3, quality=QUALITY)
-        via_mode = get_splitter("LSO")(mock_dataset, n_splits=3, quality=QUALITY)
-
-        assert len(via_alias) == len(via_mode)
-        for old, new in zip(via_alias, via_mode, strict=True):
-            for name in ("train", "val", "test"):
-                np.testing.assert_array_equal(getattr(old, name).mask, getattr(new, name).mask)
-        assert {fold.metadata["split_mode"] for fold in via_alias} == {"LSO"}
-
-    def test_the_alias_is_not_a_separate_mode(self) -> None:
-        assert "LCO" not in splitter_registry
-        assert splitter_registry.metadata("LSO")["aliases"] == frozenset({"LCO"})
-
-    def test_re_registering_the_alias_as_a_mode_raises(self) -> None:
-        with pytest.raises(ValueError, match="conflicts with an alias"):
-            register_splitter("LCO", "clash", validation="LSO")(lambda *args, **kwargs: [])
 
 
 STUDIES = ("GDSC2", "CTRPv2", "PRISM")

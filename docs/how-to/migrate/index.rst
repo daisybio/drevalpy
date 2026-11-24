@@ -102,8 +102,8 @@ Renamed terms
    * - ``--test_mode``, ``test_mode=``
      - the ``SPLIT_MODE`` argument, ``split_mode=``
    * - ``LCO`` (leave-cell-line-out)
-     - ``LSO`` (leave-sample-out). ``LCO`` is still accepted as an alias and is
-       always recorded as ``LSO``. See :doc:`/reference/split_modes`.
+     - ``LSO`` (leave-sample-out). ``LCO`` was renamed ``LSO`` and is no longer
+       accepted. See :doc:`/reference/split_modes`.
    * - ``--optim_metric``, ``hpam_optimization_metric=``
      - ``--tuning-metric``, ``tuning=Tuning(metric=...)``
    * - ``--n_trials_robustness``, ``n_trials_robustness=``
