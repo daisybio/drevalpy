@@ -1,14 +1,13 @@
-"""Violin plot visualization (Plotly + MultiQC violin)."""
+"""Violin plot of the metrics across folds (Plotly), drawn once for the PNG and the report."""
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 from drevalpy.evaluation import Metric
 from drevalpy.log import get_logger
 from drevalpy.registry.visualization import register
-from drevalpy.visualization.base import Plot, Section
+from drevalpy.visualization.base import Plot
 from drevalpy.visualization.plots._utils import runs_frame
 from drevalpy.visualization.requirements import PlotRequirement
 
@@ -18,15 +17,6 @@ if TYPE_CHECKING:
     from drevalpy.types.results import ExperimentResult
 
 logger = get_logger(__name__)
-
-
-def _run_metrics(result: ExperimentResult) -> dict[str, dict[str, float]]:
-    """Collect the metrics of every non-randomized run, keyed by run identity.
-
-    :param result: Experiment to read.
-    :returns: ``{run_id: {metric: value}}``, the payload of MultiQC's violin plot.
-    """
-    return {run.run_id: dict(run.metrics) for model in result.models for run in model.select_runs()}
 
 
 @register("violin", "Violin plots of evaluation metrics across CV folds")
@@ -66,28 +56,3 @@ class ViolinPlot(Plot):
 
         fig.update_layout(title_text="All Metrics", height=600, width=1100)
         return fig
-
-    def sections(self, result: ExperimentResult) -> list[Section]:
-        """Return a MultiQC violin Section using the native violin plot API.
-
-        :param result: Experiment result with multiple folds.
-        :returns: One section, or none when no metric has a finite value.
-        """
-        from multiqc.plots import violin as mqc_violin
-
-        data = _run_metrics(result)
-        metric_names = sorted({m for metrics in data.values() for m in metrics if math.isfinite(metrics[m])})
-        if not metric_names:
-            logger.warning("violin: no metric has a finite value in any fold; skipping the section")
-            return []
-        headers: dict[str, dict[str, str]] = {m: {"title": m, "description": f"Metric: {m}"} for m in metric_names}
-        plot = mqc_violin.plot(data, headers, pconfig={"id": "dreval_violin"})
-
-        return [
-            Section(
-                name="Metric Distributions",
-                anchor="dreval_violin",
-                description="Distribution of evaluation metrics across cross-validation folds.",
-                plot=plot,
-            )
-        ]

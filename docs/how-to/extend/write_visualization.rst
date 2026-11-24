@@ -22,9 +22,9 @@ result it works on, so one instance can draw any number of results.
    * - ``figure(result)``
      - Draw the result and return a Matplotlib or Plotly figure. You implement this.
    * - ``sections(result)``
-     - Return the ``Section`` objects of the report. The default embeds ``figure(result)``,
-       which must then be a Matplotlib figure, as one PNG section named after the plot.
-       Override it for a Plotly plot or for several sections.
+     - Return the ``Section`` objects of the report. The default embeds ``figure(result)`` as one
+       section named after the plot: a Matplotlib figure as a PNG, a Plotly figure as interactive
+       HTML. Override it for several sections.
    * - ``result_type``
      - ``ExperimentResult`` (the default) for a plot across all models, or ``ModelResult`` for
        a plot of one model. The report draws a ``ModelResult`` plot once per model.
