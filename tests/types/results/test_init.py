@@ -12,5 +12,6 @@ class TestResultsSurface(DeclaredSurface):
         "ExperimentFailedError": "drevalpy.types.results.failure",
         "ExperimentResult": "drevalpy.types.results.experiment",
         "ModelResult": "drevalpy.types.results.model",
+        "RunIdentity": "drevalpy.types.results._identity",
         "RunResult": "drevalpy.types.results.run",
     }

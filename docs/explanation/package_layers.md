@@ -130,7 +130,8 @@ Everything above builds on a small set of shared types, metrics, and utilities:
 
 - **`types/`** defines the shared value types passed across packages:
   {py:class}`~drevalpy.types.Dataset`, {py:class}`~drevalpy.types.Fold`,
-  {py:class}`~drevalpy.types.SelectionMask`, the result hierarchy
+  {py:class}`~drevalpy.types.SelectionMask`, the {py:class}`~drevalpy.types.randomization.Randomization`
+  that a randomized dataset and its runs record, the result hierarchy
   ({py:class}`~drevalpy.types.results.ExperimentResult`,
   {py:class}`~drevalpy.types.results.ModelResult`), and the data-flow containers
   ({py:class}`~drevalpy.types.data.response_table.ResponseTable`,

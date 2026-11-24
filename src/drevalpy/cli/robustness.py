@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 from upath import UPath
 
-from drevalpy.errors import InvalidInputError
+from ._options import fold_from_cli
 
 
 def robustness_cmd(
@@ -22,13 +22,10 @@ def robustness_cmd(
     ``drevalpy run``.
     """
     from drevalpy.execution._robustness import robustness
-    from drevalpy.types import Fold
 
-    original = Fold.load(fold)
-    if "fold_index" not in original.metadata:
-        raise InvalidInputError(f"{fold} records no fold_index; is it a fold written by 'drevalpy split'?")
+    original = fold_from_cli(fold)
     out = UPath(output)
     copies = robustness(original, n_repeats)
     for repeat, copy in enumerate(copies):
-        copy.save(out / f"fold_{original.metadata['fold_index']}_repeat_{repeat}.npz")
+        copy.save(out / f"fold_{original.fold_index}_repeat_{repeat}.npz")
     typer.echo(f"Wrote {len(copies)} robustness folds to {out}")

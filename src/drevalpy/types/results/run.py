@@ -10,7 +10,6 @@ import numpy as np
 from upath import UPath as Path
 
 from drevalpy.log import get_logger
-from drevalpy.types.enums import randomization_label
 
 from ._identity import RunIdentity
 
@@ -50,57 +49,28 @@ class RunResult:
     ``ground_truth`` and ``metrics`` by their residuals against the reference model. They keep
     what the leaderboard still needs from before that: the pooled ``metrics`` and the mean over
     drugs of the per-drug Pearson, both of the unnormalized predictions.
+
+    ``execution`` records how the run was made: the ``config`` of the model, the ``scopes`` of the fold with their
+    counts and checksums, the ``hpo`` settings and the ``seed``. A run that was not fitted, such as a prediction file,
+    leaves it empty.
     """
 
-    model_name: str
-    dataset_name: str
-    fold_index: int
+    identity: RunIdentity
     predictions: np.ndarray
     ground_truth: np.ndarray
     sample_ids: np.ndarray
     drug_ids: np.ndarray
-    split_mode: str = ""
-    fold_id: str = ""
     best_hyperparameters: dict[str, Any] = field(default_factory=dict)
     metrics: dict[str, float] = field(default_factory=dict)
-    fold_metadata: dict[str, Any] = field(default_factory=dict)
+    execution: dict[str, Any] = field(default_factory=dict)
     trials: list[TrialResult] | None = None
-    randomization: tuple[str, str] | None = None
     raw_metrics: dict[str, float] = field(default_factory=dict)
     raw_per_drug_pearson: float | None = None
-
-    @property
-    def robustness_repeat(self) -> int | None:
-        """Robustness repeat, or ``None`` for ordinary pair ordering."""
-        return self.fold_metadata.get("robustness_repeat")
-
-    @property
-    def measure(self) -> str:
-        """The response measure the run was trained and scored on, from ``fold_metadata``; ``LN_IC50`` when unset."""
-        return self.identity.measure
 
     @property
     def n_scored(self) -> int:
         """Number of pairs that scoring uses: those whose prediction and ground truth are both finite."""
         return int(np.sum(np.isfinite(self.predictions) & np.isfinite(self.ground_truth)))
-
-    @property
-    def identity(self) -> RunIdentity:
-        """Immutable identity shared with experiment execution."""
-        return RunIdentity.from_metadata(
-            self.model_name,
-            self.dataset_name,
-            self.split_mode,
-            self.fold_index,
-            self.fold_id,
-            self.randomization,
-            self.fold_metadata,
-        )
-
-    @property
-    def run_id(self) -> str:
-        """Unambiguous serialized run identity for report data keys."""
-        return json.dumps(self.identity.run_key, separators=(",", ":"))
 
     def __repr__(self) -> str:
         """Return a formatted summary."""
@@ -108,13 +78,15 @@ class RunResult:
         def entries(items: Mapping[str, Any], format_value: Callable[[Any], str] = str) -> list[str]:
             return [f"        {key}: {format_value(value)}" for key, value in items.items()]
 
+        identity = self.identity
+        randomization = identity.randomization
         lines = [
             "RunResult",
-            f"    Model: {self.model_name}",
-            f"    Dataset: {self.dataset_name}",
-            f"        Randomization: {randomization_label(self.randomization) if self.randomization else None}",
-            f"    Fold: {self.fold_index}",
-            *entries(self._unique_fold_metadata()),
+            f"    Model: {identity.model_name}",
+            f"    Dataset: {identity.dataset_name}",
+            f"        Randomization: {randomization.label if randomization else None}",
+            f"    Fold: {identity.fold_index}",
+            f"        Measure: {identity.measure}",
             f"    Predictions: {len(self.predictions)} pairs",
             f"    Ground truth: {int(np.sum(~np.isnan(self.ground_truth)))} non-NaN values",
             f"    Scored: {self.n_scored} pairs",
@@ -126,14 +98,6 @@ class RunResult:
         if self.trials:
             lines.append(f"    HPO Trials: {len(self.trials)}")
         return "\n".join(lines)
-
-    def _unique_fold_metadata(self) -> dict[str, Any]:
-        """Return the fold metadata that no field of this run already holds.
-
-        :returns: ``fold_metadata`` without the fold fields (``fold_index``, ``fold_id``, ``split_mode``) and the
-            dataset name, which the fields store.
-        """
-        return {k: v for k, v in self.fold_metadata.items() if k not in _FOLD_METADATA_DUPLICATES}
 
     def save(self, path: str | Path) -> None:
         """Save to a compressed .npz file.
@@ -153,7 +117,7 @@ class RunResult:
                 arrays[f"trial_{i}_predictions"] = trial.predictions
                 trials_meta.append({name: getattr(trial, name) for name in _TRIAL_META_FIELDS})
         meta = {name: getattr(self, name) for name in _META_FIELDS}
-        meta["fold_metadata"] = self._unique_fold_metadata()
+        meta["identity"] = self.identity.to_dict()
         meta["trials"] = trials_meta
         arrays["_metadata"] = np.array(json.dumps(meta))
         target = Path(path)
@@ -176,7 +140,7 @@ class RunResult:
         with Path(path).open("rb") as handle, np.load(handle, allow_pickle=False) as data:
             meta = json.loads(str(data["_metadata"]))
             trials_meta = meta.pop("trials")
-            randomization = meta.pop("randomization")
+            identity = RunIdentity.from_dict(meta.pop("identity"))
             trials = None
             if with_trials and trials_meta:
                 trials = [
@@ -184,19 +148,18 @@ class RunResult:
                     for i, trial_meta in enumerate(trials_meta)
                 ]
             return cls(
+                identity=identity,
                 predictions=np.asarray(data["predictions"]),
                 ground_truth=np.asarray(data["ground_truth"]),
                 sample_ids=_intern_ids(data["sample_ids"]),
                 drug_ids=_intern_ids(data["drug_ids"]),
-                randomization=tuple(randomization) if randomization else None,
                 trials=trials,
                 **meta,
             )
 
 
 _ARRAY_FIELDS = ("predictions", "ground_truth", "sample_ids", "drug_ids")
-_FOLD_METADATA_DUPLICATES = frozenset(f.name for f in fields(RunResult)) | {"dataset"}
-_META_FIELDS = tuple(f.name for f in fields(RunResult) if f.name not in (*_ARRAY_FIELDS, "fold_metadata", "trials"))
+_META_FIELDS = tuple(f.name for f in fields(RunResult) if f.name not in (*_ARRAY_FIELDS, "identity", "trials"))
 _TRIAL_META_FIELDS = tuple(f.name for f in fields(TrialResult) if f.name != "predictions")
 
 

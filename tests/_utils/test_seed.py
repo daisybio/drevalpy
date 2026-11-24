@@ -14,6 +14,7 @@ import torch
 
 from drevalpy._utils.seed import drug_seed, fit_seed, seed_everything
 from drevalpy.types.results._identity import RunIdentity
+from tests.synthetic import make_randomization
 
 
 class _FakeCuda:
@@ -84,9 +85,12 @@ def test_seed_everything_leaves_the_hash_seed_alone(monkeypatch: pytest.MonkeyPa
 IDENTITY = RunIdentity("ElasticNet", "TOYv1", "LPO", 2, "abc")
 
 
-def test_fit_seed_is_a_stable_32_bit_value_ignoring_provenance() -> None:
+def test_fit_seed_is_a_stable_32_bit_value_ignoring_the_seeds_of_the_randomization() -> None:
     assert fit_seed(42, IDENTITY) == 2377201496
-    assert fit_seed(42, replace(IDENTITY, provenance='{"execution":{"seed":1}}')) == fit_seed(42, IDENTITY)
+    test = make_randomization()
+    randomized = replace(IDENTITY, randomization=test)
+    assert fit_seed(42, randomized) == 3844369413
+    assert fit_seed(42, replace(randomized, randomization=replace(test, effective_seed=9))) == 3844369413
     assert fit_seed(1, IDENTITY) != fit_seed(2, IDENTITY)
 
 
@@ -98,7 +102,7 @@ def test_fit_seed_is_a_stable_32_bit_value_ignoring_provenance() -> None:
         {"split_mode": "LSO"},
         {"fold_index": 3},
         {"fold_id": "def"},
-        {"randomization": ("SVRC", "gene_expression")},
+        {"randomization": make_randomization()},
         {"robustness_repeat": 0},
     ],
 )

@@ -91,7 +91,7 @@ This compact splitter holds out the even-numbered samples.
 
    dataset = drevalpy.synthetic()
    folds = drevalpy.split(dataset, mode="EVEN_ODD_LSO", n_splits=1)
-   assert folds[0].metadata["split_mode"] == "EVEN_ODD_LSO"
+   assert folds[0].split_mode == "EVEN_ODD_LSO"
 
 For the command line, put the function in a ``.py`` file in an extension directory and pass it
 with ``-e``; :doc:`load_extensions` shows how. The mode then works as the split mode of ``drevalpy experiment`` and
@@ -110,7 +110,7 @@ further code. With ``CurveQuality.off()`` the mask is plain finiteness and no qu
 A rule that needs a layer the dataset lacks raises ``UnknownNameError``, a ``KeyError``.
 
 The rule is yours to interpret. ``split`` records the rule the user asked for in each fold's
-``quality`` metadata whatever the splitter does with it, so a splitter that deliberately ignores
+``quality`` whatever the splitter does with it, so a splitter that deliberately ignores
 it, for instance to compare filtered and unfiltered pairs, should say so in its description.
 To tighten the rule, change it before the call:
 

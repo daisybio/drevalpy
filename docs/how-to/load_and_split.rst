@@ -290,7 +290,7 @@ them:
          from drevalpy.types import Fold
 
          fold.save("fold_0.npz")
-         print(Fold.load("fold_0.npz").metadata["fold_id"])
+         print(Fold.load("fold_0.npz").fold_id)
 
       .. code-block:: text
 

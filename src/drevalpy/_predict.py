@@ -10,6 +10,7 @@ from drevalpy.evaluation import evaluate
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.types import SelectionMask
 from drevalpy.types.data.response_table import ResponseTable
+from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.run import RunResult
 
 
@@ -42,15 +43,11 @@ def predict(model: DRPModel, dataset: DatasetLike) -> RunResult:
     pairs = ResponseTable.from_dataset(data, scope)
     predictions = model.predict(data, scope)
     return RunResult(
-        model_name=model.name,
-        dataset_name=data.name,
-        fold_index=0,
+        identity=RunIdentity(model.name, data.name, "", 0, randomization=data.randomization, measure=measure),
         predictions=predictions,
         ground_truth=pairs.response,
         sample_ids=pairs.sample_ids,
         drug_ids=pairs.drug_ids,
         best_hyperparameters=model.hyperparameters,
         metrics=evaluate(predictions, pairs.response),
-        randomization=data.randomization,
-        fold_metadata={"measure": measure},
     )

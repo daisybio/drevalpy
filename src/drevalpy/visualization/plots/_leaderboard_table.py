@@ -49,7 +49,7 @@ def _run_row(run: RunResult, normalized: bool) -> dict:
     else:
         raw, per_drug = run.metrics, run_per_group_score(run, "drug", Metric.PEARSON)
     return {
-        "algorithm": run.model_name,
+        "algorithm": run.identity.model_name,
         "PCC": run.metrics.get("Pearson", _NAN),
         "RMSE": raw.get("RMSE", run.metrics.get("RMSE", _NAN)),
         "Pearson": raw.get("Pearson", _NAN),

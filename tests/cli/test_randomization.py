@@ -80,25 +80,12 @@ def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Rec
     assert f"Wrote {len(RANDOMIZED)} randomized datasets to {out_dir}" in plain(result.output)
 
 
-@pytest.mark.parametrize(
-    ("datasets", "filename", "message"),
-    [([FakeDataset(randomization=None)], "unknown__0.h5mu", "Wrote 1"), ([], None, "Wrote 0 randomized datasets")],
-    ids=["untagged-falls-back-to-unknown", "empty-result"],
-)
-def test_untagged_and_empty_results(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: UPath,
-    datasets: list[FakeDataset],
-    filename: str | None,
-    message: str,
-) -> None:
-    patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Recorder(return_value=datasets))
+def test_an_empty_result_writes_no_file(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
+    patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Recorder(return_value=[]))
 
     result = _invoke_randomization(tmp_path)
 
-    assert message in plain(result.output)
-    if filename:
-        assert (tmp_path / "randomized" / filename).exists()
+    assert "Wrote 0 randomized datasets" in plain(result.output)
 
 
 def test_an_unknown_model_is_reported_and_creates_no_output_directory(
@@ -130,7 +117,7 @@ class TestOnRealFiles:
         assert result.exit_code == 0, result.output
         return dataset, fold, tmp_path / "rand" / "SVRC__gene_expression.h5mu"
 
-    def test_the_file_loads_with_its_identity_and_provenance(self, written: tuple[UPath, UPath, UPath]) -> None:
+    def test_the_file_loads_with_its_complete_randomization(self, written: tuple[UPath, UPath, UPath]) -> None:
         from drevalpy.execution._randomization import randomization
         from drevalpy.models import ModelSpec
         from drevalpy.types.data.dataset import Dataset
@@ -139,8 +126,8 @@ class TestOnRealFiles:
         loaded = Dataset.load(path)
         in_process = randomization(ModelSpec.from_name("ElasticNet"), Dataset.load(dataset), ["SVRC"])[0]
 
-        assert loaded.randomization == ("SVRC", "gene_expression")
-        assert loaded.mdata.uns["randomization_provenance"] == in_process.mdata.uns["randomization_provenance"]
+        assert loaded.randomization.key == ("SVRC", "gene_expression")
+        assert loaded.randomization == in_process.randomization
 
     def test_run_records_a_randomization_run_that_aggregate_keeps_apart(
         self, written: tuple[UPath, UPath, UPath], tmp_path: UPath
@@ -160,12 +147,15 @@ class TestOnRealFiles:
 
         model = ExperimentResult.load(str(tmp_path / "agg")).models[0]
         assert aggregated.exit_code == 0, aggregated.output
-        assert RunResult.load(str(tmp_path / "randomized.npz")).randomization == ("SVRC", "gene_expression")
-        assert [run.randomization for run in model.select_runs(randomization="all")] == [
+        assert RunResult.load(str(tmp_path / "randomized.npz")).identity.randomization_key == (
+            "SVRC",
+            "gene_expression",
+        )
+        assert [run.identity.randomization_key for run in model.select_runs(randomization="all")] == [
             None,
             ("SVRC", "gene_expression"),
         ]
-        assert [run.randomization for run in model.select_runs()] == [None]
+        assert [run.identity.randomization_key for run in model.select_runs()] == [None]
         assert model.n_folds == 1
 
     def test_a_cached_dataset_is_randomized_by_name(self, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:

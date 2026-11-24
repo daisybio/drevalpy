@@ -24,7 +24,8 @@ TUNING = Tuning(n_trials=2)
 
 
 def _key(run: RunResult) -> tuple[str, int, int | None, tuple[str, str] | None]:
-    return run.model_name, run.fold_index, run.robustness_repeat, run.randomization
+    identity = run.identity
+    return identity.model_name, identity.fold_index, identity.robustness_repeat, identity.randomization_key
 
 
 def _runs(experiment: ExperimentResult) -> dict[tuple[str, int, int | None, tuple[str, str] | None], RunResult]:

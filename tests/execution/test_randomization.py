@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
 from drevalpy.data import synthetic
 from drevalpy.execution._randomization import randomization
 from drevalpy.models import ModelSpec
-from drevalpy.types.enums import RandomizationMode
+from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.randomization import Randomization
 
 
 @dataclass
@@ -29,19 +29,19 @@ class _StubConfig:
 class _StubDataset:
     def __init__(self, missing: tuple[str, ...] = ()) -> None:
         self.missing = missing
-        self.calls: list[tuple[list[str], dict[str, Any]]] = []
-        self.randomization_provenance: dict[str, Any] | None = None
+        self.calls: list[tuple[list[str], Randomization]] = []
         self.tag = "dataset"
-        self.randomization: tuple[str, str] | None = None
+        self.randomization: Randomization | None = None
 
-    def with_randomized_views(self, views: list[str], **kwargs: Any) -> _StubDataset:
-        self.calls.append((list(views), kwargs))
+    def with_randomization(self, randomization: Randomization) -> _StubDataset:
+        views = list(randomization.views)
+        self.calls.append((views, randomization))
         for view in views:
             if view in self.missing:
                 raise KeyError(f"View '{view}' not found in any storage location of the dataset.")
         child = _StubDataset()
         child.tag = f"dataset({','.join(views)})"
-        child.randomization = kwargs["randomization"]
+        child.randomization = randomization
         return child
 
 
@@ -89,36 +89,37 @@ def test_returns_one_tagged_dataset_per_test() -> None:
     model = _stub_model(samples=["expr", "mut"], drugs=["fp"])
     results = randomization(model, dataset, ["SVRC", "SVRD"])
     assert [result.tag for result in results] == ["dataset(expr)", "dataset(mut)", "dataset(fp)"]
-    assert [kwargs["randomization"] for _, kwargs in dataset.calls] == [
-        ("SVRC", "expr"),
-        ("SVRC", "mut"),
-        ("SVRD", "fp"),
-    ]
+    assert [test.key for _, test in dataset.calls] == [("SVRC", "expr"), ("SVRC", "mut"), ("SVRD", "fp")]
     assert randomization(model, _StubDataset(), []) == []
 
 
-def test_type_and_seed_defaults_and_overrides() -> None:
+def test_the_randomization_is_complete_when_the_dataset_is_made() -> None:
     dataset = _StubDataset()
     result = randomization(_stub_model(samples=["expr"]), dataset, ["SVRC"])
-    _, kwargs = dataset.calls[0]
-    assert kwargs["randomization_type"] == "permutation"
-    assert isinstance(kwargs["random_state"], int)
-    provenance = result[0].randomization_provenance
-    assert provenance is not None
-    assert provenance["root_seed"] == 42
-    # A plain str, not the enum: anndata cannot write an enum into uns.
-    assert type(provenance["type"]) is str
+    test = result[0].randomization
+    assert test is not None
+    assert (test.root_seed, test.type, test.views) == (42, RandomizationType.PERMUTATION, ("expr",))
+    assert isinstance(test.effective_seed, int)
+    assert test.label == "SVRC (expr)"
 
     dataset = _StubDataset()
     randomization(_stub_model(samples=["expr"]), dataset, ["SVRC"], randomization_type="invariant", seed=7)
-    assert dataset.calls[0][1]["randomization_type"] == "invariant"
+    assert dataset.calls[0][1].type is RandomizationType.INVARIANT
+    assert dataset.calls[0][1].root_seed == 7
+
+
+def test_the_effective_seeds_are_the_recorded_ones() -> None:
+    dataset = _StubDataset()
+    randomization(_stub_model(samples=["expr", "mut"]), dataset, ["SVRC"], seed=7)
+    # They seed the shuffles, so they must not move.
+    assert [test.effective_seed for _, test in dataset.calls] == [3218448106, 563112600]
 
 
 def test_effective_seeds_are_stable_distinct_and_order_independent() -> None:
     def seeds(views: list[str]) -> dict[str, int]:
         dataset = _StubDataset()
         randomization(_stub_model(samples=views), dataset, ["SVRC"], seed=7)
-        return {kwargs["randomization"][1]: kwargs["random_state"] for _, kwargs in dataset.calls}
+        return {test.view: test.effective_seed for _, test in dataset.calls}
 
     forward = seeds(["expr", "mut"])
     assert forward == seeds(["expr", "mut"]) == seeds(["mut", "expr"])
@@ -130,11 +131,11 @@ def test_missing_view_and_empty_complement_are_skipped_with_warnings(caplog: pyt
         results = randomization(
             _stub_model(samples=["expr"], drugs=["fp"]), _StubDataset(missing=("fp",)), ["SVRC", "SVRD"]
         )
-        assert [result.randomization for result in results] == [("SVRC", "expr")]
+        assert [result.randomization.key for result in results] == [("SVRC", "expr")]
         assert "Skipping the SVRD randomization test of 'fp'" in caplog.text
 
         results = randomization(_stub_model(samples=["expr"], drugs=["fp", "smiles"]), _StubDataset(), ["SVCC", "SVCD"])
-    assert [result.randomization for result in results] == [("SVCD", "fp"), ("SVCD", "smiles")]
+    assert [result.randomization.key for result in results] == [("SVCD", "fp"), ("SVCD", "smiles")]
     assert "Skipping the SVCC randomization test of 'expr': no other view to randomize" in caplog.text
 
 
@@ -145,12 +146,11 @@ def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pyt
     assert [views for views, _ in stub.calls] == [["gene_expression"], ["morgan_fingerprint"]]
 
     results = randomization(spec, synthetic_dataset, ["SVRC"], seed=0)
-    assert [ds.randomization for ds in results] == [("SVRC", "gene_expression")]
+    assert [ds.randomization.key for ds in results] == [("SVRC", "gene_expression")]
     assert results[0] is not synthetic_dataset
     assert synthetic_dataset.randomization is None
-    provenance = results[0].randomization_provenance
-    assert provenance is not None
-    assert (provenance["root_seed"], provenance["views"]) == (0, ["gene_expression"])
+    test = results[0].randomization
+    assert (test.root_seed, test.views) == (0, ("gene_expression",))
 
     with caplog.at_level("WARNING", logger="drevalpy.execution._randomization"):
         bare = synthetic(n_samples=6, n_drugs=2, n_tissues=2)

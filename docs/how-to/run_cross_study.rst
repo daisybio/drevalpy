@@ -214,7 +214,7 @@ Read the score of each study
 ----------------------------
 
 Under ``LStO`` every fold has exactly one test study, so the fold is the study. The name of the
-test study is in the metadata of the fold, and the metrics of the fold are the scores on that
+test study is in the identity of the run, and the metrics of the fold are the scores on that
 study:
 
 .. tab-set::
@@ -234,7 +234,7 @@ study:
 
          for model in results.models:
              for run in model.runs:
-                 print(model.model_name, run.fold_metadata["test_study"], round(run.metrics["Pearson"], 3))
+                 print(model.model_name, run.identity.test_study, round(run.metrics["Pearson"], 3))
 
       .. code-block:: text
 

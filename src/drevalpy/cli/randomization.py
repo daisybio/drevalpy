@@ -38,7 +38,7 @@ def randomization_cmd(
     with Progress() as progress:
         task = progress.add_task("Writing randomized datasets", total=len(randomized))
         for rds in randomized:
-            mode_tag, view_tag = rds.randomization or ("unknown", "0")
-            rds.save(out / f"{mode_tag}__{view_tag}.h5mu")
+            mode, view = rds.randomization.key
+            rds.save(out / f"{mode}__{view}.h5mu")
             progress.advance(task)
     typer.echo(f"Wrote {len(randomized)} randomized datasets to {out}")

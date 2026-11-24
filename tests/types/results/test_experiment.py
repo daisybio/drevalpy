@@ -104,7 +104,7 @@ class TestPersistence:
                 model_name=name,
                 fold_index=fold_index,
                 seed=len(name) + fold_index,
-                fold_metadata={"fold_index": fold_index, **({} if repeat is None else {"robustness_repeat": repeat})},
+                robustness_repeat=repeat,
                 randomization=randomization,
             )
             for name in ["A", "B"]
@@ -119,7 +119,7 @@ class TestPersistence:
 
         assert len(list(directory.rglob("*.npz"))) == len(runs)
         for saved, read in zip(experiment.models, loaded.models, strict=True):
-            assert [run.identity.run_key for run in read.runs] == [run.identity.run_key for run in saved.runs]
+            assert [run.identity for run in read.runs] == [run.identity for run in saved.runs]
             for saved_run, read_run in zip(saved.runs, read.runs, strict=True):
                 np.testing.assert_array_equal(read_run.predictions, saved_run.predictions)
 

@@ -13,6 +13,7 @@ import pytest
 from matplotlib.figure import Figure
 
 from drevalpy.evaluation import evaluate
+from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.types.results.run import RunResult
 from drevalpy.visualization.base import save_png
@@ -137,9 +138,7 @@ class TestFigure:
         assert DARK_THEME["text"] in colors
 
     def test_falls_back_to_a_placeholder_when_there_is_no_data(self):
-        fig = LeaderboardPlot().figure(
-            ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
-        )
+        fig = LeaderboardPlot().figure(ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))]))
 
         assert len(fig.axes) == 1
         assert fig.axes[0].texts[0].get_text() == "No data available for leaderboard"
@@ -234,15 +233,11 @@ def _run(model: str, fold: int, seed: int, *, noise: float = 0.5) -> RunResult:
     truth = rng.normal(size=24) + np.repeat([0.0, 2.0, 4.0, 6.0], 6)
     predictions = truth + rng.normal(scale=noise, size=24)
     return RunResult(
-        model_name=model,
-        dataset_name="D",
-        fold_index=fold,
+        identity=RunIdentity(model, "D", "LSO", fold, f"fold_{fold}"),
         predictions=predictions,
         ground_truth=truth,
         sample_ids=samples,
         drug_ids=drugs,
-        split_mode="LSO",
-        fold_id=f"fold_{fold}",
         metrics=evaluate(predictions, truth),
     )
 
@@ -315,7 +310,7 @@ class TestUnnormalized:
         assert df["Pearson_per_drug_std"].iloc[0] == 0.0
 
     def test_randomized_runs_are_excluded_and_all_randomized_gives_the_empty_schema(self):
-        randomized = make_run_result(model_name="RandomForest", randomization=("gene_expression", "permutation"))
+        randomized = make_run_result(model_name="RandomForest", randomization=("SVRC", "gene_expression"))
         result = ExperimentResult(
             [
                 make_run_result(model_name="ElasticNet", fold_index=0),

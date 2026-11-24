@@ -67,7 +67,7 @@ class TestNormalize:
         assert (normalized.n_models, normalized.normalized_by) == (2, REFERENCE_MODEL)
         np.testing.assert_allclose(run.predictions, other.runs[1].predictions - reference.runs[1].predictions)
         np.testing.assert_allclose(run.ground_truth, other.runs[1].ground_truth - reference.runs[1].predictions)
-        assert (run.fold_id, run.fold_index, run.split_mode) == ("fold_1", 1, "LSO")
+        assert (run.identity.fold_id, run.identity.fold_index, run.identity.split_mode) == ("fold_1", 1, "LSO")
         assert set(run.metrics) == set(Metric)
 
     def test_keeps_the_unnormalized_metrics_of_every_run(self) -> None:
@@ -84,7 +84,7 @@ class TestNormalize:
         experiment = make_experiment_result(n_models=3, n_folds=2)
         normalized = experiment.normalize()
 
-        assert [run.model_name for run in normalized.reference_runs] == [REFERENCE_MODEL] * 2
+        assert [run.identity.model_name for run in normalized.reference_runs] == [REFERENCE_MODEL] * 2
         summary = normalized.reference_runs[0]
         assert summary.raw_metrics == experiment.models[0].runs[0].metrics
         assert summary.metrics["Pearson"] == 0.0
@@ -166,8 +166,8 @@ class TestNormalize:
         first = ExperimentResult([runs[k] for k in keys]).normalize()
         second = ExperimentResult([runs[k] for k in reversed(keys)]).normalize()
 
-        assert {run.identity.fold_key: run.run_id for run in first.models[0].runs} == {
-            run.identity.fold_key: run.run_id for run in second.models[0].runs
+        assert {run.identity.fold_key: run.identity for run in first.models[0].runs} == {
+            run.identity.fold_key: run.identity for run in second.models[0].runs
         }
 
     def test_rejects_duplicate_ordinary_reference_runs_for_one_fold(self) -> None:

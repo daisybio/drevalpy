@@ -1,10 +1,10 @@
-"""Validate folds and capture run provenance before tuning or training."""
+"""Validate folds and capture the execution record of a run before tuning or training."""
 
 from __future__ import annotations
 
-import copy
 import hashlib
-from typing import Any, cast
+from dataclasses import replace
+from typing import Any
 
 from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError
@@ -38,19 +38,10 @@ def _fold_provenance(fold: Fold) -> dict[str, Any]:
     }
 
 
-def split_mode_of(fold: Fold) -> str:
-    """Return the split mode *fold* was made under, or ``""`` when its metadata names none.
-
-    :param fold: A fold.
-    :returns: The registered name of the mode.
-    """
-    return fold.metadata.get("split_mode", "")
-
-
 def _validation_of(mode: str) -> Validation:
     """Return the leakage constraint of split *mode*; an unregistered mode is checked as its own name or LPO."""
     validation = splitter_registry.metadata(mode)["validation"] if mode in splitter_registry else mode
-    return cast(Validation, validation if validation in MODES else "LPO")
+    return Validation(validation) if validation in MODES else Validation.LPO
 
 
 def check_mode_supported(model: ModelSpec, mode: str) -> None:
@@ -77,52 +68,28 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     :param dataset: Dataset the fold indexes.
     :param fold: Original training, validation, and test partition.
     :returns: Fold with the validation and stopping masks used during fitting.
-    :raises InvalidInputError: If the fold was split on another response measure than the dataset's.
     """
-    mode = split_mode_of(fold)
-    validation = _validation_of(mode)
-    check_mode_supported(model, mode)
+    validation = _validation_of(fold.split_mode)
+    check_mode_supported(model, fold.split_mode)
     validate_folds([fold], validation, dataset)
     stopping, validation_scope = None, fold.val
     if model.supports_early_stopping:
         stopping, validation_scope = early_stopping_split(dataset, fold, validation)
-
-    fold_measure = fold.metadata.get("measure", dataset.measure)
-    if fold_measure != dataset.measure:
-        msg = (
-            f"The fold was split on the response measure {fold_measure!r}, but the dataset trains on "
-            f"{dataset.measure!r}; split again, or use dataset.with_measure({fold_measure!r})"
-        )
-        raise InvalidInputError(msg)
-    return Fold(
-        train=fold.train,
-        test=fold.test,
-        val=validation_scope,
-        metadata=fold.metadata,
-        stopping=stopping,
-    )
+    return replace(fold, val=validation_scope, stopping=stopping)
 
 
-def result_metadata(
-    model: ModelSpec, dataset: Dataset, fold: Fold, *, hpo: dict[str, Any] | None, seed: int
-) -> dict[str, Any]:
-    """Capture independent result metadata before training.
+def execution_record(model: ModelSpec, fold: Fold, *, hpo: dict[str, Any] | None, seed: int) -> dict[str, Any]:
+    """Capture how a run is made, before training.
 
     :param model: Named model recipe.
-    :param dataset: Source of the response measure and any randomization provenance.
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
     :param hpo: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.
-    :returns: Snapshot of fold metadata and run provenance.
+    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``hpo`` settings and the ``seed``.
     """
-    metadata = copy.deepcopy(fold.metadata)
-    metadata["measure"] = dataset.measure
-    if dataset.randomization_provenance is not None:
-        metadata["randomization_provenance"] = copy.deepcopy(dataset.randomization_provenance)
-    metadata["execution"] = {
+    return {
         "config": model.config.model_dump(mode="json"),
         "scopes": _fold_provenance(fold),
         "hpo": hpo,
         "seed": seed,
     }
-    return metadata

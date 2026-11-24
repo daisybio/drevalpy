@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -11,7 +13,7 @@ from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution import robustness
 from drevalpy.registry.splitter._groups import pair_groups
-from drevalpy.types import Dataset, Fold, SelectionMask
+from drevalpy.types import Dataset, SelectionMask
 
 pytestmark = pytest.mark.slow
 
@@ -78,7 +80,7 @@ def test_a_validation_set_of_one_group_raises_and_names_the_unit_the_count_and_t
 
 def test_the_draw_is_seeded_by_the_fold_and_each_robustness_repeat_draws_other_groups(dataset: Dataset) -> None:
     fold = drevalpy.split(dataset, "LSO", n_splits=3, validation_ratio=0.5)[0]
-    reseeded = Fold(fold.train, fold.test, fold.val, {**fold.metadata, "random_state": 1})
+    reseeded = replace(fold, random_state=1)
 
     drawn = [early_stopping_split(dataset, variant, "LSO")[0] for variant in robustness(fold, 3)]
 

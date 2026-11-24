@@ -43,8 +43,8 @@ def digest32(parts: list) -> int:
 def fit_seed(root_seed: int, identity: RunIdentity) -> int:
     """Derive the stable RNG seed of one fit from a root seed and its run identity.
 
-    The identity's provenance blob is excluded, so the seed depends only on the
-    model, dataset, split, fold, randomization and robustness repeat.
+    The seed depends only on the model, dataset, split, fold, randomization test and robustness repeat. The seeds
+    of the randomization test are not part of it.
 
     :param root_seed: User-facing seed of the experiment.
     :param identity: Identity of the run about to be fitted.
@@ -58,7 +58,7 @@ def fit_seed(root_seed: int, identity: RunIdentity) -> int:
             identity.split_mode,
             identity.fold_index,
             identity.fold_id,
-            list(identity.randomization) if identity.randomization else None,
+            identity.randomization_key,
             identity.robustness_repeat,
         ]
     )

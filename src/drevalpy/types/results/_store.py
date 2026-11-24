@@ -3,9 +3,9 @@
 An experiment directory holds ``metadata.json``, ``failures.json`` when a run failed, and one directory
 per model, named by :func:`~drevalpy._utils.filenames.unique_safe_filenames` of ``metadata["models"]``.
 A model directory holds one ``.npz`` per run, named by :func:`run_filename` after the run's
-:attr:`~drevalpy.types.results._identity.RunIdentity.checkpoint_key`. The key leaves out the provenance,
-so ``experiment`` can look a run up before fitting it, and the name does not depend on the order the runs
-finished in. :meth:`ExperimentResult.save <drevalpy.types.results.ExperimentResult.save>` and
+:attr:`~drevalpy.types.results._identity.RunIdentity.checkpoint_key`. The key is known before
+the run is fitted, so ``experiment`` can look a run up before fitting it, and the name does not depend on the order
+the runs finished in. :meth:`ExperimentResult.save <drevalpy.types.results.ExperimentResult.save>` and
 :class:`RunStore` write this one layout, and ``ExperimentResult.load`` reads both.
 
 :class:`RunStore` writes ``metadata.json`` with the experiment's ``settings`` as soon as it opens a directory,
@@ -53,7 +53,7 @@ def run_filename(identity: RunIdentity) -> str:
     """
     key = json.dumps(identity.checkpoint_key, separators=(",", ":"))
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
-    label = [f"fold-{identity.fold_index}", *(identity.randomization or ())]
+    label = [f"fold-{identity.fold_index}", *(identity.randomization_key or ())]
     if identity.robustness_repeat is not None:
         label.append(f"repeat-{identity.robustness_repeat}")
     return f"{safe_filename('_'.join(label))}_{digest}.npz"
@@ -68,7 +68,7 @@ def save_runs(directory: Path, runs: Sequence[RunResult]) -> None:
     """
     names = [run_filename(run.identity) for run in runs]
     if len(set(names)) != len(names):
-        raise InvalidInputError(f"Two runs of {runs[0].model_name} have the same fold and stress test")
+        raise InvalidInputError(f"Two runs of {runs[0].identity.model_name} have the same fold and stress test")
     directory.mkdir(parents=True, exist_ok=True)
     for stale in directory.glob("*.npz"):
         if stale.name not in names:
@@ -90,8 +90,10 @@ def load_runs(directory: Path, *, with_trials: bool) -> list[RunResult]:
 
 def _run_order(run: RunResult) -> tuple:
     """Order runs as ``experiment`` makes them: by fold, the original fold before its repeats, original data first."""
-    repeat = -1 if run.robustness_repeat is None else run.robustness_repeat
-    return (run.fold_index, run.fold_id, repeat, run.randomization is not None, run.randomization or ("", ""))
+    identity = run.identity
+    repeat = -1 if identity.robustness_repeat is None else identity.robustness_repeat
+    randomization = identity.randomization_key
+    return (identity.fold_index, identity.fold_id, repeat, randomization is not None, randomization or ("", ""))
 
 
 def write_metadata(
@@ -190,7 +192,7 @@ class RunStore:
     def load(self, identity: RunIdentity) -> RunResult | None:
         """Read the saved run with *identity*'s checkpoint key.
 
-        :param identity: Identity of the run about to be fitted; its provenance is ignored.
+        :param identity: Identity of the run about to be fitted.
         :returns: The saved run, or ``None`` when it is not on disk or the store has no directory.
         """
         path = self._file(identity)

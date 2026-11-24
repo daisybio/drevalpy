@@ -62,7 +62,7 @@ class TestSplit:
         auc = np.isfinite(dataset.get_response_layer("AUC"))
 
         for fold in folds:
-            assert fold.metadata["measure"] == "AUC"
+            assert fold.measure == "AUC"
             used = fold.train.mask | fold.val.mask | fold.test.mask
             assert not (used & ~auc).any()
         covered = np.logical_or.reduce([fold.test.mask for fold in folds])
@@ -92,7 +92,7 @@ class TestRunAndSingle:
         run = result.models[0].runs[0]
 
         assert result.measure == "LN_IC50"
-        assert run.measure == "LN_IC50"
+        assert run.identity.measure == "LN_IC50"
         expected = [layer[sample_index[s], drug_index[d]] for s, d in zip(run.sample_ids, run.drug_ids, strict=True)]
         np.testing.assert_allclose(run.ground_truth, expected)
 
@@ -102,8 +102,8 @@ class TestRunAndSingle:
 
         result = drevalpy.run(spec, dataset, fold, tuning=None)
 
-        assert result.measure == "AUC"
-        assert drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None).measure == "AUC"
+        assert result.identity.measure == "AUC"
+        assert drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None).identity.measure == "AUC"
 
     def test_results_of_different_measures_do_not_mix(self, dataset: Dataset) -> None:
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
@@ -136,7 +136,7 @@ class TestFittedModel:
     def test_predicting_compares_against_the_model_s_measure(self, model: DRPModel, dataset: Dataset) -> None:
         result = predict(model, dataset)
 
-        assert result.measure == "AUC"
+        assert result.identity.measure == "AUC"
         auc = dataset.get_response_layer("AUC")
         assert len(result.predictions) == auc.size
         assert int(np.isfinite(result.ground_truth).sum()) == int(np.isfinite(auc).sum())

@@ -19,6 +19,7 @@ from drevalpy.data._replicate_fits import KEY, SAMPLE_COLUMN
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from tests.data._replicate_fits_table import fits_table
+from tests.synthetic import make_randomization
 
 pytestmark = pytest.mark.slow
 
@@ -331,8 +332,7 @@ def test_uns_keys_are_kept_when_equal_and_dropped_with_a_warning_otherwise(caplo
 
 
 def test_rejected_inputs() -> None:
-    randomized = _second()
-    randomized.randomization = ("permutation", "gene_expression")
+    randomized = _second().with_randomization(make_randomization())
     combined = concat([_first(), _second()])
 
     with pytest.raises(InvalidInputError, match="at least two"):
@@ -398,7 +398,7 @@ def test_save_load_round_trip_preserves_the_result_and_the_loaded_result_splits(
     assert len(folds) == 3
     assert all(not (fold.train.mask & fold.test.mask).any() for fold in folds)
     assert sum(int(fold.test.mask.sum()) for fold in folds) == int(np.isfinite(loaded.response_matrix).sum())
-    assert drevalpy.split(result, "LPO", n_splits=2)[0].metadata["dataset"] == "FIRST+SECOND"
+    assert len(drevalpy.split(result, "LPO", n_splits=2)) == 2
 
 
 @pytest.mark.parametrize("mode", ["LSO", "LPO"])

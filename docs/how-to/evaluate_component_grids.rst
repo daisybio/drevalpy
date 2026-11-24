@@ -256,7 +256,8 @@ read it without DrEvalPy:
          "fold_id": "3f9a1c5e7b20",
          "randomization": null,
          "robustness_repeat": null,
-         "provenance": "{}"
+         "measure": "LN_IC50",
+         "test_study": null
        },
        "error_type": "KeyError",
        "message": "\"Modality 'methylation' not found. Available: ['gene_expression', 'response']\""

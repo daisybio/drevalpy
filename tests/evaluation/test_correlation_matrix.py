@@ -61,7 +61,7 @@ class TestModelGroupCorrelations:
         assert not np.allclose(pooled.to_numpy(), single.to_numpy(), equal_nan=True)
 
     def test_randomized_runs_and_models_are_excluded(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         mixed = ExperimentResult(
             [
                 make_run_result(model_name="A", fold_index=0),
@@ -77,7 +77,7 @@ class TestModelGroupCorrelations:
         np.testing.assert_allclose(matrix.to_numpy(), model_group_correlations(plain, "drug").to_numpy())
 
     def test_an_all_randomized_experiment_is_empty(self):
-        result = ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
+        result = ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
 
         matrix = model_group_correlations(result, "drug")
 

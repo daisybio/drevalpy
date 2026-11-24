@@ -60,8 +60,8 @@ Randomization tests record how the data were altered
 
 A randomization test scrambles an input view (see :doc:`evaluation_design`). Each
 combination of randomization mode and view gets its own effective seed, derived
-from the randomization seed. The record of what was done is stored in the
-fold's metadata, with the root seed, the effective seed, the type of scrambling and the views
+from the randomization seed. The record of what was done is the ``randomization`` of the randomized dataset
+and of every run on it, with the root seed, the effective seed, the type of scrambling and the views
 involved. If a randomization result looks surprising, you can tell exactly which
 scramble produced it.
 

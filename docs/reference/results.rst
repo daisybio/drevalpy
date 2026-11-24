@@ -72,11 +72,11 @@ JSON list; each entry has the keys ``identity``, ``error_type`` and ``message``.
    * - ``fold_index``, ``fold_id``
      - The fold of the run
    * - ``randomization``
-     - ``[mode, view]`` of the randomized dataset, or ``null``
+     - The randomization test of the randomized dataset, or ``null``; see `Run file`_
    * - ``robustness_repeat``
      - The index of the robustness variant, or ``null`` for an ordinary run
-   * - ``provenance``
-     - Always ``"{}"``: a failed run recorded no provenance
+   * - ``measure``, ``test_study``
+     - The response measure, and the study of the test set (``LStO`` only, else ``null``)
 
 .. list-table::
    :header-rows: 1
@@ -164,19 +164,17 @@ A run file is a compressed ``.npz`` archive.
 
    * - ``_metadata`` key
      - Content
-   * - ``model_name``, ``dataset_name``, ``split_mode``
-     - Names
-   * - ``fold_index``, ``fold_id``
-     - The fold of the split; see :doc:`split_modes`
+   * - ``identity``
+     - What the run is, stored once: ``model_name``, ``dataset_name``, ``split_mode``, ``fold_index`` and
+       ``fold_id`` (the fold of the split, see :doc:`split_modes`), ``randomization``, ``robustness_repeat``,
+       ``measure`` and ``test_study``; described below
    * - ``best_hyperparameters``
      - Every hyperparameter value of the final fit, under qualified keys such as
        ``predictor.elasticNet.alpha``; see :doc:`hyperparameters`
    * - ``metrics``
      - The seven metrics of this run; see :doc:`metrics`
-   * - ``fold_metadata``
-     - The metadata of the fold that the keys above do not hold, described below
-   * - ``randomization``
-     - ``[mode, view]``, or ``null`` for an unrandomized dataset
+   * - ``execution``
+     - How the run was made, described below
    * - ``raw_metrics``, ``raw_per_drug_pearson``
      - Empty and ``null`` until the experiment is normalized: the metrics and the mean
        per-drug Pearson correlation before normalization
@@ -184,30 +182,13 @@ A run file is a compressed ``.npz`` archive.
      - For each tuning trial its ``hyperparameters``, ``metrics`` and ``optimization_metric``,
        or ``null``
 
-``fold_metadata`` holds the metadata of the fold that the keys above do not store: ``n_splits``,
-``validation_ratio`` and ``random_state`` and, where they apply:
+The ``identity`` entries ``randomization`` is ``null`` for an unrandomized dataset and otherwise an object with
+the ``mode`` and the ``view`` of the test, its ``type``, the ``views`` that were replaced, and the ``root_seed`` and
+``effective_seed``. ``robustness_repeat`` is the index of the robustness variant, ``measure`` the response measure
+the run was trained and scored on, such as ``LN_IC50``, and ``test_study`` the study of the test set, for ``LStO``
+only. The curve-quality rule and the split arguments are in the fold file, not repeated in the run file.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Key
-     - Content
-   * - ``quality``
-     - The curve-quality rule the split applied; see :doc:`split_modes`
-   * - ``measure``
-     - The response measure the run was trained and scored on, such as ``LN_IC50``
-   * - ``test_study``
-     - The study of the test set; ``LStO`` only
-   * - ``n_splits``
-     - For ``LStO``, the number of studies
-   * - ``robustness_repeat``
-     - The index of the robustness variant
-   * - ``randomization_provenance``
-     - ``root_seed``, ``effective_seed``, ``type`` and ``views`` of the randomization
-   * - ``execution``
-     - How the run was made: ``config`` (the model configuration), ``scopes``, ``hpo`` and
-       ``seed``
+``execution`` records how the run was made: ``config`` (the model configuration), ``scopes``, ``hpo`` and ``seed``.
 
 In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validation``,
 ``final_training`` and ``test`` to ``null`` or to an object with ``shape``, ``count``,
@@ -228,14 +209,14 @@ reads it and the arrays are those of `Run file`_. The differences are in the con
   ``ground_truth`` is ``NaN`` for a pair without an observed value of the model's response measure. Predictions are in
   the units of the response, because the model inverts its response transformation. A pair the model
   cannot predict, for example because its features are missing, has ``NaN``.
-- ``model_name`` is the model, ``dataset_name`` is the dataset that was predicted, which need not be
+- ``identity.model_name`` is the model, ``identity.dataset_name`` is the dataset that was predicted, which need not be
   the dataset the model was trained on, and ``best_hyperparameters`` are the model's
   hyperparameters.
 - ``metrics`` score the predictions against the observed responses, on the pairs that have both a
   finite prediction and a finite ground truth. For the
   dataset the model was trained on they are in-sample scores.
-- ``split_mode`` and ``fold_id`` are empty, ``fold_index`` is ``0``, ``fold_metadata`` holds only
-  the ``measure`` of the model, and ``trials`` is empty. The file is not a fold of an experiment,
+- ``split_mode`` and ``fold_id`` of the identity are empty, ``fold_index`` is ``0``, its ``measure`` is that of the
+  model, ``execution`` is empty, and ``trials`` is empty. The file is not a fold of an experiment,
   so ``drevalpy aggregate`` and ``drevalpy report``, which expect fold files, should not be given
   it.
 

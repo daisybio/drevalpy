@@ -75,7 +75,7 @@ class TestBuildCdDf:
         assert len(df) == sum(m.n_folds for m in experiment.models)
 
     def test_randomized_runs_are_excluded(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         result = ExperimentResult(
             [
                 make_run_result(model_name="ElasticNet"),
@@ -177,7 +177,7 @@ class TestFigure:
 
     def test_falls_back_to_a_placeholder_when_there_is_no_data(self):
         fig = CriticalDifferencePlot().figure(
-            ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
+            ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
         )
 
         assert fig.axes[0].texts[0].get_text() == "No data available"

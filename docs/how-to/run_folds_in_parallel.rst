@@ -228,7 +228,7 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
                          continue
                      stress_runs.append(drevalpy.run(spec, variant, copy, tuning=None, original=original))
          print(len(stress_runs))
-         print(stress_runs[0].randomization)
+         print(stress_runs[0].identity.randomization_key)
 
       .. code-block:: text
 

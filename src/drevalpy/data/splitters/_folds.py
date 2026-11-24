@@ -179,18 +179,17 @@ def early_stopping_split(
     cut = MODES[mode].cut
     groups = pair_groups(dataset, cut)
     validation = fold.val
-    fold_index = fold.metadata.get("fold_index", 0)
     present = np.unique(groups[validation.mask])
     if len(present) < 2:
-        ratio = fold.metadata.get("validation_ratio", "unknown")
+        ratio = "unknown" if fold.validation_ratio is None else fold.validation_ratio
         raise InvalidInputError(
             f"Early stopping under {mode} needs at least two {MODES[cut].unit} in the validation set, to hold "
-            f"whole ones out, but the validation set of fold {fold_index} has {len(present)} of the dataset's "
+            f"whole ones out, but the validation set of fold {fold.fold_index} has {len(present)} of the dataset's "
             f"{len(np.unique(groups))}. Raise validation_ratio (now {ratio}): "
             "drevalpy.experiment(validation_ratio=...), drevalpy experiment --validation-ratio, or "
             "drevalpy.split(..., validation_ratio=...)."
         )
-    seed = validation.pair_seed if validation.pair_seed is not None else fold.metadata.get("random_state", 0)
+    seed = validation.pair_seed if validation.pair_seed is not None else fold.random_state or 0
     chosen = np.random.default_rng(seed).permutation(present)[: max(1, int(len(present) * fraction))]
     in_stopping = validation.mask & in_groups(groups, chosen)
     stopping = SelectionMask(in_stopping, validation.pair_seed)
@@ -199,6 +198,6 @@ def early_stopping_split(
         {"train": fold.train, "stopping": stopping, "validation": rest, "test": fold.test},
         mode,
         dataset,
-        context=f"early stopping of fold {fold_index}",
+        context=f"early stopping of fold {fold.fold_index}",
     )
     return stopping, rest

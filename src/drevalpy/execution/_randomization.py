@@ -11,6 +11,7 @@ from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.randomization import Randomization
 
 logger = get_logger(__name__)
 
@@ -24,7 +25,9 @@ _MODES: dict[RandomizationMode, tuple[Side, bool]] = {
 }
 
 
-def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) -> dict[tuple[str, str], list[str]]:
+def _planned_tests(
+    model_spec: ModelSpec, modes: Sequence[RandomizationMode]
+) -> dict[tuple[RandomizationMode, str], list[str]]:
     """Return the views each ``(mode, view)`` randomization test replaces.
 
     :param model_spec: Model whose featurizers define the available views.
@@ -32,11 +35,11 @@ def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) ->
     :returns: Views to randomize, by ``(mode, view)``.
     """
     views_of = {side: root.views() for side, root in model_spec.config.featurizers().items()}
-    tests: dict[tuple[str, str], list[str]] = {}
+    tests: dict[tuple[RandomizationMode, str], list[str]] = {}
     for mode in modes:
         side, single = _MODES[mode]
         for view in views_of.get(side, []):
-            tests[(mode.value, view)] = [view] if single else [v for v in views_of[side] if v != view]
+            tests[(mode, view)] = [view] if single else [v for v in views_of[side] if v != view]
     return tests
 
 
@@ -52,10 +55,10 @@ def randomization(
 
     For each randomization test (determined by model views and mode), produces
     a copy of the dataset with the relevant views shuffled. Each returned
-    dataset has its ``randomization`` field set to ``(mode, view)``. A test that
-    would randomize nothing, because the dataset lacks the view or the model has
-    no other view to randomize, is skipped with a warning, so no returned dataset
-    carries a randomization label it did not earn.
+    dataset has its ``randomization`` set to the :class:`~drevalpy.types.randomization.Randomization` of its
+    test, with the seeds it was made with. A test that would randomize nothing, because the dataset lacks the view
+    or the model has no other view to randomize, is skipped with a warning, so no returned dataset carries a
+    randomization it did not earn.
 
     :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
     :param dataset: Original dataset to randomize, or the name or ``.h5mu`` path of one, or several to concatenate.
@@ -69,6 +72,7 @@ def randomization(
     dataset = resolve_dataset(dataset)
     tests = _planned_tests(model_spec, [RandomizationMode(mode) for mode in modes])
 
+    randomization_type = RandomizationType(randomization_type)
     results: list[Dataset] = []
     for (mode, view), views in tests.items():
         if not views:
@@ -76,18 +80,9 @@ def randomization(
             continue
         views = sorted(views)
         test_seed = digest32([seed, randomization_type, mode, view, views])
+        test = Randomization(mode, view, randomization_type, tuple(views), seed, test_seed)
         try:
-            ds = dataset.with_randomized_views(
-                views, randomization_type=randomization_type, random_state=test_seed, randomization=(mode, view)
-            )
+            results.append(dataset.with_randomization(test))
         except KeyError as error:
             logger.warning("Skipping the %s randomization test of '%s': %s", mode, view, error.args[0])
-            continue
-        ds.randomization_provenance = {
-            "root_seed": seed,
-            "effective_seed": test_seed,
-            "type": RandomizationType(randomization_type).value,
-            "views": views,
-        }
-        results.append(ds)
     return results

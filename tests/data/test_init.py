@@ -43,7 +43,7 @@ def test_split_records_its_mode_and_rejects_an_unknown_mode_including_the_old_lc
 ) -> None:
     folds = data.split(synthetic_dataset, "LSO", n_splits=2)
 
-    assert {fold.metadata["split_mode"] for fold in folds} == {"LSO"}
+    assert {fold.split_mode for fold in folds} == {"LSO"}
     for mode in ("LXO", "LCO"):
         with pytest.raises(ValueError, match=f"Unknown split mode '{mode}'"):
             data.split(synthetic_dataset, mode)
@@ -60,7 +60,7 @@ class TestSplitQuality:
         explicit = data.split(low_quality_dataset, "LPO", n_splits=2, quality=data.CurveQuality())
         before = low_quality_dataset.response_matrix.copy()
 
-        assert [f.metadata["fold_id"] for f in implicit] == [f.metadata["fold_id"] for f in explicit]
+        assert [f.fold_id for f in implicit] == [f.fold_id for f in explicit]
         np.testing.assert_array_equal(low_quality_dataset.response_matrix, before)
 
     @pytest.mark.parametrize("mode", ["LPO", "LSO", "LDO", "LTO"])
@@ -115,8 +115,8 @@ class TestSplitQuality:
         folds[0].save(str(tmp_path / "fold.npz"))
         loaded = Fold.load(str(tmp_path / "fold.npz"))
 
-        assert [f.metadata["quality"] for f in folds] == [expected, expected]
-        assert loaded.metadata["quality"] == expected
+        assert [f.quality for f in folds] == [expected, expected]
+        assert loaded.quality == expected
 
     def test_the_splitter_gets_the_unfiltered_dataset_and_the_rule(self, low_quality_dataset: data.Dataset) -> None:
         seen: list[tuple[data.Dataset, data.CurveQuality]] = []
@@ -142,4 +142,4 @@ class TestSplitQuality:
 
         failed = ~data.CurveQuality().mask(low_quality_dataset)
         assert covered_pairs(folds)[failed].any()
-        assert folds[0].metadata["quality"] == data.CurveQuality().to_metadata()
+        assert folds[0].quality == data.CurveQuality().to_metadata()

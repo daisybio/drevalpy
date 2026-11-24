@@ -109,7 +109,8 @@ against a baseline. The fold records how it was made, including the measure it w
 folds = drevalpy.split(dataset, "LSO", n_splits=2, seed=42)
 
 print(len(folds), "folds")
-print({key: folds[0].metadata[key] for key in ("split_mode", "fold_index", "random_state", "measure")})
+fold = folds[0]
+print((fold.split_mode, fold.fold_index, fold.random_state, fold.measure))
 ```
 
 The command writes one file per fold, and every later command that takes a fold reads one of them:
@@ -124,14 +125,14 @@ A stress test changes the data a model sees and keeps everything else, so that t
 score can be put down to the change in data. There are two kinds, and they vary different
 things. A **robustness test** varies the fold. `robustness(fold, n)` returns `n` copies of a fold
 with the same training, validation and test pairs, each with its pairs in another order and its
-`robustness_repeat` in the metadata. The repeat index is part of the run's identity and so of
+`robustness_repeat` set. The repeat index is part of the run's identity and so of
 its derived seed, which changes the model's own randomness and the early-stopping holdout as
 well. `experiment` puts each original fold first in its **fold group**, followed by its copies.
 
 ```{code-cell} ipython3
 copies = drevalpy.robustness(folds[0], 2)
 
-print([copy.metadata["robustness_repeat"] for copy in copies])
+print([copy.robustness_repeat for copy in copies])
 print("same test pairs:", all((copy.test.mask == folds[0].test.mask).all() for copy in copies))
 ```
 
@@ -145,7 +146,7 @@ drevalpy robustness folds/fold_0.npz 2 -o rob    # writes rob/fold_0_repeat_0.np
 
 A **randomization test** varies the dataset. `randomization(model, dataset, modes)` returns one
 copy of the dataset per test, with a view permuted (or replaced, depending on
-`randomization_type`) and `randomization = (mode, view)` set. Which tests exist depends on the
+`randomization_type`) and its `randomization` set: the mode, the view, the type, the replaced views and the seeds. Which tests exist depends on the
 views the model reads, so the datasets are built per model. `NaiveMeanEffectsPredictor` reads no
 view, so it has no randomization test at all. A mode that has nothing to randomize for a model,
 such as `SVCC` with a single sample view, is skipped with a warning.
@@ -155,7 +156,7 @@ such as `SVCC` with a single sample view, is skipped with a warning.
 
 for name in ("ElasticNet", "NaiveMeanEffectsPredictor"):
     randomized = drevalpy.randomization(ModelSpec.from_name(name), dataset, ["SVRC", "SVCC"])
-    print(name, [copy.randomization for copy in randomized])
+    print(name, [copy.randomization.label for copy in randomized])
 ```
 
 The seed of each randomization test is derived from the root `seed`, the randomization type,
@@ -222,7 +223,8 @@ stress_runs = [
 ]
 
 for run in stress_runs:
-    print(run.robustness_repeat, run.randomization, run.best_hyperparameters == original.best_hyperparameters)
+    identity = run.identity
+    print(identity.robustness_repeat, identity.randomization_key, run.best_hyperparameters == original.best_hyperparameters)
 ```
 
 On the command line, `--original` names the file of the original run:
@@ -294,9 +296,9 @@ result = drevalpy.experiment(
 rows = [
     {
         "model": model.model_name,
-        "fold": run.fold_index,
-        "repeat": run.robustness_repeat,
-        "randomization": run.randomization,
+        "fold": run.identity.fold_index,
+        "repeat": run.identity.robustness_repeat,
+        "randomization": run.identity.randomization_key,
         "alpha": run.best_hyperparameters.get("predictor.elasticNet.alpha"),
     }
     for model in result.models
@@ -313,16 +315,16 @@ fold of `ElasticNet`, with the same predictions:
 import numpy as np
 
 experiment_runs = {
-    (run.robustness_repeat, run.randomization): run
+    (run.identity.robustness_repeat, run.identity.randomization_key): run
     for model in result.models
     if model.model_name == "ElasticNet"
     for run in model.select_runs(randomization="all", robustness="all")
-    if run.fold_index == 0
+    if run.identity.fold_index == 0
 }
 print(len(experiment_runs), "runs of fold 0")
 print(
     all(
-        np.array_equal(run.predictions, experiment_runs[(run.robustness_repeat, run.randomization)].predictions)
+        np.array_equal(run.predictions, experiment_runs[(run.identity.robustness_repeat, run.identity.randomization_key)].predictions)
         for run in [original, *stress_runs]
     )
 )

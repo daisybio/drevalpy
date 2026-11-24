@@ -39,7 +39,7 @@ def run(
 
     :param model: Model recipe, or the zoo name or recipe string of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
-        response measure (its ``measure`` metadata) trains and scores on that measure.
+        response measure trains and scores on that measure, whichever the dataset is set to.
     :param fold: The fold to train, tune and test on.
     :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation prototype (any sklearn-compatible
@@ -65,13 +65,9 @@ def run(
     model_spec = resolve_model(model)
     if original is not None:
         model_spec = stress_spec(model_spec, original, fold)
-    ds = resolve_dataset(dataset)
-    fold_measure = fold.metadata.get("measure")
-    if fold_measure is not None and fold_measure != ds.measure:
-        ds = ds.with_measure(fold_measure)
     _, result = fit(
         model_spec,
-        ds,
+        resolve_dataset(dataset),
         fold,
         tuning=tuning,
         seed=seed,

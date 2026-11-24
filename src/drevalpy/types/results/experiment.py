@@ -48,15 +48,15 @@ class ExperimentResult:
         if not run_results:
             raise InvalidInputError("run_results must not be empty")
 
-        dataset_names = {r.dataset_name for r in run_results}
+        dataset_names = {r.identity.dataset_name for r in run_results}
         if len(dataset_names) > 1:
             raise InvalidInputError(f"All RunResults must share the same dataset_name, got: {dataset_names}")
 
-        measures = {r.measure for r in run_results}
+        measures = {r.identity.measure for r in run_results}
         if len(measures) > 1:
             raise InvalidInputError(f"All RunResults must share the same response measure, got: {sorted(measures)}")
 
-        split_modes = {r.split_mode for r in run_results if r.split_mode}
+        split_modes = {r.identity.split_mode for r in run_results if r.identity.split_mode}
         if len(split_modes) > 1:
             raise InvalidInputError(f"All RunResults must share the same split_mode, got: {split_modes}")
 
@@ -70,11 +70,9 @@ class ExperimentResult:
 
         grouped: dict[str, list[RunResult]] = {}
         for r in run_results:
-            grouped.setdefault(r.model_name, []).append(r)
+            grouped.setdefault(r.identity.model_name, []).append(r)
 
-        self.models: list[ModelResult] = [
-            ModelResult(model_name=name, dataset_name=self.dataset_name, runs=runs) for name, runs in grouped.items()
-        ]
+        self.models: list[ModelResult] = [ModelResult(runs) for runs in grouped.values()]
 
     @property
     def model_names(self) -> list[str]:
@@ -84,12 +82,12 @@ class ExperimentResult:
     @property
     def has_randomization(self) -> bool:
         """Whether any run has randomization data."""
-        return any(r.randomization is not None for m in self.models for r in m.runs)
+        return any(r.identity.randomization is not None for m in self.models for r in m.runs)
 
     @property
     def has_robustness(self) -> bool:
         """Whether any run is a robustness repeat."""
-        return any(r.robustness_repeat is not None for m in self.models for r in m.runs)
+        return any(r.identity.robustness_repeat is not None for m in self.models for r in m.runs)
 
     @property
     def n_models(self) -> int:

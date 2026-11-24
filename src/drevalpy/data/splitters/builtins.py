@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -88,9 +89,7 @@ def leave_study_out(
         raise ValueError(f"LStO needs at least two studies, found {len(unique_studies)}.")
 
     folds = group_out_folds(dataset, quality, mode="LStO", validation_ratio=validation_ratio, random_state=random_state)
-    for fold, study in zip(folds, unique_studies, strict=True):
-        fold.metadata.update(n_splits=len(unique_studies), test_study=str(study))
-    return folds
+    return [replace(fold, test_study=str(study)) for fold, study in zip(folds, unique_studies, strict=True)]
 
 
 @register("LTO", description="Leave-Tissue-Out: test folds contain unseen tissue types", validation="LTO")

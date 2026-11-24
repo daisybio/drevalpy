@@ -107,7 +107,7 @@ Map the ``drevalpy`` flags
      - ``drevalpy curation curate --max-workers`` and ``--normalize``. See
        `Fit your own raw data`_.
    * - ``--measure``
-     - ``--measure`` on ``experiment``, ``final-model``, ``run`` and ``split``. The default
+     - ``--measure`` on ``experiment``, ``final-model`` and ``split``; ``run`` trains on the measure of its fold. The default
        is still ``LN_IC50`` (``LN_IC50_curvecurator`` in 1.6); ``--measure pEC50`` trains on
        the measure ``X`` holds. See
        :ref:`how-to/run_experiment:Choose the response measure`.
