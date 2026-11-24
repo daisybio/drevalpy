@@ -8,7 +8,7 @@ from sklearn.preprocessing import StandardScaler
 
 from drevalpy._utils import accelerator
 from drevalpy.components.featurizers import FeatureMismatchError
-from drevalpy.errors import DrEvalError, InvalidInputError
+from drevalpy.errors import DrEvalError, InvalidInputError, NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.drp_model import ModelState, _build_components, validate_fit_scopes
 from drevalpy.registry.predictor import get as get_predictor
@@ -129,7 +129,7 @@ def test_model_starts_untrained_and_predict_rejects_it() -> None:
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
 
     assert model.state is ModelState.UNTRAINED
-    with pytest.raises(RuntimeError, match="not been trained"):
+    with pytest.raises(NotFittedError, match="not been trained"):
         model.predict(dataset, lso_fold().test)
 
 
@@ -210,7 +210,7 @@ def test_entered_training_failure_invalidates_previous_model(monkeypatch, failur
     with pytest.raises(ValueError):
         model.train(dataset, scope)
     assert model.state is ModelState.UNTRAINED
-    with pytest.raises(RuntimeError, match="not been trained"):
+    with pytest.raises(NotFittedError, match="not been trained"):
         model.predict(dataset, lso_fold().test)
 
 
@@ -252,7 +252,7 @@ def test_unfitted_or_empty_model_cannot_be_saved(tmp_path, trained) -> None:
     if trained:
         dataset = synthetic_model_dataset_identity()
         model.train(dataset, SelectionMask(np.zeros((2, 2), dtype=bool)))
-    with pytest.raises(RuntimeError, match="must be trained first"):
+    with pytest.raises(NotFittedError, match="has not been trained"):
         model.save(tmp_path / "model.zip")
 
 

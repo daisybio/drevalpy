@@ -14,6 +14,7 @@ from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import ElasticNetPredictor
 from drevalpy.data._synthetic import synthetic as build_synthetic_dataset
+from drevalpy.errors import NotFittedError
 from drevalpy.models.config import PredictorConfig
 from drevalpy.registry._component import predictor_component_metadata
 from drevalpy.registry.predictor import predictor_registry
@@ -22,6 +23,7 @@ from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
+from tests.components.predictors._helpers import with_stopping
 from tests.components.predictors.literature._helpers import two_by_two_batch
 
 
@@ -105,17 +107,34 @@ def test_builtin_predictor_interfaces_partition() -> None:
     assert observed == EXPECTED
 
 
+@pytest.mark.parametrize("invalid", ["response", "features"])
+def test_unusable_stopping_pairs_leave_no_early_stopping(invalid) -> None:
+    values = np.array([[1.0], [np.nan if invalid == "features" else 2.0]])
+    batch = two_by_two_batch(sample_blocks={"gene_expression": FeatureBlock(values)}, drug_blocks={})
+    stopping = ResponseTable(np.array([np.nan if invalid == "response" else 3.0]), np.array(["cl2"]), np.array(["d1"]))
+    predictor = _RecordingPredictor()
+
+    predictor.fit(with_stopping(batch, stopping))
+
+    assert predictor.fitted_on[0].stopping is None
+
+
+def test_hyperparameters_are_read_as_the_type_of_their_default() -> None:
+    assert _StubPredictor({"alpha": "0.5"})._hyperparameters["alpha"] == 0.5
+    assert isinstance(_StubPredictor({"alpha": 2})._hyperparameters["alpha"], float)
+    assert _StubPredictor({"alpha": None})._hyperparameters["alpha"] is None
+    assert _StubPredictor({"unlisted": "3"})._hyperparameters["unlisted"] == "3"
+
+
 @pytest.mark.parametrize("required", [False, True])
 @pytest.mark.parametrize("invalid", ["missing", "response", "features"])
 def test_stopping_requirement_is_checked_after_pair_filtering(monkeypatch, required, invalid) -> None:
     values = np.array([[1.0], [np.nan if invalid == "features" else 2.0]])
     batch = two_by_two_batch(sample_blocks={"gene_expression": FeatureBlock(values)}, drug_blocks={})
     if invalid != "missing":
-        batch = replace(
+        batch = with_stopping(
             batch,
-            early_stopping=ResponseTable(
-                np.array([np.nan if invalid == "response" else 3.0]), np.array(["cl2"]), np.array(["d1"])
-            ),
+            ResponseTable(np.array([np.nan if invalid == "response" else 3.0]), np.array(["cl2"]), np.array(["d1"])),
         )
     monkeypatch.setattr(_StubPredictor, "requires_early_stopping", required)
     if required:
@@ -180,10 +199,32 @@ def _batch_with_sample_values(
     return two_by_two_batch(sample_blocks={"gene_expression": FeatureBlock(values, block_format)}, drug_blocks={})
 
 
+def _fitted_recorder() -> _RecordingPredictor:
+    predictor = _RecordingPredictor()
+    predictor.fit(_batch_with_sample_values(np.array([[1.0], [2.0]])))
+    return predictor
+
+
+@pytest.mark.slow
+def test_every_registered_predictor_refuses_to_predict_before_fit() -> None:
+    batch = _batch_with_sample_values(np.array([[1.0], [2.0]]))
+
+    for _, cls in predictor_registry.items():
+        with pytest.raises(NotFittedError, match=f"{cls.__name__} must be fitted"):
+            cls().predict(batch)
+
+
+def test_predict_before_fit_raises_not_fitted_error() -> None:
+    batch = _batch_with_sample_values(np.array([[1.0], [2.0]]))
+
+    with pytest.raises(NotFittedError, match="_RecordingPredictor must be fitted before it predicts"):
+        _RecordingPredictor().predict(batch)
+
+
 class TestPairsWithMissingFeatures:
     def test_predict_returns_nan_for_pairs_with_nan_features_and_scores_the_rest(self) -> None:
         batch = _batch_with_sample_values(np.array([[1.0], [np.nan]]))
-        predictor = _RecordingPredictor()
+        predictor = _fitted_recorder()
 
         predictions = predictor.predict(batch)
 
@@ -193,7 +234,7 @@ class TestPairsWithMissingFeatures:
 
     def test_predict_does_not_call_the_model_when_every_pair_is_invalid(self) -> None:
         batch = _batch_with_sample_values(np.full((2, 1), np.nan))
-        predictor = _RecordingPredictor()
+        predictor = _fitted_recorder()
 
         predictions = predictor.predict(batch)
 
@@ -203,7 +244,7 @@ class TestPairsWithMissingFeatures:
 
     def test_predict_passes_a_fully_valid_input_on_unchanged(self) -> None:
         batch = _batch_with_sample_values(np.array([[1.0], [2.0]]))
-        predictor = _RecordingPredictor()
+        predictor = _fitted_recorder()
 
         np.testing.assert_array_equal(predictor.predict(batch), [7.0] * 4)
         assert predictor.predicted_on == [batch]
@@ -213,7 +254,7 @@ class TestPairsWithMissingFeatures:
         values[0], values[1] = np.ones((3, 2)), None
         batch = _batch_with_sample_values(values, FeatureFormat.RAGGED_SEQUENCE)
 
-        predictions = _RecordingPredictor().predict(batch)
+        predictions = _fitted_recorder().predict(batch)
 
         np.testing.assert_array_equal(predictions, [7.0, 7.0, np.nan, np.nan])
 
@@ -236,12 +277,12 @@ class TestPairsWithMissingFeatures:
             sample_blocks={"gene_expression": FeatureBlock(np.array([[1.0], [2.0]]))}, drug_blocks={"shared": shared}
         )
 
-        np.testing.assert_array_equal(_RecordingPredictor().predict(batch), [7.0] * 4)
+        np.testing.assert_array_equal(_fitted_recorder().predict(batch), [7.0] * 4)
 
     def test_an_input_without_a_drug_table_is_checked_on_the_sample_side_only(self) -> None:
         batch = replace(_batch_with_sample_values(np.array([[1.0], [np.nan]])), drug=None)
 
-        np.testing.assert_array_equal(_RecordingPredictor().predict(batch), [7.0, 7.0, np.nan, np.nan])
+        np.testing.assert_array_equal(_fitted_recorder().predict(batch), [7.0, 7.0, np.nan, np.nan])
 
     def test_fit_refuses_an_input_without_any_response(self) -> None:
         batch = _batch_with_sample_values(np.array([[1.0], [2.0]]))

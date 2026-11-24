@@ -8,7 +8,6 @@ import inspect
 import itertools
 import sys
 import types
-from dataclasses import replace
 from typing import ClassVar
 
 import numpy as np
@@ -50,6 +49,7 @@ from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import ModelScope
+from tests.components.predictors._helpers import with_stopping
 from tests.synthetic.variants import predictor_small_hyperparameters
 
 BLOCK = "probe"
@@ -425,7 +425,7 @@ def _predictor_input(cls: type[Predictor], name: str) -> PredictorInput:
         n_drug_features=None if drug_free else _DRUG_FEATURE_WIDTHS.get(name, N_DRUG_FEATURES),
         response_layers=cls.response_layers,
     )
-    return replace(data, early_stopping=data.pairs[::4]) if cls.requires_early_stopping else data
+    return with_stopping(data, data.pairs[::4]) if cls.requires_early_stopping else data
 
 
 def _returns_at_once(check, name: str) -> bool:

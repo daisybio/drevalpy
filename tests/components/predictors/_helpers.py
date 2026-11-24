@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pickle
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -34,6 +35,18 @@ def pickle_round_trip(obj: _T) -> _T:
     return pickle.loads(pickle.dumps(obj))  # noqa: S301 -- pickled one line earlier
 
 
+def with_stopping(batch: PredictorInput, stopping: ResponseTable | None) -> PredictorInput:
+    """Return *batch* with *stopping* as its early-stopping pairs, over the batch's own entity tables.
+
+    :param batch: Input to attach the pairs to.
+    :param stopping: Early-stopping pairs, or ``None`` to attach none.
+    :returns: The input with ``stopping`` set.
+    """
+    if stopping is None:
+        return batch
+    return replace(batch, stopping=PredictorInput(stopping, sample=batch.sample, drug=batch.drug))
+
+
 def neural_batch(*, with_early_stopping: bool = False) -> PredictorInput:
     """Build a dense matrix batch for predictors that train on flattened features.
 
@@ -60,13 +73,13 @@ def neural_batch(*, with_early_stopping: bool = False) -> PredictorInput:
             sample_ids=np.array(["cl1", "cl2"]),
             drug_ids=np.array(["d1", "d2"]),
         )
-    return PredictorInput(
+    batch = PredictorInput(
         response,
         sample=FeaturizerOutput(np.array(["cl1", "cl2"]), {"gene_expression": FeatureBlock(sample_features)}),
         drug=FeaturizerOutput(np.array(["d1", "d2"]), {"fingerprints": FeatureBlock(drug_features)}),
-        early_stopping=early_stopping,
         training_context=TrainingContext(checkpoint_dir=Path(tempfile.mkdtemp())),
     )
+    return with_stopping(batch, early_stopping)
 
 
 def spy_trainer(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:

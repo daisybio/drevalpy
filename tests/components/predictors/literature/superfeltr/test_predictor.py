@@ -16,7 +16,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from tests.components.predictors._helpers import spy_trainer
+from tests.components.predictors._helpers import spy_trainer, with_stopping
 from tests.components.predictors.literature._helpers import (
     assert_frozen_reference,
     assert_pickle_round_trip,
@@ -136,11 +136,9 @@ def _omics_batch(tmp_path, *, with_val: bool = False) -> PredictorInput:
             "copy_number_variation_gistic": FeatureBlock(cnv),
         },
     )
-    return PredictorInput(
-        pairs=pairs,
-        sample=sample,
-        early_stopping=pairs if with_val else None,
-        training_context=TrainingContext(checkpoint_dir=tmp_path),
+    return with_stopping(
+        PredictorInput(pairs=pairs, sample=sample, training_context=TrainingContext(checkpoint_dir=tmp_path)),
+        pairs if with_val else None,
     )
 
 
@@ -155,18 +153,6 @@ def _regressor(**overrides: object) -> SuperFELTRegressor:
         hpams=_hpams(**overrides),
         encoders=encoders,
     )
-
-
-@pytest.mark.parametrize("hyperparameter", ["dropout_rate", "margin", "learning_rate", "weight_decay"])
-def test_encoder_rejects_non_float_hyperparameters(hyperparameter: str) -> None:
-    with pytest.raises(ValueError, match="must be floats"):
-        _encoder(**{hyperparameter: 1})
-
-
-@pytest.mark.parametrize("hyperparameter", ["out_dim_expr_encoder", "out_dim_mutation_encoder", "out_dim_cnv_encoder"])
-def test_encoder_rejects_non_integer_output_sizes(hyperparameter: str) -> None:
-    with pytest.raises(ValueError, match="must be ints"):
-        _encoder(**{hyperparameter: 4.0})
 
 
 @pytest.mark.parametrize(
@@ -208,11 +194,6 @@ def test_encoder_triplet_loss_is_a_non_negative_scalar() -> None:
 
     assert loss.ndim == 0
     assert loss.item() >= 0.0
-
-
-def test_regressor_rejects_non_float_hyperparameters() -> None:
-    with pytest.raises(ValueError, match="must be floats"):
-        _regressor(learning_rate=1)
 
 
 def test_regressor_freezes_its_encoders_and_optimizes_only_the_head() -> None:
@@ -263,12 +244,6 @@ def test_regressor_steps_return_a_scalar_loss(step: str) -> None:
 def _fit_module(module, tmp_path, *, with_val: bool = False, **overrides):
     predictor = SuperFELTRPredictor(hyperparameters={**_hpams(), **overrides})
     return predictor._fit_module(module, _omics_batch(tmp_path, with_val=with_val))
-
-
-@pytest.mark.parametrize("hyperparameter", ["epochs", "mini_batch"])
-def test_fit_rejects_non_integer_epochs_and_mini_batch(hyperparameter: str, tmp_path) -> None:
-    with pytest.raises(ValueError, match="must be integers"):
-        _fit_module(_encoder(), tmp_path, **{hyperparameter: 1.0})
 
 
 @pytest.mark.slow

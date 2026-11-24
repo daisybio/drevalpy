@@ -150,14 +150,12 @@ def test_collate_pads_ragged_atoms_masks_them_and_adds_targets_only_in_training(
     assert "ic50_values" not in predict
 
 
-def test_guards_and_unfitted_state() -> None:
+def test_fit_requires_early_stopping_pairs() -> None:
     predictor = DIPKPredictor()
-    predictions = predictor._predict(_dipk_batch())
-    assert np.isnan(predictions).all()
-    assert len(predictions) == 4
+
+    with pytest.raises(ValueError, match="requires a usable early-stopping holdout"):
+        predictor.fit(_dipk_batch())
     assert predictor.is_fitted() is False
-    with pytest.raises(ValueError, match="early stopping data"):
-        predictor._fit(_dipk_batch())
 
 
 FC_LAYER_DIM = [16, 8, 4, 4, 4, 4]

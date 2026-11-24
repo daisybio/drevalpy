@@ -8,7 +8,7 @@ the startup path of every CLI invocation. See ``tests/test_import_cost_policy.py
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
 
@@ -18,7 +18,7 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import (
     DevicePicklingMixin,
     EarlyStoppingRun,
-    run_epoch,
+    Epoch,
     train_with_early_stopping,
 )
 from drevalpy.registry._component import LiteratureReference
@@ -80,7 +80,6 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
 
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("bpe_smiles"))
-    supports_early_stopping: ClassVar[bool] = True
     requires_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {
@@ -108,15 +107,10 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
     def _build_loaders(self, data: PredictorInput) -> tuple[DataLoader, DataLoader]:
         """Build the training and early-stopping loaders.
 
-        :param data: Training batch with an early-stopping response.
+        :param data: Training batch; ``fit`` guarantees it early-stopping pairs.
         :returns: Tuple of ``(train_loader, val_loader)``.
-        :raises ValueError: If early stopping data is not provided.
         """
-        stopping = data.stopping
-        if stopping is None:
-            msg = "PharmaFormer model requires early stopping data."
-            raise ValueError(msg)
-
+        stopping = cast("PredictorInput", data.stopping)
         gene_entity, drug_entity = declared_blocks(self, data)
         batch_size = self._hyperparameters["batch_size"]
 
@@ -154,9 +148,10 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
                 model_name="PharmaFormer",
                 verbose=True,
             ),
-            train_epoch=lambda: run_epoch(model, train_loader, batch_loss, optimizer),
-            val_epoch=lambda: run_epoch(model, val_loader, batch_loss, None),
-            device=self._device,
+            Epoch(train_loader, batch_loss),
+            Epoch(val_loader, batch_loss),
+            optimizer,
+            self._device,
         )
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
@@ -164,12 +159,7 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If the model has not been trained yet.
         """
-        if self._model is None:
-            msg = "PharmaFormer model not initialized."
-            raise ValueError(msg)
-
         gene_entity, drug_entity = declared_blocks(self, data)
         return predict_pairs(
             self._model,

@@ -8,14 +8,10 @@ import numpy as np
 
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._matrix_means import (
-    additive_effects,
-    block_pair_matrix,
-    pair_align,
-    require_pair_matrix,
-)
+from drevalpy.components.predictors.naive._matrix_means import additive_effects
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
 
@@ -30,19 +26,16 @@ class NaiveMeanEffectsPredictor(Predictor):
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
 
-    _dataset_mean: float | None = None
-    _tissue_effects: np.ndarray | None = None
-    _sample_effects: np.ndarray | None = None
-    _drug_effects: np.ndarray | None = None
+    _dataset_mean: float = 0.0
+    _tissue_effects: np.ndarray = np.empty(0)
+    _sample_effects: np.ndarray = np.empty(0)
+    _drug_effects: np.ndarray = np.empty(0)
 
     def _cell_and_tissue(self, data: PredictorInput) -> tuple[np.ndarray, np.ndarray]:
         """Return pair-aligned sample identity and tissue matrices; the tissue matrix has no columns if absent."""
-        if "oneHot" in data.sample.blocks:
-            cell = block_pair_matrix(data, "oneHot")
-        else:
-            cell = require_pair_matrix(data, side="sample")
+        cell = data.pair_matrix(Side.SAMPLE, "oneHot" if "oneHot" in data.sample.blocks else None)
         if "tissue" in data.sample.blocks:
-            tissue = pair_align(data.sample.blocks["tissue"].values, data.sample_pair_idx)
+            tissue = data.pair_matrix(Side.SAMPLE, "tissue")
         else:
             tissue = np.empty((len(data), 0), dtype=np.float64)
         return np.asarray(cell, dtype=np.float64), np.asarray(tissue, dtype=np.float64)
@@ -55,7 +48,7 @@ class NaiveMeanEffectsPredictor(Predictor):
         """
         y = data.response
         cell, tissue = self._cell_and_tissue(data)
-        drugs = np.asarray(require_pair_matrix(data, side="drug"), dtype=np.float64)
+        drugs = np.asarray(data.pair_matrix(Side.DRUG), dtype=np.float64)
         self._dataset_mean = float(np.mean(y))
         if tissue.shape[1] > 0:
             self._tissue_effects = additive_effects(tissue, y, baseline=self._dataset_mean)
@@ -71,18 +64,9 @@ class NaiveMeanEffectsPredictor(Predictor):
 
         :param data: Pairs to score.
         :returns: Dataset mean plus the tissue, sample and drug effects of each pair.
-        :raises RuntimeError: If the predictor has not been fitted.
         """
-        if (
-            self._dataset_mean is None
-            or self._tissue_effects is None
-            or self._sample_effects is None
-            or self._drug_effects is None
-        ):
-            msg = "Call fit before predict"
-            raise RuntimeError(msg)
         cell, tissue = self._cell_and_tissue(data)
-        drugs = np.asarray(require_pair_matrix(data, side="drug"), dtype=np.float64)
+        drugs = np.asarray(data.pair_matrix(Side.DRUG), dtype=np.float64)
         preds = np.full(len(data), self._dataset_mean, dtype=np.float64)
         if cell.shape[1] > 0:
             preds = preds + cell @ self._sample_effects

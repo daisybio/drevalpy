@@ -8,7 +8,7 @@
   missing-input policy rejects;
 * ``response_transformation/``: the optional response transformation;
 * ``_archive.py``: the versioned single-ZIP checkpoint;
-* ``drevalpy/experiment/_tracking.py``: Weights & Biases tracking, outside ``DRPModel``.
+* ``drevalpy/execution/_tracking.py``: Weights & Biases tracking, outside ``DRPModel``.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from upath import UPath
 from drevalpy._utils.accelerator import ensure_available
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.components.featurizers.featurizer import CONCAT
+from drevalpy.errors import NotFittedError
 from drevalpy.models._feature_preparation import prepare_features, unique_entity_ids, usable_pairs
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.hyperparameters import PREDICTOR_SLOT, component_values
@@ -173,11 +174,27 @@ class DRPModel:
         """The response measure the model was trained on, such as ``LN_IC50``; ``None`` before training."""
         return self._measure
 
-    def _reset(self) -> None:
+    def _reset(self) -> Predictor:
+        """Discard everything fitted and build fresh components.
+
+        :returns: The new, unfitted predictor.
+        """
         self.state = ModelState.UNTRAINED
         self._measure = None
         self._fitted_response_transformation = None
-        self._sample_featurizer, self._drug_featurizer, self._predictor = _build_components(self.spec)
+        self._sample_featurizer, self._drug_featurizer, predictor = _build_components(self.spec)
+        self._predictor = predictor
+        return predictor
+
+    def _fitted_predictor(self) -> Predictor:
+        """Return the predictor of a model that trained or loaded.
+
+        :returns: The fitted predictor.
+        :raises NotFittedError: If the model has not been trained or loaded, or its training data was empty.
+        """
+        if not self.is_fitted() or self._predictor is None:
+            raise NotFittedError(f"Model {self.name!r} has not been trained; call train() or load() first")
+        return self._predictor
 
     def train(
         self,
@@ -202,7 +219,7 @@ class DRPModel:
         """
         check_n_jobs(n_jobs)
         ensure_available(self.spec.accelerator, self.name)
-        self._reset()
+        predictor = self._reset()
         directory = (
             tempfile.TemporaryDirectory(prefix="drevalpy-checkpoints-")
             if model_checkpoint_dir is None
@@ -210,11 +227,12 @@ class DRPModel:
         )
         with directory as checkpoint_dir:
             context = TrainingContext(checkpoint_dir=UPath(checkpoint_dir), n_jobs=n_jobs)
-            self._fit(dataset, scope, early_stopping_scope, training_context=context)
+            self._fit(predictor, dataset, scope, early_stopping_scope, training_context=context)
         self._measure = dataset.measure
 
     def _fit(
         self,
+        predictor: Predictor,
         dataset: Dataset,
         scope: SelectionMask,
         early_stopping_scope: SelectionMask | None,
@@ -222,7 +240,6 @@ class DRPModel:
         training_context: TrainingContext,
     ) -> None:
         validate_fit_scopes(dataset, scope, early_stopping_scope)
-        predictor = self._require_predictor()
         layers = predictor.response_layers
         raw = ResponseTable.from_dataset(dataset, scope, observed_only=True, layers=layers)
         if len(raw) == 0:
@@ -261,11 +278,6 @@ class DRPModel:
             return
         predictor.fit(data)
         self.state = ModelState.FITTED
-
-    def _require_predictor(self) -> Predictor:
-        if self._predictor is None:
-            raise RuntimeError("Model has not been trained; call train() or load() before predict()")
-        return self._predictor
 
     def _transform_responses(self, dataset: Dataset, response: ResponseTable) -> ResponseTable:
         """Apply the fitted response transformation to *response*, leaving layers untouched."""
@@ -313,11 +325,12 @@ class DRPModel:
                 )
             )
         sample, drug = results
+        drug = drug if self._drug_featurizer is not None else None
         return PredictorInput(
             response,
             sample=sample,
-            drug=drug if self._drug_featurizer is not None else None,
-            early_stopping=early_stopping,
+            drug=drug,
+            stopping=None if early_stopping is None else PredictorInput(early_stopping, sample=sample, drug=drug),
             training_context=training_context or TrainingContext(),
         )
 
@@ -325,20 +338,18 @@ class DRPModel:
         """Predict original-unit responses in scope order, preserving missing positions.
 
         Pairs with missing features get NaN predictions. A model that requires an accelerator raises
-        ``DrEvalError`` when torch finds none.
+        ``DrEvalError`` when torch finds none, and one that has not been trained or loaded raises
+        :class:`~drevalpy.errors.NotFittedError`.
 
         :param dataset: Response matrix and raw features.
         :param scope: Requested response positions, including unobserved responses.
         :returns: One prediction or NaN per position.
-        :raises RuntimeError: If the model has not been trained or loaded.
         :raises ValueError: If the predictor returns anything but one value per pair.
         """
         ensure_available(self.spec.accelerator, self.name)
         if self.state == ModelState.EMPTY:
             return np.full(len(scope), np.nan)
-        if not self.is_fitted():
-            raise RuntimeError("Model has not been trained; call train() or load() before predict()")
-        predictor = self._require_predictor()
+        predictor = self._fitted_predictor()
         validate_fit_scopes(dataset, scope, None)
         response = ResponseTable.from_dataset(dataset, scope)
         sample_input, drug_input = self._feature_sources(dataset)
@@ -360,20 +371,20 @@ class DRPModel:
     def save(self, path: str | UPath) -> None:
         """Save the spec and the fitted components as one versioned archive.
 
+        A model that has not been trained or loaded raises :class:`~drevalpy.errors.NotFittedError`.
+
         :param path: Checkpoint path; .zip is appended when needed.
-        :raises RuntimeError: If the model is not fitted.
         """
         from drevalpy.models._archive import save_archive
 
-        if not self.is_fitted():
-            raise RuntimeError(f"Cannot save model {self.name!r}: it must be trained first")
+        predictor = self._fitted_predictor()
         save_archive(
             path,
             self.spec.dump(),
             {
                 "sample_featurizer": self._sample_featurizer,
                 "drug_featurizer": self._drug_featurizer,
-                "predictor": self._predictor,
+                "predictor": predictor,
                 "response_transformation": self._response_transformation,
                 "fitted_response_transformation": self._fitted_response_transformation,
             },

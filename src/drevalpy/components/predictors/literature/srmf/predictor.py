@@ -47,7 +47,6 @@ class SRMFPredictor(Predictor):
 
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
-    supports_early_stopping: ClassVar[bool] = False
 
     fixed_hyperparameters = {
         "K": 45,
@@ -188,9 +187,9 @@ class SRMFPredictor(Predictor):
         :returns: Best drug and sample latent factors.
         """
         hp = self._hyperparameters
-        k = int(hp["K"])
-        lambda_l, lambda_d, lambda_c = float(hp["lambda_l"]), float(hp["lambda_d"]), float(hp["lambda_c"])
-        rng = np.random.default_rng(int(hp["seed"]))
+        k = hp["K"]
+        lambda_l, lambda_d, lambda_c = hp["lambda_l"], hp["lambda_d"], hp["lambda_c"]
+        rng = np.random.default_rng(hp["seed"])
         m, n = w.shape
         u0 = np.sqrt(1 / k) * rng.standard_normal(size=(m, k))
         v0 = np.sqrt(1 / k) * rng.standard_normal(size=(n, k))
@@ -201,7 +200,7 @@ class SRMFPredictor(Predictor):
         best_loss = last_loss
         wr = w * int_mat
 
-        for _ in range(int(hp["max_iter"])):
+        for _ in range(hp["max_iter"]):
             u = self._alg_update(u0, v0, w, wr, drug_mat, lambda_l, lambda_d)
             v = self._alg_update(v0, u, w.T, wr.T, cell_mat, lambda_l, lambda_c)
             curr_loss = self._compute_loss(u, v, w, int_mat, drug_mat, cell_mat)
@@ -240,9 +239,9 @@ class SRMFPredictor(Predictor):
         """
         loss = np.sum((w * (int_mat - np.dot(u, v.T))) ** 2)
         hp = self._hyperparameters
-        loss += float(hp["lambda_l"]) * (np.sum(u**2) + np.sum(v**2))
-        loss += float(hp["lambda_d"]) * np.sum((drug_mat - np.dot(u, u.T)) ** 2)
-        loss += float(hp["lambda_c"]) * np.sum((cell_mat - np.dot(v, v.T)) ** 2)
+        loss += hp["lambda_l"] * (np.sum(u**2) + np.sum(v**2))
+        loss += hp["lambda_d"] * np.sum((drug_mat - np.dot(u, u.T)) ** 2)
+        loss += hp["lambda_c"] * np.sum((cell_mat - np.dot(v, v.T)) ** 2)
         return loss
 
     @staticmethod

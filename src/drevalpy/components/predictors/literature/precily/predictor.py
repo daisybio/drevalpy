@@ -60,7 +60,6 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("pathways"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("smilesvec"))
-    supports_early_stopping: ClassVar[bool] = False
 
     fixed_hyperparameters = {
         "learning_rate": 1.0e-3,
@@ -126,12 +125,7 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If the model has not been trained yet.
         """
-        if self._model is None:
-            msg = "Precily model not initialized."
-            raise ValueError(msg)
-
         pathway_entity, drug_entity = declared_blocks(self, data)
         return predict_pairs(
             self._model,

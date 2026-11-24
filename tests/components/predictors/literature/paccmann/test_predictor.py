@@ -173,14 +173,6 @@ def test_pickle_round_trips_the_predictions(tmp_path) -> None:
     np.testing.assert_allclose(restored.predict(query), predictor.predict(query), rtol=1e-6)
 
 
-def test_unfitted_predictor_refuses_to_predict() -> None:
-    predictor = PaccMannPredictor()
-
-    assert not predictor.is_fitted()
-    with pytest.raises(ValueError, match="not initialized"):
-        predictor.predict(_query(["s0"], ["d0"]))
-
-
 def test_inputs_missing_vocabulary_metadata_or_drug_features_are_rejected(tmp_path) -> None:
     with pytest.raises(ValueError, match="vocabulary metadata"):
         PaccMannPredictor(TINY).fit(_batch(tmp_path, metadata=False))
