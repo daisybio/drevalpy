@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -47,6 +48,48 @@ def tracking_run(
         wandb.finish(exit_code=1)
         raise
     wandb.finish()
+
+
+@dataclass(frozen=True)
+class Tracking:
+    """The W&B project of one fit and what each of its runs records: the trials, then the final fit.
+
+    ``Tracking()`` is the switched-off state: its runs do nothing and import nothing.
+    """
+
+    #: W&B project to log to; ``None`` disables tracking.
+    project: str | None = None
+    #: Prefix of every run name, such as ``"MyModel_split0"``.
+    name: str = ""
+    #: Tags of every run; each run adds its own kind (``"trial"`` or ``"final"``).
+    tags: tuple[str, ...] = ()
+    #: Settings recorded in every run's config, beneath the run's hyperparameters.
+    config: Mapping[str, Any] = field(default_factory=dict)
+
+    def trial(self, number: int, hyperparameters: Mapping[str, Any]) -> AbstractContextManager[None]:
+        """Open the W&B run of one tuning trial.
+
+        :param number: Optuna trial number.
+        :param hyperparameters: The values the trial draws.
+        :returns: A context manager for :func:`tracking_run`.
+        """
+        return self._run(f"trial{number}", "trial", hyperparameters)
+
+    def final(self, hyperparameters: Mapping[str, Any]) -> AbstractContextManager[None]:
+        """Open the W&B run of the final fit.
+
+        :param hyperparameters: The chosen values.
+        :returns: A context manager for :func:`tracking_run`.
+        """
+        return self._run("final", "final", hyperparameters)
+
+    def _run(self, suffix: str, kind: str, hyperparameters: Mapping[str, Any]) -> AbstractContextManager[None]:
+        return tracking_run(
+            self.project,
+            name=f"{self.name}_{suffix}",
+            config={**self.config, **hyperparameters},
+            tags=[*self.tags, kind],
+        )
 
 
 def require_tracking(project: str | None) -> None:

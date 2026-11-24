@@ -38,7 +38,6 @@ class _StubModel(DRPModel):
         super().__init__(
             spec, hyperparameters, check_values=check_values, response_transformation=response_transformation
         )
-        self.received_hyperparameters = hyperparameters
         self.train_calls = []
         self.predict_calls = []
         type(self).instances.append(self)
@@ -94,7 +93,7 @@ def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def fake_tune(spec, dataset, fold, **kwargs: Any):
         seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
-        return {"predictor.elasticNet.alpha": 0.2}, []
+        return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
 
     monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
     return seen
@@ -190,7 +189,6 @@ class TestTraining:
         model = stub_model.instances[0]
         np.testing.assert_array_equal(model.train_calls[0]["scope"].mask, folds[0].train_val.mask)
         np.testing.assert_array_equal(model.predict_calls[0].mask, folds[0].test.mask)
-        assert model.received_hyperparameters == dict(stub_model.recipe.hyperparameters)
         assert model.hyperparameters == dict(stub_model.recipe.hyperparameters)
         assert model.train_calls[0]["model_checkpoint_dir"]
 
@@ -291,7 +289,7 @@ class TestHyperparameterTuning:
 
         def fake_tune(spec, dataset, fold, **kwargs: Any):
             seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
-            return {"predictor.elasticNet.alpha": 0.1}, trials
+            return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.1}), trials
 
         monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
 
@@ -303,7 +301,7 @@ class TestHyperparameterTuning:
         )
 
         assert result.trials == trials
-        assert result.best_hyperparameters == {"predictor.elasticNet.alpha": 0.1}
+        assert result.best_hyperparameters["predictor.elasticNet.alpha"] == 0.1
         assert seen["spec"] is stub_model.recipe
         assert seen["dataset"] is synthetic_dataset
         assert seen["fold"].stopping is None
@@ -369,7 +367,7 @@ def test_final_fit_excludes_stopping_holdout_and_transforms_training_only(
 
     def tune(spec, dataset, fold, **kwargs):
         seen.append({**kwargs, "fold": fold})
-        return dict(stub_model.recipe.hyperparameters), []
+        return spec, []
 
     monkeypatch.setattr(FIT_MODULE, "hpam_tune", tune)
     run(
@@ -457,7 +455,7 @@ class TestSeeding:
 
         def fake_tune(spec, dataset, fold, **kwargs: Any):
             sampler_states.append(kwargs["tuning"].sampler_seed(kwargs["seed"]))
-            return {"predictor.elasticNet.alpha": 0.2}, []
+            return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
 
         monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
 
@@ -517,6 +515,7 @@ class TestWandbTracking:
         assert final.summary == {f"test_{key}": value for key, value in result.metrics.items()}
         assert all(run.finished and run.exit_code is None for run in fake_wandb.runs)
         assert fake_wandb.runs[0].config["fold_index"] == 1
+        assert [run.tags for run in fake_wandb.runs[:2]] == [["ElasticNet", "LSO", synthetic_dataset.name, "trial"]] * 2
 
     @pytest.mark.parametrize("project", ["p", None])
     def test_without_tuning_only_the_final_run_exists_and_without_a_project_nothing_is_tracked(
@@ -573,13 +572,13 @@ class TestStressTestRuns:
         self, synthetic_dataset, folds, stub_model, tuner, original
     ) -> None:
         copy = robustness(folds[0], 1)[0]
-        assert original.best_hyperparameters == self.ORIGINAL_ALPHA
+        assert original.best_hyperparameters.items() >= self.ORIGINAL_ALPHA.items()
 
         result = run(stub_model.recipe, synthetic_dataset, copy, original=original, tuning=None)
 
         assert tuner["tuning"] is None
-        assert stub_model.instances[-1].received_hyperparameters == self.ORIGINAL_ALPHA
-        assert result.best_hyperparameters == self.ORIGINAL_ALPHA
+        assert stub_model.instances[-1].hyperparameters == original.best_hyperparameters
+        assert result.best_hyperparameters == original.best_hyperparameters
         assert result.trials is None
         assert result.robustness_repeat == 0
 

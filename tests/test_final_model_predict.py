@@ -45,9 +45,9 @@ def recorded_fits(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     seen: dict[str, Any] = {}
 
-    def fake_tune(spec, dataset, fold, **kwargs: Any) -> tuple[dict[str, Any], list]:
+    def fake_tune(spec, dataset, fold, **kwargs: Any) -> tuple[ModelSpec, list]:
         seen.update(kwargs, spec=spec, fold=fold)
-        return {"alpha": 0.5}, []
+        return spec.with_hyperparameters({"alpha": 0.5}), []
 
     monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
     return seen
