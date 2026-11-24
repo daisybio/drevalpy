@@ -12,7 +12,6 @@ from drevalpy.types.results.model import ModelResult
 from drevalpy.visualization.base import save_png
 from drevalpy.visualization.plots.regression_scatter import (
     RegressionScatterPlot,
-    _pearson,
     _pooled_predictions,
 )
 from tests.synthetic import DEFAULT_DATASET_NAME, make_model_result, make_run_result
@@ -73,21 +72,6 @@ class TestPooledPredictions:
         assert _pooled_predictions(_model_result(runs[1:]))[0].size == 0
 
 
-class TestPearson:
-    def test_perfect_and_inverted_relationships(self):
-        x = np.array([1.0, 2.0, 3.0, 4.0])
-
-        assert _pearson(x, 2 * x) == pytest.approx(1.0)
-        assert _pearson(x, -x) == pytest.approx(-1.0)
-
-    @pytest.mark.parametrize(
-        "x, y",
-        [([1.0], [2.0]), ([], []), ([1.0, 1.0, 1.0], [1.0, 2.0, 3.0]), ([1.0, 2.0, 3.0], [1.0, 1.0, 1.0])],
-    )
-    def test_undefined_cases_are_nan(self, x, y):
-        assert np.isnan(_pearson(np.array(x), np.array(y)))
-
-
 class TestFigure:
     def test_draws_hexbin_identity_line_colorbar_and_labels(self, figure, model_result):
         ax = figure.axes[0]
@@ -102,6 +86,17 @@ class TestFigure:
         assert f"n = {N_FOLDS * N_PAIRS:,}" in text
         assert "Pearson =" in text
         assert "R²" in text
+
+    def test_the_annotation_scores_the_pooled_pairs_and_is_nan_where_undefined(self, model_result):
+        truth, prediction = _pooled_predictions(model_result)
+        annotation = RegressionScatterPlot().figure(model_result).axes[0].texts[0].get_text()
+
+        assert f"Pearson = {np.corrcoef(truth, prediction)[0, 1]:.3f}" in annotation
+
+        constant = make_run_result(n_pairs=6)
+        constant.ground_truth[:] = 1.0
+        text = RegressionScatterPlot().figure(_model_result([constant])).axes[0].texts[0].get_text()
+        assert "Pearson = nan" in text
 
     def test_no_data_falls_back_to_a_placeholder(self):
         fig = RegressionScatterPlot().figure(
