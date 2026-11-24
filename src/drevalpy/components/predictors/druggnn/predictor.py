@@ -84,7 +84,7 @@ class DrugGNNPredictor(Predictor):
         drug_graphs = data.drug.blocks["drug_graph"].values
 
         self._model = self._build_model(sample_matrix, drug_graphs)
-        train_loader = self._graph_loader(data, batch_size=int(self._hyperparameters["batch_size"]), shuffle=True)
+        train_loader = self._graph_loader(data, batch_size=self._hyperparameters["batch_size"], shuffle=True)
         val_loader = self._build_val_loader(data)
         self._run_training(train_loader, val_loader)
 
@@ -100,9 +100,9 @@ class DrugGNNPredictor(Predictor):
         return DrugGNNModule(
             num_node_features=int(drug_graphs[0].num_node_features),
             num_cell_features=int(sample_matrix.shape[1]),
-            hidden_dim=int(self._hyperparameters["hidden_dim"]),
-            dropout=float(self._hyperparameters["dropout"]),
-            learning_rate=float(self._hyperparameters["learning_rate"]),
+            hidden_dim=self._hyperparameters["hidden_dim"],
+            dropout=self._hyperparameters["dropout"],
+            learning_rate=self._hyperparameters["learning_rate"],
         )
 
     def _run_training(self, train_loader: DataLoader, val_loader: DataLoader | None) -> None:
@@ -117,10 +117,10 @@ class DrugGNNPredictor(Predictor):
                 train_loader,
                 val_loader,
                 LightningRun(
-                    max_epochs=int(self._hyperparameters["epochs"]),
+                    max_epochs=self._hyperparameters["epochs"],
                     checkpoint_dir=directory,
                     precision=self._hyperparameters["precision"],
-                    log_every_n_steps=int(self._hyperparameters["log_every_n_steps"]),
+                    log_every_n_steps=self._hyperparameters["log_every_n_steps"],
                     logger=False,
                     enable_progress_bar=True,
                     checkpoint=val_loader is not None,
@@ -169,9 +169,9 @@ class DrugGNNPredictor(Predictor):
         :returns: Validation DataLoader or None if no early-stopping data.
         """
         stopping = data.stopping
-        if stopping is None or len(stopping) == 0:
-            return None
-        return self._graph_loader(stopping, batch_size=int(self._hyperparameters["batch_size"]))
+        return (
+            None if stopping is None else self._graph_loader(stopping, batch_size=self._hyperparameters["batch_size"])
+        )
 
     # ------------------------------------------------------------------
     # Predict
@@ -182,17 +182,14 @@ class DrugGNNPredictor(Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises RuntimeError: If the model has not been trained yet.
         """
         import pytorch_lightning as pl
         import torch
 
-        if self._model is None:
-            raise RuntimeError("Model has not been trained yet.")
         if len(data) == 0:
             return np.array([])
 
-        predict_loader = self._graph_loader(data, batch_size=int(self._hyperparameters["batch_size"]))
+        predict_loader = self._graph_loader(data, batch_size=self._hyperparameters["batch_size"])
 
         trainer = pl.Trainer(
             accelerator=lightning_accelerator(), devices="auto", enable_progress_bar=False, logger=False

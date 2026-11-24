@@ -11,7 +11,9 @@ from drevalpy.components.predictors.naive.effects import NaiveMeanEffectsPredict
 from drevalpy.components.predictors.naive.entity_mean import NaiveDrugMeanPredictor, NaiveSampleMeanPredictor
 from drevalpy.components.predictors.naive.mean import NaiveMeanPredictor
 from drevalpy.components.predictors.naive.tissue import NaiveTissueDrugMeanPredictor, NaiveTissueMeanPredictor
+from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.types.data.feature_source import Side
 from tests.components.predictors._helpers import pickle_round_trip
 from tests.components.predictors.naive._helpers import naive_batch, one_hot
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset_identity
@@ -27,7 +29,7 @@ class _SampleSide(SingleEntityNaivePredictor):
 
 
 class _DrugSide(SingleEntityNaivePredictor):
-    _feature_side = "drug"
+    _feature_side = Side.DRUG
 
 
 def _entity_batch(side: str, idx: list[int], response: list[float] | None = None, features=FEATURES):
@@ -59,13 +61,13 @@ def test_predicts_the_dataset_mean_for_any_batch_and_round_trips_through_pickle(
 def test_fitting_without_a_response_and_predicting_before_fit_are_rejected(predictor_class) -> None:
     with pytest.raises(ValueError, match="require response values during fit"):
         predictor_class().fit(naive_batch(n_pairs=2))
-    with pytest.raises(RuntimeError, match="Call fit before predict"):
-        predictor_class()._predict(naive_batch(n_pairs=2))
+    with pytest.raises(NotFittedError, match="must be fitted before it predicts"):
+        predictor_class().predict(naive_batch(n_pairs=2))
 
 
 def test_single_entity_base_reads_named_blocks_and_defaults_to_the_sample_side() -> None:
     assert SingleEntityNaivePredictor.sample_inputs == SingleEntityNaivePredictor.drug_inputs == Inputs.blocks()
-    assert SingleEntityNaivePredictor._feature_side == "sample"
+    assert SingleEntityNaivePredictor._feature_side == Side.SAMPLE
 
 
 @pytest.mark.parametrize(("cls", "side"), [(_SampleSide, "sample"), (_DrugSide, "drug")])
@@ -85,7 +87,7 @@ def test_single_entity_fit_and_predict_guards() -> None:
 
     with pytest.raises(ValueError, match="require response values during fit"):
         predictor.fit(naive_batch(n_pairs=2))
-    with pytest.raises(RuntimeError, match="Call fit before predict"):
+    with pytest.raises(NotFittedError, match="must be fitted before it predicts"):
         predictor.predict(naive_batch(n_pairs=2))
 
 

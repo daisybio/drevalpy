@@ -20,14 +20,9 @@ from drevalpy.plugin import (
 class ToyMeanPredictor(FeatureFreePredictor):
     """The simplest possible baseline."""
 
-    def __init__(self, hyperparameters: dict[str, object] | None = None) -> None:
-        """Create an untrained predictor.
-
-        :param hyperparameters: Values merged onto the defaults of the space. This
-            predictor has none, but the signature is part of the interface.
-        """
-        super().__init__(hyperparameters)
-        self._mean: float | None = None
+    #: Set by ``_fit``. ``predict`` raises ``NotFittedError`` before ``fit``, so ``_predict``
+    #: never runs without it.
+    _mean: float
 
     def _fit(self, data: PredictorInput) -> None:
         """Store the mean response.
@@ -39,7 +34,4 @@ class ToyMeanPredictor(FeatureFreePredictor):
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
         """Return the stored mean once per pair."""
-        if self._mean is None:
-            msg = "ToyMeanPredictor must be fitted before predicting"
-            raise RuntimeError(msg)
         return np.full(len(data), self._mean, dtype=np.float64)

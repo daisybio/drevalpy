@@ -13,7 +13,7 @@ import joblib
 import pytest
 from upath import UPath
 
-from drevalpy.errors import DrEvalError
+from drevalpy.errors import DrEvalError, NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models._archive import (
     FORMAT_NAME,
@@ -101,7 +101,7 @@ class TestSaveModel:
     def test_rejects_an_untrained_model(self, tmp_path) -> None:
         model = DRPModel(small_data_spec("ElasticNet"), {"alpha": 0.1, "l1_ratio": 0.5})
 
-        with pytest.raises(RuntimeError, match="must be trained first"):
+        with pytest.raises(NotFittedError, match="has not been trained"):
             save_model(model, str(UPath(tmp_path) / "elastic_net"))
 
 

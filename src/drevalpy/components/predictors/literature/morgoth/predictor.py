@@ -11,10 +11,11 @@ from typing import Any, ClassVar
 
 import numpy as np
 
-from drevalpy.components.predictors.single_drug_sklearn import SingleDrugSklearnPredictor, _sample_matrix
+from drevalpy.components.predictors.single_drug_sklearn import SingleDrugSklearnPredictor
 from drevalpy.log import get_logger
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
 logger = get_logger(__name__)
@@ -78,7 +79,7 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
         from drevalpy.components.predictors.literature.morgoth._forest import MorgothRegressor
 
         forest = MorgothRegressor(**{name: self._hyperparameters[name] for name in _FOREST_PARAMETERS})
-        return Pipeline([("mrmr", MRMRSelector(k=int(self._hyperparameters["mrmr_k"]))), ("morgoth", forest)])
+        return Pipeline([("mrmr", MRMRSelector(k=self._hyperparameters["mrmr_k"])), ("morgoth", forest)])
 
     def _fit(self, data: PredictorInput) -> None:
         """Warn once when the dataset has no ``regulation`` layer, then fit one forest per drug.
@@ -104,7 +105,7 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
         if not keep.any():
             return None
         estimator = self._make_estimator()
-        estimator.fit(_sample_matrix(data)[keep], data.response[keep], morgoth__y_class=y_class)
+        estimator.fit(data.pair_matrix(Side.SAMPLE)[keep], data.response[keep], morgoth__y_class=y_class)
         return estimator
 
     @classmethod

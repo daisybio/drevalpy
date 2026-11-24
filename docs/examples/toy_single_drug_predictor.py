@@ -16,14 +16,10 @@ from sklearn.linear_model import Ridge
 from drevalpy.plugin import (
     Inputs,
     PredictorInput,
+    Side,
     SingleDrugPredictor,
     register_predictor,
 )
-
-
-def _sample_matrix(data: PredictorInput) -> np.ndarray:
-    """Expand the sample features, one row per sample, to one row per pair."""
-    return data.sample.matrix[data.sample_pair_idx]
 
 
 @register_predictor("toySingleDrugRidge", description="One ridge regression per drug on dense sample features.")
@@ -45,10 +41,10 @@ class ToySingleDrugRidgePredictor(SingleDrugPredictor):
         """
         if len(data) < 2:
             return None
-        model = Ridge(alpha=float(self._hyperparameters["alpha"]))
-        model.fit(_sample_matrix(data), data.response)
+        model = Ridge(alpha=self._hyperparameters["alpha"])
+        model.fit(data.pair_matrix(Side.SAMPLE), data.response)
         return model
 
     def _predict_drug(self, drug_id: str, model: Ridge, data: PredictorInput) -> np.ndarray:
         """Score the pairs of one drug with the model ``_fit_drug`` returned for it."""
-        return model.predict(_sample_matrix(data))
+        return model.predict(data.pair_matrix(Side.SAMPLE))

@@ -102,13 +102,13 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
             self._input_dims[0],
             self._input_dims[1],
             n_drugs,
-            hidden_dim=int(hp["hidden_dim"]),
-            emb_dim=int(hp["emb_dim"]),
-            n_layers=int(hp["n_layers"]),
-            dropout=float(hp["dropout"]),
-            use_drug_id_embedding=bool(hp["use_drug_id_embedding"]),
-            use_mlp_head=bool(hp["use_mlp_head"]),
-            mlp_hidden=int(hp["mlp_hidden"]),
+            hidden_dim=hp["hidden_dim"],
+            emb_dim=hp["emb_dim"],
+            n_layers=hp["n_layers"],
+            dropout=hp["dropout"],
+            use_drug_id_embedding=hp["use_drug_id_embedding"],
+            use_mlp_head=hp["use_mlp_head"],
+            mlp_hidden=hp["mlp_hidden"],
         ).to(self._device)
 
     def _pairs(self, sample_idx: np.ndarray, drug_idx: np.ndarray, response: np.ndarray) -> PairTensors:
@@ -151,7 +151,7 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
             validation = self._pairs(
                 sample_pos[stop.sample_pair_idx], drug_pos[np.asarray(stop.drug_pair_idx)], np.asarray(stop.response)
             )
-        train, validation = split_pairs(train, validation, int(hp["seed"]))
+        train, validation = split_pairs(train, validation, hp["seed"])
 
         self._input_dims = (int(x_sample.shape[1]), int(x_drug.shape[1]))
         self._drug_ids = drug_ids.astype(str)
@@ -164,13 +164,13 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
             train,
             validation,
         )
-        seed = int(hp["seed"])
+        seed = hp["seed"]
         on_cpu = self._device.type == "cpu"
         fork: dict[str, Any] = (
             {"devices": []} if on_cpu else {"devices": [self._device], "device_type": self._device.type}
         )
         self._nets = []
-        for member in range(int(hp["n_ensemble"])):
+        for member in range(hp["n_ensemble"]):
             with torch.random.fork_rng(**fork):
                 if seed >= 0:
                     torch.manual_seed(seed + member)
@@ -178,11 +178,11 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
                 train_member(
                     net,
                     member_data,
-                    learning_rate=float(hp["learning_rate"]),
-                    weight_decay=float(hp["weight_decay"]),
-                    batch_size=int(hp["batch_size"]),
-                    max_epochs=int(hp["max_epochs"]),
-                    patience=int(hp["patience"]),
+                    learning_rate=hp["learning_rate"],
+                    weight_decay=hp["weight_decay"],
+                    batch_size=hp["batch_size"],
+                    max_epochs=hp["max_epochs"],
+                    patience=hp["patience"],
                 )
             self._nets.append(net)
 
@@ -209,15 +209,11 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If the model has not been trained yet.
         """
         import torch
 
         from .data import drug_table
 
-        if not self._nets:
-            msg = "EnsembleMF model not initialized."
-            raise ValueError(msg)
         drug = drug_table(data)
         x_sample = torch.as_tensor(
             data.sample.blocks["gene_expression"].values, dtype=torch.float32, device=self._device

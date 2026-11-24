@@ -7,7 +7,7 @@ from typing import ClassVar
 import pytest
 
 from drevalpy.components.predictors.abstract.base import Predictor
-from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
+from drevalpy.components.predictors.inputs import InputKind, Inputs, predictor_inputs
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -75,9 +75,9 @@ def test_constructors() -> None:
     spec = BlockSpec("gene_expression", _NUMERIC)
     either = (BlockSpec("a", _NUMERIC), BlockSpec("b", _NUMERIC))
 
-    assert Inputs.none() == Inputs("none")
-    assert Inputs.matrix() == Inputs("matrix")
-    assert Inputs.blocks(spec, either) == Inputs("blocks", (spec, either))
+    assert Inputs.none() == Inputs(InputKind.NONE)
+    assert Inputs.matrix() == Inputs(InputKind.MATRIX)
+    assert Inputs.blocks(spec, either) == Inputs(InputKind.BLOCKS, (spec, either))
     assert Inputs.blocks().specs == ()
 
 

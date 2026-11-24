@@ -20,7 +20,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from tests.components.predictors._helpers import pickle_round_trip
+from tests.components.predictors._helpers import pickle_round_trip, with_stopping
 
 
 @dataclass
@@ -72,12 +72,12 @@ def _batch(
     )
     values = np.arange(n_samples * n_features, dtype=np.float64).reshape(n_samples, n_features)
     sample = FeaturizerOutput(sample_ids, {"gene_expression": FeatureBlock(values)})
-    return PredictorInput(
+    batch = PredictorInput(
         response,
         sample=sample,
-        early_stopping=early_stopping,
         training_context=TrainingContext(checkpoint_dir=UPath(checkpoint_dir), n_jobs=n_jobs),
     )
+    return with_stopping(batch, early_stopping)
 
 
 def _fit(batch: PredictorInput) -> dict[str, _Fitted]:
@@ -120,8 +120,9 @@ def test_a_drug_batch_keeps_only_the_rows_its_pairs_and_stopping_pairs_use() -> 
     np.testing.assert_array_equal(d1.sample.entity_ids, ["s0", "s2", "s3"])
     np.testing.assert_array_equal(d1.sample.entity_ids[d1.sample_pair_idx], d1.sample_ids)
     np.testing.assert_array_equal(d1.sample.matrix[d1.sample_pair_idx], [[4.0, 5.0], [0.0, 1.0], [4.0, 5.0]])
-    assert d1.early_stopping is not None
-    np.testing.assert_array_equal(d1.early_stopping.sample_ids, ["s3"])
+    assert d1.stopping is not None
+    np.testing.assert_array_equal(d1.stopping.sample_ids, ["s3"])
+    assert d1.stopping.sample is d1.sample
 
 
 class _RecordingDrugFeaturePredictor(_RecordingPredictor):
@@ -169,8 +170,8 @@ def test_response_layers_stay_aligned_through_the_nan_filter_and_the_per_drug_cu
     np.testing.assert_array_equal(d1.sample_ids, ["s2", "s1"])
     np.testing.assert_array_equal(d1.response_layers["regulation"], [-1.0, 0.0])
     np.testing.assert_array_equal(d2.response_layers["regulation"], [np.nan, -1.0])
-    assert d1.early_stopping is not None
-    np.testing.assert_array_equal(d1.early_stopping.layers["regulation"], [1.0])
+    assert d1.stopping is not None
+    np.testing.assert_array_equal(d1.stopping.response_layers["regulation"], [1.0])
 
 
 def test_a_pickled_drug_batch_is_much_smaller_than_the_full_batch() -> None:

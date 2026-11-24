@@ -5,59 +5,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from drevalpy.components.predictors.naive._matrix_means import (
-    additive_effects,
-    block_pair_matrix,
-    category_means,
-    pair_align,
-    predict_with_effects,
-    require_pair_matrix,
-)
-from tests.components.predictors.naive._helpers import naive_batch, one_hot
+from drevalpy.components.predictors.naive._matrix_means import additive_effects, category_means, predict_with_effects
+from tests.components.predictors.naive._helpers import one_hot
 
 AB = one_hot(["a", "b"], ["a", "b"])
-
-
-@pytest.mark.parametrize(
-    ("matrix", "idx", "expected"),
-    [
-        ([[1.0, 2.0], [3.0, 4.0]], [1, 0, 1], [[3.0, 4.0], [1.0, 2.0], [3.0, 4.0]]),
-        ([5.0, 6.0], [0, 1, 1], [[5.0], [6.0], [6.0]]),
-    ],
-)
-def test_pair_align_expands_entity_rows_and_promotes_vectors(matrix, idx, expected) -> None:
-    np.testing.assert_allclose(pair_align(np.array(matrix), np.array(idx)), expected)
-
-
-def test_pair_align_requires_a_pair_index() -> None:
-    with pytest.raises(ValueError, match="pair index is required"):
-        pair_align(np.ones((2, 2)), None)
-
-
-def test_require_pair_matrix_aligns_each_side_and_rejects_unknown_sides() -> None:
-    batch = naive_batch(
-        sample_features=AB,
-        drug_features=AB,
-        sample_pair_idx=np.array([0, 1, 0], dtype=np.int64),
-        drug_pair_idx=np.array([1, 1, 1], dtype=np.int64),
-    )
-
-    np.testing.assert_allclose(require_pair_matrix(batch, side="sample"), [[1, 0], [0, 1], [1, 0]])
-    np.testing.assert_allclose(require_pair_matrix(batch, side="drug"), [[0, 1]] * 3)
-    with pytest.raises(ValueError, match="Unknown feature side"):
-        require_pair_matrix(batch, side="tissue")
-
-
-def test_block_pair_matrix_aligns_named_block_and_rejects_missing() -> None:
-    batch = naive_batch(
-        sample_features=AB,
-        sample_pair_idx=np.array([1, 0], dtype=np.int64),
-        sample_blocks={"oneHot": AB},
-    )
-
-    np.testing.assert_allclose(block_pair_matrix(batch, "oneHot"), [[0, 1], [1, 0]])
-    with pytest.raises(ValueError, match="Required sample block 'tissue' is missing"):
-        block_pair_matrix(batch, "tissue")
 
 
 @pytest.mark.parametrize(

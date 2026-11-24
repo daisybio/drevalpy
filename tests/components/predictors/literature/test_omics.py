@@ -19,6 +19,7 @@ from drevalpy.components.predictors.literature.superfeltr.predictor import Super
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
+from tests.components.predictors._helpers import with_stopping
 from tests.components.predictors.literature._helpers import two_by_two_batch
 
 EXPRESSION = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype=np.float32)
@@ -184,7 +185,7 @@ def _loader_batch(n_pairs: int = 5, *, val_pairs: int | None = None) -> Predicto
             drug_ids=np.repeat("d1", val_pairs),
         )
     )
-    return PredictorInput(pairs=pairs, sample=sample, early_stopping=early_stopping)
+    return with_stopping(PredictorInput(pairs=pairs, sample=sample), early_stopping)
 
 
 def test_each_batch_carries_the_three_views_and_response() -> None:

@@ -15,7 +15,8 @@ A predictor declares ``sample_inputs`` and ``drug_inputs``, each an :class:`Inpu
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from enum import StrEnum
+from typing import Any
 
 from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
@@ -23,12 +24,20 @@ from drevalpy.types.data.feature_source import Side
 InputSpec = BlockSpec | tuple[BlockSpec, ...]
 
 
+class InputKind(StrEnum):
+    """What a predictor reads from one side's featurizer."""
+
+    NONE = "none"
+    MATRIX = "matrix"
+    BLOCKS = "blocks"
+
+
 @dataclass(frozen=True)
 class Inputs:
     """One side's input declaration of a predictor."""
 
-    kind: Literal["none", "matrix", "blocks"]
-    #: Required blocks of a ``"blocks"`` declaration; empty for the other kinds.
+    kind: InputKind
+    #: Required blocks of a ``BLOCKS`` declaration; empty for the other kinds.
     specs: tuple[InputSpec, ...] = ()
 
     @classmethod
@@ -37,7 +46,7 @@ class Inputs:
 
         :returns: Feature-free declaration.
         """
-        return cls("none")
+        return cls(InputKind.NONE)
 
     @classmethod
     def matrix(cls) -> Inputs:
@@ -45,7 +54,7 @@ class Inputs:
 
         :returns: Matrix declaration.
         """
-        return cls("matrix")
+        return cls(InputKind.MATRIX)
 
     @classmethod
     def blocks(cls, *specs: InputSpec) -> Inputs:
@@ -54,7 +63,7 @@ class Inputs:
         :param \*specs: Required blocks; a tuple of specs means one of them.
         :returns: Block declaration.
         """
-        return cls("blocks", tuple(specs))
+        return cls(InputKind.BLOCKS, tuple(specs))
 
 
 def predictor_inputs(cls: type[Any], side: Side) -> Inputs:

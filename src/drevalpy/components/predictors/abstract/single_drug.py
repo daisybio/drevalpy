@@ -132,7 +132,7 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
         checkpoint_dir=_checkpoint_dir_for_drug(data.training_context.checkpoint_dir, drug_id), n_jobs=1
     )
     sub_data = data[mask]
-    stopping = sub_data.early_stopping
+    stopping = sub_data.stopping
     sample = _keep_used_rows(
         sub_data.sample, sub_data.sample_pair_idx, None if stopping is None else stopping.sample_ids
     )
@@ -143,6 +143,7 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
         sub_data,
         sample=sample,
         drug=drug,
+        stopping=None if stopping is None else replace(stopping, sample=sample, drug=drug),
         training_context=context,
     )
 

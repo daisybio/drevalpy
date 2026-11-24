@@ -10,6 +10,7 @@ import numpy as np
 
 from drevalpy.components.hyperparameter_space import TunableComponent
 from drevalpy.components.predictors.inputs import Inputs
+from drevalpy.errors import NotFittedError
 from drevalpy.log import get_logger
 from drevalpy.types.enums import Accelerator, ModelScope, PredictionMode
 
@@ -17,6 +18,19 @@ if TYPE_CHECKING:
     from drevalpy.types.data.predictor_input import PredictorInput
 
 _logger = get_logger(__name__)
+
+
+def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:
+    """Return *value* as an ``int`` or ``float`` when the entry's default is one, so a string from a config file works.
+
+    :param value: A hyperparameter value.
+    :param spec: Its search-space entry, or ``None`` for a name outside the space.
+    :returns: *value* converted to the type of ``spec["default"]`` if that is ``int`` or ``float``; else *value*.
+    """
+    if spec is None or value is None:
+        return value
+    default_type = type(spec["default"])
+    return default_type(value) if default_type in (int, float) else value
 
 
 class Predictor(TunableComponent, ABC):
@@ -29,11 +43,20 @@ class Predictor(TunableComponent, ABC):
     ``sample_inputs`` and ``drug_inputs`` declare what each side's featurizer must emit
     (see :mod:`drevalpy.components.predictors.inputs`). A fitted predictor is persisted by
     pickling it, so fitted state lives in ordinary attributes.
+
+    ``fit`` and ``predict`` check what a subclass need not: ``predict`` before ``fit`` raises
+    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless at least one
+    early-stopping pair has features and a response (always set for a predictor that sets
+    ``requires_early_stopping``). A predictor reads its hyperparameters as the type of their declared default:
+    ``self._hyperparameters["epochs"]`` is already an ``int`` for an ``int`` default.
     """
 
     sample_inputs: ClassVar[Inputs]
     drug_inputs: ClassVar[Inputs]
+    #: Whether the fit uses ``data.stopping`` when there is one. A predictor that requires early stopping
+    #: uses it by definition and leaves this unset.
     supports_early_stopping: ClassVar[bool] = False
+    #: Whether ``fit`` raises unless ``data.stopping`` holds a usable pair.
     requires_early_stopping: ClassVar[bool] = False
     supported_modes: ClassVar[frozenset[PredictionMode]] = frozenset({PredictionMode.REGRESSION})
     scope: ClassVar[ModelScope] = ModelScope.MULTI_DRUG
@@ -51,14 +74,15 @@ class Predictor(TunableComponent, ABC):
     _fitted: bool = False
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-        """Store hyperparameters merged with class defaults.
+        """Store hyperparameters merged with class defaults, each ``int`` or ``float`` one as its default's type.
 
         :param hyperparameters: Optional overrides applied on top of the defaults from
-            ``default_hyperparameters``.
+            ``default_hyperparameters``; a value outside the hyperparameter space is kept as given.
         """
+        space = self.get_hyperparameter_space()
+        values = {**self.default_hyperparameters(), **(hyperparameters or {})}
         self._hyperparameters: dict[str, Any] = {
-            **self.default_hyperparameters(),
-            **(hyperparameters or {}),
+            name: _as_default_type(value, space.get(name)) for name, value in values.items()
         }
 
     def fit(self, data: PredictorInput) -> None:
@@ -81,17 +105,17 @@ class Predictor(TunableComponent, ABC):
         """Remove unusable stopping pairs and enforce the predictor requirement.
 
         :param data: Training input, possibly carrying early-stopping pairs.
-        :returns: *data* with early-stopping pairs restricted to pairs with valid features and response.
+        :returns: *data* with early-stopping pairs restricted to pairs with valid features and response,
+            and no early stopping at all when none remains.
         :raises ValueError: If the predictor requires early stopping and no usable pair remains.
         """
-        response = data.early_stopping
-        if response is not None:
-            stopping = replace(data, pairs=response, early_stopping=None)
-            keep = self._valid_pair_mask(stopping) & ~np.isnan(response.response)
-            response = response[keep]
-        if self.requires_early_stopping and (response is None or len(response) == 0):
+        stopping = data.stopping
+        if stopping is not None:
+            keep = self._valid_pair_mask(stopping) & ~np.isnan(stopping.response)
+            stopping = stopping[keep] if keep.any() else None
+        if self.requires_early_stopping and stopping is None:
             raise ValueError(f"{type(self).__name__} requires a usable early-stopping holdout")
-        return replace(data, early_stopping=response)
+        return replace(data, stopping=stopping)
 
     @abstractmethod
     def _fit(self, data: PredictorInput) -> None:
@@ -106,7 +130,10 @@ class Predictor(TunableComponent, ABC):
         :param data: Featurized sample/drug pairs to score.
 
         :returns: One predicted response per pair in *data*.
+        :raises NotFittedError: If ``fit`` has not completed on this predictor.
         """
+        if not self._fitted:
+            raise NotFittedError(f"{type(self).__name__} must be fitted before it predicts")
         valid_mask = self._valid_pair_mask(data)
         if valid_mask.all():
             return self._predict(data)

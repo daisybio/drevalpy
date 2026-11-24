@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from drevalpy.types.data.feature_block import FeaturizerOutput
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
 
@@ -17,8 +18,8 @@ class PredictorInput:
     """Response pairs indexed into canonical per-side featurizer results.
 
     ``sample_pair_idx`` and ``drug_pair_idx`` are derived from ``sample`` and ``drug`` on
-    construction, and so is ``stopping``: the ``early_stopping`` pairs as a ``PredictorInput`` over
-    the same entity tables (``None`` without them), whose pair indices a predictor reads the same way
+    construction. ``stopping`` holds the early-stopping pairs as a ``PredictorInput`` of their own, over
+    the same entity tables (``None`` without them), so a predictor reads their pair indices the same way
     as the training ones. ``pairs.layers`` holds the training-time response layers a predictor declares
     in ``Predictor.response_layers``, one value per pair; it is empty at prediction, where
     ``pairs.response`` is ``NaN``.
@@ -27,21 +28,16 @@ class PredictorInput:
     pairs: ResponseTable
     sample: FeaturizerOutput
     drug: FeaturizerOutput | None = None
-    early_stopping: ResponseTable | None = None
+    stopping: PredictorInput | None = field(default=None, repr=False, compare=False)
     training_context: TrainingContext = field(default_factory=TrainingContext)
     sample_pair_idx: np.ndarray = field(init=False)
     drug_pair_idx: np.ndarray | None = field(init=False)
-    stopping: PredictorInput | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        """Derive the entity row of every pair, and the early-stopping pairs as an input of their own."""
+        """Derive the entity row of every pair."""
         object.__setattr__(self, "sample_pair_idx", self.sample.rows_for(self.pairs.sample_ids))
         object.__setattr__(
             self, "drug_pair_idx", None if self.drug is None else self.drug.rows_for(self.pairs.drug_ids)
-        )
-        stopping = self.early_stopping
-        object.__setattr__(
-            self, "stopping", None if stopping is None else replace(self, pairs=stopping, early_stopping=None)
         )
 
     @property
@@ -71,22 +67,37 @@ class PredictorInput:
         """
         return len(self.pairs)
 
-    def to_feature_matrix(self) -> np.ndarray:
-        """Return the dense design matrix in the input's requested pair order.
+    def pair_matrix(self, side: Side, block: str | None = None) -> np.ndarray:
+        """Return one side's features for each pair: its entity-level rows in the order of the pairs.
 
         Raises ``ValueError`` (via :attr:`FeaturizerOutput.matrix`) if a numeric feature
         block is not a two-dimensional numeric array.
 
-        :returns: Sample and drug feature matrices side by side, one row per pair.
+        :param side: Which side's features to read.
+        :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
+            A one-dimensional block is read as a single column.
+        :returns: Matrix with one row per pair.
+        :raises ValueError: If the drug side is asked for but the input has no drug features, or *block*
+            is not one of the side's blocks.
         """
-        arrays = []
-        for table, indices in ((self.sample, self.sample_pair_idx), (self.drug, self.drug_pair_idx)):
-            if table is None or indices is None:
-                continue
-            matrix = table.matrix
-            if matrix.shape[1] == 0:
-                continue
-            arrays.append(matrix[indices])
+        table, indices = (self.sample, self.sample_pair_idx) if side == Side.SAMPLE else (self.drug, self.drug_pair_idx)
+        if table is None or indices is None:
+            raise ValueError(f"The input has no {side} features")
+        if block is None:
+            return table.matrix[indices]
+        if block not in table.blocks:
+            raise ValueError(f"The {side} features have no block {block!r}")
+        values = table.blocks[block].values
+        return (values.reshape(-1, 1) if values.ndim == 1 else values)[indices]
+
+    def to_feature_matrix(self) -> np.ndarray:
+        """Return the dense design matrix in the input's requested pair order.
+
+        :returns: Sample and drug feature matrices side by side, one row per pair; they add no columns for
+            a side without features.
+        """
+        sides = (Side.SAMPLE,) if self.drug is None else (Side.SAMPLE, Side.DRUG)
+        arrays = [matrix for matrix in (self.pair_matrix(side) for side in sides) if matrix.shape[1]]
         if not arrays:
             return np.empty((len(self), 0), dtype=np.float32)
         return np.concatenate(arrays, axis=1)
@@ -103,8 +114,8 @@ class PredictorInput:
             if selector.dtype == bool and selector.shape != (len(self),):
                 raise ValueError("subset mask must be a one-dimensional boolean array matching len(self)")
         pairs = self.pairs[selector]
-        stopping = self.early_stopping
+        stopping = self.stopping
         if stopping is not None:
             keep = np.isin(stopping.drug_ids, np.unique(pairs.drug_ids))
             stopping = stopping[keep] if keep.any() else None
-        return replace(self, pairs=pairs, early_stopping=stopping)
+        return replace(self, pairs=pairs, stopping=stopping)

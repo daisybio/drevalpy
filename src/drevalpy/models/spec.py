@@ -144,7 +144,7 @@ class ModelSpec:
         """Whether this recipe uses optional or required early stopping."""
         from drevalpy.registry.predictor import get as get_predictor
 
-        return bool(get_predictor(self.config.predictor.name).supports_early_stopping) or self.requires_early_stopping
+        return get_predictor(self.config.predictor.name).supports_early_stopping or self.requires_early_stopping
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""

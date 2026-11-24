@@ -8,6 +8,7 @@ import pytest
 
 from drevalpy.components.predictors.literature._torch_training import (
     EarlyStoppingRun,
+    Epoch,
     run_epoch,
     train_with_early_stopping,
 )
@@ -50,6 +51,12 @@ class _CountingModel:
         self.devices.append(device)
         return self
 
+    def train(self, mode: bool = True):
+        return self._module.train(mode)
+
+    def parameters(self):
+        return self._module.parameters()
+
 
 def _run(tmp_path, *, epochs: int, patience: int, verbose: bool = False) -> EarlyStoppingRun:
     return EarlyStoppingRun(
@@ -65,17 +72,20 @@ def _drive(model, run: EarlyStoppingRun, val_losses: list[float]) -> list[int]:
     import torch
 
     reached: list[int] = []
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.0)
 
-    def train_epoch() -> float:
+    def train_loss(batch) -> torch.Tensor:
         epoch = len(reached)
         reached.append(epoch)
         model.set_weight(float(epoch))
-        return 1.0
+        return (next(model.parameters()) * 0).sum() + 1.0
 
-    def val_epoch() -> float:
-        return val_losses[len(reached) - 1]
+    def val_loss(batch) -> torch.Tensor:
+        return torch.tensor(val_losses[len(reached) - 1])
 
-    train_with_early_stopping(model, run, train_epoch, val_epoch, torch.device("cpu"))
+    train_with_early_stopping(
+        model, run, Epoch([None], train_loss), Epoch([None], val_loss), optimizer, torch.device("cpu")
+    )
     return reached
 
 

@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
-
 import lightgbm as lgb
 import numpy as np
 import pytest
 from sklearn.linear_model import Ridge
 
-from drevalpy.components.predictors._boosted_trees import SHARED_SPACE, BoostedTreesPredictor
 from drevalpy.components.predictors._mrmr import MRMRSelector, NeighborCappedKNN
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
@@ -40,22 +37,6 @@ from drevalpy.types.enums import ModelScope, PredictionMode
 from tests.components.predictors._helpers import neural_batch, pickle_round_trip
 
 TINY_LIGHTGBM = {"n_estimators": 3, "max_depth": 2, "num_leaves": 3, "n_jobs": 1}
-
-
-class _Bare(BoostedTreesPredictor):
-    def _make_estimator(self) -> Any:
-        return object()
-
-
-class _Tweaked(BoostedTreesPredictor):
-    boosting_space_overrides: ClassVar[dict[str, dict[str, Any]]] = {
-        "max_depth": {"high": 8},
-        "subsample": {"default": 0.9},
-    }
-    estimator_hyperparameters: ClassVar[tuple[str, ...]] = ("n_estimators", "max_depth", "subsample", "random_state")
-
-    def _make_estimator(self) -> Any:
-        return object()
 
 
 def test_defaults_and_hyperparameter_merging() -> None:
@@ -251,34 +232,15 @@ def test_single_drug_knn_standardizes_and_selects_per_drug() -> None:
     assert np.isfinite(predictor.predict(PredictorInput(query, sample=sample))).all()
 
 
-def test_boosted_trees_shared_space_is_consistent() -> None:
-    assert "log" not in SHARED_SPACE["learning_rate"]
-    tunable = {name: spec for name, spec in SHARED_SPACE.items() if spec["type"] != "fixed"}
-    assert set(SHARED_SPACE) - set(tunable) == {"random_state", "n_jobs"}
-    assert all(spec["low"] <= spec["default"] <= spec["high"] for spec in tunable.values())
-    assert issubclass(BoostedTreesPredictor, SklearnTabularPredictor)
-
-
 def test_estimator_params_resolve_defaults_overrides_and_coercion() -> None:
-    assert _Bare()._estimator_params() == {}
-    tweaked = _Tweaked()._estimator_params()
-    assert tweaked == {"n_estimators": 100, "max_depth": 6, "subsample": pytest.approx(0.9), "random_state": 42}
-    assert SHARED_SPACE["subsample"]["default"] == pytest.approx(0.8)
-    assert "num_leaves" not in _Tweaked(hyperparameters={"num_leaves": 5})._estimator_params()
-    params = _Tweaked(hyperparameters={"n_estimators": "7", "subsample": "0.5"})._estimator_params()
+    assert RidgePredictor()._estimator_params() == RidgePredictor().default_hyperparameters()
+    params = XGBoostPredictor(hyperparameters={"n_estimators": "7", "subsample": "0.5"})._estimator_params()
+
     assert params["n_estimators"] == 7
     assert isinstance(params["n_estimators"], int)
     assert params["subsample"] == pytest.approx(0.5)
-    assert _Tweaked(hyperparameters={"random_state": None})._estimator_params()["random_state"] is None
-
-
-def test_boosted_hyperparameter_space_exposes_declared_names_merged_with_overrides() -> None:
-    assert _Bare.get_hyperparameter_space() == {}
-    space = _Tweaked.get_hyperparameter_space()
-    assert list(space) == ["n_estimators", "max_depth", "subsample", "random_state"]
-    assert space["max_depth"] == {**SHARED_SPACE["max_depth"], "high": 8}
-    assert space["random_state"] == {"type": "fixed", "default": 42}
-    assert SHARED_SPACE["max_depth"]["high"] == 12
+    assert "num_leaves" not in XGBoostPredictor(hyperparameters={"num_leaves": 5})._estimator_params()
+    assert XGBoostPredictor(hyperparameters={"random_state": None})._estimator_params()["random_state"] is None
 
 
 @pytest.mark.parametrize(
@@ -305,11 +267,10 @@ def test_boosted_hyperparameter_space_exposes_declared_names_merged_with_overrid
     ids=["xgboost", "lightgbm"],
 )
 def test_boosted_predictors_tune_the_1_6_1_grid_keys_with_bounded_specs(
-    predictor_class: type[BoostedTreesPredictor], keys: set[str]
+    predictor_class: type[SklearnTabularPredictor], keys: set[str]
 ) -> None:
     space = {name: spec for name, spec in predictor_class.get_hyperparameter_space().items() if spec["type"] != "fixed"}
 
-    assert issubclass(predictor_class, BoostedTreesPredictor)
     assert issubclass(predictor_class, SklearnTabularPredictor)
     assert set(space) == keys
     assert all(spec["low"] <= spec["default"] <= spec["high"] for spec in space.values())

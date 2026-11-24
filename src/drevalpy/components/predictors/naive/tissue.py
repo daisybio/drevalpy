@@ -8,10 +8,10 @@ import numpy as np
 
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._matrix_means import require_pair_matrix
 from drevalpy.components.predictors.naive._single_entity import SingleEntityNaivePredictor
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
 
@@ -50,8 +50,8 @@ class NaiveTissueDrugMeanPredictor(Predictor):
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
 
-    _dataset_mean: float | None = None
-    _effects: np.ndarray | None = None
+    _dataset_mean: float = 0.0
+    _effects: np.ndarray = np.empty(0)
 
     def _fit(self, data: PredictorInput) -> None:
         """Fit on training data.
@@ -59,8 +59,8 @@ class NaiveTissueDrugMeanPredictor(Predictor):
         :param data: Training batch.
         :raises ValueError: If the tissue or drug featurizer produced no columns.
         """
-        tissue = require_pair_matrix(data, side="sample")
-        drugs = require_pair_matrix(data, side="drug")
+        tissue = data.pair_matrix(Side.SAMPLE)
+        drugs = data.pair_matrix(Side.DRUG)
         if tissue.shape[1] == 0 or drugs.shape[1] == 0:
             msg = "NaiveTissueDrugMeanPredictor requires tissue featurizer output"
             raise ValueError(msg)
@@ -81,14 +81,10 @@ class NaiveTissueDrugMeanPredictor(Predictor):
 
         :param data: Pairs to score.
         :returns: Dataset mean plus the effect of each pair's tissue-drug combination.
-        :raises RuntimeError: If the predictor has not been fitted.
         :raises ValueError: If the tissue or drug featurizer produced no columns.
         """
-        if self._dataset_mean is None or self._effects is None:
-            msg = "Call fit before predict"
-            raise RuntimeError(msg)
-        tissue = require_pair_matrix(data, side="sample")
-        drugs = require_pair_matrix(data, side="drug")
+        tissue = data.pair_matrix(Side.SAMPLE)
+        drugs = data.pair_matrix(Side.DRUG)
         if tissue.shape[1] == 0 or drugs.shape[1] == 0:
             msg = "NaiveTissueDrugMeanPredictor requires tissue featurizer output"
             raise ValueError(msg)

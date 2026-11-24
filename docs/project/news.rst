@@ -103,7 +103,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``FeatureFormat`` in ``drevalpy.types.data.feature_format`` with
   ``FeatureFormat.NUMERIC_MATRIX`` as its default format. ``FeaturizerOutput`` no longer takes a
   ``projection`` argument (``matrix`` concatenates entity-aligned numeric blocks in order),
-  ``PredictorInput.early_stopping_response`` is ``early_stopping``, and ``graph_feature_block``,
+  ``PredictorInput.early_stopping_response`` is ``stopping``, a ``PredictorInput`` of its own over the same entity tables, and ``graph_feature_block``,
   ``numeric_feature_block``, ``ragged_feature_block``, ``global_feature_block`` and
   ``merge_feature_blocks`` are removed in favour of ``FeatureBlock(values, ...)``.
   ``drevalpy.evaluation.GroupBy``, ``SelectionMask.__and__``, ``__invert__`` and ``sum()``, and

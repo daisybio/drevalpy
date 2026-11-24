@@ -9,17 +9,15 @@ because the environment has to be prepared before anything anywhere imports
 module's own deferred import. Setting four environment variables is free.
 See ``tests/test_import_cost_policy.py``, and the function's docstring for which
 platforms get the defaults.
-
-Everything this shares with ``lightgbm_pred.py`` lives in ``_boosted_trees.py``.
 """
 
 from __future__ import annotations
 
 import os
 import sys
-from typing import Any, ClassVar
+from typing import Any
 
-from drevalpy.components.predictors._boosted_trees import BoostedTreesPredictor
+from drevalpy.components.predictors.sklearn_tabular import SklearnTabularPredictor
 from drevalpy.registry.predictor import register
 
 _XGBOOST_THREAD_ENV_DEFAULTS = {
@@ -57,7 +55,7 @@ _set_xgboost_thread_defaults()
     "xgboost",
     description="XGBoost regressor on concatenated dense features.",
 )
-class XGBoostPredictor(BoostedTreesPredictor):
+class XGBoostPredictor(SklearnTabularPredictor):
     """XGBoost regressor for dense tabular pair features.
 
     The defaults are the first grid point of DrEvalPy 1.6.1 ``MultiViewXGBoost``: ``max_depth=10``,
@@ -65,22 +63,22 @@ class XGBoostPredictor(BoostedTreesPredictor):
     hyperparameter of that grid is tunable here, ``reg_lambda`` included.
     """
 
-    boosting_space_overrides: ClassVar[dict[str, dict[str, Any]]] = {
-        "max_depth": {"default": 10},
-        "colsample_bytree": {"default": 0.6},
-        "reg_lambda": {"default": 0.1},
-    }
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the hyperparameter space.
 
-    estimator_hyperparameters: ClassVar[tuple[str, ...]] = (
-        "n_estimators",
-        "max_depth",
-        "learning_rate",
-        "subsample",
-        "colsample_bytree",
-        "reg_alpha",
-        "reg_lambda",
-        "random_state",
-    )
+        :returns: Search-space specs with a declared default for each parameter; untuned settings are fixed.
+        """
+        return {
+            "n_estimators": {"type": "int", "low": 50, "high": 300, "default": 100},
+            "max_depth": {"type": "int", "low": 3, "high": 12, "default": 10},
+            "learning_rate": {"type": "float", "low": 0.01, "high": 0.3, "default": 0.1},
+            "subsample": {"type": "float", "low": 0.5, "high": 1.0, "default": 0.8},
+            "colsample_bytree": {"type": "float", "low": 0.5, "high": 1.0, "default": 0.6},
+            "reg_alpha": {"type": "float", "low": 0.0, "high": 10.0, "default": 0.0},
+            "reg_lambda": {"type": "float", "low": 0.0, "high": 10.0, "default": 0.1},
+            "random_state": {"type": "fixed", "default": 42},
+        }
 
     def _make_estimator(self) -> Any:
         """Return an unfitted XGBoost regressor.
