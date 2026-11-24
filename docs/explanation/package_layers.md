@@ -144,9 +144,7 @@ Everything above builds on a small set of shared types, metrics, and utilities:
 - **`evaluation/`** owns metrics and scoring: {py:class}`~drevalpy.evaluation._metrics.Metric`,
   {py:func}`~drevalpy.evaluation._scoring.evaluate`, and
   {py:func}`~drevalpy.evaluation._scoring.evaluate_per_group`. Its only internal dependency is the
-  `STUDY_SEPARATOR` constant imported from `data/_concat_tables.py` for grouping pairs by study.
-  (Because importing a submodule of `data` executes `data/__init__.py`, `types/` indirectly touches
-  `data/` and `registry/` at import time through `evaluation/`.)
+  `STUDY_SEPARATOR` constant imported from `types/data/views.py` for grouping pairs by study.
 - **`errors.py`**, **`log.py`**, and **`_utils/`** provide custom exceptions, logging, and small
   shared helpers such as filename sanitizing and accelerator selection.
 

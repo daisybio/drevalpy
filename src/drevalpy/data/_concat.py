@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, Literal
 from drevalpy.errors import InvalidInputError
 from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.views import public_view_name
+from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
 
 from ._concat_stack import stack_response, stack_view
-from ._concat_tables import STUDY_SEPARATOR, listed, prefixed, stack_obs
+from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
 
 if TYPE_CHECKING:
@@ -166,5 +166,4 @@ def concat(
         mdata = md.MuData(modalities)
     mdata.obs = _stack_obs(datasets, names).reindex(mdata.obs_names)
     mdata.uns.update(uns)
-    mdata.uns["dataset_name"] = name if name is not None else "+".join(names)
-    return Dataset(mdata, name=str(mdata.uns["dataset_name"]))
+    return Dataset(mdata, name=name if name is not None else "+".join(names))
