@@ -59,22 +59,20 @@ logger = get_logger(__name__)
 
 
 def _identity(model: ModelSpec, dataset: Dataset, fold: Fold) -> RunIdentity:
-    """Return the key a run is saved under, so it can be looked up before the run is fitted."""
+    """Return the key a run is saved under, known before it is fitted."""
     split_mode = canonical(fold.metadata.get("split_mode", ""))
     return RunIdentity.from_fold(model.name, dataset.name, split_mode, fold.metadata, dataset.randomization)
 
 
 @contextmanager
 def _recorded(on_error: OnError, failures: list[RunFailure], identities: Sequence[RunIdentity]) -> Iterator[None]:
-    """Run the ``with`` block; if it raises, note the error against the given runs and carry on.
+    """If the block raises, record the error as a failure of *identities* and carry on.
 
-    With ``OnError.RAISE`` the error stops the experiment instead, which is what you want while debugging a model.
-
-    :param on_error: Whether an error is noted and skipped (``RECORD``) or stops the experiment (``RAISE``).
-    :param failures: The list the noted failures are added to.
-    :param identities: The runs that count as failed when the block raises; one block can stand for several runs.
-    :yields: Nothing; the block runs once.
-    :raises Exception: The error of the block, with ``OnError.RAISE``.
+    :param on_error: ``RECORD`` records and carries on; ``RAISE`` re-raises.
+    :param failures: List the failures are added to.
+    :param identities: The runs that fail with the error.
+    :yields: Once.
+    :raises Exception: The error, under ``RAISE``.
     """
     try:
         yield
@@ -88,13 +86,12 @@ def _recorded(on_error: OnError, failures: list[RunFailure], identities: Sequenc
 
 
 def _succeeded(original: RunResult | None, fold: Fold) -> RunResult:
-    """Return the original run whose hyperparameters a stress test reuses, or fail if there is none.
+    """Return the original run a stress test takes its hyperparameters from.
 
-    :param original: The original run of the fold, or ``None`` when it failed.
-    :param fold: The fold of the stress test, named in the error.
+    :param original: The original run, or ``None`` if it failed.
+    :param fold: The stress test's fold, named in the error.
     :returns: *original*.
-    :raises OriginalRunFailedError: If the original run failed, since the stress test then has no hyperparameters to
-        start from.
+    :raises OriginalRunFailedError: If the original run failed.
     """
     if original is None:
         fold_index = fold.metadata.get("fold_index", 0)
@@ -161,8 +158,7 @@ def _settings(
     return json.loads(json.dumps(settings, default=str))
 
 
-# Exempt from the complexity check: the body reads top to bottom like the pipeline, and splitting it up into
-# helpers just to lower the score would make that harder to follow.
+# Exempt from the complexity check, so the steps stay readable in one place.
 def experiment(  # complexipy: ignore
     models: Sequence[ModelSpec | str],
     dataset: Dataset | str | Sequence[Dataset | str],
@@ -247,9 +243,8 @@ def experiment(  # complexipy: ignore
         robustness_repeats=robustness_repeats,
         seed=seed,
     )
-    # Saves each run as it finishes, and on a rerun hands back the runs an interrupted experiment already finished.
+    # Saves each run; a rerun loads the saved ones.
     store = RunStore.open(output_dir, settings, overwrite=overwrite)
-    # Passed to every run alike.
     shared = {
         "seed": seed,
         "response_transformation": response_transformation,
@@ -259,30 +254,23 @@ def experiment(  # complexipy: ignore
     runs: list[RunResult] = []
     failures: list[RunFailure] = []
 
-    # Step 1 (`drevalpy split`): cut the dataset into cross-validation folds.
+    # 1. Split into folds (`drevalpy split`).
     folds = split(ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, seed=seed, quality=quality)
-    # Step 2 (`drevalpy robustness`): copies of each fold with the same pairs in another order, to see whether the
-    # scores depend on the order a model sees the data in. A group is one fold followed by its copies.
+    # 2. Add reordered copies of each fold (`drevalpy robustness`).
     groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
     for model in model_specs:
-        # Step 3 (`drevalpy randomization`): copies of the dataset in which some of this model's input features are
-        # replaced by random values, to see how much the model relies on them. If they cannot be built, every fold of
-        # this model is noted as failed, and the model still runs on the real data.
+        # 3. Make datasets with randomized features (`drevalpy randomization`).
         randomized: list[Dataset] = []
         with _recorded(on_error, failures, [_identity(model, ds, fold) for group in groups for fold in group]):
             randomized = randomization(model, ds, randomization_modes, randomization_type=randomization_type, seed=seed)
         for group in groups:
-            # Step 4 (`drevalpy run`): train on the fold itself with the real data. This is the only run that tunes
-            # the hyperparameters. The run is loaded instead when an earlier, interrupted experiment already saved it.
+            # 4. Original run: real data, tuned (`drevalpy run`).
             original = None
             identity = _identity(model, ds, group[0])
             with _recorded(on_error, failures, [identity]):
                 original = store.load(identity) or store.save(run(model, ds, group[0], tuning=tuning, **shared))
                 runs.append(original)
-            # Step 5 (`drevalpy run --original`): the stress tests. Train on every pairing of a fold of the group (the
-            # fold or a copy of it) with a dataset (the real one or a randomized one), except the pairing step 4 just
-            # ran. They reuse step 4's hyperparameters, so they differ from it only in the data; if step 4 failed,
-            # they are noted as failed too.
+            # 5. Stress tests: the other fold/dataset pairs, untuned (`drevalpy run --original`).
             for fold, variant in islice(product(group, [ds, *randomized]), 1, None):
                 identity = _identity(model, variant, fold)
                 with _recorded(on_error, failures, [identity]):
@@ -292,9 +280,8 @@ def experiment(  # complexipy: ignore
                         or store.save(run(model, variant, fold, tuning=None, original=original_run, **shared))
                     )
 
-    # Failures are written only now, so a rerun tries them again.
     store.finish(failures)
     if failures and not runs:
         raise ExperimentFailedError(failures)
-    # Step 6 (`drevalpy aggregate`): collect the runs and failures into one result.
+    # 6. Collect the runs (`drevalpy aggregate`).
     return aggregate(runs, failures=failures)
