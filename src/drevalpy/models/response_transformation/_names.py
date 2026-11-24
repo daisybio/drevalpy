@@ -29,23 +29,31 @@ def get_response_transformation(response_transformation: str | None) -> Response
     same per drug and tissue, falling back to the per-drug mean for a (drug, tissue) combination the
     training scope did not contain. Both add the mean back to the predictions.
 
-    :param response_transformation: ``None`` or ``"none"`` (in any letter case) for no transformation, or one of
-        ``"standard"``, ``"minmax"``, ``"robust"``, ``"drug_mean"`` and ``"drug_tissue_mean"``.
+    :param response_transformation: ``None`` or one of the :class:`ResponseTransformation` names, in any letter
+        case; ``"none"`` means no transformation.
     :returns: A new, unfitted transformer, or ``None`` for no transformation.
     :raises UnknownNameError: If *response_transformation* is not recognized.
     """
-    if response_transformation is None or response_transformation.lower() == "none":
+    if response_transformation is None:
         return None
-    if response_transformation in ("drug_mean", "drug_tissue_mean"):
+    try:
+        name = ResponseTransformation(response_transformation.lower())
+    except ValueError:
+        choices = ", ".join(repr(choice.value) for choice in ResponseTransformation)
+        raise UnknownNameError(
+            f"Unknown response transformation {response_transformation}. Choose from {choices}"
+        ) from None
+    if name is ResponseTransformation.NONE:
+        return None
+    if name in (ResponseTransformation.DRUG_MEAN, ResponseTransformation.DRUG_TISSUE_MEAN):
         from ._group_mean import GroupMeanCenterer
 
-        return GroupMeanCenterer(("drug",) if response_transformation == "drug_mean" else ("drug", "tissue"))
+        return GroupMeanCenterer(("drug",) if name is ResponseTransformation.DRUG_MEAN else ("drug", "tissue"))
     from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 
-    scalers = {"standard": StandardScaler, "minmax": MinMaxScaler, "robust": RobustScaler}
-    if response_transformation in scalers:
-        return scalers[response_transformation]()
-    raise UnknownNameError(
-        f"Unknown response transformation {response_transformation}. Choose from 'None', 'standard', 'minmax', "
-        "'robust', 'drug_mean', 'drug_tissue_mean'"
-    )
+    scalers = {
+        ResponseTransformation.STANDARD: StandardScaler,
+        ResponseTransformation.MINMAX: MinMaxScaler,
+        ResponseTransformation.ROBUST: RobustScaler,
+    }
+    return scalers[name]()
