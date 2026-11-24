@@ -142,16 +142,14 @@ under the name ``migratedRidge``, which must be unique.
        description="Ridge regression on concatenated dense sample and drug features.",
    )
    class MigratedRidge(MatrixPredictor):
-       def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-           super().__init__(hyperparameters)
-           self._estimator: Ridge | None = None
+       _estimator: Ridge
 
        @classmethod
        def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
            return {"alpha": {"type": "float", "low": 1e-4, "high": 10.0, "log": True, "default": 1.0}}
 
        def _fit_matrix(self, x: np.ndarray, y: np.ndarray) -> None:
-           self._estimator = Ridge(alpha=float(self._hyperparameters["alpha"]))
+           self._estimator = Ridge(alpha=self._hyperparameters["alpha"])
            self._estimator.fit(x, y)
 
        def _predict_matrix(self, x: np.ndarray) -> np.ndarray:

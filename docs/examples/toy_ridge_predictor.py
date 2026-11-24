@@ -37,13 +37,9 @@ TOY_RIDGE_REFERENCE = LiteratureReference(
 class ToyRidgePredictor(MatrixPredictor):
     """Wrap :class:`sklearn.linear_model.Ridge`."""
 
-    def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-        """Create an untrained predictor.
-
-        :param hyperparameters: Values merged onto the defaults of the space.
-        """
-        super().__init__(hyperparameters)
-        self._estimator: Ridge | None = None
+    #: Set by ``_fit_matrix``. ``predict`` raises ``NotFittedError`` before ``fit``, so
+    #: ``_predict_matrix`` never runs without it.
+    _estimator: Ridge
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
@@ -67,14 +63,11 @@ class ToyRidgePredictor(MatrixPredictor):
     def _fit_matrix(self, x: np.ndarray, y: np.ndarray) -> None:
         """Train on the dense pair-level design matrix."""
         self._estimator = Ridge(
-            alpha=float(self._hyperparameters["alpha"]),
-            fit_intercept=bool(self._hyperparameters["fit_intercept"]),
+            alpha=self._hyperparameters["alpha"],
+            fit_intercept=self._hyperparameters["fit_intercept"],
         )
         self._estimator.fit(x, y)
 
     def _predict_matrix(self, x: np.ndarray) -> np.ndarray:
         """Score the dense pair-level design matrix."""
-        if self._estimator is None:
-            msg = "ToyRidgePredictor must be fitted before predicting"
-            raise RuntimeError(msg)
         return np.asarray(self._estimator.predict(x), dtype=np.float64)
