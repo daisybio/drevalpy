@@ -138,14 +138,17 @@ def test_zoo_presets_table_lists_every_yaml_stem_with_recipe_and_scope() -> None
     assert "singleDrugElasticNet" in row
 
 
-def test_external_zoo_presets_are_marked() -> None:
-    from drevalpy.models.zoo import clear_external_zoo, get_zoo_config, register_external_zoo_entry
+def test_external_zoo_presets_are_marked(tmp_path) -> None:
+    from drevalpy.models.zoo import load_external_zoo_file
 
-    register_external_zoo_entry("MyExternalPreset", get_zoo_config("ElasticNet"))
-    try:
-        row = next(line for line in invoke("zoo-presets").splitlines() if "MyExternalPreset" in line)
-    finally:
-        clear_external_zoo()
+    path = tmp_path / "zoo.yaml"
+    path.write_text(
+        "MyExternalPreset:\n  sample_featurizer: scaledGeneExpression\n  drug_featurizer: fingerprints\n"
+        "  predictor: elasticNet\n",
+        encoding="utf-8",
+    )
+    load_external_zoo_file(path)
+    row = next(line for line in invoke("zoo-presets").splitlines() if "MyExternalPreset" in line)
 
     assert "external" in row
 

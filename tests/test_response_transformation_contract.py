@@ -20,6 +20,7 @@ from sklearn.preprocessing import StandardScaler
 from drevalpy import Tuning, run
 from drevalpy.data import split
 from drevalpy.evaluation import Metric
+from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.response_transformation import GroupMeanCenterer
 from drevalpy.models.tuning.hpo import hpam_tune
@@ -84,6 +85,7 @@ def _tune(dataset, fold: Fold, transformation, n_trials: int):
         fold,
         tuning=Tuning(metric=Metric.RMSE, n_trials=n_trials, seed=0),
         seed=0,
+        tracking=Tracking(),
         response_transformation=transformation,
     )
 

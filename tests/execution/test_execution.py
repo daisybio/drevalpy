@@ -46,7 +46,7 @@ def _inputs(monkeypatch, *, stopping=True, seed=17, split_mode="LPO"):
 
 def test_stopping_partition_is_reused_for_final_fit(monkeypatch):
     spec, dataset, original = _inputs(monkeypatch)
-    fold = prepare_fold(spec, dataset, original, "LPO")
+    fold = prepare_fold(spec, dataset, original)
     assert len(fold.stopping) == 1
     assert len(fold.val) == 1
     assert not (fold.train_val.mask & fold.stopping.mask).any()
@@ -57,7 +57,7 @@ def test_stopping_partition_is_reused_for_final_fit(monkeypatch):
 
 def test_non_stopping_model_uses_all_validation_in_final_fit(monkeypatch):
     spec, dataset, original = _inputs(monkeypatch, stopping=False)
-    fold = prepare_fold(spec, dataset, original, "LPO")
+    fold = prepare_fold(spec, dataset, original)
     assert fold.stopping is None
     assert fold.train_val == original.train | original.val
 

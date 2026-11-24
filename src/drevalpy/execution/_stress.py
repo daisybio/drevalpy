@@ -9,6 +9,7 @@ hyperparameters of the original run of the same model on the same fold, so it di
 from __future__ import annotations
 
 from drevalpy.errors import InvalidInputError
+from drevalpy.execution._execution import split_mode_of
 from drevalpy.models.spec import ModelSpec
 from drevalpy.types import Fold
 from drevalpy.types.results import RunResult
@@ -30,7 +31,7 @@ def stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
         "model_name": model.name,
         "fold_index": fold.metadata.get("fold_index", 0),
         "fold_id": fold.metadata.get("fold_id", ""),
-        "split_mode": fold.metadata.get("split_mode", ""),
+        "split_mode": split_mode_of(fold),
         "randomization": None,
         "robustness_repeat": None,
     }

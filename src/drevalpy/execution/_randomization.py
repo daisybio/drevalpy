@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Sequence
 
+from drevalpy._utils.seed import digest32
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.log import get_logger
 from drevalpy.models.spec import ModelSpec, resolve_model
@@ -16,12 +15,12 @@ from drevalpy.types.enums import RandomizationMode, RandomizationType
 logger = get_logger(__name__)
 
 
-#: Mode code -> (the views it ranges over, whether each test randomizes that view alone or all the others).
-_MODES: dict[RandomizationMode, tuple[Side, str]] = {
-    RandomizationMode.SVRC: (Side.SAMPLE, "single"),
-    RandomizationMode.SVCC: (Side.SAMPLE, "complement"),
-    RandomizationMode.SVRD: (Side.DRUG, "single"),
-    RandomizationMode.SVCD: (Side.DRUG, "complement"),
+#: Mode code -> (the views it ranges over, whether each test randomizes that view alone, not all the others).
+_MODES: dict[RandomizationMode, tuple[Side, bool]] = {
+    RandomizationMode.SVRC: (Side.SAMPLE, True),
+    RandomizationMode.SVCC: (Side.SAMPLE, False),
+    RandomizationMode.SVRD: (Side.DRUG, True),
+    RandomizationMode.SVCD: (Side.DRUG, False),
 }
 
 
@@ -35,9 +34,9 @@ def _planned_tests(model_spec: ModelSpec, modes: Sequence[RandomizationMode]) ->
     views_of = {side: root.views() for side, root in model_spec.config.featurizers().items()}
     tests: dict[tuple[str, str], list[str]] = {}
     for mode in modes:
-        side, scope = _MODES[mode]
+        side, single = _MODES[mode]
         for view in views_of.get(side, []):
-            tests[(mode.value, view)] = [view] if scope == "single" else [v for v in views_of[side] if v != view]
+            tests[(mode.value, view)] = [view] if single else [v for v in views_of[side] if v != view]
     return tests
 
 
@@ -76,8 +75,7 @@ def randomization(
             logger.warning("Skipping the %s randomization test of '%s': no other view to randomize", mode, view)
             continue
         views = sorted(views)
-        identity = json.dumps([seed, randomization_type, mode, view, views], separators=(",", ":"))
-        test_seed = int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big")
+        test_seed = digest32([seed, randomization_type, mode, view, views])
         try:
             ds = dataset.with_randomized_views(
                 views, randomization_type=randomization_type, random_state=test_seed, randomization=(mode, view)

@@ -92,7 +92,7 @@ class RunIdentity:
 
         :param model_name: Named recipe.
         :param dataset: Source of the dataset name, the measure and the randomization.
-        :param fold: The fold; its split mode must already be canonical (``types`` cannot resolve aliases itself).
+        :param fold: The fold.
         :param metadata: Metadata to read the fold fields and the provenance from, such as the run metadata of a
             fit; ``None`` reads the fold's own metadata, which has no provenance.
         :returns: Immutable run identity.

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from drevalpy.models import ModelSpec
-from drevalpy.models.config import ModelConfig, validate
+from drevalpy.models.config import ModelConfig
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import get as get_predictor
 
@@ -145,7 +145,6 @@ def test_literature_predictor_lazy_package_import() -> None:
 def test_literature_factory_entries_are_native_facades_sharing_the_zoo_name(name: str) -> None:
     spec = ModelSpec.from_name(name)
     config = spec.config
-    validate(config)
     assert isinstance(config, ModelConfig)
     assert spec.name == name
 

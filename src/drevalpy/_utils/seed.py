@@ -30,7 +30,7 @@ def seed_everything(seed: int = 42) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def _digest32(parts: list) -> int:
+def digest32(parts: list) -> int:
     """Hash JSON-serialisable *parts* to a 32-bit unsigned integer, stable across processes and platforms.
 
     :param parts: Values that identify what is seeded.
@@ -50,7 +50,7 @@ def fit_seed(root_seed: int, identity: RunIdentity) -> int:
     :param identity: Identity of the run about to be fitted.
     :returns: Deterministic 32-bit unsigned integer, usable with every RNG backend.
     """
-    return _digest32(
+    return digest32(
         [
             root_seed,
             identity.model_name,
@@ -75,4 +75,4 @@ def drug_seed(root_seed: int, drug_id: str) -> int:
     :param drug_id: Identifier of the drug.
     :returns: Deterministic 32-bit unsigned integer, usable with every RNG backend.
     """
-    return _digest32([root_seed, drug_id])
+    return digest32([root_seed, drug_id])

@@ -20,7 +20,7 @@ from drevalpy._utils.seed import fit_seed, seed_everything
 from drevalpy.errors import NaNPredictionError
 from drevalpy.evaluation import evaluate
 from drevalpy.execution._execution import prepare_fold, result_metadata
-from drevalpy.execution._tracking import log_summary, tracking_run
+from drevalpy.execution._tracking import Tracking, log_summary
 from drevalpy.log import get_logger
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
@@ -72,8 +72,7 @@ def fit(
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
         predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
-    mode = fold.metadata.get("split_mode", "")
-    fold = prepare_fold(spec, dataset, fold, mode)
+    fold = prepare_fold(spec, dataset, fold)
     if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
         response_transformation = None
@@ -81,40 +80,38 @@ def fit(
         spec,
         dataset,
         fold,
-        mode,
         hpo=None if tuning is None else tuning.to_metadata(seed),
         seed=seed,
     )
     identity = RunIdentity.from_fold(spec.name, dataset, fold, metadata)
-    base_config = {
-        "model_name": identity.model_name,
-        "dataset": dataset.name,
-        "split_mode": identity.split_mode,
-        "fold_index": identity.fold_index,
-        "hyperparameter_tuning": tuning is not None,
-    }
+    tracking = Tracking(
+        project=wandb_project,
+        name=f"{identity.model_name}_split{identity.fold_index}",
+        tags=(identity.model_name, identity.split_mode, dataset.name),
+        config={
+            "model_name": identity.model_name,
+            "dataset": dataset.name,
+            "split_mode": identity.split_mode,
+            "fold_index": identity.fold_index,
+            "hyperparameter_tuning": tuning is not None,
+        },
+    )
     rng_seed = fit_seed(seed, identity)
     seed_everything(rng_seed)
-    best, trials = hpam_tune(
+    best_spec, trials = hpam_tune(
         spec,
         dataset,
         fold,
         tuning=tuning,
         seed=seed,
+        tracking=tracking,
         response_transformation=response_transformation,
-        wandb_project=wandb_project,
-        wandb_base_config=base_config,
         n_jobs=n_jobs,
     )
+    model = DRPModel(best_spec, response_transformation=response_transformation)
+    best = model.hyperparameters
     logger.info("Best hyperparameters: %s", best)
-    # best is the spec's stored values or a draw from its space: either was accepted already.
-    model = DRPModel(spec, best, check_values=False, response_transformation=response_transformation)
-    with tracking_run(
-        wandb_project,
-        name=f"{identity.model_name}_split{identity.fold_index}_final",
-        config={**base_config, **best},
-        tags=[identity.model_name, identity.split_mode, dataset.name, "final"],
-    ):
+    with tracking.final(best):
         seed_everything(rng_seed)
         training = fold.train_val
         logger.info("Training %s on %d pairs", spec.name, len(training))
