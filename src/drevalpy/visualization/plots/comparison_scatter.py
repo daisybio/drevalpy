@@ -12,7 +12,6 @@ a group whose response is constant is undefined for every model and is drawn at 
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -20,7 +19,7 @@ import numpy as np
 from drevalpy.evaluation._correlation_matrix import model_group_correlations
 from drevalpy.evaluation._grouping import GROUPINGS
 from drevalpy.registry.visualization import register
-from drevalpy.visualization.base import Plot, Section
+from drevalpy.visualization.base import Plot, Section, plotly_html
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -161,43 +160,8 @@ def _build_figure(grouping: str, matrix: pd.DataFrame) -> go.Figure:
             for axis, x in _DROPDOWNS
         ],
         margin={"t": 130},
-        plot_bgcolor="#e5ecf6",
-        xaxis_gridcolor="white",
-        yaxis_gridcolor="white",
     )
     return fig
-
-
-def _inline_plotly_html(fig: go.Figure, div_id: str) -> str:
-    """Render a figure as HTML against MultiQC's already-bundled Plotly.
-
-    MultiQC's default template includes ``plotly-3.1.2.custom.min.js`` in the
-    document head and that bundle assigns ``window.Plotly``, so the report needs
-    no second copy of the library - only the data and a ``newPlot`` call. The
-    Plotly default styling template is stripped from the layout for the same
-    reason: it is ~18 kB of defaults the browser already has.
-
-    :param fig: Figure to render.
-    :param div_id: DOM id for the container div; must be unique in the report.
-    :returns: A self-contained HTML fragment.
-    """
-    from plotly.utils import PlotlyJSONEncoder
-
-    spec = fig.to_plotly_json()
-    layout = {key: value for key, value in spec["layout"].items() if key != "template"}
-    payload = json.dumps({"data": spec["data"], "layout": layout}, cls=PlotlyJSONEncoder)
-    return (
-        f'<div id="{div_id}" style="width:100%;height:640px"></div>\n'
-        "<script>(function(){\n"
-        f"  var spec = {payload};\n"
-        f'  var target = document.getElementById("{div_id}");\n'
-        "  function draw(){ Plotly.newPlot(target, spec.data, spec.layout, "
-        "{responsive: true, displayModeBar: true}); }\n"
-        '  if (typeof Plotly === "undefined") {\n'
-        '    document.addEventListener("DOMContentLoaded", draw);\n'
-        "  } else { draw(); }\n"
-        "})();</script>"
-    )
 
 
 def _matrices(result: ExperimentResult) -> dict[str, pd.DataFrame]:
@@ -262,7 +226,7 @@ class ComparisonScatterPlot(Plot):
                         "Pick the model on each axis with the dropdowns; points above the diagonal "
                         "favour the model on the y-axis."
                     ),
-                    content=_inline_plotly_html(_build_figure(grouping, matrix), f"{anchor}_div"),
+                    content=plotly_html(_build_figure(grouping, matrix), f"{anchor}_div"),
                 )
             )
         return sections

@@ -13,6 +13,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from drevalpy.evaluation import Metric
+from drevalpy.evaluation._metrics import score_pairs
+from drevalpy.evaluation._pairs import Pairs
 from drevalpy.registry.visualization import register
 from drevalpy.types.results import ModelResult
 from drevalpy.visualization.base import Plot, Section, embedded_png_html
@@ -43,19 +46,6 @@ def _pooled_predictions(result: ModelResult) -> tuple[np.ndarray, np.ndarray]:
     if not truths:
         return np.empty(0), np.empty(0)
     return np.concatenate(truths), np.concatenate(predictions)
-
-
-def _pearson(x: np.ndarray, y: np.ndarray) -> float:
-    """Pearson correlation of two aligned arrays, NaN where undefined.
-
-    :param x: First variable.
-    :param y: Second variable, aligned with ``x``.
-    :returns: The correlation, or NaN for fewer than two points or zero variance
-        on either side.
-    """
-    if x.size < 2 or x.std() == 0 or y.std() == 0:
-        return float("nan")
-    return float(np.corrcoef(x, y)[0, 1])
 
 
 @register("regression_scatter", "Density of predicted vs. observed drug response values")
@@ -99,7 +89,7 @@ class RegressionScatterPlot(Plot):
         fig.colorbar(hexes, ax=ax, label="Predictions per bin (log scale)")
         ax.plot([low, high], [low, high], linestyle="--", linewidth=1, color="#d62728")
 
-        pcc = _pearson(ground_truth, predictions)
+        pcc = score_pairs(Metric.PEARSON, Pairs.finite(predictions, ground_truth))
         ax.set_title(f"{result.model_name}: predicted vs. observed response")
         ax.set_xlabel("Observed")
         ax.set_ylabel("Predicted")

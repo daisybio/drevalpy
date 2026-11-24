@@ -1,18 +1,10 @@
-"""Visualization registry, the plot interface, and plot implementations."""
+"""Plots of experiment results and the report built from them.
 
-__all__ = [
-    "Plot",
-    "PlotRequirement",
-    "Section",
-    "create_report",
-    "save_all_png",
-    "save_png",
-    "show",
-    "visualization_registry",
-]
+User code saves plots as PNG files with :func:`save_png` and :func:`save_all_png`; the report itself is written
+by :func:`drevalpy.report`. The plot interface for plugins is in :mod:`drevalpy.plugin`.
+"""
 
-from drevalpy.registry.visualization import visualization_registry
+__all__ = ["save_all_png", "save_png"]
 
-from .base import Plot, Section, save_png, show
-from .report import create_report, save_all_png
-from .requirements import PlotRequirement
+from .base import save_png
+from .report import save_all_png

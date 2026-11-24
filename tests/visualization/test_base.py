@@ -6,6 +6,7 @@ import base64
 import sys
 import types
 
+import plotly.graph_objects as go
 import pytest
 from matplotlib.figure import Figure
 
@@ -16,6 +17,7 @@ from drevalpy.visualization.base import (
     Section,
     embedded_png_html,
     is_matplotlib_figure,
+    plotly_html,
     save_png,
     show,
 )
@@ -125,6 +127,38 @@ class TestPlotContract:
         assert plot.drawn == ["a", "b"]
 
 
+class _StubPlotlyFigurePlot(Plot):
+    name = "stub_plotly_figure"
+
+    def __init__(self, figure: go.Figure) -> None:
+        self._figure = figure
+
+    def figure(self, result: object) -> go.Figure:
+        return self._figure
+
+
+def test_default_sections_embed_a_plotly_figure_as_html_and_skip_one_without_traces():
+    figure = go.Figure(go.Scatter(x=[0, 1], y=[1, 2]))
+
+    (section,) = _StubPlotlyFigurePlot(figure).sections(None)
+
+    assert (section.name, section.anchor, section.plot) == ("stub_plotly_figure", "stub_plotly_figure", None)
+    assert section.content is not None
+    assert 'id="stub_plotly_figure_div"' in section.content
+    assert _StubPlotlyFigurePlot(go.Figure()).sections(None) == []
+
+
+class TestPlotlyHtml:
+    def test_emits_a_div_and_the_call_that_draws_it_without_bundling_plotly(self):
+        html = plotly_html(go.Figure(go.Scatter(x=[0, 1], y=[1, 2])), "my_div")
+
+        assert '<div id="my_div"' in html
+        assert "Plotly.newPlot(" in html
+        assert "plotly.min.js" not in html
+        assert "<html" not in html
+        assert '"x":[0,1]' in html
+
+
 def test_embedded_png_html_wraps_a_decodable_png_in_an_img_data_uri():
     html = embedded_png_html(_figure())
 
@@ -178,7 +212,7 @@ class TestPlotlyRendering:
 
 def test_declares_exactly_the_four_known_capabilities_with_distinct_values():
     assert [r.name for r in PlotRequirement] == ["MULTIPLE_MODELS", "MULTIPLE_FOLDS", "RANDOMIZATION", "ROBUSTNESS"]
-    assert len({r.value for r in PlotRequirement}) == len(list(PlotRequirement))
+    assert [str(r) for r in PlotRequirement] == ["multiple_models", "multiple_folds", "randomization", "robustness"]
 
 
 def test_is_hashable_so_plots_can_declare_frozensets():

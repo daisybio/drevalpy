@@ -11,7 +11,6 @@ from typing import Any, ClassVar, NamedTuple
 
 import multiqc
 import pytest
-from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from upath import UPath
 
@@ -61,11 +60,9 @@ def _isolate_multiqc_config() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _reset_multiqc() -> Iterator[None]:
-    """Isolate MultiQC report state and the leaderboard's rcParams edits."""
+    """Isolate MultiQC report state between tests."""
     multiqc.report.reset()
-    with plt.rc_context():
-        yield
-    plt.close("all")
+    yield
     multiqc.report.reset()
 
 
@@ -102,13 +99,11 @@ def _build_report(out: UPath, result, **kwargs) -> _BuiltReport:
     logger.setLevel(logging.INFO)
     multiqc.reset()
     try:
-        with plt.rc_context():
-            create_report(result, out, **kwargs)
-            modules = list(multiqc.report.modules)
+        create_report(result, out, **kwargs)
+        modules = list(multiqc.report.modules)
     finally:
         logger.setLevel(previous_level)
         logger.removeHandler(handler)
-        plt.close("all")
     return _BuiltReport(out, modules, records)
 
 
@@ -284,7 +279,7 @@ class TestFailedRuns:
         built = _build_report(tmp_path / "failed", ExperimentResult(list(experiment.models[0].runs), failures))
 
         content = next(m for m in built.modules if m.name == "Failed runs").sections[0].content
-        assert content.count("<tr>") == 3
+        assert content.count("<tr") == 3
         assert "SVRC (gene_expression)" in content
         assert "RuntimeError" in content
         assert "bad &lt;b&gt;input&lt;/b&gt;" in content

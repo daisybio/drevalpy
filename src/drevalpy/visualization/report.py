@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 import time
 from itertools import groupby
@@ -52,30 +51,30 @@ def _add_failures_module(failures: Sequence[RunFailure]) -> None:
 
     :param failures: Failures recorded on the experiment.
     """
-    rows = "".join(
-        "<tr>"
-        + "".join(
-            f"<td>{html.escape(str(cell))}</td>"
-            for cell in (
-                failure.identity.model_name,
-                failure.identity.fold_index,
-                randomization_label(failure.identity.randomization) if failure.identity.randomization else "",
-                "" if failure.identity.robustness_repeat is None else failure.identity.robustness_repeat,
-                failure.error_type,
-                failure.message,
-            )
-        )
-        + "</tr>"
-        for failure in failures
-    )
-    header = "".join(
-        f"<th>{name}</th>" for name in ("Model", "Fold", "Randomization", "Robustness repeat", "Error", "Message")
+    import pandas as pd
+
+    table = pd.DataFrame(
+        [
+            {
+                "Model": failure.identity.model_name,
+                "Fold": failure.identity.fold_index,
+                "Randomization": randomization_label(failure.identity.randomization)
+                if failure.identity.randomization
+                else "",
+                "Robustness repeat": ""
+                if failure.identity.robustness_repeat is None
+                else failure.identity.robustness_repeat,
+                "Error": failure.error_type,
+                "Message": failure.message,
+            }
+            for failure in failures
+        ]
     )
     section = Section(
         name="Failed runs",
         anchor="failed_runs",
         description=f"{len(failures)} run(s) raised and have no result.",
-        content=f'<table class="table table-condensed"><thead><tr>{header}</tr></thead><tbody>{rows}</tbody></table>',
+        content=table.to_html(index=False, border=0, classes="table table-condensed"),
     )
     _add_module([section], "Failed runs", "failed_runs")
 
@@ -91,6 +90,24 @@ def _ensure_experiment(result: ExperimentResult | ModelResult | RunResult) -> Ex
     if isinstance(result, ModelResult):
         return ExperimentResult(list(result.runs))
     return result
+
+
+def _normalized(experiment: ExperimentResult, reference_model: str | None) -> ExperimentResult:
+    """Normalize *experiment* against the reference model, if one is given.
+
+    A caller that no longer needs its own reference to *experiment* drops it, so the pre-normalization
+    arrays can be collected instead of being retained next to the normalized copy.
+
+    :param experiment: Experiment to plot.
+    :param reference_model: Model to normalize against, or ``None`` to keep the raw metrics.
+    :returns: *experiment* itself, or its normalized copy.
+    """
+    if not reference_model:
+        return experiment
+    logger.info("Normalizing against reference model %r", reference_model)
+    normalized = experiment.normalize(reference_model)
+    logger.info("Normalized to %d models", normalized.n_models)
+    return normalized
 
 
 def _applicable_results(
@@ -159,13 +176,8 @@ def create_report(
         n_models,
         n_models * (n_models - 1) // 2,
     )
-    if reference_model:
-        logger.info("Normalizing against reference model %r", reference_model)
-        experiment = experiment.normalize(reference_model)
-        # Only the normalized copy is plotted; drop the caller's argument reference so the
-        # pre-normalization arrays can be collected instead of being retained in parallel.
-        del result
-        logger.info("Normalized to %d models", experiment.n_models)
+    experiment = _normalized(experiment, reference_model)
+    del result  # only the normalized copy is plotted from here on
     log_stage(logger, "report: experiment ready")
 
     multiqc.reset()
@@ -209,11 +221,8 @@ def save_all_png(
     :param output_dir: Output directory for the PNG files.
     :param reference_model: If set, normalize metrics against this model.
     """
-    experiment = _ensure_experiment(result)
-    if reference_model:
-        experiment = experiment.normalize(reference_model)
-        # As in create_report: only the normalized copy is plotted from here on.
-        del result
+    experiment = _normalized(_ensure_experiment(result), reference_model)
+    del result  # only the normalized copy is plotted from here on
 
     out = UPath(output_dir)
     out.mkdir(parents=True, exist_ok=True)

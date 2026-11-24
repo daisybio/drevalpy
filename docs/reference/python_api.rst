@@ -55,7 +55,7 @@ Subpackages
    * - ``drevalpy.testing``
      - Synthetic fixtures and conformance checks for plugin test suites
    * - ``drevalpy.visualization``
-     - Plots and the report generator ``create_report``
+     - Plots, ``save_png`` and ``save_all_png``; the report is ``drevalpy.report``
    * - ``drevalpy.plugin``
      - The import surface for third-party plugins
 
