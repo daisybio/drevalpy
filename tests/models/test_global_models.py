@@ -105,7 +105,6 @@ def test_global_models(
         hpam_combi["mlp_n_ensemble"] = 2
         hpam_combi["mlp_max_epochs"] = 1
         hpam_combi["mlp_hidden"] = 16
-        hpam_combi["gene_list"] = None  # landmark_genes is not in the toy bundle
     elif model_name == "AdaBoostDecisionTree":
         hpam_combi["max_depth"] = 2
         hpam_combi["min_samples_split"] = 2
