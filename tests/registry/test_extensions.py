@@ -20,10 +20,10 @@ from drevalpy.models.zoo import list_zoo_names, load_external_zoo_file
 from drevalpy.registry._extensions import (
     EXTENSIONS_DIR_ENV_VAR,
     _extension_module_name,
-    extension_dirs_from_env,
     _load_dir,
     _load_file,
     _load_module,
+    extension_dirs_from_env,
     load_extensions,
 )
 from drevalpy.registry.dataset._registry import DatasetRegistry
