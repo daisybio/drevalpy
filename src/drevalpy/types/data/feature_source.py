@@ -63,8 +63,7 @@ class FeatureSource:
         """Wrap *dataset* for feature access on *side*.
 
         :param dataset: The backing dataset.
-        :param side: The side to read.
-        :raises ValueError: If *side* is not a side.
+        :param side: The side to read; anything but ``"sample"`` or ``"drug"`` raises ``ValueError``.
         """
         self.side = Side(side)
         self._dataset = dataset

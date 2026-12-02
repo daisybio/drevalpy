@@ -61,8 +61,7 @@ def space_type(spec: Mapping[str, Any]) -> SpaceType:
     """Return the type of the search-space entry *spec*: its ``type``, else ``categorical``.
 
     :param spec: One search-space entry.
-    :returns: The entry's type.
-    :raises ValueError: If ``type`` is not a :class:`SpaceType`.
+    :returns: The entry's type; a ``type`` that is not a :class:`SpaceType` raises ``ValueError``.
     """
     return SpaceType(spec.get("type", SpaceType.CATEGORICAL))
 

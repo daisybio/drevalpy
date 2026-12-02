@@ -139,9 +139,8 @@ def check_featurizer_instantiates(
         takes the same arguments and a suite can parametrize over the tuple.
     :param \*\*kwargs: Constructor keyword arguments. Defaults to none, i.e. the
         featurizer must be constructible with no arguments.
-    :returns: The constructed instance.
-    :raises ConformanceError: If construction fails, or the result is not a
-        :class:`~drevalpy.components.featurizers.featurizer.Featurizer`.
+    :returns: The constructed instance; a failed construction, or a result that is not a
+        :class:`~drevalpy.components.featurizers.featurizer.Featurizer`, raises ``ConformanceError``.
     """
     _ = dataset
     return _instantiate(cls, Featurizer, kwargs)
@@ -204,8 +203,9 @@ def check_featurizer_pickle_round_trip(
     :param cls: Featurizer class to exercise.
     :param dataset: Dataset to featurize; defaults to the synthetic one.
     :param \*\*kwargs: Constructor keyword arguments.
-    :raises ConformanceError: If the featurizer cannot be pickled or the loaded copy
-        produces different features.
+
+    A featurizer that cannot be pickled, or whose loaded copy produces different features, raises
+    ``ConformanceError``.
     """
     dataset = dataset if dataset is not None else synthetic()
     source = feature_source_for(cls, dataset)
@@ -261,9 +261,8 @@ def check_predictor_instantiates(
     :param data: Unused; accepted so every entry of :data:`PREDICTOR_CHECKS` takes
         the same arguments and a suite can parametrize over the tuple.
     :param \*\*kwargs: Constructor keyword arguments, typically ``hyperparameters=``.
-    :returns: The constructed instance.
-    :raises ConformanceError: If construction fails, or the result is not a
-        :class:`~drevalpy.plugin.Predictor`.
+    :returns: The constructed instance; a failed construction, or a result that is not a
+        :class:`~drevalpy.plugin.Predictor`, raises ``ConformanceError``.
     """
     _ = data
     return _instantiate(cls, Predictor, kwargs)
@@ -319,8 +318,9 @@ def check_predictor_pickle_round_trip(
     :param cls: Predictor class to exercise.
     :param data: Featurized model input; defaults to the synthetic one.
     :param \*\*kwargs: Constructor keyword arguments.
-    :raises ConformanceError: If the predictor cannot be pickled or the loaded copy
-        predicts differently.
+
+    A predictor that cannot be pickled, or whose loaded copy predicts differently, raises
+    ``ConformanceError``.
     """
     data = data if data is not None else _default_input(cls)
 

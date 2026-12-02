@@ -66,8 +66,8 @@ def from_recipe(recipe: str) -> ModelConfig:
 
     :param recipe: A recipe of one to three colon-separated parts, such as
         ``"pca[gene_expression]:fingerprints:elasticNet"``.
-    :returns: Validated ``ModelConfig``.
-    :raises ValueError: If *recipe* is empty, malformed, names an unknown predictor, or fails validation.
+    :returns: Validated ``ModelConfig``; a *recipe* that is empty, malformed, names an unknown predictor
+        or fails validation raises ``ValueError``.
     """
     return _validated(parse_model_recipe(recipe), "")
 
