@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.enums import ModelScope, PredictionMode
@@ -292,7 +292,7 @@ def test_nested_concat_flattens_child_blocks() -> None:
     from drevalpy.components.featurizers.shared.concat import SampleConcatFeaturizer
 
     register_featurizer_stub("denseSample", side="sample")
-    featurizer_registry("sample").register(CONCAT, SampleConcatFeaturizer)
+    featurizer_registries["sample"].register(CONCAT, SampleConcatFeaturizer)
 
     config = FeaturizerConfig.parse(
         {

@@ -400,7 +400,7 @@ def test_component_catalog_is_registry_driven_and_synchronized() -> None:
     from _component_catalog import generate_component_catalog_rsts
 
     from drevalpy.registry._builtins import builtin_names
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
     from drevalpy.registry.predictor import predictor_registry
 
     catalog = (DOCS / "reference" / "components.rst").read_text(encoding="utf-8")
@@ -419,8 +419,8 @@ def test_component_catalog_is_registry_driven_and_synchronized() -> None:
     assert generated == generate_component_catalog_rsts()
 
     for key, registry in (
-        ("sample_featurizer", featurizer_registry("sample")),
-        ("drug_featurizer", featurizer_registry("drug")),
+        ("sample_featurizer", featurizer_registries["sample"]),
+        ("drug_featurizer", featurizer_registries["drug"]),
         ("predictor", predictor_registry),
     ):
         rows = {}

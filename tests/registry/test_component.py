@@ -15,7 +15,7 @@ from drevalpy.registry._component import (
     predictor_component_metadata,
 )
 from drevalpy.registry._registry import Registry
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -107,7 +107,7 @@ def test_literature_reference_rejects_missing_or_malformed_fields(kwargs: dict, 
         ({"tags": "baseline"}, TypeError, "iterable of strings"),
         ({"tags": ("ok", 1)}, TypeError, "tags must contain strings"),
         ({"reference": "not-a-reference"}, TypeError, "reference must be LiteratureReference"),
-        ({"accelerator": "gpu"}, ValueError, "accelerator must be one of none, optional, required"),
+        ({"accelerator": "gpu"}, ValueError, "Unknown accelerator .gpu.. Available: none, optional, required"),
         (
             {"reference": LiteratureReference(**_REFERENCE_KWARGS)},
             ValueError,
@@ -240,9 +240,9 @@ def _empty_registries() -> None:
 )
 def test_featurizer_metadata(kwargs: dict, output_format: str) -> None:
     cls = _featurizer(**kwargs)
-    featurizer_registry("drug").register("f", cls, metadata={"description": "d", "tags": frozenset({"t"})})
+    featurizer_registries["drug"].register("f", cls, metadata={"description": "d", "tags": frozenset({"t"})})
 
-    meta = featurizer_component_metadata(featurizer_registry("drug"), "f")
+    meta = featurizer_component_metadata(featurizer_registries["drug"], "f")
 
     assert meta["output_format"] == output_format
     assert "precompute" not in meta

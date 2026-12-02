@@ -26,7 +26,7 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._import_shims import block_imports
 from tests.components.featurizers.drug._helpers import DrugSource
@@ -137,7 +137,7 @@ def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: DrugSou
 
 
 def test_registers_and_declares_both_output_blocks() -> None:
-    assert featurizer_registry("drug").get("smilesTokens") is SmilesTokensFeaturizer
+    assert featurizer_registries["drug"].get("smilesTokens") is SmilesTokensFeaturizer
     assert SmilesTokensFeaturizer.side == "drug"
     assert [spec.name for spec in SmilesTokensFeaturizer.output_blocks({})] == [TOKENS_BLOCK, VARIANTS_BLOCK]
     assert SmilesTokensFeaturizer.get_hyperparameter_space() == {}
@@ -239,7 +239,7 @@ def _fitted(
 
 
 def test_bpe_registration_and_hyperparameter_space() -> None:
-    assert featurizer_registry("drug").get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
+    assert featurizer_registries["drug"].get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
     assert BpePharmaformerDrugFeaturizer.output_blocks({})[0].name == "bpe_smiles"
     assert set(BpePharmaformerDrugFeaturizer.get_hyperparameter_space()) == {"num_symbols", "max_length"}
 

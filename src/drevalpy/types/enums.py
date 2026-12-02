@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import StrEnum
+from typing import NoReturn
 
 
 class OnError(StrEnum):
@@ -26,6 +27,15 @@ class Accelerator(StrEnum):
     NONE = "none"
     OPTIONAL = "optional"
     REQUIRED = "required"
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown level with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown accelerator {value!r}. Available: {', '.join(cls)}")
 
     @classmethod
     def strongest(cls, levels: Iterable[Accelerator]) -> Accelerator:

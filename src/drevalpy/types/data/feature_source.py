@@ -21,7 +21,7 @@ with recorded under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` in 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 
@@ -46,6 +46,15 @@ class Side(StrEnum):
     SAMPLE = "sample"
     DRUG = "drug"
 
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown side with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown side {value!r}. Available: {', '.join(cls)}")
+
 
 class FeatureSource:
     """The views of one entity side of a dataset, as featurizers read them."""
@@ -57,12 +66,7 @@ class FeatureSource:
         :param side: The side to read.
         :raises ValueError: If *side* is not a side.
         """
-        try:
-            self.side = Side(side)
-        except ValueError as err:
-            available = ", ".join(sorted(s.value for s in Side))
-            msg = f"Unknown feature source side {side!r}. Available: {available}"
-            raise ValueError(msg) from err
+        self.side = Side(side)
         self._dataset = dataset
 
     def _require_side(self, expected: Side) -> None:

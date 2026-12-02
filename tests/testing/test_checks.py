@@ -22,7 +22,7 @@ from drevalpy.models.config._constructor import requires_explicit_view
 from drevalpy.plugin import Predictor
 from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, register
+from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.testing import plugins as plugins_module
@@ -507,7 +507,7 @@ def fake_plugin_package(monkeypatch):
     components = types.ModuleType(f"{PLUGIN_NAME}.components")
     monkeypatch.setitem(sys.modules, PLUGIN_NAME, package)
     monkeypatch.setitem(sys.modules, f"{PLUGIN_NAME}.components", components)
-    snapshot = featurizer_registry("sample").snapshot()
+    snapshot = featurizer_registries["sample"].snapshot()
 
     @register(registry_name, side="sample", description="Registered by the fake plugin package.", tags=("fake",))
     class FakeFeaturizer(Featurizer):
@@ -524,7 +524,7 @@ def fake_plugin_package(monkeypatch):
     try:
         yield registry_name
     finally:
-        featurizer_registry("sample").restore(snapshot)
+        featurizer_registries["sample"].restore(snapshot)
 
 
 def _stub_entry_points(monkeypatch, *entry_points: importlib.metadata.EntryPoint) -> None:

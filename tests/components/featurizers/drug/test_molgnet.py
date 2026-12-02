@@ -21,7 +21,7 @@ from drevalpy.components.featurizers.drug.molgnet_pooled import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests._import_shims import block_imports
 from tests.components.featurizers.drug._helpers import DrugSource
@@ -47,8 +47,8 @@ def _record_embeddings(monkeypatch: pytest.MonkeyPatch, embedding: np.ndarray | 
 
 
 def test_both_molgnet_featurizers_are_registered_drug_featurizers() -> None:
-    assert featurizer_registry("drug").get("molgnet") is MolGNetDrugFeaturizer
-    assert featurizer_registry("drug").get("molgnetPooled") is MolGNetPooledFeaturizer
+    assert featurizer_registries["drug"].get("molgnet") is MolGNetDrugFeaturizer
+    assert featurizer_registries["drug"].get("molgnetPooled") is MolGNetPooledFeaturizer
     assert MolGNetDrugFeaturizer.side == "drug"
     assert MolGNetPooledFeaturizer.side == "drug"
 

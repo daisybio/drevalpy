@@ -27,7 +27,7 @@ from drevalpy.registry._extensions import (
     load_extensions,
 )
 from drevalpy.registry.dataset._registry import DatasetRegistry
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import predictor_registry
 from tests._trusted_subprocess import run_trusted_python
@@ -79,11 +79,11 @@ def test_load_extension_file_registers_components(tmp_path: Path) -> None:
         _SAMPLE_FEATURIZER_SOURCE.format(name="toySample") + _TOY_PREDICTOR_TEMPLATE.format(name="toyPredictor"),
         encoding="utf-8",
     )
-    assert "toySample" not in featurizer_registry("sample")
+    assert "toySample" not in featurizer_registries["sample"]
 
     load_extension_file(ext_file)
 
-    assert "toySample" in featurizer_registry("sample")
+    assert "toySample" in featurizer_registries["sample"]
     get_featurizer("toySample", "sample")
     predictor_registry.get("toyPredictor")
 

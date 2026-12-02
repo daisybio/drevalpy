@@ -37,10 +37,10 @@ def invoke(*argv: str) -> str:
 
 def _registry_of(attribute: str):
     from drevalpy import registry
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
 
     if attribute in ("sample", "drug"):
-        return featurizer_registry(attribute)
+        return featurizer_registries[attribute]
     return getattr(getattr(registry, attribute), f"{attribute}_registry")
 
 
