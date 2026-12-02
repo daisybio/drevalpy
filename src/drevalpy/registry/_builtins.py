@@ -110,16 +110,12 @@ def _try_import(module_name: str) -> Exception | None:
 def register_builtins() -> None:
     """Import every module in :data:`BUILTIN_MODULES`, so their decorators register the built-ins.
 
-    A module that fails is retried once right away: under ``import drevalpy``,
-    ``shared.concat`` first meets ``models.config`` while that package is still
-    initializing. The failed attempt leaves the already-imported ``models.config``
-    submodules in :data:`sys.modules`, so the second attempt gets past the cycle. A module that fails
-    twice is recorded in :func:`get_skipped_builtin_modules` and reported at WARNING
-    level, because a skipped module means its components silently disappear from the
-    registries. Calling this again retries only the skipped modules.
+    A module that fails is recorded in :func:`get_skipped_builtin_modules` and reported
+    at WARNING level, because a skipped module means its components silently disappear
+    from the registries. Calling this again retries only the skipped modules.
     """
     for module_name in BUILTIN_MODULES:
-        exc = _try_import(module_name) and _try_import(module_name)
+        exc = _try_import(module_name)
         if exc is None:
             continue
         _SKIPPED_MODULES[module_name] = "".join(traceback.format_exception(exc))
