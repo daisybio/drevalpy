@@ -118,10 +118,9 @@ def _studies(dataset: Dataset) -> np.ndarray:
 
 def _first_appearance(values: np.ndarray) -> np.ndarray:
     """Return the ID of each value, numbering the distinct *values* 0, 1, ... by first appearance."""
-    _, first, inverse = np.unique(values, return_index=True, return_inverse=True)
-    rank = np.empty(len(first), dtype=np.int64)
-    rank[np.argsort(first, kind="stable")] = np.arange(len(first))
-    return rank[inverse.ravel()]
+    import pandas as pd
+
+    return pd.factorize(values)[0]
 
 
 def _per_row(dataset: Dataset, row_groups: np.ndarray) -> np.ndarray:
