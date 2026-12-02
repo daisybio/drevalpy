@@ -328,7 +328,7 @@ def test_build_components_creates_independent_featurizers_and_predictor() -> Non
     assert all(component is not None for component in first)
     assert all(a is not b for a, b in zip(first, second, strict=True))
     assert first[2]._hyperparameters["alpha"] == 0.25
-    assert first[1]._n_bits == 512
+    assert first[1].settings["n_bits"] == 512
     mode = first[2]._hyperparameters["prediction_mode"]
     assert mode == "regression"
     assert type(mode) is str

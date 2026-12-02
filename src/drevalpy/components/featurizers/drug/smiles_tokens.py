@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
+from drevalpy.components.featurizers._dense import required_smiles
 from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     BASE_VOCABULARY,
     build_vocabulary,
@@ -105,10 +106,7 @@ class SmilesTokensFeaturizer(Featurizer):
         :returns: One SMILES string per identifier.
         :raises ValueError: If the source has no SMILES.
         """
-        smiles = source.smiles(entity_ids)
-        if smiles is None:
-            raise ValueError("Cannot tokenize SMILES: no SMILES available.")
-        return [str(value) for value in smiles]
+        return [str(value) for value in required_smiles(source, entity_ids, "tokenize SMILES")]
 
     def _build_bank(self, unique_smiles: list[str]) -> list[list[str]]:
         """Draw the equivalent SMILES of each training molecule, or keep the molecule alone.

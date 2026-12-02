@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 import numpy as np
@@ -10,7 +11,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
-from drevalpy.errors import InvalidInputError, NotFittedError
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -19,7 +20,14 @@ from drevalpy.types.data.feature_source import FeatureSource, Side
 if TYPE_CHECKING:
     from sklearn.preprocessing import StandardScaler
 
-TRANSFORMS = ("arcsinh", "rank")
+
+class Transform(StrEnum):
+    """The pointwise or reference-based transform applied before scaling."""
+
+    ARCSINH = "arcsinh"
+    RANK = "rank"
+
+
 _BLOCK = "gene_expression"
 
 
@@ -47,24 +55,25 @@ class ScaledGeneExpressionFeaturizer(Featurizer):
     input_views: ClassVar[tuple[str, ...]] = ("gene_expression",)
 
     def __init__(
-        self, *, view: str = "gene_expression", gene_list: str | None = None, transform: str = "arcsinh"
+        self,
+        *,
+        view: str = "gene_expression",
+        gene_list: str | None = None,
+        transform: Transform | str = Transform.ARCSINH,
     ) -> None:
         """Bind the gene-expression view to scale.
 
         :param view: Name of the view to transform and standardize.
         :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every
             gene of it. ``None`` keeps the whole view.
-        :param transform: ``arcsinh`` applies the pointwise inverse hyperbolic sine. ``rank`` replaces each
-            value by its position among the sorted values of the training samples (see
+        :param transform: A :class:`Transform`. ``arcsinh`` applies the pointwise inverse hyperbolic sine.
+            ``rank`` replaces each value by its position among the sorted values of the training samples (see
             :func:`rank_transform`), so a sample is always scored against the fixed training reference.
-        :raises InvalidInputError: If *transform* is not ``arcsinh`` or ``rank``.
+        :raises ValueError: If *transform* is not a :class:`Transform`.
         """
-        if transform not in TRANSFORMS:
-            msg = f"Unknown transform {transform!r}; expected one of {', '.join(TRANSFORMS)}."
-            raise InvalidInputError(msg)
         self._view = view
         self._gene_list = gene_list
-        self._transform = transform
+        self._transform = Transform(transform)
         self._names: tuple[str, ...] | None = None
         self._rank_reference: np.ndarray | None = None
         self._scaler: StandardScaler | None = None
@@ -90,7 +99,7 @@ class ScaledGeneExpressionFeaturizer(Featurizer):
 
         self._names = view_genes(source, self._view, self._gene_list)
         raw = view_matrix(source, self._view, np.unique(entities.train), self._names)
-        if self._transform == "rank":
+        if self._transform is Transform.RANK:
             self._rank_reference = np.sort(raw.astype(np.float64), axis=0)
         self._scaler = StandardScaler().fit(self._transform_values(raw))
         return self

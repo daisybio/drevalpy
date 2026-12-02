@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any, ClassVar
 
 import numpy as np
@@ -10,6 +11,17 @@ from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
 from drevalpy.data.artifacts import get_artifact
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
+
+
+class Aggregation(StrEnum):
+    """How the PPI embeddings of the top-expressed genes are combined into one vector."""
+
+    MEAN = "mean"
+    MAX = "max"
+    SUM = "sum"
+
+
+_REDUCERS = {Aggregation.MEAN: np.mean, Aggregation.MAX: np.max, Aggregation.SUM: np.sum}
 
 
 @register(
@@ -29,17 +41,19 @@ class BionicSampleFeaturizer(PrecomputableFeaturizer):
     input_views: ClassVar[tuple[str, ...]] = ("bionic_features",)
     source_views: ClassVar[tuple[str, ...]] = ("gene_expression",)
 
-    def __init__(self, *, view: str | None = None, gene_add_num: int = 256, aggregation: str = "mean") -> None:
+    def __init__(
+        self, *, view: str | None = None, gene_add_num: int = 256, aggregation: Aggregation | str = Aggregation.MEAN
+    ) -> None:
         """Configure the gene aggregation of the on-the-fly BIONIC features.
 
         :param view: Name of the view holding pre-computed features; ``None`` uses the declared input view.
         :param gene_add_num: Number of top-expressed genes to aggregate.
-        :param aggregation: Aggregation method for gene embeddings ("mean", "max", "sum").
+        :param aggregation: How the gene embeddings are combined, an :class:`Aggregation`.
+        :raises ValueError: If *aggregation* is not an :class:`Aggregation`.
         """
-        self._gene_add_num = int(gene_add_num)
-        self._aggregation = aggregation
         super().__init__(
-            view or self.input_views[0], {"gene_add_num": self._gene_add_num, "aggregation": self._aggregation}
+            view or self.input_views[0],
+            {"gene_add_num": int(gene_add_num), "aggregation": Aggregation(aggregation)},
         )
 
     @classmethod
@@ -50,7 +64,11 @@ class BionicSampleFeaturizer(PrecomputableFeaturizer):
         """
         return {
             "gene_add_num": {"type": "categorical", "choices": [128, 256, 512, 1024], "default": 256},
-            "aggregation": {"type": "categorical", "choices": ["mean", "max", "sum"], "default": "mean"},
+            "aggregation": {
+                "type": "categorical",
+                "choices": [item.value for item in Aggregation],
+                "default": Aggregation.MEAN.value,
+            },
         }
 
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
@@ -80,9 +98,9 @@ class BionicSampleFeaturizer(PrecomputableFeaturizer):
                 gene_names,
                 eligible_genes,
                 ppi_lookup,
-                self._gene_add_num,
+                self._settings["gene_add_num"],
                 embed_dim,
-                self._aggregation,
+                self._settings["aggregation"],
             )
         return result
 
@@ -131,11 +149,4 @@ def _aggregate_ppi_for_sample(
             selected.append(ppi_lookup[gene])
     if not selected:
         return np.zeros(embed_dim, dtype=np.float32)
-    stacked = np.array(selected)
-    if aggregation == "mean":
-        return stacked.mean(axis=0).astype(np.float32)
-    if aggregation == "max":
-        return stacked.max(axis=0).astype(np.float32)
-    if aggregation == "sum":
-        return stacked.sum(axis=0).astype(np.float32)
-    return stacked.mean(axis=0).astype(np.float32)
+    return _REDUCERS[Aggregation(aggregation)](np.array(selected), axis=0).astype(np.float32)

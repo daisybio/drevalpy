@@ -167,7 +167,7 @@ def test_rank_transform_round_trips_through_pickle() -> None:
 
 
 def test_unknown_transform_is_rejected() -> None:
-    with pytest.raises(InvalidInputError, match="Unknown transform 'zscore'"):
+    with pytest.raises(ValueError, match="'zscore' is not a valid Transform"):
         ScaledGeneExpressionFeaturizer(transform="zscore")
 
 

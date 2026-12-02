@@ -36,7 +36,7 @@ _PPI_LOOKUP = {
 
 def test_hyperparameter_space_and_default_gene_add_num() -> None:
     assert set(BionicSampleFeaturizer.get_hyperparameter_space()) == {"gene_add_num", "aggregation"}
-    assert BionicSampleFeaturizer()._gene_add_num == 256
+    assert BionicSampleFeaturizer().settings["gene_add_num"] == 256
 
 
 def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, embed_dim=2, aggregation="mean"):
@@ -51,9 +51,14 @@ def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, emb
     )
 
 
+def test_an_unknown_aggregation_is_rejected() -> None:
+    with pytest.raises(ValueError, match="'unrecognised' is not a valid Aggregation"):
+        BionicSampleFeaturizer(aggregation="unrecognised")
+
+
 @pytest.mark.parametrize(
     ("aggregation", "expected"),
-    [("mean", [2.0, 3.0]), ("max", [3.0, 5.0]), ("sum", [4.0, 6.0]), ("unrecognised", [2.0, 3.0])],
+    [("mean", [2.0, 3.0]), ("max", [3.0, 5.0]), ("sum", [4.0, 6.0])],
 )
 def test_aggregate_selects_the_top_expressed_eligible_genes(aggregation: str, expected: list[float]) -> None:
     vector = _aggregate(_EXPR_ROW, _GENE_NAMES, {"g_high", "g_mid"}, aggregation=aggregation)

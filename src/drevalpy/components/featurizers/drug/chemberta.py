@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from functools import lru_cache
 from typing import Any, ClassVar
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
+from drevalpy.components.featurizers._dense import PrecomputableFeaturizer, required_smiles
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
+
+
+class Pooling(StrEnum):
+    """How the token embeddings of a SMILES are aggregated into one vector."""
+
+    MEAN = "mean"
+    CLS = "cls"
+    MAX = "max"
+
 
 _CHEMBERTA_MODEL = "seyonec/ChemBERTa-zinc-base-v1"
 _CHEMBERTA_REVISION = "761d6a1"
@@ -79,16 +89,17 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
     input_views: ClassVar[tuple[str, ...]] = ("chemberta",)
     source_views: ClassVar[tuple[str, ...]] = ("canonical_smiles",)
 
-    def __init__(self, *, view: str = "chemberta", pooling: str = "mean", max_length: int = 256) -> None:
+    def __init__(
+        self, *, view: str = "chemberta", pooling: Pooling | str = Pooling.MEAN, max_length: int = 256
+    ) -> None:
         """Configure the view and the on-the-fly embedding.
 
         :param view: Name of the view holding pre-computed embeddings.
-        :param pooling: Token aggregation strategy ("mean", "cls", "max").
+        :param pooling: Token aggregation strategy, a :class:`Pooling`.
         :param max_length: Tokenizer truncation length.
+        :raises ValueError: If *pooling* is not a :class:`Pooling`.
         """
-        self._pooling = pooling
-        self._max_length = int(max_length)
-        super().__init__(view, {"pooling": self._pooling, "max_length": self._max_length})
+        super().__init__(view, {"pooling": Pooling(pooling), "max_length": int(max_length)})
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
@@ -97,7 +108,11 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
         :returns: HP space mapping.
         """
         return {
-            "pooling": {"type": "categorical", "choices": ["mean", "cls", "max"], "default": "mean"},
+            "pooling": {
+                "type": "categorical",
+                "choices": [item.value for item in Pooling],
+                "default": Pooling.MEAN.value,
+            },
             "max_length": {"type": "categorical", "choices": [64, 128, 256], "default": 256},
         }
 
@@ -109,10 +124,7 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
         :returns: Embedding matrix of shape (n_drugs, hidden_dim).
         :raises ValueError: If no SMILES are available.
         """
-        smiles = source.smiles(ids)
-        if smiles is None:
-            msg = f"Cannot compute {self._view}: no SMILES available."
-            raise ValueError(msg)
+        smiles = required_smiles(source, ids, f"compute {self._view}")
 
         import torch
 
@@ -121,7 +133,7 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
         embeddings = []
         for smi in smiles:
             if smi and isinstance(smi, str):
-                inputs = tokenizer(smi, return_tensors="pt", truncation=True, max_length=self._max_length)
+                inputs = tokenizer(smi, return_tensors="pt", truncation=True, max_length=self._settings["max_length"])
                 with torch.no_grad():
                     outputs = model(**inputs)
                     hidden_states = outputs.last_hidden_state
@@ -140,8 +152,9 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
         :param hidden_states: Tensor of shape (1, seq_len, hidden_dim).
         :returns: Pooled embedding vector.
         """
-        if self._pooling == "cls":
+        pooling = self._settings["pooling"]
+        if pooling == Pooling.CLS:
             return hidden_states[:, 0, :].squeeze(0).numpy()
-        if self._pooling == "max":
+        if pooling == Pooling.MAX:
             return hidden_states.max(dim=1).values.squeeze(0).numpy()
         return hidden_states.mean(dim=1).squeeze(0).numpy()

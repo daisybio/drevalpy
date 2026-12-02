@@ -9,7 +9,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import dense_result
+from drevalpy.components.featurizers._dense import dense_result, required_smiles
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.errors import NotFittedError
 from drevalpy.registry._component import LiteratureReference
@@ -104,11 +104,7 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         :returns: This featurizer, fitted.
         :raises ValueError: If the source has no SMILES for the training drugs.
         """
-        smiles = source.smiles(entities.train)
-        if smiles is None:
-            msg = "Cannot learn BPE codes: no SMILES available."
-            raise ValueError(msg)
-        self._bpe = self._learn_bpe(smiles)
+        self._bpe = self._learn_bpe(required_smiles(source, entities.train, "learn BPE codes"))
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
@@ -127,11 +123,7 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
             raise NotFittedError(msg)
         if len(ids) == 0:
             return dense_result(ids, _BLOCK, np.empty((0, self._max_length), dtype=np.float32), None)
-        smiles = source.smiles(ids)
-        if smiles is None:
-            msg = "Cannot encode BPE: no SMILES available."
-            raise ValueError(msg)
-        return dense_result(ids, _BLOCK, self._apply_bpe(smiles), None)
+        return dense_result(ids, _BLOCK, self._apply_bpe(required_smiles(source, ids, "encode BPE")), None)
 
     def _learn_bpe(self, smiles: np.ndarray) -> object:
         """Learn BPE codes from a set of SMILES strings.

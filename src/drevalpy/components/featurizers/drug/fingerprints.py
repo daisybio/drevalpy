@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
+from drevalpy.components.featurizers._dense import PrecomputableFeaturizer, required_smiles
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
@@ -40,17 +40,13 @@ class FingerprintsFeaturizer(PrecomputableFeaturizer):
         :param use_chirality: Whether to include stereochemistry information.
         :param use_counts: Whether to use count-based (True) or binary (False) fingerprints.
         """
-        self._radius = int(radius)
-        self._n_bits = int(n_bits)
-        self._use_chirality = bool(use_chirality)
-        self._use_counts = bool(use_counts)
         super().__init__(
             view,
             {
-                "radius": self._radius,
-                "n_bits": self._n_bits,
-                "use_chirality": self._use_chirality,
-                "use_counts": self._use_counts,
+                "radius": int(radius),
+                "n_bits": int(n_bits),
+                "use_chirality": bool(use_chirality),
+                "use_counts": bool(use_counts),
             },
         )
 
@@ -76,10 +72,7 @@ class FingerprintsFeaturizer(PrecomputableFeaturizer):
         :raises ValueError: If the source has no SMILES.
         :raises ImportError: If rdkit is not installed.
         """
-        smiles = source.smiles(ids)
-        if smiles is None:
-            msg = f"Cannot compute {self._view}: no SMILES available."
-            raise ValueError(msg)
+        smiles = required_smiles(source, ids, f"compute {self._view}")
 
         try:
             from rdkit.Chem import rdFingerprintGenerator
@@ -87,12 +80,13 @@ class FingerprintsFeaturizer(PrecomputableFeaturizer):
             msg = "rdkit is required for on-the-fly fingerprint computation: pip install rdkit"
             raise ImportError(msg) from err
 
+        n_bits = self._settings["n_bits"]
         generator = rdFingerprintGenerator.GetMorganGenerator(
-            radius=self._radius, fpSize=self._n_bits, includeChirality=self._use_chirality
+            radius=self._settings["radius"], fpSize=n_bits, includeChirality=self._settings["use_chirality"]
         )
-        results = np.zeros((len(ids), self._n_bits), dtype=np.float32)
+        results = np.zeros((len(ids), n_bits), dtype=np.float32)
         for i, smi in enumerate(smiles):
-            results[i] = _fingerprint_for_smiles(smi, generator, self._n_bits, self._use_counts)
+            results[i] = _fingerprint_for_smiles(smi, generator, n_bits, self._settings["use_counts"])
         return results
 
 
