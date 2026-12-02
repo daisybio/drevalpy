@@ -64,7 +64,7 @@ Folds
    * - Property
      - Value
    * - Signature
-     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, seed=42, *, quality=CurveQuality(), measure=None)``
+     - ``split(dataset, mode, *, n_splits=5, validation_ratio=0.1, seed=42, quality=CurveQuality())``
    * - Fold assignment
      - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
        or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
@@ -76,8 +76,8 @@ Folds
      - Pairs with a finite value of the response measure that pass the curve-quality rule in
        :doc:`datasets`
    * - Response measure
-     - ``measure``, ``pEC50`` or a response layer; ``None`` keeps the dataset's measure, ``LN_IC50``
-       unless it was set
+     - The measure of the dataset: ``LN_IC50`` unless it was set, ``pEC50`` or a response layer with
+       ``dataset.with_measure(...)`` (``--measure`` on the command line)
    * - Curve-quality rule
      - ``quality``, a ``CurveQuality``, by default ``CurveQuality()``. ``split``
        passes it to the splitter, and the built-in modes leave out the pairs that fail it

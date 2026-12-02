@@ -206,6 +206,25 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``overwrite`` deletes only the files drevalpy wrote, and a directory of other files is refused.
   Run files are named after their fold and stress test instead of ``fold_<i>.npz``. See
   :ref:`how-to/run_experiment:Resume a killed run`.
+- **A function takes loaded objects; its command reads the files.** Every command is its function with the
+  files read for you, and a function writes nothing but the one directory of ``experiment``.
+  ``drevalpy.report(experiment, *, title, reference_model)`` returns a ``Report`` and takes no
+  ``output_dir`` or path: write it with ``report.save(directory)``, and load a saved experiment with
+  ``ExperimentResult.load`` first. ``drevalpy.visualization.report.create_report`` is replaced by
+  ``build_report(result, *, title, reference_model)``, which returns the ``Report`` and leaves MultiQC's
+  global state alone until ``Report.save``. ``drevalpy.aggregate(runs, *, failures)`` takes ``RunResult``
+  objects, not paths; read the files with ``RunResult.load``. ``drevalpy.concat`` takes datasets, names or
+  ``.h5mu`` paths.
+- **``drevalpy.split`` takes keywords and no ``measure``.** ``split(dataset, mode, *, n_splits, validation_ratio,
+  seed, quality)``: ``n_splits``, ``validation_ratio`` and ``seed`` are no longer positional, and the
+  ``measure`` parameter is removed. Write ``split(dataset.with_measure("AUC"), mode)``; the command keeps
+  ``--measure``.
+- **``drevalpy experiment`` takes the models as arguments.** ``drevalpy experiment MODEL... DATASET SPLIT_MODE``
+  replaces the repeatable ``--model`` (``-m``) option, and the ``-S/-D/-P`` grid needs no model. The new
+  ``--on-error record|raise`` is ``experiment(on_error=...)``.
+- **``drevalpy describe`` prints either the table or the TSV.** With ``--output FILE`` it writes only the
+  TSV, and ``--output -`` puts only the TSV on stdout; it no longer prints the table to stderr or a
+  ``Wrote`` line.
 
 Samples instead of cell lines
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -230,7 +249,7 @@ Defaults and results that changed
 - **The response measure is a choice again, with LN_IC50 as the default, as in 1.x**
   (``LN_IC50_curvecurator`` there). A dataset without an ``LN_IC50`` layer trains on the pEC50
   in ``X``. ``--measure`` on ``drevalpy experiment``, ``final-model``
-  and ``split``, and ``measure=`` on ``drevalpy.split``,
+  and ``split``
   pick ``pEC50``, ``AUC`` or any other response layer. Call ``Dataset.with_measure(name)`` and
   pass the result to ``drevalpy.experiment``, ``train`` or ``run``. ``Dataset.measure`` and
   ``Dataset.measures()`` read it. The curve-quality

@@ -106,8 +106,8 @@ learns, but tuning lowers its RMSE over all pairs from 0.778 to 0.743 on this da
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
-             -m ElasticNet --tuning-trials 4 --group-by drug
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor ElasticNet toy.h5mu LPO \
+             --tuning-trials 4 --group-by drug
 
       Tuning logs one line per trial and fold while it runs. The command ends with this
       output:
@@ -264,7 +264,7 @@ The report gathers the tables and plots of an experiment in one HTML file.
 
          import drevalpy
 
-         drevalpy.report(results, "report")
+         drevalpy.report(results).save("report")
 
 Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. These sections
 matter most for this experiment:

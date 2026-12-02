@@ -27,7 +27,7 @@ dataset first, so it runs without a download:
 .. code-block:: bash
 
    drevalpy synthetic --output toy.h5mu
-   drevalpy experiment toy.h5mu LSO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning --output results/my_first_run
+   drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO --no-tuning --output results/my_first_run
 
 The split mode ``LCO`` was renamed ``LSO``. To cover several split
 modes, as the 1.x ``--test_mode LPO LCO`` did, call ``experiment`` once per mode with
@@ -35,7 +35,7 @@ its own output directory:
 
 .. code-block:: bash
 
-   drevalpy experiment toy.h5mu LPO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning --output results/my_first_run_lpo
+   drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO --no-tuning --output results/my_first_run_lpo
 
 Then write the report from one results directory. ``--reference-model`` plays
 the part of the 1.x ``NaiveMeanEffectsPredictor`` normalization:
@@ -75,10 +75,10 @@ Map the ``drevalpy`` flags
        by name are cached under ``DREVALPY_CACHE_DIR``
        (:doc:`/reference/environment`).
    * - ``--models``
-     - The repeatable ``--model`` (``-m``) option of ``experiment``. Names are in
+     - The ``MODEL...`` arguments of ``experiment``, which come before ``DATASET``. Names are in
        :ref:`how-to/migrate/index:Map 1.x model names to v2`.
    * - ``--baselines``
-     - Add the baseline as another ``--model``.
+     - Add the baseline as another ``MODEL`` argument.
    * - ``--test_mode``
      - The ``SPLIT_MODE`` argument of ``experiment``. One mode per call. See
        :doc:`/reference/split_modes`.

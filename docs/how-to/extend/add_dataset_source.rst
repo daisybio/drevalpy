@@ -5,7 +5,7 @@ Register a dataset source
 
 DrEvalPy loads named datasets (``GDSC1``, ``CTRPv2``, ...) from a **source**: a base URL plus
 optional storage settings. You can add your own sources and give names to the dataset files
-under them, so that ``drevalpy.load("MyScreen")`` and ``drevalpy experiment MyScreen LSO -m ...`` work for your
+under them, so that ``drevalpy.load("MyScreen")`` and ``drevalpy experiment MODEL MyScreen LSO`` work for your
 data. This is the way to share a dataset with colleagues through a bucket or a file server. For
 a single local file, pass its ``.h5mu`` path directly instead; see
 :doc:`/how-to/bring_your_own_data`.
@@ -121,7 +121,7 @@ run when the documentation is tested.
       :sync: cli
 
       Pass the name wherever a dataset is expected, for example
-      ``drevalpy experiment MyScreen LSO -m MeanBaseline``.
+      ``drevalpy experiment MeanBaseline MyScreen LSO``.
 
    .. tab-item:: Python
       :sync: python

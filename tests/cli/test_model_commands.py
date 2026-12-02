@@ -68,7 +68,7 @@ class TestFinalModelForwarding:
 
         assert result.exit_code == 0, result.output
         spec, dataset = final_model_worker.args
-        assert (spec, dataset.name) == ("spec:ElasticNet", "StubDataset")
+        assert (spec, dataset) == ("spec:ElasticNet", "toy.h5mu")
         forwarded = dict(final_model_worker.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("quality") == CurveQuality()
@@ -109,7 +109,7 @@ class TestFinalModelOutput:
 
         assert final_model_worker.return_value.saved == [str(tmp_path / "model" / "model.zip")]
         assert not (tmp_path / "model" / "metadata.json").exists()
-        assert f"StubModel trained on StubDataset (pEC50) -> {tmp_path / 'model'}" in result.output
+        assert f"StubModel trained on toy.h5mu (pEC50) -> {tmp_path / 'model'}" in result.output
 
 
 class TestFinalModelErrors:

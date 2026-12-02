@@ -131,10 +131,9 @@ class TestRun:
             app,
             [
                 "experiment",
+                "NaiveMeanEffectsPredictor",
                 dataset_file,
                 "LPO",
-                "-m",
-                "NaiveMeanEffectsPredictor",
                 "--no-tuning",
                 "-o",
                 str(tmp_path / "results"),
@@ -157,12 +156,8 @@ class TestRun:
         patch_worker(monkeypatch, "drevalpy._experiment", "experiment", worker)
         out = ["-o", str(tmp_path / "results")]
 
-        builtin = runner.invoke(
-            app, ["experiment", dataset_file, "LPO", "-m", "ElasticNet", *out, "--group-by", "drug"]
-        )
-        annotated = runner.invoke(
-            app, ["experiment", dataset_file, "LPO", "-m", "ElasticNet", *out, "--group-by", "tissue"]
-        )
+        builtin = runner.invoke(app, ["experiment", "ElasticNet", dataset_file, "LPO", *out, "--group-by", "drug"])
+        annotated = runner.invoke(app, ["experiment", "ElasticNet", dataset_file, "LPO", *out, "--group-by", "tissue"])
 
         assert builtin.exit_code == annotated.exit_code == 0, annotated.output
         assert worker.calls[0][1]["dataset"] == dataset_file
@@ -179,10 +174,9 @@ class TestRun:
             app,
             [
                 "experiment",
+                "ElasticNet",
                 dataset_file,
                 "LPO",
-                "-m",
-                "ElasticNet",
                 "-o",
                 str(tmp_path / "results"),
                 "--group-by",

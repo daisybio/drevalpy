@@ -34,7 +34,7 @@ not a result to report.
       .. code-block:: bash
 
          drevalpy synthetic --output toy.h5mu
-         drevalpy experiment toy.h5mu LPO -m ElasticNet --n-splits 2 --tuning-trials 3
+         drevalpy experiment ElasticNet toy.h5mu LPO --n-splits 2 --tuning-trials 3
 
       The command logs one line per trial and fold, and ends with:
 
@@ -92,7 +92,7 @@ and not about the scale of the response.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m ElasticNet --output results_pearson --n-splits 2 \
+         drevalpy experiment ElasticNet toy.h5mu LPO --output results_pearson --n-splits 2 \
              --tuning-trials 3 --tuning-metric Pearson
 
    .. tab-item:: Python
@@ -143,7 +143,7 @@ logarithmic scale.
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment toy.h5mu LPO -m NarrowElasticNet --n-splits 2 --tuning-trials 3
+         drevalpy -e my_models experiment NarrowElasticNet toy.h5mu LPO --n-splits 2 --tuning-trials 3
 
       See :doc:`/how-to/extend/load_extensions` for extension directories.
 
@@ -215,7 +215,7 @@ off. For a single fit with values of your choice, without any experiment, see
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment toy.h5mu LPO -m FixedElasticNet --n-splits 2 --no-tuning
+         drevalpy -e my_models experiment FixedElasticNet toy.h5mu LPO --n-splits 2 --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -257,7 +257,7 @@ the seed of the sampler alone, to vary the search while the folds stay the same.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m ElasticNet --output results_hpo_seed7 --n-splits 2 \
+         drevalpy experiment ElasticNet toy.h5mu LPO --output results_hpo_seed7 --n-splits 2 \
              --tuning-trials 3 --tuning-seed 7
 
    .. tab-item:: Python

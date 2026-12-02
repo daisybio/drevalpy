@@ -8,7 +8,7 @@ import typer
 from upath import UPath
 
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
-from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 
 from ._options import (
     DrugFeaturizerOption,
@@ -16,7 +16,7 @@ from ._options import (
     Measure,
     MinAbsFoldChange,
     MinRelevanceScore,
-    ModelOption,
+    ModelsArgument,
     NJobs,
     NoQualityFilter,
     NSplits,
@@ -29,6 +29,7 @@ from ._options import (
     TuningTrials,
     ValidationRatio,
     WandbProject,
+    dataset_from_cli,
     quality_from_cli,
     resolve_model_specs,
     tuning_from_cli,
@@ -37,11 +38,12 @@ from ._summary import format_grouped_summary, resolve_group_by_dataset
 
 
 def experiment_cmd(
+    models: ModelsArgument = None,
+    *,
     dataset: Annotated[
         str, typer.Argument(help="Dataset name or .h5mu path; `drevalpy concat` joins several studies.")
     ],
     split_mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO, LStO.")],
-    model: ModelOption = None,
     n_splits: NSplits = 5,
     validation_ratio: ValidationRatio = 0.1,
     output: Annotated[
@@ -85,6 +87,15 @@ def experiment_cmd(
     sample_featurizer: SampleFeaturizerOption = None,
     drug_featurizer: DrugFeaturizerOption = None,
     predictor: PredictorOption = None,
+    on_error: Annotated[
+        OnError,
+        typer.Option(
+            "--on-error",
+            case_sensitive=False,
+            help="`record` keeps going when a run raises, and lists the failures at the end; `raise` stops at the "
+            "first error.",
+        ),
+    ] = OnError.RECORD,
     measure: Measure = None,
     no_quality_filter: NoQualityFilter = False,
     min_relevance_score: MinRelevanceScore = None,
@@ -94,18 +105,14 @@ def experiment_cmd(
 ) -> None:
     """Run the full evaluation pipeline."""
     from drevalpy._experiment import experiment
-    from drevalpy.data._resolve import resolve_dataset
     from drevalpy.types.results.failure import ExperimentFailedError
 
     transformer = get_response_transformation(response_transformation.value)
-    model_specs = resolve_model_specs(model or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
+    model_specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
     group_dataset = resolve_group_by_dataset(group_by, [dataset])
-    data = dataset if group_dataset is None else group_dataset
-    if measure is not None:
-        data = resolve_dataset(data).with_measure(measure)
     result = experiment(
         models=model_specs,
-        dataset=data,
+        dataset=dataset_from_cli(dataset if group_dataset is None else group_dataset, measure),
         split_mode=split_mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,
@@ -117,6 +124,7 @@ def experiment_cmd(
         response_transformation=transformer,
         quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),
         wandb_project=wandb_project,
+        on_error=on_error,
         n_jobs=n_jobs,
         output_dir=output,
         overwrite=overwrite,

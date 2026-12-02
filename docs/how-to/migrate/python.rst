@@ -90,7 +90,7 @@ Map imports and objects
    * - ``dataset.split_dataset(split_method=..., n_cv_splits=...)`` and
        ``dataset.cv_splits``
      - ``drevalpy.split(dataset, mode, n_splits=5, validation_ratio=0.1,
-       seed=42)``. It returns a list of ``Fold``, each with the
+       seed=42)``, with the options as keywords. It returns a list of ``Fold``, each with the
        boolean masks ``train``, ``val`` and ``test`` over the response matrix.
    * - ``dataset.save_splits(path)``, ``dataset.load_splits(path)``
      - ``drevalpy split`` writes ``fold_N.npz`` files (:doc:`cli`).
@@ -116,7 +116,7 @@ Map imports and objects
      - ``evaluate(dataset.predictions, dataset.response, metric)`` takes the two arrays.
    * - ``drevalpy.visualization.*`` classes such as ``Violin`` and
        ``Heatmap``, and ``drevalpy.pipeline_function``
-     - ``drevalpy.report(experiment, output_dir)``, or the
+     - ``drevalpy.report(experiment).save(output_dir)``, or the
        ``drevalpy report`` command. Plots are visualization components; see
        :doc:`/how-to/make_report`.
    * - ``--version`` on the command line
@@ -252,7 +252,7 @@ The report that 1.x wrote as ``index.html`` is built from the saved result:
 
    import drevalpy
 
-   drevalpy.report(reloaded, "report", reference_model="NaiveMeanEffectsPredictor")
+   drevalpy.report(reloaded, reference_model="NaiveMeanEffectsPredictor").save("report")
 
 Run one model on one fold
 -------------------------

@@ -58,7 +58,7 @@ class TestDatasetView:
 
 class TestSplit:
     def test_only_pairs_with_the_measure_are_split_and_it_is_recorded(self, dataset: Dataset) -> None:
-        folds = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")
+        folds = split(dataset.with_measure("AUC"), "LPO", n_splits=2, quality=CurveQuality.off())
         auc = np.isfinite(dataset.get_response_layer("AUC"))
 
         for fold in folds:
@@ -97,7 +97,7 @@ class TestRunAndSingle:
         np.testing.assert_allclose(run.ground_truth, expected)
 
     def test_single_trains_on_the_measure_the_fold_was_split_on(self, dataset: Dataset) -> None:
-        fold = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")[0]
+        fold = split(dataset.with_measure("AUC"), "LPO", n_splits=2, quality=CurveQuality.off())[0]
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
 
         result = drevalpy.run(spec, dataset, fold, tuning=None)
@@ -110,7 +110,7 @@ class TestRunAndSingle:
         runs = [
             drevalpy.run(spec, dataset, fold, tuning=None)
             for fold in (
-                split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure=measure)[0]
+                split(dataset.with_measure(measure), "LPO", n_splits=2, quality=CurveQuality.off())[0]
                 for measure in ("AUC", "LN_IC50")
             )
         ]

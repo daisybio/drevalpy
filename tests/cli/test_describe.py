@@ -49,6 +49,7 @@ def test_output_file_holds_a_header_and_one_row_per_model(tmp_path: UPath) -> No
     result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--output", str(out)], env=HELP_ENV)
 
     assert result.exit_code == 0, result.output
+    assert result.output == ""
     text = out.read_text(encoding="utf-8")
     assert text.splitlines()[0].split("\t") == HEADER == list(COLUMNS)
     rows = {row["model"]: row for row in _parse(text)}
@@ -66,13 +67,14 @@ def test_output_file_holds_a_header_and_one_row_per_model(tmp_path: UPath) -> No
     assert rows["DIPK"]["accelerator"] == "optional"
 
 
-def test_output_to_stdout_is_clean_and_the_table_goes_to_stderr() -> None:
+def test_output_to_stdout_is_the_tsv_only() -> None:
     result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--output", "-"], env=HELP_ENV)
 
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines()[0].split("\t") == HEADER
     assert [row["model"] for row in _parse(result.stdout)] == ["Ridge", "DIPK"]
-    assert "Models" in result.stderr
+    assert "Models" not in result.output
+    assert result.stderr == ""
 
 
 def test_output_into_a_missing_directory_fails(tmp_path: UPath) -> None:

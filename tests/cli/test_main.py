@@ -270,7 +270,7 @@ class TestErrorHandling:
         assert isinstance(result.exception, RuntimeError)
 
     def test_an_unknown_model_is_reported_by_the_real_app(self) -> None:
-        result = runner.invoke(app, ["experiment", "x", "LPO", "-m", "NoSuchModel"], env=HELP_ENV)
+        result = runner.invoke(app, ["experiment", "NoSuchModel", "x", "LPO"], env=HELP_ENV)
 
         assert result.exit_code == 1
         assert plain(result.output).startswith("Error: 'NoSuchModel' is not a zoo name")

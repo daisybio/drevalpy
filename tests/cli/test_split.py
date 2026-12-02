@@ -53,7 +53,6 @@ def test_forwards_the_dataset_argument_and_defaults(splitter: Recorder, tmp_path
         "validation_ratio": 0.1,
         "seed": 42,
         "quality": CurveQuality(),
-        "measure": None,
     }
 
 
@@ -62,13 +61,22 @@ def test_forwards_the_dataset_argument_and_defaults(splitter: Recorder, tmp_path
     [
         ("--n-splits", "n_splits", 2),
         ("-n", "n_splits", 2),
-        ("--measure", "measure", "AUC"),
     ],
 )
 def test_short_and_long_options(splitter: Recorder, tmp_path: UPath, flag: str, key: str, value: object) -> None:
     _invoke(tmp_path, flag, str(value))
 
     assert splitter.kwargs[key] == value
+
+
+def test_the_measure_option_sets_the_measure_of_the_dataset(
+    splitter: Recorder, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch, synthetic_dataset: Dataset
+) -> None:
+    patch_loader(monkeypatch, Recorder(return_value=synthetic_dataset))
+
+    _invoke(tmp_path, "--measure", "pEC50")
+
+    assert splitter.args[0].measure == "pEC50"
 
 
 def test_validation_ratio_and_seed_overrides(splitter: Recorder, tmp_path: UPath) -> None:

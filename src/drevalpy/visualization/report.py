@@ -1,9 +1,14 @@
-"""Report orchestrator using MultiQC Python API."""
+"""Build a report from plots and write it with MultiQC.
+
+:func:`build_report` draws the plots into a :class:`Report`, a plain value; MultiQC's global state is touched only by
+:meth:`Report.save`.
+"""
 
 from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING
@@ -23,31 +28,68 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _add_module(sections: Sequence[Section], name: str, anchor: str) -> None:
-    """Create a MultiQC module from sections and append to the report.
+@dataclass(frozen=True)
+class ReportModule:
+    """One module of a report: a titled group of sections, such as one plot of one model.
 
-    :param sections: Sections the module shows, in order.
     :param name: Module title.
     :param anchor: Module anchor, unique within the report.
+    :param sections: Sections the module shows, in order.
     """
-    import multiqc
 
-    module = multiqc.BaseMultiqcModule(name=name, anchor=anchor)
-    for section in sections:
-        module.add_section(
-            plot=section.plot,
-            content=section.content or "",
-            name=section.name,
-            anchor=section.anchor,
-            description=section.description,
+    name: str
+    anchor: str
+    sections: tuple[Section, ...]
+
+
+@dataclass(frozen=True)
+class Report:
+    """A report that has been built but not written: its title and modules.
+
+    :param title: Report title; the HTML file is named after it.
+    :param modules: Modules in the order the report shows them.
+    """
+
+    title: str
+    modules: tuple[ReportModule, ...]
+
+    def save(self, directory: str | UPath) -> None:
+        """Write the report as MultiQC HTML, ``<title>_multiqc_report.html``, into *directory*.
+
+        This is the only place that touches MultiQC's global report state, which it resets first.
+
+        :param directory: Directory the report is written to; created when missing.
+        """
+        import multiqc
+
+        out = UPath(directory)
+        out.mkdir(parents=True, exist_ok=True)
+        log_stage(
+            logger,
+            f"report: writing {len(self.modules)} modules / "
+            f"{sum(len(module.sections) for module in self.modules)} sections to {out}",
         )
-    multiqc.report.modules.append(module)
+        multiqc.reset()
+        for module in self.modules:
+            multiqc_module = multiqc.BaseMultiqcModule(name=module.name, anchor=module.anchor)
+            for section in module.sections:
+                multiqc_module.add_section(
+                    plot=section.plot,
+                    content=section.content or "",
+                    name=section.name,
+                    anchor=section.anchor,
+                    description=section.description,
+                )
+            multiqc.report.modules.append(multiqc_module)
+        multiqc.write_report(output_dir=str(out), title=self.title, force=True)
+        log_stage(logger, "report: written")
 
 
-def _add_failures_module(failures: Sequence[RunFailure]) -> None:
-    """Append a "Failed runs" module listing every recorded failure.
+def _failures_module(failures: Sequence[RunFailure]) -> ReportModule:
+    """Build the "Failed runs" module that lists every recorded failure.
 
     :param failures: Failures recorded on the experiment.
+    :returns: The module, holding one table section.
     """
     import pandas as pd
 
@@ -72,7 +114,7 @@ def _add_failures_module(failures: Sequence[RunFailure]) -> None:
         description=f"{len(failures)} run(s) raised and have no result.",
         content=table.to_html(index=False, border=0, classes="table table-condensed"),
     )
-    _add_module([section], "Failed runs", "failed_runs")
+    return ReportModule("Failed runs", "failed_runs", (section,))
 
 
 def _ensure_experiment(result: ExperimentResult | ModelResult | RunResult) -> ExperimentResult:
@@ -126,14 +168,15 @@ def _applicable_results(
             yield plot_cls, experiment
 
 
-def _add_plot(plot: Plot, target: ExperimentResult | ModelResult) -> None:
-    """Draw one plot of one result and append its MultiQC module.
+def _plot_module(plot: Plot, target: ExperimentResult | ModelResult) -> ReportModule | None:
+    """Draw one plot of one result into a module.
 
-    The per-target timing and memory lines are logged at DEBUG; :func:`create_report` logs the
+    The per-target timing and memory lines are logged at DEBUG; :func:`build_report` logs the
     INFO summary for the whole plot.
 
     :param plot: Plot to draw.
     :param target: The experiment, or one model of it.
+    :returns: The module, or ``None`` when the plot has no section for *target*.
     """
     if isinstance(target, ModelResult):
         label, anchor = f"{plot.name} ({target.model_name})", f"{plot.name}_{target.model_name}"
@@ -143,27 +186,23 @@ def _add_plot(plot: Plot, target: ExperimentResult | ModelResult) -> None:
     rss_before = rss_gb()
     log_stage(logger, f"plot {label}: computing", level=logging.DEBUG)
     sections = plot.sections(target)
-    if sections:
-        _add_module(sections, label, anchor)
     logger.debug("plot %s: done in %.1fs, rss %+.2f GB", label, time.monotonic() - started, rss_gb() - rss_before)
+    return ReportModule(label, anchor, tuple(sections)) if sections else None
 
 
-def create_report(
+def build_report(
     result: ExperimentResult | ModelResult | RunResult,
-    output_dir: str | UPath,
     *,
     title: str = "Drug Response Evaluation",
     reference_model: str | None = None,
-) -> None:
-    """Generate a MultiQC report for the given result.
+) -> Report:
+    """Draw every applicable plot of *result* into a :class:`Report`.
 
     :param result: Experiment, model, or run result.
-    :param output_dir: Output directory for the report.
     :param title: Report title.
     :param reference_model: If set, normalize metrics against this model.
+    :returns: The report, written with :meth:`Report.save`.
     """
-    import multiqc
-
     experiment = _ensure_experiment(result)
     n_models = experiment.n_models
     logger.info(
@@ -176,30 +215,19 @@ def create_report(
     del result  # only the normalized copy is plotted from here on
     log_stage(logger, "report: experiment ready")
 
-    multiqc.reset()
-
+    modules: list[ReportModule] = []
     for plot_cls, pairs in groupby(_applicable_results(experiment), key=itemgetter(0)):
         plot_started = time.monotonic()
         plot = plot_cls()
         targets = [target for _, target in pairs]
-        for target in targets:
-            _add_plot(plot, target)
+        modules.extend(module for target in targets if (module := _plot_module(plot, target)) is not None)
         n_models = len(targets)
         scope = f"{n_models} model{'s' * (n_models != 1)} " if plot_cls.result_type is ModelResult else ""
         logger.info("plot %s: %sdone in %.1fs", plot.name, scope, time.monotonic() - plot_started)
 
     if experiment.failures:
-        _add_failures_module(experiment.failures)
-
-    out = UPath(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    log_stage(
-        logger,
-        f"report: writing {len(multiqc.report.modules)} modules / "
-        f"{sum(len(m.sections) for m in multiqc.report.modules)} sections to {out}",
-    )
-    multiqc.write_report(output_dir=str(out), title=title, force=True)
-    log_stage(logger, "report: written")
+        modules.append(_failures_module(experiment.failures))
+    return Report(title, tuple(modules))
 
 
 def save_all_png(

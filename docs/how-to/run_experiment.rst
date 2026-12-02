@@ -13,8 +13,8 @@ The examples use the simulated dataset and naive baselines, so they run offline 
 Run models on a dataset
 -----------------------
 
-Give ``experiment`` the models, a dataset and a split mode. On the command line the dataset and the
-split mode are the two arguments and each model is a ``--model`` (``-m``) option. The models are zoo names or recipes (see
+Give ``experiment`` the models, a dataset and a split mode. On the command line the models come first,
+then the dataset and the split mode: ``drevalpy experiment MODEL... DATASET SPLIT_MODE``. The models are zoo names or recipes (see
 :doc:`/how-to/choose_models`), or a grid of components (see
 :doc:`/how-to/evaluate_component_grids`). The dataset is a registered name or the path to an
 ``.h5mu`` file (see :doc:`/how-to/load_and_split`); the datasets of several studies are combined for a
@@ -35,7 +35,7 @@ that stops early needs at least two validation groups, so raise it when a small 
       .. code-block:: bash
 
          drevalpy synthetic --output toy.h5mu
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
              --output results_lpo --no-tuning
 
       The command writes the results to ``results_lpo`` and ends with the summary of the
@@ -101,7 +101,7 @@ directory.
 
       .. code-block:: bash
 
-         drevalpy experiment TOYv1 LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor TOYv1 LPO \
              --output results_toyv1 --no-tuning
 
    .. tab-item:: Python
@@ -130,7 +130,7 @@ mode, so run the experiment once per mode and keep the results apart.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LSO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
              --output results_lso --no-tuning
 
    .. tab-item:: Python
@@ -164,7 +164,7 @@ sampler alone.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
              --output results_seed7 --no-tuning --seed 7
 
    .. tab-item:: Python
@@ -193,7 +193,7 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
              --output results_ln_ic50 --no-tuning --measure LN_IC50
 
    .. tab-item:: Python
@@ -203,7 +203,7 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
       first, then every response layer. Call ``dataset.with_measure("LN_IC50")`` to get the same
       data with that measure as its ``response_matrix``, then pass it to ``drevalpy.experiment``,
       ``drevalpy.final_model`` or ``drevalpy.run``. An unknown name raises ``UnknownNameError``, which
-      lists the available ones. ``drevalpy.split`` takes ``measure=``.
+      lists the available ones. Split on a measure with ``drevalpy.split(dataset.with_measure(...), mode)``.
 
       .. code-block:: python
 
@@ -261,7 +261,7 @@ different transformations stay on the same normalization scale.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveMeanEffectsPredictor --output results_scaled \
+         drevalpy experiment NaiveMeanEffectsPredictor toy.h5mu LPO --output results_scaled \
              --no-tuning --response-transformation standard
 
    .. tab-item:: Python
@@ -302,7 +302,7 @@ tests because they need a dataset with several drugs and omics data.
 
       .. code-block:: bash
 
-         drevalpy experiment gdsc.h5mu LPO -m SingleDrugElasticNet --no-tuning --n-jobs 4
+         drevalpy experiment SingleDrugElasticNet gdsc.h5mu LPO --no-tuning --n-jobs 4
 
    .. tab-item:: Python
       :sync: python
@@ -339,7 +339,7 @@ an account.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor --no-tuning --wandb-project drevalpy-demo
+         drevalpy experiment NaiveDrugMeanPredictor toy.h5mu LPO --no-tuning --wandb-project drevalpy-demo
 
    .. tab-item:: Python
       :sync: python
@@ -411,11 +411,11 @@ run finished holds no runs, so the next run starts it again with its own setting
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LSO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
              --output results_resumed --no-tuning
-         drevalpy experiment toy.h5mu LSO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
              --output results_resumed --no-tuning
-         drevalpy experiment toy.h5mu LSO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
              --output results_resumed --no-tuning --seed 7 --overwrite
 
       The second command loads all ten runs and fits nothing. The third has another seed, so it

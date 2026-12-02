@@ -345,7 +345,7 @@ columns can be used as a grouping for per-group scores, for example ``group_by="
 Concatenated datasets
 ---------------------
 
-``drevalpy.concat(datasets, *, join="exact", name=None)`` and
+``drevalpy.concat(datasets, *, join="exact", name=None)`` (each of the datasets may be a name or ``.h5mu`` path) and
 ``drevalpy concat DATASETS... -o FILE [--join exact|inner] [--name NAME]`` join the
 datasets of several studies into one ordinary dataset; ``drevalpy.experiment`` does the same when it is
 given several datasets. How to use it is in :doc:`/how-to/run_cross_study`.

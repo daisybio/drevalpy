@@ -256,15 +256,15 @@ drevalpy aggregate runs/ElasticNet_0.npz runs/ElasticNet_0_rob_0.npz runs/Elasti
 
 ## Step 8: Report
 
-`report(experiment, output_dir)` turns an experiment, or the directory that holds a saved one,
-into a MultiQC report; {doc}`results_flow` describes how it picks its plots. `experiment` does
-not write a report: it returns the experiment, and the report is a step of its own.
+`report(experiment)` turns an experiment into a `Report`, and `Report.save(directory)` writes it as a
+MultiQC report; {doc}`results_flow` describes how it picks its plots. `experiment` does not write a
+report: it returns the experiment, and the report is a step of its own.
 
 ```{code-cell} ipython3
 :tags: [remove-stderr]
 
 with tempfile.TemporaryDirectory() as directory:
-    drevalpy.report(gathered, directory)
+    drevalpy.report(gathered).save(directory)
     print(sorted(path.name for path in UPath(directory).iterdir()))
 ```
 

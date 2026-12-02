@@ -15,7 +15,7 @@ from drevalpy.cli.main import app
 from drevalpy.data import CurveQuality, synthetic
 from drevalpy.errors import InvalidInputError
 from drevalpy.models import Combinations, SkippedCombination
-from drevalpy.types.enums import RandomizationType
+from drevalpy.types.enums import OnError, RandomizationType
 from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
 from tests.synthetic import make_run_failure
@@ -53,7 +53,7 @@ def worker(monkeypatch: pytest.MonkeyPatch, constructed: list[str]) -> Recorder:
 def _invoke(tmp_path: UPath, *extra: str, split_mode: str = "LPO") -> Any:
     return runner.invoke(
         app,
-        ["experiment", "TOYv1", split_mode, "--model", "ElasticNet", "--output", str(tmp_path / "results"), *extra],
+        ["experiment", "ElasticNet", "TOYv1", split_mode, "--output", str(tmp_path / "results"), *extra],
     )
 
 
@@ -78,6 +78,7 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
         "response_transformation": None,
         "quality": CurveQuality(),
         "wandb_project": None,
+        "on_error": OnError.RECORD,
         "output_dir": output_dir,
         "overwrite": False,
     }
@@ -117,6 +118,7 @@ def test_the_split_mode_is_a_positional_argument(worker: Recorder, tmp_path: UPa
         pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),
         pytest.param(["--no-quality-filter"], {"quality": CurveQuality.off()}, id="no-quality-filter"),
         pytest.param(["--overwrite"], {"overwrite": True}, id="overwrite"),
+        pytest.param(["--on-error", "raise"], {"on_error": OnError.RAISE}, id="on-error"),
     ],
 )
 def test_option_forwarding(worker: Recorder, tmp_path: UPath, args: list[str], expected: dict[str, Any]) -> None:
@@ -157,26 +159,23 @@ def test_bad_options_are_usage_errors_and_nothing_runs(worker: Recorder, tmp_pat
     assert worker.call_count == 0
 
 
-def test_models_are_repeatable_and_at_least_one_is_required(worker: Recorder, tmp_path: UPath, constructed) -> None:
-    runner.invoke(
-        app,
-        ["experiment", "GDSC2", "LStO", "-m", "ElasticNet", "--model", "RandomForest", "-o", str(tmp_path / "r")],
-    )
+def test_models_come_first_and_at_least_one_is_required(worker: Recorder, tmp_path: UPath, constructed) -> None:
+    runner.invoke(app, ["experiment", "ElasticNet", "RandomForest", "GDSC2", "LStO", "-o", str(tmp_path / "r")])
 
     assert constructed == ["ElasticNet", "RandomForest"]
     assert worker.kwargs["dataset"] == "GDSC2"
     assert worker.kwargs["split_mode"] == "LStO"
     worker.calls.clear()
     assert runner.invoke(app, ["experiment", "TOYv1", "LPO"], env=HELP_ENV).exit_code == 2
-    assert runner.invoke(app, ["experiment", "TOYv1", "-m", "ElasticNet"], env=HELP_ENV).exit_code == 2
-    assert runner.invoke(app, ["experiment", "-m", "ElasticNet"], env=HELP_ENV).exit_code == 2
+    assert runner.invoke(app, ["experiment", "TOYv1"], env=HELP_ENV).exit_code == 2
+    assert runner.invoke(app, ["experiment", "ElasticNet"], env=HELP_ENV).exit_code == 2
     assert worker.call_count == 0
 
 
 def test_a_recipe_string_is_handed_to_from_name(worker: Recorder, tmp_path: UPath, constructed) -> None:
     recipe = "pca[gene_expression]:fingerprints:elasticNet"
 
-    runner.invoke(app, ["experiment", "TOYv1", "LPO", "-m", recipe, "-o", str(tmp_path / "results")])
+    runner.invoke(app, ["experiment", recipe, "TOYv1", "LPO", "-o", str(tmp_path / "results")])
 
     assert constructed == [recipe]
     assert [spec.name for spec in worker.kwargs["models"]] == [recipe]
@@ -225,7 +224,7 @@ class TestOutput:
     ) -> None:
         out_dir = tmp_path / "nested" / "results"
 
-        result = runner.invoke(app, ["experiment", "TOYv1", "LPO", "-m", "ElasticNet", "-o", str(out_dir)])
+        result = runner.invoke(app, ["experiment", "ElasticNet", "TOYv1", "LPO", "-o", str(out_dir)])
 
         assert worker.kwargs["output_dir"] == str(out_dir)
         assert f"Wrote experiment results to {out_dir}" in plain(result.output)
@@ -237,10 +236,9 @@ class TestOutput:
         assert runner.invoke(app, ["synthetic", "-o", str(dataset)]).exit_code == 0
         command = [
             "experiment",
+            "NaiveMeanEffectsPredictor",
             str(dataset),
             "LPO",
-            "-m",
-            "NaiveMeanEffectsPredictor",
             "-n",
             "2",
             "--no-tuning",
@@ -330,12 +328,10 @@ class TestGrid:
             app,
             [
                 "experiment",
+                "ElasticNet",
+                "RandomForest",
                 "TOYv1",
                 "LPO",
-                "-m",
-                "ElasticNet",
-                "-m",
-                "RandomForest",
                 "-P",
                 "ridge",
                 "-o",

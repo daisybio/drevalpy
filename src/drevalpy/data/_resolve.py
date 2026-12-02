@@ -35,5 +35,7 @@ def resolve_dataset(dataset: DatasetLike) -> Dataset:
     items = list(dataset) if isinstance(dataset, Sequence) and not isinstance(dataset, str) else [dataset]
     if not items:
         raise InvalidInputError("dataset must not be an empty sequence")
-    datasets = [load(item) if isinstance(item, (str, os.PathLike, UPath)) else item for item in items]
-    return datasets[0] if len(datasets) == 1 else concat(datasets)
+    if len(items) > 1:
+        return concat(items)
+    item = items[0]
+    return load(item) if isinstance(item, (str, os.PathLike, UPath)) else item

@@ -418,8 +418,8 @@ Load the file by path to check it, and pass the path wherever a command asks for
 
       .. code-block:: bash
 
-         drevalpy experiment my_screen.h5mu LPO -m NaiveDrugMeanPredictor \
-             -m NaiveMeanEffectsPredictor --output results_my_screen --no-tuning
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor my_screen.h5mu LPO \
+             --output results_my_screen --no-tuning
 
       The command ends with:
 
@@ -548,7 +548,7 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: bash
 
-         drevalpy experiment my_screen_expression.h5mu LPO -m Ridge --output results_expression --no-tuning
+         drevalpy experiment Ridge my_screen_expression.h5mu LPO --output results_expression --no-tuning
 
       .. code-block:: text
 
@@ -559,8 +559,8 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: bash
 
-         drevalpy experiment my_screen_expression.h5mu LPO \
-             -m "scaledGeneExpression:fingerprints:ridge" --output results_expression --no-tuning
+         drevalpy experiment "scaledGeneExpression:fingerprints:ridge" my_screen_expression.h5mu LPO \
+             --output results_expression --no-tuning
 
    .. tab-item:: Python
       :sync: python

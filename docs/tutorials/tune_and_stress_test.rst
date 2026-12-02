@@ -66,7 +66,7 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m NaiveMeanEffectsPredictor -m ElasticNet --n-splits 2 \
+         drevalpy experiment NaiveMeanEffectsPredictor ElasticNet toy.h5mu LPO --n-splits 2 \
              --tuning-trials 4 --randomization-modes SVRC --robustness-repeats 2
 
       The command ends with:

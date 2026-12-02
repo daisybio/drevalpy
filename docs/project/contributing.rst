@@ -43,7 +43,7 @@ How to set up your development environment
    .. code:: console
 
       $ uv run drevalpy synthetic --output toy.h5mu
-      $ uv run drevalpy experiment toy.h5mu LSO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor --no-tuning
+      $ uv run drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO --no-tuning
 
 5. Visualize the results by running the following command:
 

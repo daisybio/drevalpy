@@ -17,6 +17,11 @@ def report_cmd(
 ) -> None:
     """Generate a MultiQC report from an ExperimentResult."""
     from drevalpy import report
+    from drevalpy.types.results import ExperimentResult
 
-    report(experiment, output, title=title, reference_model=reference_model)
+    # The experiment is loaded inline, without the predictions of the tuning trials that no plot reads, so the
+    # report builder holds the only reference and can release the pre-normalization copy.
+    report(ExperimentResult.load(experiment, with_trials=False), title=title, reference_model=reference_model).save(
+        output
+    )
     typer.echo(f"Report generated at {output}")

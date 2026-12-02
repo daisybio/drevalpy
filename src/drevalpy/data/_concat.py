@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     import anndata as ad
     import pandas as pd
 
+    from ._resolve import DatasetLike
+
 logger = logging.getLogger(__name__)
 
 _OWN_UNS_KEYS = frozenset({"dataset_name", "randomization"})
@@ -119,7 +121,7 @@ def _stack_all_views(
 
 
 def concat(
-    datasets: Sequence[Dataset],
+    datasets: Sequence[DatasetLike],
     *,
     join: Literal["exact", "inner"] = "exact",
     name: str | None = None,
@@ -145,7 +147,8 @@ def concat(
     is randomized, feature names or units differ between inputs, or one drug ID
     has two different SMILES strings.
 
-    :param datasets: At least two datasets with distinct names, none of them randomized.
+    :param datasets: At least two datasets, or the registered names or ``.h5mu`` paths of them, with distinct names,
+        none of them randomized.
     :param join: ``"exact"`` requires every input to carry the same feature names and
         units in each view they share. ``"inner"`` keeps only the feature names
         common to all inputs. A unit mismatch raises with either value.
@@ -155,7 +158,9 @@ def concat(
     """
     import mudata as md
 
-    datasets = list(datasets)
+    from ._resolve import resolve_dataset
+
+    datasets = [resolve_dataset(item) for item in datasets]
     names = _check_inputs(datasets, join, name)
     _warn_not_carried(datasets)
     modalities = {"response": stack_response([dataset.response for dataset in datasets], names)}

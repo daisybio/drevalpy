@@ -6,8 +6,10 @@ final model, trained on every usable pair of a dataset for use on new data.
 
 Each task has one name, the same in Python and on the command line: every top-level function is also a
 ``drevalpy <name>`` command (``_`` is ``-``), and a command group is a subpackage, so ``drevalpy curation plan``
-is ``drevalpy.curation.plan``. The command reads its file arguments, calls the function with the same
-parameters and writes what it returns to ``--output``; ``tests/cli/test_surface.py`` checks the names.
+is ``drevalpy.curation.plan``. A function takes loaded objects, and a dataset also by registered name or ``.h5mu``
+path; the command reads its file arguments, calls the function with the same parameters and writes what it returns
+to ``--output``. The one directory a function writes itself is the ``output_dir`` of :func:`experiment`, its resume
+store, which the command's ``--output`` names. ``tests/cli/test_surface.py`` checks the names.
 """
 
 import logging

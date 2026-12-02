@@ -10,8 +10,8 @@ command definitions.
 - A command reads its file arguments, calls the function with the same parameters and writes what it
   returns to ``--output`` (``-o``). The positional arguments are the required positional parameters of the
   function, in order, and every other parameter is an option of the same name, such as ``--seed``.
-  A list parameter is a variadic argument when it is the last positional parameter and a repeatable option
-  otherwise: ``drevalpy experiment DATASET SPLIT_MODE --model A --model B``.
+  A list parameter is a variadic argument, such as the models of ``drevalpy experiment A B DATASET SPLIT_MODE``,
+  which may be none when ``-S/-D/-P`` build the grid.
 - ``--tuning/--no-tuning``, ``--tuning-metric``, ``--tuning-trials`` and ``--tuning-seed`` are the fields
   of ``Tuning``.
 - Extensions are loaded before a subcommand runs, from ``DREVALPY_EXTENSIONS_DIR`` and then
