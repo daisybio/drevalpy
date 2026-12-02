@@ -14,8 +14,9 @@ from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import 
 )
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
 from drevalpy.errors import InvalidInputError
-from tests.components.featurizers.sample._helpers import pickled, use_gene_lists
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
+from tests.components.featurizers.sample._helpers import use_gene_lists
 
 
 def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:
@@ -39,7 +40,7 @@ def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None
     assert set(blocks) == {"gene_expression", "mutations", "copy_number_variation_gistic"}
     assert blocks["gene_expression"].values.shape == (2, 2)
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
     (gene_expression, *_) = MOLIROmicsFeaturizer.output_blocks({})
@@ -146,7 +147,7 @@ def test_molir_omics_gene_lists_select_each_view_and_name_the_variance_selection
     assert blocks["copy_number_variation_gistic"].feature_names == ("c1", "c2", "c3")
     assert set(blocks["gene_expression"].feature_names) <= {"a", "b", "d"}
     assert blocks["gene_expression"].values.shape == (3, 2)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     np.testing.assert_allclose(
         restored.transform(_molir_omics(), ids).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
@@ -183,7 +184,7 @@ def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> 
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert all(block.values.shape == (2, 2) for block in blocks.values())
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
 
@@ -261,7 +262,7 @@ def test_superfeltr_omics_gene_lists_restrict_the_variance_selection_per_view(
 
     assert blocks["mutations"].feature_names == ("mutations3",)
     assert blocks["gene_expression"].feature_names == ("gene_expression3",)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_lists == {"mutations": "two"}
     np.testing.assert_allclose(
         restored.transform(_superfeltr_omics(), ids).blocks["gene_expression"].values,
@@ -295,7 +296,7 @@ def test_pharmaformer_gene_expression_round_trips_through_pickle() -> None:
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert blocks["gene_expression"].feature_names == ("a", "b")
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
     assert featurizer.transform(features, np.array([], dtype=str)).matrix.shape == (0, 2)
@@ -327,7 +328,7 @@ def test_pharmaformer_gene_expression_gene_list_selects_and_round_trips(
 
     assert blocks["gene_expression"].feature_names == ("b",)
     assert blocks["gene_expression"].values.shape == (2, 1)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     np.testing.assert_allclose(
         restored.transform(features, np.array(["cl0", "cl2"])).matrix, blocks["gene_expression"].values

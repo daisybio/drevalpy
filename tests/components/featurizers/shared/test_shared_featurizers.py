@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 
@@ -17,7 +15,8 @@ from drevalpy.models.config import FeaturizerConfig
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
 
 _IDS = np.array(["cl1", "cl2"], dtype=str)
 _DRUG_IDS = np.array(["drug1", "drug2"], dtype=str)
@@ -176,7 +175,7 @@ def test_a_fitted_concat_pickles() -> None:
     featurizer = ConcatFeaturizer(featurizers=_view_children())
     expected = _run(featurizer, features, _IDS)
 
-    restored = pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled in the same expression
+    restored = pickle_round_trip(featurizer)
 
     np.testing.assert_allclose(prepare_features(restored, features, _IDS).matrix, expected.matrix)
 
@@ -202,7 +201,7 @@ def test_identity_one_hot_blocks_and_pickling(side: str) -> None:
     ids = np.array(["e2", "e1", "e3"], dtype=str)
 
     result = prepare_features(featurizer, source, ids)
-    restored = pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled in the same expression
+    restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(result.matrix, [[0, 1], [1, 0], [0, 0]])
     assert set(result.blocks) == {"oneHot", "oneHot_categories"}

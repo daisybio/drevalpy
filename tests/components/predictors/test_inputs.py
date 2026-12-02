@@ -8,7 +8,6 @@ import pytest
 
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import InputKind, Inputs, predictor_inputs
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 
@@ -82,13 +81,15 @@ def test_constructors() -> None:
 
 
 def test_the_expected_table_covers_every_builtin_predictor() -> None:
-    builtins = {name for name in predictor_registry.names() if get_predictor(name).__module__.startswith("drevalpy.")}
+    builtins = {
+        name for name in predictor_registry.names() if predictor_registry.get(name).__module__.startswith("drevalpy.")
+    }
     assert builtins == set(EXPECTED)
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_every_builtin_predictor_declares_its_inputs(name: str) -> None:
-    cls = get_predictor(name)
+    cls = predictor_registry.get(name)
     sample, drug = EXPECTED[name]
 
     assert isinstance(cls.sample_inputs, Inputs)

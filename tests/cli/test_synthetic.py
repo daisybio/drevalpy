@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.data._synthetic import MAX_SYNTHETIC_DRUGS, N_DRUGS, N_SAMPLES
-from tests.cli._helpers import HELP_ENV, make_runner, plain
+from tests.cli._helpers import HELP_ENV, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 def test_output_is_required_and_help_documents_the_drug_limit() -> None:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import pickle
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,18 +20,20 @@ from drevalpy.components.featurizers.drug.molgnet_pooled import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_format import FeatureFormat
+from drevalpy.types.data.feature_source import Side
+from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests.components.featurizers.drug._helpers import DrugSource
+from tests._round_trip import pickle_round_trip
 
 _D1 = np.arange(6, dtype=np.float32).reshape(2, 3)
 _D2 = np.array([[1.0, -2.0, 4.0], [3.0, 0.0, -1.0], [-5.0, 8.0, 2.0]], dtype=np.float32)
 _IDS = np.array(["d1", "d2"], dtype=str)
 
 
-def _ragged_source() -> DrugSource:
-    return DrugSource({"molgnet_features": {"d1": _D1, "d2": _D2}})
+def _ragged_source() -> MockFeatureSource:
+    return MockFeatureSource({"d1": {"molgnet_features": _D1}, "d2": {"molgnet_features": _D2}}, side=Side.DRUG)
 
 
 def _record_embeddings(monkeypatch: pytest.MonkeyPatch, embedding: np.ndarray | None = _D1) -> list[str]:
@@ -47,8 +48,8 @@ def _record_embeddings(monkeypatch: pytest.MonkeyPatch, embedding: np.ndarray | 
 
 
 def test_both_molgnet_featurizers_are_registered_drug_featurizers() -> None:
-    assert featurizer_registry("drug").get("molgnet") is MolGNetDrugFeaturizer
-    assert featurizer_registry("drug").get("molgnetPooled") is MolGNetPooledFeaturizer
+    assert featurizer_registries["drug"].get("molgnet") is MolGNetDrugFeaturizer
+    assert featurizer_registries["drug"].get("molgnetPooled") is MolGNetPooledFeaturizer
     assert MolGNetDrugFeaturizer.side == "drug"
     assert MolGNetPooledFeaturizer.side == "drug"
 
@@ -78,7 +79,7 @@ def test_molgnet_reads_drugs_it_was_not_fitted_on() -> None:
 
 
 def test_molgnet_reads_the_configured_view() -> None:
-    source = DrugSource({"custom": {"d1": _D2}})
+    source = MockFeatureSource({"d1": {"custom": _D2}}, side=Side.DRUG)
 
     values = MolGNetDrugFeaturizer(view="custom").fit(source, FitEntities(_IDS[:1])).transform(source, _IDS[:1])
 
@@ -86,7 +87,7 @@ def test_molgnet_reads_the_configured_view() -> None:
 
 
 def test_molgnet_without_view_or_smiles_raises_a_key_error() -> None:
-    source = DrugSource({"other": {"d1": [1.0]}})
+    source = MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)
     featurizer = MolGNetDrugFeaturizer().fit(source, FitEntities(_IDS[:1]))
 
     with pytest.raises(KeyError, match="on-the-fly computation failed"):
@@ -95,7 +96,7 @@ def test_molgnet_without_view_or_smiles_raises_a_key_error() -> None:
 
 def test_molgnet_does_not_compute_a_missing_smiles(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _record_embeddings(monkeypatch)
-    source = DrugSource(smiles={"d1": float("nan")})
+    source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": float("nan")})
 
     with pytest.raises(KeyError, match="'d1'"):
         MolGNetDrugFeaturizer().transform(source, _IDS[:1])
@@ -130,10 +131,10 @@ def test_the_molgnet_network_module_names_the_missing_rdkit_on_import(monkeypatc
 
 
 def test_molgnet_computes_drugs_without_a_stored_view_from_their_smiles(
-    monkeypatch: pytest.MonkeyPatch, smiles_only: DrugSource
+    monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource
 ) -> None:
     calls = _record_embeddings(monkeypatch)
-    drug_ids = smiles_only._ids[:2]
+    drug_ids = smiles_only.identifiers[:2]
     featurizer = MolGNetDrugFeaturizer().fit(smiles_only, FitEntities(drug_ids))
     assert calls == []
 
@@ -147,7 +148,7 @@ def test_molgnet_computes_drugs_without_a_stored_view_from_their_smiles(
 
 def test_molgnet_computes_only_the_drugs_missing_from_the_view(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _record_embeddings(monkeypatch)
-    source = DrugSource({"molgnet_features": {"d2": _D2}}, smiles={"d1": "CCO", "d2": "CCN"})
+    source = MockFeatureSource({"d2": {"molgnet_features": _D2}}, side=Side.DRUG, smiles={"d1": "CCO", "d2": "CCN"})
 
     values = MolGNetDrugFeaturizer().transform(source, _IDS).blocks["molgnet_features"].values
 
@@ -160,7 +161,7 @@ def test_molgnet_featurizers_pickle() -> None:
     source = _ragged_source()
     for featurizer in (MolGNetDrugFeaturizer(), MolGNetPooledFeaturizer(pooling="max")):
         fitted = featurizer.fit(source, FitEntities(_IDS))
-        restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+        restored = pickle_round_trip(fitted)
         np.testing.assert_array_equal(
             restored.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
             fitted.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
@@ -245,7 +246,7 @@ class TestComputeEmbeddingFromCheckpoint:
     ) -> None:
         state_dict, paths = random_molgnet
         monkeypatch.setattr(molgnet_module, "_get_molgnet_checkpoint", lambda: str(paths["plain"]))
-        source = DrugSource(smiles={"d1": "CCO"})
+        source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "CCO"})
 
         values = MolGNetDrugFeaturizer().transform(source, _IDS[:1]).blocks["molgnet_features"].values
 
@@ -318,7 +319,10 @@ def test_pooled_transform_emits_one_named_numeric_block() -> None:
 
 
 def test_equal_atom_counts_still_pool_per_drug_and_unfitted_drugs_are_read() -> None:
-    source = DrugSource({"molgnet_features": {"a": _D1, "b": _D1 + 10, "c": _D2}})
+    source = MockFeatureSource(
+        {"a": {"molgnet_features": _D1}, "b": {"molgnet_features": _D1 + 10}, "c": {"molgnet_features": _D2}},
+        side=Side.DRUG,
+    )
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(np.array(["a", "b"])))
 
     matrix = featurizer.transform(source, np.array(["a", "b", "c"])).matrix
@@ -329,7 +333,7 @@ def test_equal_atom_counts_still_pool_per_drug_and_unfitted_drugs_are_read() -> 
 
 def test_pooled_computes_a_missing_view_from_the_smiles(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _record_embeddings(monkeypatch)
-    source = DrugSource({"molgnet_features": {"d2": _D2}}, smiles={"d1": "CCO", "d2": "CCN"})
+    source = MockFeatureSource({"d2": {"molgnet_features": _D2}}, side=Side.DRUG, smiles={"d1": "CCO", "d2": "CCN"})
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(_IDS))
     assert calls == []
 
@@ -339,7 +343,9 @@ def test_pooled_computes_a_missing_view_from_the_smiles(monkeypatch: pytest.Monk
 
 def test_pooled_unavailable_drug_raises_a_key_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _record_embeddings(monkeypatch, embedding=None)
-    unavailable = DrugSource({"molgnet_features": {"d1": _D1}}, smiles={"d1": "CCO", "d2": "CCN"})
+    unavailable = MockFeatureSource(
+        {"d1": {"molgnet_features": _D1}}, side=Side.DRUG, smiles={"d1": "CCO", "d2": "CCN"}
+    )
     fitted = MolGNetPooledFeaturizer().fit(unavailable, FitEntities(np.array(["d1"])))
     with pytest.raises(KeyError, match="d2"):
         fitted.transform(unavailable, np.array(["d2"]))

@@ -5,7 +5,6 @@ Only the real weight downloads are ``network``-marked; the loaders are exercised
 
 from __future__ import annotations
 
-import pickle
 import sys
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
@@ -21,10 +20,11 @@ from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturiz
 from drevalpy.components.featurizers.drug.view import ViewDrugFeaturizer
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.data import artifacts
-from drevalpy.registry.featurizer import featurizer_registry
-from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.registry.featurizer import featurizer_registries
+from drevalpy.types.data.feature_source import FeatureSource, Side
+from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests.components.featurizers.drug._helpers import DrugSource
+from tests._round_trip import pickle_round_trip
 
 _EMBEDDERS = [
     pytest.param(FingerprintsFeaturizer, "morgan_fingerprint", "fingerprints", ("fp1", "fp2"), id="fingerprints"),
@@ -51,7 +51,7 @@ def test_hyperparameter_space_declares_the_tunables(featurizer_cls: type, tunabl
 
 @pytest.mark.parametrize("featurizer_cls", [p.values[0] for p in _EMBEDDERS])
 def test_a_source_without_the_view_or_smiles_raises(featurizer_cls: type) -> None:
-    source = DrugSource({"other": {"d1": [1.0]}})
+    source = MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)
 
     with pytest.raises(ValueError, match="no SMILES available"):
         _fit_transform(featurizer_cls(), source, np.array(["d1"]))
@@ -59,7 +59,7 @@ def test_a_source_without_the_view_or_smiles_raises(featurizer_cls: type) -> Non
 
 @pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
 def test_a_stored_view_is_read_and_named_after_the_featurizer(featurizer_cls, view, block, names) -> None:
-    source = DrugSource({view: {"d1": [0.1, 0.2]}}, names={view: names})
+    source = MockFeatureSource({"d1": {view: [0.1, 0.2]}}, meta_info={view: names}, side=Side.DRUG)
     ids = np.array(["d1"], dtype=str)
 
     result = _fit_transform(featurizer_cls(), source, ids)
@@ -73,24 +73,27 @@ def test_a_stored_view_is_read_and_named_after_the_featurizer(featurizer_cls, vi
 @pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
 def test_a_stored_view_is_read_in_fitted_column_order(featurizer_cls, view, block, names) -> None:
     ids = np.array(["d1"], dtype=str)
-    fitted = featurizer_cls().fit(DrugSource({view: {"d1": [0.1, 0.2]}}, names={view: names}), FitEntities(ids))
+    fitted = featurizer_cls().fit(
+        MockFeatureSource({"d1": {view: [0.1, 0.2]}}, meta_info={view: names}, side=Side.DRUG), FitEntities(ids)
+    )
 
-    reordered = DrugSource({view: {"d1": [0.2, 0.1]}}, names={view: names[::-1]})
+    reordered = MockFeatureSource({"d1": {view: [0.2, 0.1]}}, meta_info={view: names[::-1]}, side=Side.DRUG)
 
     np.testing.assert_array_equal(fitted.transform(reordered, ids).matrix, np.array([[0.1, 0.2]], dtype=np.float32))
 
 
 def test_view_drug_featurizer_is_registered_for_the_drug_side_with_the_morgan_view_default() -> None:
-    assert featurizer_registry("drug").get("view") is ViewDrugFeaturizer
+    assert featurizer_registries["drug"].get("view") is ViewDrugFeaturizer
     assert ViewDrugFeaturizer.side == "drug"
     assert ViewDrugFeaturizer.input_views == ("morgan_fingerprint",)
     assert ViewDrugFeaturizer.output_blocks({"view": "chemberta"})[0].name == "chemberta"
 
 
 def test_view_drug_featurizer_passes_the_view_through() -> None:
-    source = DrugSource(
-        {"morgan_fingerprint": {"d1": [1.0, 0.0], "d2": [0.0, 1.0]}},
-        names={"morgan_fingerprint": ("fp1", "fp2")},
+    source = MockFeatureSource(
+        {"d1": {"morgan_fingerprint": [1.0, 0.0]}, "d2": {"morgan_fingerprint": [0.0, 1.0]}},
+        meta_info={"morgan_fingerprint": ("fp1", "fp2")},
+        side=Side.DRUG,
     )
     ids = np.array(["d1", "d2"], dtype=str)
 
@@ -101,7 +104,7 @@ def test_view_drug_featurizer_passes_the_view_through() -> None:
     np.testing.assert_allclose(result.matrix, [[1.0, 0.0], [0.0, 1.0]])
 
 
-def test_fingerprints_report_a_missing_rdkit(monkeypatch: pytest.MonkeyPatch, smiles_only: DrugSource) -> None:
+def test_fingerprints_report_a_missing_rdkit(monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource) -> None:
     block_imports(monkeypatch, "rdkit")
 
     with pytest.raises(ImportError, match="rdkit is required"):
@@ -109,8 +112,10 @@ def test_fingerprints_report_a_missing_rdkit(monkeypatch: pytest.MonkeyPatch, sm
 
 
 def test_unusable_smiles_produce_nan_fingerprint_rows() -> None:
-    source = DrugSource(
-        smiles={"ok": "CCO", "missing": None, "empty": "", "nan": float("nan"), "bad": "not a molecule"}
+    source = MockFeatureSource(
+        {},
+        side=Side.DRUG,
+        smiles={"ok": "CCO", "missing": None, "empty": "", "nan": float("nan"), "bad": "not a molecule"},
     )
     ids = source.identifiers
 
@@ -122,7 +127,7 @@ def test_unusable_smiles_produce_nan_fingerprint_rows() -> None:
 
 
 def test_binary_and_count_fingerprints() -> None:
-    source = DrugSource(smiles={"d1": "CCCCCCCCCC"})
+    source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "CCCCCCCCCC"})
     ids = source.identifiers
 
     binary = _fit_transform(FingerprintsFeaturizer(n_bits=8), source, ids).matrix
@@ -133,7 +138,7 @@ def test_binary_and_count_fingerprints() -> None:
 
 
 def test_fingerprints_are_computed_from_the_smiles_in_one_rdkit_pass_per_fit_and_transform(
-    monkeypatch: pytest.MonkeyPatch, smiles_only: DrugSource
+    monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource
 ) -> None:
     from rdkit.Chem import rdFingerprintGenerator
 
@@ -170,7 +175,7 @@ def test_fitted_fingerprints_pickle_and_transform_identically(drug_source: Featu
     ids = drug_ids
     fitted = FingerprintsFeaturizer().fit(drug_source, FitEntities(ids))
 
-    restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(fitted)
 
     np.testing.assert_array_equal(
         restored.transform(drug_source, ids).matrix, fitted.transform(drug_source, ids).matrix
@@ -229,7 +234,7 @@ def _smiles_lengths(source: FeatureSource, ids: np.ndarray) -> list[int]:
     ],
 )
 def test_chemberta_embeds_each_drug_with_the_configured_pooling_and_falls_back_to_mean(
-    tiny_chemberta, smiles_only: DrugSource, pooling, expected
+    tiny_chemberta, smiles_only: MockFeatureSource, pooling, expected
 ) -> None:
     ids = smiles_only.identifiers[:2]
 
@@ -241,7 +246,7 @@ def test_chemberta_embeds_each_drug_with_the_configured_pooling_and_falls_back_t
 
 
 def test_chemberta_truncates_to_max_length_and_fills_unknown_drugs_with_nan(
-    tiny_chemberta, smiles_only: DrugSource
+    tiny_chemberta, smiles_only: MockFeatureSource
 ) -> None:
     tokenizer, _ = tiny_chemberta
     ids = np.array([smiles_only.identifiers[0], "not-a-drug"])
@@ -254,7 +259,7 @@ def test_chemberta_truncates_to_max_length_and_fills_unknown_drugs_with_nan(
     assert np.isnan(matrix[1]).all()
 
 
-def test_chemberta_transforms_no_drugs_to_an_empty_block(tiny_chemberta, smiles_only: DrugSource) -> None:
+def test_chemberta_transforms_no_drugs_to_an_empty_block(tiny_chemberta, smiles_only: MockFeatureSource) -> None:
     ids = np.array([], dtype=str)
 
     assert _fit_transform(ChemBertaFeaturizer(), smiles_only, ids).matrix.shape == (0, 2)
@@ -334,7 +339,7 @@ def test_load_chemberta_reports_missing_transformers(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.network
-def test_chemberta_embeds_dataset_smiles(smiles_only: DrugSource) -> None:
+def test_chemberta_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None:
     ids = smiles_only.identifiers[:2]
 
     matrix = _fit_transform(ChemBertaFeaturizer(max_length=64), smiles_only, ids).matrix
@@ -351,7 +356,7 @@ def word2vec_file(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
 
 
 def test_smilesvec_averages_the_kmer_vectors_of_each_drug(word2vec_file) -> None:
-    source = DrugSource(smiles={"d1": "ABCD", "d2": "XXXX", "d3": None})
+    source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "ABCD", "d2": "XXXX", "d3": None})
     ids = np.array(["d1", "d2", "d3"])
 
     matrix = _fit_transform(SmilesVecDrugFeaturizer(k=2), source, ids).matrix
@@ -363,7 +368,7 @@ def test_smilesvec_averages_the_kmer_vectors_of_each_drug(word2vec_file) -> None
 
 
 def test_smilesvec_embeds_a_smiles_shorter_than_k_as_one_word(word2vec_file) -> None:
-    source = DrugSource(smiles={"d1": "AB"})
+    source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "AB"})
 
     matrix = _fit_transform(SmilesVecDrugFeaturizer(k=8), source, source.identifiers).matrix
 
@@ -371,7 +376,7 @@ def test_smilesvec_embeds_a_smiles_shorter_than_k_as_one_word(word2vec_file) -> 
 
 
 @pytest.mark.network
-def test_smilesvec_embeds_dataset_smiles(smiles_only: DrugSource) -> None:
+def test_smilesvec_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None:
     ids = smiles_only.identifiers[:2]
 
     matrix = _fit_transform(SmilesVecDrugFeaturizer(), smiles_only, ids).matrix
@@ -382,7 +387,7 @@ def test_smilesvec_embeds_dataset_smiles(smiles_only: DrugSource) -> None:
 
 @pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
 def test_an_unrecorded_view_is_read_as_the_block(featurizer_cls, view, block, names) -> None:
-    source = DrugSource({view: {"d1": [1.0, 2.0]}}, names={view: names})
+    source = MockFeatureSource({"d1": {view: [1.0, 2.0]}}, meta_info={view: names}, side=Side.DRUG)
     ids = np.array(["d1"], dtype=str)
 
     result = _fit_transform(featurizer_cls(), source, ids)
@@ -413,9 +418,12 @@ def test_an_unrecorded_view_is_read_as_the_block(featurizer_cls, view, block, na
     ids=["unrecorded", "same-settings", "other-n_bits", "other-max_length", "smilesvec-unrecorded"],
 )
 def test_the_view_is_read_only_when_its_recorded_settings_match(featurizer, view, recorded, reads) -> None:
-    source = DrugSource(
-        {view: {"d1": [0.1, 0.2]}}, names={view: ("a", "b")}, settings=None if recorded is None else {view: recorded}
+    source = MockFeatureSource(
+        {"d1": {view: [0.1, 0.2]}},
+        meta_info={view: ("a", "b")},
+        side=Side.DRUG,
+        settings=None if recorded is None else {view: recorded},
     )
 
     assert featurizer.reads_view(source) is reads
-    assert featurizer.reads_view(DrugSource({"other": {"d1": [1.0]}})) is False
+    assert featurizer.reads_view(MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)) is False

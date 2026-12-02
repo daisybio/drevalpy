@@ -11,7 +11,7 @@ from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.errors import DrEvalError, InvalidInputError, NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.drp_model import ModelState, _build_components, validate_fit_scopes
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types import SelectionMask
 from drevalpy.types.enums import Accelerator
 from tests.models.synthetic_fixtures import (
@@ -335,7 +335,7 @@ def test_build_components_creates_independent_featurizers_and_predictor() -> Non
 
 
 def test_a_model_that_requires_an_accelerator_fails_fast_without_one(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(get_predictor("elasticNet"), "accelerator", Accelerator.REQUIRED)
+    monkeypatch.setattr(predictor_registry.get("elasticNet"), "accelerator", Accelerator.REQUIRED)
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
     fold = lso_fold()
     model = DRPModel(small_data_spec("ElasticNet"))

@@ -6,7 +6,7 @@ import numpy as np
 
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.response_table import ResponseTable
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 
 def multi_drug_response() -> ResponseTable:

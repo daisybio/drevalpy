@@ -9,11 +9,8 @@ import logging
 
 from rich.logging import RichHandler
 
-_FORMAT = "%(message)s"
-_LOG_LEVEL = logging.INFO
 
-
-def setup_logging(level: int = _LOG_LEVEL) -> None:
+def setup_logging(level: int = logging.INFO) -> None:
     """Configure the drevalpy logger with Rich output.
 
     Call this once at application startup. Subsequent calls update the level and do not add a
@@ -29,6 +26,5 @@ def setup_logging(level: int = _LOG_LEVEL) -> None:
             markup=True,
             rich_tracebacks=True,
         )
-        handler.setFormatter(logging.Formatter(_FORMAT))
         logger.addHandler(handler)
     logger.setLevel(level)

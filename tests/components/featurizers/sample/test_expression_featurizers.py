@@ -16,9 +16,10 @@ from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
 from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer, LandmarkGenesReducedFeaturizer
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
 from drevalpy.errors import InvalidInputError
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
-from tests.components.featurizers.sample._helpers import assert_reads_by_name, pickled, use_gene_lists
-from tests.conftest import MockFeatureSource
+from tests.components.featurizers.sample._helpers import assert_reads_by_name, use_gene_lists
 
 
 def test_scaled_gene_expression_pickle_round_trips() -> None:
@@ -35,7 +36,7 @@ def test_scaled_gene_expression_pickle_round_trips() -> None:
     matrix = featurizer.transform(features, ids).matrix
     assert matrix.shape == (2, 3)
 
-    np.testing.assert_allclose(pickled(featurizer).transform(features, ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).matrix, matrix)
 
 
 def test_scaled_gene_expression_transform_before_fit_raises() -> None:
@@ -84,7 +85,7 @@ def test_scaled_gene_expression_gene_list_keeps_list_genes_in_order_and_round_tr
     assert blocks["gene_expression"].feature_names == ("g3", "g1")
     whole = ScaledGeneExpressionFeaturizer().fit(features, FitEntities(ids)).transform(features, ids).matrix
     np.testing.assert_allclose(blocks["gene_expression"].values, whole[:, [2, 0]], rtol=1e-6)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     np.testing.assert_allclose(restored.transform(features, ids).matrix, featurizer.transform(features, ids).matrix)
 
@@ -160,7 +161,7 @@ def test_rank_transform_round_trips_through_pickle() -> None:
     ids = np.array(["cl1", "cl2", "cl3", "cl4"])
     featurizer = ScaledGeneExpressionFeaturizer(transform="rank").fit(source, FitEntities(ids))
 
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
 
     assert restored._transform == "rank"
     np.testing.assert_array_equal(restored.transform(source, ids).matrix, featurizer.transform(source, ids).matrix)
@@ -198,7 +199,7 @@ def test_landmark_selects_the_list_in_list_order_and_persists_state(small_lists:
     matrix = featurizer.transform(features, ids).matrix
     np.testing.assert_allclose(matrix, [[4, 3, 2, 1], [2, 3, 4, 5]])
 
-    np.testing.assert_allclose(pickled(featurizer).transform(features, ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).matrix, matrix)
 
 
 @pytest.mark.parametrize("scaling", [{"standardize": True}, {"standardize": True, "minmax_scale": True}])
@@ -306,4 +307,4 @@ def test_landmark_fit_on_pairs_weights_by_pair_count_and_falls_back_without_pair
         scaler = _pair_fit(fit_on_pairs, small_lists, pairs=pairs)._scaler
         assert scaler is not None
         np.testing.assert_allclose(scaler.mean_, mean)
-    assert pickled(_pair_fit(True, small_lists))._fit_on_pairs is True
+    assert pickle_round_trip(_pair_fit(True, small_lists))._fit_on_pairs is True

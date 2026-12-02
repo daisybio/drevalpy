@@ -10,7 +10,7 @@ from drevalpy.components.predictors.literature._omics import _realign_omic_matri
 from drevalpy.components.predictors.literature.molir import utils
 from drevalpy.components.predictors.literature.molir.predictor import MOLIRPredictor
 from drevalpy.components.predictors.literature.molir.utils import MOLIModel
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.enums import Accelerator
 from tests.components.predictors._helpers import spy_trainer
 from tests.components.predictors.literature._helpers import (
@@ -65,7 +65,7 @@ def test_gamma_weights_triplet_loss_and_its_embedding_gradient() -> None:
 
 
 def test_molir_predictor_registry_name() -> None:
-    assert get_predictor("molir") is MOLIRPredictor
+    assert predictor_registry.get("molir") is MOLIRPredictor
 
 
 class TestTinyMOLIRFit:

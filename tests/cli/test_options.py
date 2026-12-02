@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import typer
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
+from typer.testing import CliRunner
 
 from drevalpy import Tuning
 from drevalpy.cli._options import (
@@ -35,10 +36,9 @@ from drevalpy.models.response_transformation import (
 )
 from drevalpy.types.enums import RandomizationMode
 from drevalpy.types.results import ExperimentResult
-from tests.cli._helpers import make_runner
 from tests.synthetic import make_run_result
 
-runner = make_runner()
+runner = CliRunner()
 
 
 def _invoke_probe(*args: str) -> tuple[Any, dict[str, Any]]:

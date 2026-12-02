@@ -13,15 +13,16 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.neural_network.network import FeedForwardNetwork
 from drevalpy.components.predictors.neural_network.predictor import NeuralNetworkPredictor
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.registry.predictor import get as get_predictor
-from tests.components.predictors._helpers import neural_batch, pickle_round_trip
+from drevalpy.registry.predictor import predictor_registry
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import neural_batch
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset
 
 HPAMS = {"units_per_layer": [8, 4, 2], "dropout_prob": 0.0}
 
 
 def test_registry_name_contracts_and_defaults() -> None:
-    cls = get_predictor("neuralNetwork")
+    cls = predictor_registry.get("neuralNetwork")
     assert cls is NeuralNetworkPredictor
     assert cls.sample_inputs == cls.drug_inputs == Inputs.matrix()
     assert NeuralNetworkPredictor.default_hyperparameters() == {

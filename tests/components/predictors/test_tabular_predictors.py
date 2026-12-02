@@ -29,12 +29,13 @@ from drevalpy.components.predictors.sklearn_tabular import SklearnTabularPredict
 from drevalpy.components.predictors.xgboost_pred import XGBoostPredictor
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.config import ModelConfig
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.enums import ModelScope, PredictionMode
-from tests.components.predictors._helpers import neural_batch, pickle_round_trip
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import neural_batch
 
 TINY_LIGHTGBM = {"n_estimators": 3, "max_depth": 2, "num_leaves": 3, "n_jobs": 1}
 
@@ -303,7 +304,7 @@ def test_xgboost_fit_survives_a_pickle_round_trip() -> None:
 
 
 def test_lightgbm_registry_name_contracts_and_class_hierarchy() -> None:
-    cls = get_predictor("lightgbm")
+    cls = predictor_registry.get("lightgbm")
 
     assert cls is LightGBMPredictor
     assert cls.sample_inputs == cls.drug_inputs == Inputs.matrix()

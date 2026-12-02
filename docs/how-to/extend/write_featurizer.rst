@@ -168,10 +168,10 @@ side, as a subclass each. The two registrations may share the name. The built-in
 
 .. code-block:: python
 
-   from drevalpy.registry.featurizer import featurizer_registry
+   from drevalpy.registry.featurizer import featurizer_registries
 
-   assert "myOnes" in featurizer_registry("sample")
-   assert "myOnes" in featurizer_registry("drug")
+   assert "myOnes" in featurizer_registries["sample"]
+   assert "myOnes" in featurizer_registries["drug"]
 
 .. _write-featurizer-stored:
 

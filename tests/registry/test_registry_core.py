@@ -101,10 +101,10 @@ def test_bpe_pharmaformer_has_literature_reference() -> None:
 @pytest.mark.slow
 def test_fresh_process_registers_all_builtins() -> None:
     script = """
-from drevalpy.registry.featurizer import featurizer_registry
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
-assert len(featurizer_registry("sample").names()) == 18
-assert len(featurizer_registry("drug").names()) == 12
+assert len(featurizer_registries["sample"].names()) == 18
+assert len(featurizer_registries["drug"].names()) == 12
 assert len(predictor_registry) == 31
 print("ok")
 """

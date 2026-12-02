@@ -9,7 +9,6 @@ import pytest
 import yaml
 
 from drevalpy.models.config import from_dict, from_recipe, from_yaml
-from drevalpy.models.config.io import _reject_unknown_token
 from drevalpy.models.spec import ModelSpec
 from drevalpy.registry._extensions import load_extensions
 
@@ -43,7 +42,7 @@ def test_recipe_with_plus_concat_and_bracket_views() -> None:
 @pytest.mark.parametrize(
     ("spec", "match"),
     [
-        ("definitelyNotARealModelName", "Unknown model spec"),
+        ("definitelyNotARealModelName", "Unknown predictor 'definitelyNotARealModelName'"),
         ("randomForest", "Predictor 'randomForest' requires a sample_featurizer"),
         ("scaledGeneExpression:fingerprints:elasticNet:extra", "Malformed model recipe"),
         ("scaledGeneExpression:fingerprints:bogusPredictor", "Unknown predictor 'bogusPredictor'"),
@@ -58,14 +57,8 @@ def test_recipe_errors(spec: str, match: str) -> None:
 
 
 def test_zoo_names_are_not_recipes() -> None:
-    with pytest.raises(ValueError, match="Unknown model spec 'ElasticNet'"):
+    with pytest.raises(ValueError, match="Unknown predictor 'ElasticNet'.*Did you mean"):
         from_recipe("ElasticNet")
-
-
-def test_reject_unknown_token() -> None:
-    _reject_unknown_token("randomForest")
-    with pytest.raises(ValueError, match="Unknown model spec 'definitelyNotARealModelName'"):
-        _reject_unknown_token("definitelyNotARealModelName")
 
 
 def test_external_extension_resolved_through_spec(tmp_path: Path) -> None:
@@ -181,8 +174,8 @@ FEATURIZER_KEYS = "A featurizer accepts the keys name, side, view, featurizers, 
     [
         (
             {"sample_featurizer": {"name": "scaledGeneExpression", "gene_list": "x"}, "predictor": "naiveMean"},
-            "sample_featurizer -> gene_list: Extra inputs are not permitted. "
-            f"{FEATURIZER_KEYS}; arguments of the featurizer go under 'options'",
+            f"sample_featurizer: Extra inputs are not permitted: gene_list. {FEATURIZER_KEYS}; "
+            "arguments of the featurizer go under 'options'",
         ),
         (
             {
@@ -192,13 +185,12 @@ FEATURIZER_KEYS = "A featurizer accepts the keys name, side, view, featurizers, 
                 },
                 "predictor": "naiveMean",
             },
-            "sample_featurizer -> featurizers -> 0 -> gene_list: Extra inputs are not permitted; "
-            "sample_featurizer -> featurizers -> 0 -> n: Extra inputs are not permitted. "
+            "sample_featurizer -> featurizers -> 0: Extra inputs are not permitted: gene_list, n. "
             f"{FEATURIZER_KEYS}; arguments of the featurizer go under 'options'",
         ),
         (
             {"predictor": {"name": "naiveMean", "alpha": 1}},
-            "predictor -> alpha: Extra inputs are not permitted. A predictor accepts the keys name, "
+            "predictor: Extra inputs are not permitted: alpha. A predictor accepts the keys name, "
             "hyperparameter_space, defaults; hyperparameters go under 'defaults' or 'hyperparameter_space'",
         ),
         ({"predictor": "naiveMean", "unknown_key": True}, "unknown_key: Extra inputs are not permitted"),

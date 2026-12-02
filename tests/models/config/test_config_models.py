@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from drevalpy.models import zoo
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig, from_recipe
 from drevalpy.models.config.immutable import freeze_value, thaw_value
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.enums import ModelScope, PredictionMode
 
 SAMPLE = FeaturizerConfig(name="scaledGeneExpression", side="sample")
@@ -449,7 +449,7 @@ class TestCreateInstance:
     def test_builds_the_registered_class(self) -> None:
         instance = PredictorConfig(name="elasticNet").create_instance({"alpha": 0.1, "l1_ratio": 0.5})
 
-        assert isinstance(instance, get_predictor("elasticNet"))
+        assert isinstance(instance, predictor_registry.get("elasticNet"))
         assert PredictorConfig(name="naiveMeanEffects").create_instance() is not None
 
     def test_unknown_name_raises_at_instantiation_time(self) -> None:

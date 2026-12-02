@@ -138,14 +138,3 @@ def register(
         )
 
     return decorator
-
-
-def get(mode: str) -> Splitter:
-    """Return the validated splitter registered under *mode*.
-
-    An unknown *mode* raises :class:`~drevalpy.errors.UnknownNameError`.
-
-    :param mode: Registered mode name.
-    :returns: Splitter callable, with validation baked in.
-    """
-    return splitter_registry.get(mode)

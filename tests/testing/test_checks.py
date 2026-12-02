@@ -20,11 +20,11 @@ from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
 from drevalpy.data import synthetic
 from drevalpy.models.config._constructor import requires_explicit_view
 from drevalpy.plugin import Predictor
-from drevalpy.registry import predictor
 from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, register
+from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.testing import plugins as plugins_module
 from drevalpy.testing.conformance import (
     FEATURIZER_CHECKS,
@@ -408,9 +408,7 @@ _ONE_HOT_PREDICTORS = frozenset(
     {"naiveDrugMean", "naiveMeanEffects", "naiveSampleMean", "naiveTissueDrugMean", "naiveTissueMean"}
 )
 
-_BUILTIN_PREDICTORS = [
-    name for name in builtin_names(predictor.predictor_registry) if name not in _PREDICTORS_NOT_CHECKED
-]
+_BUILTIN_PREDICTORS = [name for name in builtin_names(predictor_registry) if name not in _PREDICTORS_NOT_CHECKED]
 
 
 @functools.cache
@@ -451,7 +449,8 @@ def _one_hot_input(data: PredictorInput) -> PredictorInput:
 def _returns_at_once(check, name: str) -> bool:
     """Whether the predictor check returns at once: construction, or routing on a predictor that is not single-drug."""
     return check is check_predictor_instantiates or (
-        check is check_predictor_single_drug_routing and predictor.get(name).scope is not ModelScope.SINGLE_DRUG
+        check is check_predictor_single_drug_routing
+        and predictor_registry.get(name).scope is not ModelScope.SINGLE_DRUG
     )
 
 
@@ -484,12 +483,12 @@ _SLOW_PREDICTORS = frozenset(
     ),
 )
 def test_builtin_predictors_conform(check, name):
-    cls = predictor.get(name)
+    cls = predictor_registry.get(name)
     check(cls, _predictor_input(cls, name), hyperparameters=predictor_small_hyperparameters(name))
 
 
 def test_the_checks_leave_out_only_registered_components():
-    assert set(_PREDICTORS_NOT_CHECKED) <= set(builtin_names(predictor.predictor_registry))
+    assert set(_PREDICTORS_NOT_CHECKED) <= set(builtin_names(predictor_registry))
     for side, name in _FEATURIZERS_NOT_CHECKED:
         assert name in builtin_names(featurizer_registries[side])
 
@@ -508,7 +507,7 @@ def fake_plugin_package(monkeypatch):
     components = types.ModuleType(f"{PLUGIN_NAME}.components")
     monkeypatch.setitem(sys.modules, PLUGIN_NAME, package)
     monkeypatch.setitem(sys.modules, f"{PLUGIN_NAME}.components", components)
-    snapshot = featurizer_registry("sample").snapshot()
+    snapshot = featurizer_registries["sample"].snapshot()
 
     @register(registry_name, side="sample", description="Registered by the fake plugin package.", tags=("fake",))
     class FakeFeaturizer(Featurizer):
@@ -525,7 +524,7 @@ def fake_plugin_package(monkeypatch):
     try:
         yield registry_name
     finally:
-        featurizer_registry("sample").restore(snapshot)
+        featurizer_registries["sample"].restore(snapshot)
 
 
 def _stub_entry_points(monkeypatch, *entry_points: importlib.metadata.EntryPoint) -> None:

@@ -33,10 +33,10 @@ def split(
     :returns: List of Fold, one per fold.
     :raises ValueError: If two folds produce the same fold ID.
     """
-    from drevalpy.registry import splitter as splitters
+    from drevalpy.registry.splitter import splitter_registry
 
     dataset = resolve_dataset(dataset)
-    splitter = splitters.get(mode)
+    splitter = splitter_registry.get(mode)
     folds = splitter(dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality)
 
     fold_ids = [fold.digest for fold in folds]

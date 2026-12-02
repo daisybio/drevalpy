@@ -26,13 +26,10 @@ from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
-from tests.components.featurizers.sample._helpers import (
-    assert_reads_by_name,
-    pickled,
-    use_gene_lists,
-)
-from tests.conftest import MockFeatureSource
+from tests.components.featurizers.sample._helpers import assert_reads_by_name, use_gene_lists
 
 
 def _raw_features() -> MockFeatureSource:
@@ -189,7 +186,8 @@ def test_pca_pickle_round_trip_transforms_identically() -> None:
     features = _pca_features()
     featurizer = PCASampleFeaturizer(view="gene_expression", n_components=2).fit(features, FitEntities(_PCA_IDS))
     np.testing.assert_allclose(
-        featurizer.transform(features, _PCA_IDS).matrix, pickled(featurizer).transform(features, _PCA_IDS).matrix
+        featurizer.transform(features, _PCA_IDS).matrix,
+        pickle_round_trip(featurizer).transform(features, _PCA_IDS).matrix,
     )
 
 
@@ -226,7 +224,7 @@ def test_normalized_proteomics_fit_transform_and_state_round_trip() -> None:
 
     assert matrix.shape == (2, 3)
     assert matrix.dtype == np.float32
-    np.testing.assert_allclose(pickled(featurizer).transform(features, entity_ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, entity_ids).matrix, matrix)
 
 
 def test_log10_replaces_infinities_with_nan() -> None:
@@ -339,7 +337,7 @@ def test_tissue_one_hot_blocks_and_pickle_round_trip() -> None:
     assert result.matrix.shape == (2, 2)
     assert list(result.blocks["tissue_categories"].values) == ["lung", "skin"]
     assert TissueFeaturizer.output_blocks({}) == (BlockSpec("tissue", FeatureFormat.NUMERIC_MATRIX),)
-    np.testing.assert_allclose(pickled(featurizer).transform(features, _TISSUE_IDS).matrix, result.matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _TISSUE_IDS).matrix, result.matrix)
     assert featurizer.transform(features, np.array([], dtype=str)).matrix.shape == (0, 2)
 
 

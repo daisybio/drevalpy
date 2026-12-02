@@ -8,7 +8,7 @@ from drevalpy.models.config._parse import format_featurizer_recipe, format_model
 from drevalpy.models.config.featurizer import FeaturizerConfig
 from drevalpy.models.config.predictor import PredictorConfig
 from drevalpy.models.config.validation import validate
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import ModelScope, PredictionMode
 
@@ -55,7 +55,7 @@ class ModelConfig(BaseModel):
 
         :returns: The scope declared by the configured predictor.
         """
-        return get_predictor(self.predictor.name).scope
+        return predictor_registry.get(self.predictor.name).scope
 
     @property
     def recipe(self) -> str | None:

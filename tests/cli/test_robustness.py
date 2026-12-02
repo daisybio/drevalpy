@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.types import Fold, SelectionMask
-from tests.cli._helpers import make_runner, plain
+from tests.cli._helpers import plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 def _write_fold(path: UPath, **record: object) -> None:

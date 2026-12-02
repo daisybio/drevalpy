@@ -10,15 +10,16 @@ from typing import Any
 import pandas as pd
 import pytest
 from rich.text import Text
+from typer.testing import CliRunner
 
 from drevalpy.cli.catalog import _render, list_app
 from drevalpy.cli.catalog import plugins as plugins_module
 from drevalpy.cli.catalog import registries as registries_module
 from drevalpy.cli.catalog.plugins import PluginStatus
 from drevalpy.cli.main import app
-from tests.cli._helpers import HELP_ENV, GroupSurface, make_runner, plain
+from tests.cli._helpers import HELP_ENV, GroupSurface, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 #: ``(command, registry attribute or featurizer side, a name that registry always contains)``.
@@ -37,10 +38,10 @@ def invoke(*argv: str) -> str:
 
 def _registry_of(attribute: str):
     from drevalpy import registry
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
 
     if attribute in ("sample", "drug"):
-        return featurizer_registry(attribute)
+        return featurizer_registries[attribute]
     return getattr(getattr(registry, attribute), f"{attribute}_registry")
 
 

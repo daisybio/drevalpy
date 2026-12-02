@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from drevalpy.components.predictors.literature.srmf.predictor import SRMFPredictor
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from tests.components.predictors.literature._helpers import (
     REFERENCE_SEED,
@@ -23,7 +23,7 @@ from tests.components.predictors.literature._helpers import (
 
 
 def test_srmf_predictor_registry_name() -> None:
-    assert get_predictor("srmf") is SRMFPredictor
+    assert predictor_registry.get("srmf") is SRMFPredictor
 
 
 def test_unseen_entity_pairs_fall_back_to_the_training_mean() -> None:

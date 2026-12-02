@@ -5,21 +5,23 @@ from __future__ import annotations
 import json
 import logging
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import anndata
 import numpy as np
 import pandas as pd
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.curation import FitSpeed
 from drevalpy.types.results import ExperimentResult
-from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
+from tests.cli._helpers import HELP_ENV, patch_worker, plain
 from tests.curation.conftest import build_dose_response_df, build_replicated_wells
 from tests.synthetic import DEFAULT_DATASET_NAME, make_experiment_result, make_run_result
 
-runner = make_runner()
+runner = CliRunner()
 
 
 @pytest.fixture()
@@ -106,38 +108,38 @@ def experiment_dir(tmp_path: UPath) -> UPath:
 
 
 @pytest.fixture()
-def worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
+def worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
     """The patched ``report``; the report it returns has a recording ``save``."""
-    recorder = Recorder(SimpleNamespace(save=Recorder()))
+    recorder = Mock(return_value=SimpleNamespace(save=Mock()))
     patch_worker(monkeypatch, "drevalpy", "report", recorder)
     return recorder
 
 
-def test_missing_or_nonexistent_experiment_dir_never_reaches_the_worker(worker: Recorder, tmp_path: UPath) -> None:
+def test_missing_or_nonexistent_experiment_dir_never_reaches_the_worker(worker: Mock, tmp_path: UPath) -> None:
     assert runner.invoke(app, ["report"], env=HELP_ENV).exit_code == 2
     assert runner.invoke(app, ["report", str(tmp_path / "absent")]).exit_code != 0
     assert worker.call_count == 0
 
 
-def test_forwards_defaults(worker: Recorder, experiment_dir: UPath) -> None:
+def test_forwards_defaults(worker: Mock, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir)])
 
     assert result.exit_code == 0, result.output
-    (experiment,) = worker.args
+    (experiment,) = worker.call_args.args
     assert isinstance(experiment, ExperimentResult)
-    assert worker.kwargs == {"title": "Drug Response Evaluation", "reference_model": None}
-    assert worker.return_value.save.args == ("report",)
+    assert worker.call_args.kwargs == {"title": "Drug Response Evaluation", "reference_model": None}
+    assert worker.return_value.save.call_args.args == ("report",)
 
 
-def test_forwards_short_options_and_echoes_the_output_directory(worker: Recorder, experiment_dir: UPath) -> None:
+def test_forwards_short_options_and_echoes_the_output_directory(worker: Mock, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir), "-o", "out_here", "-t", "My Title", "-r", "Naive"])
 
-    assert worker.return_value.save.args == ("out_here",)
-    assert worker.kwargs == {"title": "My Title", "reference_model": "Naive"}
+    assert worker.return_value.save.call_args.args == ("out_here",)
+    assert worker.call_args.kwargs == {"title": "My Title", "reference_model": "Naive"}
     assert "Report generated at out_here" in plain(result.output)
 
 
-def test_the_removed_dataset_option_is_a_usage_error(worker: Recorder, experiment_dir: UPath) -> None:
+def test_the_removed_dataset_option_is_a_usage_error(worker: Mock, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir), "--dataset", "ds.h5mu"])
     helped = runner.invoke(app, ["report", "--help"], env=HELP_ENV)
 
@@ -146,7 +148,7 @@ def test_the_removed_dataset_option_is_a_usage_error(worker: Recorder, experimen
 
 
 def test_the_experiment_is_loaded_without_trials(
-    worker: Recorder, experiment_dir: UPath, monkeypatch: pytest.MonkeyPatch
+    worker: Mock, experiment_dir: UPath, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[bool] = []
     original = ExperimentResult.load
@@ -175,15 +177,15 @@ def input_csv(dose_response_df: pd.DataFrame, tmp_path: UPath) -> UPath:
 
 
 @pytest.fixture()
-def curate_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder(return_value=anndata.AnnData(X=np.zeros((1, 1), dtype=np.float32)))
+def curate_worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    recorder = Mock(return_value=anndata.AnnData(X=np.zeros((1, 1), dtype=np.float32)))
     patch_worker(monkeypatch, "drevalpy.curation", "curate", recorder)
     return recorder
 
 
 @pytest.mark.parametrize("name", ["input.csv", "input.parquet", "input.pq", "input.CSV"])
 def test_supported_suffixes_are_read(
-    curate_worker: Recorder, dose_response_df: pd.DataFrame, tmp_path: UPath, name: str
+    curate_worker: Mock, dose_response_df: pd.DataFrame, tmp_path: UPath, name: str
 ) -> None:
     path = tmp_path / name
     if name.lower().endswith("csv"):
@@ -194,10 +196,10 @@ def test_supported_suffixes_are_read(
     result = runner.invoke(app, ["curation", "curate", str(path), "-o", str(tmp_path / "out.h5ad")])
 
     assert result.exit_code == 0, result.output
-    assert len(curate_worker.args[0]) == len(dose_response_df)
+    assert len(curate_worker.call_args.args[0]) == len(dose_response_df)
 
 
-def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Recorder, tmp_path: UPath) -> None:
+def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Mock, tmp_path: UPath) -> None:
     path = tmp_path / "input.tsv"
     path.write_text("drug\tsample\n")
 
@@ -229,27 +231,32 @@ _DEFAULT_CURATE_KWARGS = {
 }
 
 
-def test_fit_option_defaults_and_overrides(curate_worker: Recorder, input_csv: UPath, tmp_path: UPath) -> None:
+def test_fit_option_defaults_and_overrides(curate_worker: Mock, input_csv: UPath, tmp_path: UPath) -> None:
     out = str(tmp_path / "out.h5ad")
 
     runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out])
-    assert curate_worker.kwargs == _DEFAULT_CURATE_KWARGS
+    assert curate_worker.call_args.kwargs == _DEFAULT_CURATE_KWARGS
 
-    curate_worker.calls.clear()
+    curate_worker.reset_mock()
     runner.invoke(
         app,
         ["curation", "curate", str(input_csv), "-o", out, "--max-workers", "2", "--normalize", "--fit-speed", "fast"],
     )
-    assert curate_worker.kwargs == {**_DEFAULT_CURATE_KWARGS, "max_workers": 2, "normalize": True, "fit_speed": "fast"}
+    assert curate_worker.call_args.kwargs == {
+        **_DEFAULT_CURATE_KWARGS,
+        "max_workers": 2,
+        "normalize": True,
+        "fit_speed": "fast",
+    }
 
 
-def test_replicate_fit_options_reach_the_fitter(curate_worker: Recorder, input_csv: UPath, tmp_path: UPath) -> None:
+def test_replicate_fit_options_reach_the_fitter(curate_worker: Mock, input_csv: UPath, tmp_path: UPath) -> None:
     out = str(tmp_path / "out.h5ad")
     flags = ["--replicate-fits", "--min-doses", "3", "--metadata", "plate", "--metadata", "date"]
 
     runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out, *flags, "--max-chunk-size", "50"])
 
-    assert curate_worker.kwargs == {
+    assert curate_worker.call_args.kwargs == {
         **_DEFAULT_CURATE_KWARGS,
         "replicate_fits": True,
         "min_doses": 3,
@@ -260,13 +267,13 @@ def test_replicate_fit_options_reach_the_fitter(curate_worker: Recorder, input_c
 
 @pytest.mark.parametrize("speed", list(FitSpeed))
 def test_every_library_fit_speed_is_accepted_case_insensitively(
-    curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, speed: FitSpeed
+    curate_worker: Mock, input_csv: UPath, tmp_path: UPath, speed: FitSpeed
 ) -> None:
     runner.invoke(
         app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()]
     )
 
-    assert curate_worker.kwargs["fit_speed"] is speed
+    assert curate_worker.call_args.kwargs["fit_speed"] is speed
 
 
 @pytest.mark.parametrize(
@@ -275,7 +282,7 @@ def test_every_library_fit_speed_is_accepted_case_insensitively(
     ids=["speed", "fit-type", "renamed-cores", "workers"],
 )
 def test_invalid_options_are_usage_errors_before_the_fitter(
-    curate_worker: Recorder, input_csv: UPath, tmp_path: UPath, extra: list[str]
+    curate_worker: Mock, input_csv: UPath, tmp_path: UPath, extra: list[str]
 ) -> None:
     result = runner.invoke(app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), *extra])
 

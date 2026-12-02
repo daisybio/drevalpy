@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 import torch
@@ -23,9 +21,10 @@ from drevalpy.components.featurizers.drug._molgnet_network import (
 from drevalpy.components.featurizers.drug.drug_graph import DrugGraphFeaturizer, _one_hot_encode, smiles_to_graph
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.types.data.feature_format import FeatureFormat
-from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.data.feature_source import FeatureSource, Side
+from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests.components.featurizers.drug._helpers import DrugSource
+from tests._round_trip import pickle_round_trip
 
 _D1 = np.array(["d1"])
 
@@ -40,7 +39,7 @@ def _graphs(featurizer: DrugGraphFeaturizer, source: FeatureSource, ids: np.ndar
 
 def test_drug_graph_passes_stored_payloads_through_as_one_graph_block() -> None:
     graph, other = _graph(), Data(x=torch.zeros((1, 3)), edge_index=torch.empty((2, 0), dtype=torch.long))
-    source = DrugSource({"drug_graph": {"d1": graph, "d2": other}})
+    source = MockFeatureSource({"d1": {"drug_graph": graph}, "d2": {"drug_graph": other}}, side=Side.DRUG)
 
     result = DrugGraphFeaturizer().fit(source, FitEntities(_D1)).transform(source, np.array(["d1", "d2"]))
 
@@ -62,12 +61,12 @@ def test_drug_graph_converts_stored_graph_mappings(drug_source: FeatureSource, d
 
 def test_drug_graph_raises_for_a_drug_without_a_graph_or_smiles() -> None:
     with pytest.raises(KeyError, match="graph computation failed"):
-        _graphs(DrugGraphFeaturizer(), DrugSource({"drug_graph": {}}), _D1)
+        _graphs(DrugGraphFeaturizer(), MockFeatureSource({}, side=Side.DRUG), _D1)
     with pytest.raises(KeyError, match="graph computation failed"):
-        _graphs(DrugGraphFeaturizer(), DrugSource(smiles={"d1": float("nan")}), _D1)
+        _graphs(DrugGraphFeaturizer(), MockFeatureSource({}, side=Side.DRUG, smiles={"d1": float("nan")}), _D1)
 
 
-def test_drug_graph_computes_graphs_from_the_smiles_when_the_view_is_absent(smiles_only: DrugSource) -> None:
+def test_drug_graph_computes_graphs_from_the_smiles_when_the_view_is_absent(smiles_only: MockFeatureSource) -> None:
     drug_ids = smiles_only.identifiers[:2]
 
     graphs = _graphs(DrugGraphFeaturizer(), smiles_only, drug_ids)
@@ -79,7 +78,7 @@ def test_drug_graph_computes_graphs_from_the_smiles_when_the_view_is_absent(smil
 
 def test_drug_graph_computes_only_the_drugs_missing_from_the_stored_view() -> None:
     stored = _graph()
-    source = DrugSource({"drug_graph": {"d1": stored}}, smiles={"d1": "CCO", "d2": "CCO"})
+    source = MockFeatureSource({"d1": {"drug_graph": stored}}, side=Side.DRUG, smiles={"d1": "CCO", "d2": "CCO"})
 
     graphs = _graphs(DrugGraphFeaturizer(), source, np.array(["d1", "d2"]))
 
@@ -87,11 +86,11 @@ def test_drug_graph_computes_only_the_drugs_missing_from_the_stored_view() -> No
     assert graphs[1].x.shape[0] == 3
 
 
-def test_fitted_drug_graph_pickles_and_transforms_identically(smiles_only: DrugSource) -> None:
+def test_fitted_drug_graph_pickles_and_transforms_identically(smiles_only: MockFeatureSource) -> None:
     ids = smiles_only.identifiers[:3]
     fitted = DrugGraphFeaturizer(add_hydrogens=True).fit(smiles_only, FitEntities(ids))
 
-    restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(fitted)
 
     for before, after in zip(_graphs(fitted, smiles_only, ids), _graphs(restored, smiles_only, ids), strict=True):
         torch.testing.assert_close(after.x, before.x)

@@ -15,7 +15,7 @@ from drevalpy.models._combinations import Combinations, SkippedCombination, comb
 from drevalpy.models.spec import UnknownModelError, resolve_model
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.registry.predictor import register as register_predictor
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import Accelerator
@@ -138,7 +138,7 @@ def test_from_name_prefers_a_zoo_name_and_accepts_a_feature_free_token() -> None
 @pytest.mark.parametrize(
     ("name", "reason"),
     [
-        ("NotAModel", "Unknown model spec 'NotAModel'"),
+        ("NotAModel", "Unknown predictor 'NotAModel'"),
         ("pca:elasticNet", "requires an explicit view"),
         ("view[gene_expression]:fingerprints:naiveTissueMean", "needs sample block"),
         ("a:b:c:d", "Malformed model recipe"),
@@ -289,7 +289,7 @@ def test_a_required_featurizer_makes_the_model_require_an_accelerator() -> None:
 
 
 def test_licenses_list_the_code_then_the_artifacts_without_repeats() -> None:
-    ridge = get_predictor("ridge")
+    ridge = predictor_registry.get("ridge")
     register_predictor("licensedRidge", description="ridge", license="Apache-2.0", artifact_license="CC-BY-4.0")(
         type("LicensedRidge", (ridge,), {})
     )

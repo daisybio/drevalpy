@@ -82,7 +82,7 @@ def _rollback_on_error(failure: str | None = None, *, module_name: str | None = 
         raise ImportError(failure) from exc
 
 
-def load_extension_module(module_name: str) -> None:
+def _load_module(module_name: str) -> None:
     """Import a Python module so its registration decorators run.
 
     An import that fails, or a registration that fails mid-load, raises ``ImportError`` and leaves
@@ -98,7 +98,7 @@ def load_extension_module(module_name: str) -> None:
         importlib.import_module(module_name)
 
 
-def load_extension_file(path: Path | str) -> None:
+def _load_file(path: Path | str) -> None:
     """Import one Python file so its registration decorators run.
 
     Loading the same file twice is harmless: while everything the first load registered is
@@ -152,7 +152,7 @@ def _load_yaml_extension(path: Path) -> None:
         load_external_zoo_file(path)
 
 
-def load_extension_dir(path: Path | str) -> None:
+def _load_dir(path: Path | str) -> None:
     """Import all ``*.py`` files and load all ``*.yaml`` files from a directory.
 
     Python files are imported in sorted order (skipping ``__init__.py``).
@@ -171,7 +171,7 @@ def load_extension_dir(path: Path | str) -> None:
     with _rollback_on_error():
         for file_path in sorted(dir_path.glob("*.py")):
             if file_path.name != "__init__.py":
-                load_extension_file(file_path)
+                _load_file(file_path)
         for yaml_file in sorted(dir_path.glob("*.yaml")):
             _load_yaml_extension(yaml_file)
 
@@ -204,12 +204,12 @@ def load_extensions(
     :param zoo_files: External zoo YAML files resolved into ``ModelSpec`` recipes.
     """
     for module_name in modules or []:
-        load_extension_module(module_name)
+        _load_module(module_name)
     for file_path in files or []:
-        load_extension_file(file_path)
+        _load_file(file_path)
     dirs = extension_dirs_from_env() if directories is None else directories
     for directory in dirs:
-        load_extension_dir(directory)
+        _load_dir(directory)
     if zoo_files:
         from drevalpy.models.zoo import load_external_zoo_file
 

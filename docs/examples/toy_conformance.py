@@ -12,7 +12,7 @@ import numpy as np
 
 from drevalpy import synthetic
 from drevalpy.plugin import CurveQuality, ModelResult
-from drevalpy.registry import splitter
+from drevalpy.registry.splitter import splitter_registry
 from drevalpy.testing import FEATURIZER_CHECKS, PREDICTOR_CHECKS, build_synthetic_input
 from drevalpy.types.results import RunIdentity, RunResult
 
@@ -54,7 +54,7 @@ def check_splitter() -> None:
     check, so a splitter that leaked would raise here.
     """
     dataset = synthetic()
-    folds = splitter.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality())
+    folds = splitter_registry.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality())
     if len(folds) != 3:
         msg = f"TOY_LSO produced {len(folds)} folds, expected 3"
         raise AssertionError(msg)

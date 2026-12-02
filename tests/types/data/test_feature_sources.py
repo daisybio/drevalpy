@@ -76,7 +76,7 @@ def drug_source(synthetic_dataset: Dataset) -> FeatureSource:
 
 
 def test_an_unknown_side_is_rejected(synthetic_dataset: Dataset):
-    with pytest.raises(ValueError, match="Unknown feature source side 'cell'"):
+    with pytest.raises(ValueError, match="Unknown side 'cell'"):
         FeatureSource(synthetic_dataset, "cell")  # type: ignore[arg-type]
 
 

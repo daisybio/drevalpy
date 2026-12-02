@@ -34,6 +34,8 @@ def test_validate_hyperparameter_space_rejects_incomplete_specs_and_accepts_comp
     with pytest.raises(ValueError, match="non-mapping specs for 'alpha'"):
         validate_hyperparameter_space({"alpha": 1.0}, context="unit-test")
     validate_hyperparameter_space({"alpha": {"type": "float", "default": 0.5}}, context="unit-test")
+    with pytest.raises(ValueError, match="unknown 'type' .one of fixed, int, float, categorical, pow2. for 'alpha'"):
+        validate_hyperparameter_space({"alpha": {"type": "flaot", "default": 0.5}}, context="unit-test")
 
     class Ok:
         @classmethod

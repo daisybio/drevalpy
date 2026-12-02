@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
 
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.hyperparameter_space import effective_space, validate_hyperparameter_space
@@ -57,15 +57,19 @@ class FeaturizerConfig(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _normalize_recipe_input(cls, data: object) -> object:
+    def _normalize_recipe_input(cls, data: object, info: ValidationInfo) -> object:
         """Rewrite any accepted spelling of a featurizer into this model's own fields.
 
-        :param data: A mapping of fields, ``side`` included.
-        :returns: Canonical field mapping, or *data* unchanged if it is not a mapping or list.
+        This is the one place a featurizer is normalized: :meth:`parse` hands the side of the slot to
+        validation as ``context``, and a concat node passes its side on to its children.
+
+        :param data: A recipe string or a mapping of fields, ``side`` included.
+        :param info: Validation info whose ``context`` may hold the ``side`` of the slot.
+        :returns: Canonical field mapping, or *data* unchanged if it is not a string, mapping or list.
         """
-        if not isinstance(data, (list, dict)):
+        if not isinstance(data, (str, list, dict)):
             return data
-        return normalize_featurizer(data)
+        return normalize_featurizer(data, (info.context or {}).get("side"))
 
     @classmethod
     def parse(cls, raw: object, side: Side | str | None) -> FeaturizerConfig:
@@ -81,7 +85,7 @@ class FeaturizerConfig(BaseModel):
             if side is not None and raw.side != side:
                 raise ValueError(f"featurizer {raw.name!r} has side {raw.side.value!r} but is used on the {side} side")
             return raw
-        return cls.model_validate(normalize_featurizer(raw, None if side is None else str(side)))
+        return cls.model_validate(raw, context={"side": None if side is None else str(side)})
 
     @property
     def featurizer_class(self) -> type[Featurizer]:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 
@@ -11,6 +9,7 @@ from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
 from drevalpy.models._feature_preparation import unique_entity_ids
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
 
 _NAMES = [f"g{i}" for i in range(8)]
@@ -117,7 +116,7 @@ def test_view_matrix_reads_the_fitted_columns_and_dense_result_wraps_one_block()
 
 def test_a_fitted_encoder_pickles_with_its_vocabulary() -> None:
     encoder = _fitted("lung", "skin")
-    restored = pickle.loads(pickle.dumps(encoder))  # noqa: S301 -- pickled in the same expression
+    restored = pickle_round_trip(encoder)
     skin = np.array(["skin"], dtype=str)
     assert restored.categories == ["lung", "skin"]
     np.testing.assert_allclose(restored.transform(skin), encoder.transform(skin))

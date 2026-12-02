@@ -15,7 +15,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 from drevalpy.types.data.response_table import ResponseTable
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 _LOGGER = "drevalpy.models._feature_preparation"
 

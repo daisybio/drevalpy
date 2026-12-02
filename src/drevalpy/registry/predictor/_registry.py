@@ -69,14 +69,3 @@ def register(
         replace=replace,
         validate=_validate,
     )
-
-
-def get(name: str) -> type[Any]:
-    """Return the predictor class registered under *name*.
-
-    An unknown *name* raises :class:`~drevalpy.errors.UnknownNameError`.
-
-    :param name: Registry name of the predictor.
-    :returns: Predictor class registered under *name*.
-    """
-    return predictor_registry.get(name)

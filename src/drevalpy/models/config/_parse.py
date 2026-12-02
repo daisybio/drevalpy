@@ -27,8 +27,8 @@ defaults}`` (:func:`normalize_predictor`). ``options`` are fixed constructor val
 name a tunable hyperparameter; ``defaults`` moves the ``default`` of entries of the search space
 (the declared ``hyperparameter_space``, else the component's own) and is folded into
 ``hyperparameter_space`` here, so a config records the complete space it tunes over. The list
-form and the one-key mapping form (``{"fingerprints": {"n_bits": 512}}``) are rejected with the
-canonical mapping to write instead.
+form and the one-key mapping form (``{"fingerprints": {"n_bits": 512}}``) are rejected, and
+so is a key a mapping does not accept; the error says where to look (``docs/reference/recipes``).
 
 :func:`format_model_recipe` writes the grammar back; :attr:`ModelConfig.recipe` uses it, so a
 model id reads back through ``from_recipe`` into the same components.
@@ -37,16 +37,18 @@ model id reads back through ``from_recipe`` into the same components.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import pyparsing as pp
 
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.hyperparameter_space import effective_space
 from drevalpy.registry.featurizer import get as get_featurizer
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 if TYPE_CHECKING:
+    from pydantic import BaseModel
+
     from drevalpy.models.config.featurizer import FeaturizerConfig
 
 _NAME = pp.Regex(r"[^\[\]+:\s]+")
@@ -75,6 +77,7 @@ DEFAULTS = "defaults"
 """The key a featurizer or predictor mapping accepts besides its fields; folded into ``hyperparameter_space``."""
 
 _FEATURIZER_SYNTAX = "atoms must be non-empty and shaped 'name' or 'name[view]', joined by '+'"
+_SEE_RECIPES = "see docs/reference/recipes for the accepted spellings"
 _MODEL_SYNTAX = "expected 'predictor', 'sampleFeaturizer:predictor', or 'sampleFeaturizer:drugFeaturizer:predictor'"
 
 
@@ -222,64 +225,6 @@ def _reject_tunable_options(cls: type[Any], declared: Any, options: Any, what: s
         )
 
 
-def _canonical_hint(name_fields: dict[str, Any], body: Any, loose_field: str) -> dict[str, Any]:
-    """Spell a one-key mapping ``{token: body}`` as the canonical mapping, for an error message.
-
-    :param name_fields: ``name`` (and ``view``) read from the key.
-    :param body: The mapping's value.
-    :param loose_field: Where the body's loose values go (``"options"`` or ``"defaults"``).
-    :returns: The canonical mapping to suggest.
-    """
-    hint = dict(name_fields)
-    loose = dict(body) if isinstance(body, Mapping) else {}
-    for field in ("featurizers", "options", "hyperparameter_space"):
-        if field in loose:
-            hint[field] = loose.pop(field)
-    if loose:
-        hint[loose_field] = {**loose, **hint.get(loose_field, {})}
-    return hint
-
-
-def _featurizer_hint(raw: Any) -> Any:
-    """Spell a featurizer config in an accepted form, for an error message; *raw* if it already is one.
-
-    :param raw: A featurizer config in any spelling.
-    :returns: The recipe string or canonical mapping to suggest.
-    """
-    if isinstance(raw, list):
-        if raw and all(isinstance(item, str) for item in raw):
-            return _ATOM_SEP.join(raw)
-        return {"name": CONCAT, "featurizers": [_featurizer_hint(item) for item in raw]}
-    if not isinstance(raw, dict) or "name" in raw or len(raw) != 1:
-        return raw
-    token, body = next(iter(raw.items()))
-    try:
-        name_fields = expand_featurizer_recipe(str(token))
-    except ValueError:
-        name_fields = {"name": str(token)}
-    hint = _canonical_hint(name_fields, body, "options")
-    if isinstance(hint.get("featurizers"), list):
-        hint["featurizers"] = [_featurizer_hint(item) for item in hint["featurizers"]]
-    return hint
-
-
-def _reject_removed_featurizer_spelling(raw: list[Any] | dict[str, Any]) -> NoReturn:
-    """Reject a list or a featurizer mapping without ``name``, showing the canonical form to write.
-
-    :param raw: The rejected featurizer config.
-    :raises ValueError: Always.
-    """
-    if isinstance(raw, list):
-        raise ValueError(f"A featurizer list is not accepted; write {_featurizer_hint(raw)!r}")
-    if len(raw) != 1:
-        raise ValueError(f"A featurizer mapping needs a 'name' key, got keys {sorted(map(str, raw))}")
-    token, hint = next(iter(raw)), _featurizer_hint(raw)
-    raise ValueError(
-        f"The one-key featurizer mapping {{{token!r}: ...}} is not accepted; write {hint!r}, "
-        "with tunable hyperparameters under 'defaults' instead of 'options'"
-    )
-
-
 def _resolve_side(fields: dict[str, Any], side: str | None) -> str:
     """Return the side of a featurizer mapping: its own ``side``, else *side*.
 
@@ -304,31 +249,54 @@ def _featurizer_fields(raw: Any) -> dict[str, Any]:
 
     :param raw: Recipe string or mapping with ``name``.
     :returns: The fields, not yet normalized.
+    :raises ValueError: If *raw* is a list, or a mapping without ``name``.
     :raises TypeError: If *raw* is not a string, list or mapping.
     """
     if isinstance(raw, str):
         return expand_featurizer_recipe(raw)
-    if isinstance(raw, list) or (isinstance(raw, dict) and "name" not in raw):
-        _reject_removed_featurizer_spelling(raw)
-    if not isinstance(raw, dict):
-        raise TypeError(f"Featurizer config must be a recipe string or a mapping with 'name', got {type(raw)!r}")
-    return dict(raw)
+    if isinstance(raw, dict) and "name" in raw:
+        return dict(raw)
+    if isinstance(raw, (list, dict)):
+        raise ValueError(f"A featurizer config must be a recipe string or a mapping with a 'name' key; {_SEE_RECIPES}")
+    raise TypeError(f"Featurizer config must be a recipe string or a mapping with 'name', got {type(raw)!r}")
+
+
+def _reject_unknown_keys(fields: Mapping[str, Any], model: type[BaseModel], noun: str, where: str) -> None:
+    """Reject the keys of a featurizer or predictor mapping that its model has no field for.
+
+    :param fields: The mapping.
+    :param model: The config model of the mapping.
+    :param noun: What the mapping is called in the message (``"featurizer"``).
+    :param where: Where the value of a mistyped key likely belongs.
+    :raises ValueError: If *fields* has a key other than the fields of *model* and ``defaults``.
+    """
+    accepted = [*model.model_fields, DEFAULTS]
+    unknown = [str(key) for key in fields if key not in accepted]
+    if unknown:
+        raise ValueError(
+            f"Extra inputs are not permitted: {', '.join(unknown)}. "
+            f"A {noun} accepts the keys {', '.join(accepted)}; {where}"
+        )
 
 
 def normalize_featurizer(raw: Any, side: str | None = None) -> dict[str, Any]:
     """Return the canonical ``FeaturizerConfig`` fields of a recipe string or canonical mapping.
 
-    ``defaults`` is folded into ``hyperparameter_space``; children of a concat node are
-    normalized the same way and inherit its side. A *raw* that is not a string, list or mapping
-    raises ``TypeError``.
+    ``defaults`` is folded into ``hyperparameter_space``. The children of a concat node are
+    expanded to mappings that inherit its side; each is normalized in turn when the model
+    validates it. A *raw* that is not a string, list or mapping raises ``TypeError``.
 
     :param raw: Recipe string or mapping with ``name``.
     :param side: Side of the slot holding the featurizer; ``None`` requires *raw* to set ``side``.
     :returns: Canonical field mapping, ``side`` included.
-    :raises ValueError: If *raw* is a list, a mapping without ``name``, has no side or another side
-        than *side*, or carries ``defaults`` or ``options`` that do not fit the featurizer's search space.
+    :raises ValueError: If *raw* is a list, a mapping without ``name``, has a key a featurizer does not accept,
+        has no side or another side than *side*, or carries ``defaults`` or ``options`` that do not fit the
+        featurizer's search space.
     """
+    from drevalpy.models.config.featurizer import FeaturizerConfig
+
     fields = _featurizer_fields(raw)
+    _reject_unknown_keys(fields, FeaturizerConfig, "featurizer", "arguments of the featurizer go under 'options'")
     fields["side"] = side = _resolve_side(fields, side)
     what = f"{side} featurizer {fields['name']!r}"
     declared = fields.get("hyperparameter_space")
@@ -343,20 +311,10 @@ def normalize_featurizer(raw: Any, side: str | None = None) -> dict[str, Any]:
         if not isinstance(children, (list, tuple)):
             raise ValueError("featurizers must be a list when set")
         fields["featurizers"] = [
-            child if _is_config(child) else normalize_featurizer(child, side) for child in children
+            child if isinstance(child, FeaturizerConfig) else {"side": side, **_featurizer_fields(child)}
+            for child in children
         ]
     return fields
-
-
-def _is_config(value: Any) -> bool:
-    """Return whether *value* is an already validated ``FeaturizerConfig``.
-
-    :param value: A featurizer config in any spelling.
-    :returns: ``True`` for a ``FeaturizerConfig`` instance.
-    """
-    from drevalpy.models.config.featurizer import FeaturizerConfig
-
-    return isinstance(value, FeaturizerConfig)
 
 
 def normalize_predictor(raw: Any) -> dict[str, Any]:
@@ -366,8 +324,8 @@ def normalize_predictor(raw: Any) -> dict[str, Any]:
 
     :param raw: Bare name, or a mapping with ``name``.
     :returns: Canonical field mapping.
-    :raises ValueError: If a mapping has no ``name`` (such as the one-key form), or ``defaults``
-        names a key that is not tunable.
+    :raises ValueError: If a mapping has no ``name`` (such as the one-key form), has a key a predictor does
+        not accept, or ``defaults`` names a key that is not tunable.
     :raises TypeError: If *raw* is not a string or mapping.
     """
     if isinstance(raw, str):
@@ -375,16 +333,16 @@ def normalize_predictor(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise TypeError(f"Predictor config must be a name or a mapping with 'name', got {type(raw)!r}")
     if "name" not in raw:
-        hint = ""
-        if len(raw) == 1:
-            name, body = next(iter(raw.items()))
-            canonical = _canonical_hint({"name": str(name)}, body, "defaults")
-            hint = f"; the one-key form is not accepted, write {canonical!r}"
-        raise ValueError(f"A predictor mapping needs a 'name' key{hint}")
+        raise ValueError(f"A predictor mapping needs a 'name' key; {_SEE_RECIPES}")
+    from drevalpy.models.config.predictor import PredictorConfig
+
+    _reject_unknown_keys(
+        raw, PredictorConfig, "predictor", "hyperparameters go under 'defaults' or 'hyperparameter_space'"
+    )
     fields = dict(raw)
     if DEFAULTS in fields:
         fields["hyperparameter_space"] = _space_with_defaults(
-            get_predictor(fields["name"]),
+            predictor_registry.get(fields["name"]),
             fields.get("hyperparameter_space"),
             fields.pop(DEFAULTS),
             f"predictor {fields['name']!r}",

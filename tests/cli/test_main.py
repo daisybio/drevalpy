@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
+from unittest.mock import Mock, call
 
 import pytest
 import typer
 from rich.logging import RichHandler
+from typer.testing import CliRunner
 from upath import UPath
 
 import drevalpy
@@ -15,9 +17,9 @@ import drevalpy.cli as cli_pkg
 from drevalpy.cli import main as cli_main_module
 from drevalpy.cli.main import _DrEvalGroup, app, cli_main
 from drevalpy.errors import DrEvalError, InputNotFoundError, InvalidInputError, UnknownNameError
-from tests.cli._helpers import HELP_ENV, Recorder, make_runner, plain
+from tests.cli._helpers import HELP_ENV, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 COMMANDS = (
@@ -124,7 +126,7 @@ def test_a_command_missing_a_required_argument_is_a_usage_error(argv: list[str])
 
 class TestVersion:
     def test_prints_the_package_version_without_a_subcommand_or_extensions(self, monkeypatch) -> None:
-        loader = Recorder()
+        loader = Mock()
         monkeypatch.setattr("drevalpy.registry.load_extensions", loader)
 
         for args in (["--version"], ["--version", "run"]):
@@ -138,10 +140,10 @@ class TestExtensionLoading:
     """Every invocation appends a subcommand before ``-h``: the root help option short-circuits the callback."""
 
     @pytest.fixture()
-    def loader(self, monkeypatch: pytest.MonkeyPatch) -> Recorder:
-        recorder = Recorder()
+    def loader(self, monkeypatch: pytest.MonkeyPatch) -> Mock:
+        recorder = Mock()
         monkeypatch.delenv("DREVALPY_EXTENSIONS_DIR", raising=False)
-        monkeypatch.setattr("drevalpy.registry._extensions.load_extension_dir", recorder)
+        monkeypatch.setattr("drevalpy.registry._extensions._load_dir", recorder)
         return recorder
 
     @staticmethod
@@ -151,15 +153,15 @@ class TestExtensionLoading:
             path.mkdir()
         return paths
 
-    def test_extension_dirs_are_forwarded_in_order(self, loader: Recorder, tmp_path: UPath) -> None:
+    def test_extension_dirs_are_forwarded_in_order(self, loader: Mock, tmp_path: UPath) -> None:
         first, second = self._dirs(tmp_path, "one", "two")
 
         result = runner.invoke(app, ["-e", str(first), "--extensions-dir", str(second), "run", "-h"], env=HELP_ENV)
 
         assert result.exit_code == 0
-        assert [call[0][0] for call in loader.calls] == [str(first), str(second)]
+        assert [call.args[0] for call in loader.call_args_list] == [str(first), str(second)]
 
-    def test_root_help_short_circuits_before_the_callback(self, loader: Recorder, tmp_path: UPath) -> None:
+    def test_root_help_short_circuits_before_the_callback(self, loader: Mock, tmp_path: UPath) -> None:
         (ext_dir,) = self._dirs(tmp_path, "ext")
 
         result = runner.invoke(app, ["-e", str(ext_dir), "-h"], env=HELP_ENV)
@@ -168,7 +170,7 @@ class TestExtensionLoading:
         assert loader.call_count == 0
 
     def test_env_dirs_are_loaded_before_the_option(
-        self, loader: Recorder, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
+        self, loader: Mock, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
     ) -> None:
         env_dirs = [tmp_path / "env_one", tmp_path / "env_two"]
         monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", os.pathsep.join(str(d) for d in env_dirs))
@@ -176,11 +178,11 @@ class TestExtensionLoading:
         result = runner.invoke(app, ["-e", "from_option", "run", "-h"], env=HELP_ENV)
 
         assert result.exit_code == 0
-        assert [call[0][0] for call in loader.calls] == [str(env_dirs[0]), str(env_dirs[1]), "from_option"]
+        assert [call.args[0] for call in loader.call_args_list] == [str(env_dirs[0]), str(env_dirs[1]), "from_option"]
 
     @pytest.mark.parametrize("value", [None, ""])
     def test_an_unset_or_empty_env_var_triggers_no_load(
-        self, loader: Recorder, monkeypatch: pytest.MonkeyPatch, value: str | None
+        self, loader: Mock, monkeypatch: pytest.MonkeyPatch, value: str | None
     ) -> None:
         if value is not None:
             monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", value)
@@ -193,14 +195,14 @@ class TestExtensionLoading:
     def test_load_extensions_runs_bare_and_then_with_the_flags(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
     ) -> None:
-        recorder = Recorder()
+        recorder = Mock()
         monkeypatch.setattr("drevalpy.registry.load_extensions", recorder)
 
         runner.invoke(app, ["-e", str(tmp_path), "-e", "other", "run", "-h"], env=HELP_ENV)
-        assert recorder.calls == [((), {}), ((), {"directories": [str(tmp_path), "other"]})]
-        recorder.calls.clear()
+        assert recorder.call_args_list == [call(), call(directories=[str(tmp_path), "other"])]
+        recorder.reset_mock()
         runner.invoke(app, ["run", "-h"], env=HELP_ENV)
-        assert recorder.calls == [((), {})]
+        assert recorder.call_args_list == [call()]
 
     def test_the_real_loader_accepts_directories_and_rejects_the_rest(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
@@ -321,7 +323,7 @@ class TestCliMain:
         assert "Interrupted." in capsys.readouterr().err
 
     def test_clean_exit_is_propagated_untouched(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("drevalpy.cli.main.app", Recorder())
+        monkeypatch.setattr("drevalpy.cli.main.app", Mock())
 
         assert cli_main() is None
 

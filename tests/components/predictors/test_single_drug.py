@@ -22,7 +22,8 @@ from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
 from drevalpy.types.enums import Accelerator, ModelScope
-from tests.components.predictors._helpers import pickle_round_trip, with_stopping
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import with_stopping
 
 
 @dataclass

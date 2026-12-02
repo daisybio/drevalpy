@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from typing import Any
 
 import numpy as np
@@ -26,15 +25,16 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registry
-from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.registry.featurizer import featurizer_registries
+from drevalpy.types.data.feature_source import FeatureSource, Side
+from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests.components.featurizers.drug._helpers import DrugSource
+from tests._round_trip import pickle_round_trip
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
 
 def test_returns_none_without_a_mudata_backing_or_smiles_column() -> None:
-    assert DrugSource({"v": {"d1": [1.0]}}).smiles(np.array(["d1"])) is None
+    assert MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG).smiles(np.array(["d1"])) is None
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
     source = FeatureSource(dataset, "drug")
     assert source.smiles(dataset.drug_ids) is None
@@ -128,16 +128,16 @@ SMILES = {"d1": "CCO", "d2": "CC(=O)Oc1ccccc1C(=O)O", "d3": "CCCl", "d4": "c1ccn
 IDS = np.array(list(SMILES))
 
 
-def _source(smiles: dict[str, Any] | None = None) -> DrugSource:
-    return DrugSource(smiles=SMILES if smiles is None else smiles)
+def _source(smiles: dict[str, Any] | None = None) -> MockFeatureSource:
+    return MockFeatureSource({}, side=Side.DRUG, smiles=SMILES if smiles is None else smiles)
 
 
-def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: DrugSource | None = None):
+def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: MockFeatureSource | None = None):
     return featurizer.transform(source or _source(), ids).blocks
 
 
 def test_registers_and_declares_both_output_blocks() -> None:
-    assert featurizer_registry("drug").get("smilesTokens") is SmilesTokensFeaturizer
+    assert featurizer_registries["drug"].get("smilesTokens") is SmilesTokensFeaturizer
     assert SmilesTokensFeaturizer.side == "drug"
     assert [spec.name for spec in SmilesTokensFeaturizer.output_blocks({})] == [TOKENS_BLOCK, VARIANTS_BLOCK]
     assert SmilesTokensFeaturizer.get_hyperparameter_space() == {}
@@ -210,7 +210,7 @@ def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
 def test_fitting_twice_on_the_same_drugs_draws_the_same_bank_and_pickling_keeps_it() -> None:
     first = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS))
     second = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS[::-1]))
-    restored = pickle.loads(pickle.dumps(first))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(first)
 
     expected = _blocks(first, IDS)
     for other in (second, restored):
@@ -224,7 +224,9 @@ def test_drugs_without_a_smiles_are_invalid() -> None:
     featurizer = SmilesTokensFeaturizer(padding_length=6, n_variants=2)
 
     np.testing.assert_array_equal(featurizer.valid_mask(source, ids), [True, False])
-    assert featurizer.valid_mask(DrugSource({"v": {"d1": [1.0]}}), np.array(["d1"])).tolist() == [True]
+    assert featurizer.valid_mask(
+        MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG), np.array(["d1"])
+    ).tolist() == [True]
 
 
 _IDS_SLICE = slice(0, 2)
@@ -239,7 +241,7 @@ def _fitted(
 
 
 def test_bpe_registration_and_hyperparameter_space() -> None:
-    assert featurizer_registry("drug").get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
+    assert featurizer_registries["drug"].get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
     assert BpePharmaformerDrugFeaturizer.output_blocks({})[0].name == "bpe_smiles"
     assert set(BpePharmaformerDrugFeaturizer.get_hyperparameter_space()) == {"num_symbols", "max_length"}
 
@@ -254,7 +256,7 @@ def test_the_smiles_encoders_read_no_view_because_they_compute_from_the_smiles()
     [(SmilesTokensFeaturizer, "no SMILES available"), (BpePharmaformerDrugFeaturizer, "Cannot learn BPE codes")],
 )
 def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_error) -> None:
-    source = DrugSource({"v": {"d1": [1.0]}})
+    source = MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG)
     with pytest.raises(RuntimeError, match="must be fit before transform"):
         featurizer_cls().transform(source, np.array(["d1"]))
     with pytest.raises(ValueError, match=fit_error):
@@ -264,7 +266,7 @@ def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_e
 def test_transform_without_smiles_raises(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, _ = _fitted(drug_source, drug_ids, max_length=16)
     with pytest.raises(ValueError, match="Cannot encode BPE"):
-        featurizer.transform(DrugSource({"v": {"d1": [1.0]}}), np.array(["d1"]))
+        featurizer.transform(MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG), np.array(["d1"]))
 
 
 def test_fit_then_transform_emits_a_padded_token_matrix_with_one_block(
@@ -301,7 +303,7 @@ def test_transform_leaves_unknown_drugs_as_zero_rows(drug_source: FeatureSource,
 def test_a_fitted_bpe_featurizer_pickles(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, drug_ids = _fitted(drug_source, drug_ids, max_length=32)
 
-    restored = pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(
         restored.transform(drug_source, drug_ids).matrix, featurizer.transform(drug_source, drug_ids).matrix

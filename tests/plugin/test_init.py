@@ -161,8 +161,8 @@ class TestFacadeIsSelfContained:
                 def transform(self, source, ids):
                     return dense_result(ids, "probe", np.zeros((len(ids), 1)), None)
 
-            from drevalpy.registry.featurizer import featurizer_registry
-            print("facadeProbe" in featurizer_registry("sample").names())
+            from drevalpy.registry.featurizer import featurizer_registries
+            print("facadeProbe" in featurizer_registries["sample"].names())
             """
         )
 

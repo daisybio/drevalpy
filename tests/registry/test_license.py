@@ -8,7 +8,7 @@ import pytest
 
 from drevalpy.registry import _license
 from drevalpy.registry._license import distribution_license
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 
 class _Fake:
@@ -40,7 +40,7 @@ def _class_in(module: str) -> type:
 
 
 def test_a_builtin_has_drevalpy_s_license() -> None:
-    assert distribution_license(get_predictor("ridge")) == "MIT"
+    assert distribution_license(predictor_registry.get("ridge")) == "MIT"
 
 
 def test_a_class_outside_an_installed_package_has_no_assertion() -> None:

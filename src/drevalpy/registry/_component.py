@@ -83,21 +83,6 @@ def _clean_tags(tags: Iterable[str] | None) -> frozenset[str]:
     return frozenset(cleaned)
 
 
-def _accelerator(value: Accelerator | str) -> Accelerator:
-    """Return *value* as an :class:`Accelerator` level.
-
-    :param value: A level, or its value.
-    :returns: The level.
-    :raises ValueError: If *value* is not ``"none"``, ``"optional"`` or ``"required"``.
-    """
-    try:
-        return Accelerator(value)
-    except ValueError:
-        valid = ", ".join(level.value for level in Accelerator)
-        msg = f"accelerator must be one of {valid}, got {value!r}"
-        raise ValueError(msg) from None
-
-
 def component_license(cls: type[Any]) -> str:
     """Return the license of a component's code: its declared ``license``, else its package's.
 
@@ -153,7 +138,7 @@ def component_decorator(
     if reference is not None and not isinstance(reference, LiteratureReference):
         msg = f"reference must be LiteratureReference, got {type(reference).__name__}"
         raise TypeError(msg)
-    level = _accelerator(accelerator)
+    level = Accelerator(accelerator)
     if reference is not None and license is None:
         msg = (
             f"{registry.kind} '{name}' has a reference, so it needs license=: the SPDX license of the "

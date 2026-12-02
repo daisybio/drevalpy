@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from drevalpy.components.hyperparameter_space import SpaceType, space_type
 from drevalpy.models.hyperparameters import PREDICTOR_SLOT, key
 
 if TYPE_CHECKING:
@@ -60,23 +61,20 @@ def draw(trial: Any, space: Mapping[str, Any]) -> dict[str, Any]:
     :param space: Search space such as
         ``{"alpha": {"type": "float", "low": 0.001, "high": 10.0, "log": True, "default": 1.0}}``.
     :returns: Drawn values under the keys of *space*.
-    :raises ValueError: If an entry has an unknown type.
     """
     result: dict[str, Any] = {}
     for name, spec in space.items():
-        kind = spec.get("type", "categorical")
-        if kind == "fixed":
+        kind = space_type(spec)
+        if kind is SpaceType.FIXED:
             result[name] = spec["default"]
-        elif kind == "int":
+        elif kind is SpaceType.INT:
             result[name] = trial.suggest_int(name, int(spec["low"]), int(spec["high"]), log=spec.get("log", False))
-        elif kind == "float":
+        elif kind is SpaceType.FLOAT:
             result[name] = trial.suggest_float(
                 name, float(spec["low"]), float(spec["high"]), log=spec.get("log", False)
             )
-        elif kind == "categorical":
+        elif kind is SpaceType.CATEGORICAL:
             result[name] = _suggest_categorical(trial, name, list(spec.get("choices", [])))
-        elif kind == "pow2":
+        elif kind is SpaceType.POW2:
             result[name] = 2 ** trial.suggest_int(name, int(spec["low"]), int(spec["high"]))
-        else:
-            raise ValueError(f"Unknown hyperparameter type {kind!r} for parameter {name!r}")
     return result

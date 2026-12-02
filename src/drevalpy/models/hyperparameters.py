@@ -21,7 +21,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 
-from drevalpy.components.hyperparameter_space import admits
+from drevalpy.components.hyperparameter_space import SpaceType, admits, space_type
 
 PREDICTOR_SLOT = "predictor"
 
@@ -124,15 +124,16 @@ def validate(known: Mapping[str, Any], values: Mapping[str, Any]) -> None:
 
 def _describe(spec: Mapping[str, Any]) -> str:
     """Phrase the values a search-space entry admits."""
-    kind = spec.get("type", "categorical")
-    if kind == "categorical":
+    kind = space_type(spec)
+    if kind is SpaceType.CATEGORICAL:
         return f"one of {list(spec['choices'])}"
+    label = kind.value
     low, high = spec.get("low"), spec.get("high")
-    if kind == "pow2":
-        kind = "a power of two"
+    if kind is SpaceType.POW2:
+        label = "a power of two"
         low, high = (None if bound is None else 2 ** int(bound) for bound in (low, high))
     bounds = [f"{word} {bound}" for word, bound in (("from", low), ("to", high)) if bound is not None]
-    return " ".join([kind, *bounds])
+    return " ".join([label, *bounds])
 
 
 def _unknown(name: str, known: Mapping[str, Any]) -> str:

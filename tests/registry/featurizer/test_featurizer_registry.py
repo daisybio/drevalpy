@@ -8,7 +8,7 @@ import pytest
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.errors import UnknownNameError
 from drevalpy.registry._component import featurizer_component_metadata
-from drevalpy.registry.featurizer import featurizer_registry, register
+from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -36,14 +36,14 @@ def _subclass(name: str, **attrs) -> type[Featurizer]:
 
 
 def test_each_side_has_its_own_registry() -> None:
-    assert featurizer_registry(Side.SAMPLE).kind == "sample featurizer"
-    assert featurizer_registry("drug").kind == "drug featurizer"
+    assert featurizer_registries[Side.SAMPLE].kind == "sample featurizer"
+    assert featurizer_registries["drug"].kind == "drug featurizer"
 
 
 def test_registration_sets_the_name_and_side_and_stores_description_and_tags_only_in_the_registry() -> None:
     cls = register("plainKey", side=Side.SAMPLE, description="plain")(_subclass("PlainKey"))
 
-    assert featurizer_registry("sample").get("plainKey") is cls
+    assert featurizer_registries["sample"].get("plainKey") is cls
     assert (cls.name, cls.side) == ("plainKey", Side.SAMPLE)
     assert vars(cls)["reference"] is None
     assert not {"description", "tags", "registry_name"} & set(vars(cls))
@@ -52,11 +52,11 @@ def test_registration_sets_the_name_and_side_and_stores_description_and_tags_onl
 def test_registry_metadata_is_description_and_tags() -> None:
     register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
 
-    assert dict(featurizer_registry("sample").metadata("baseline")) == {
+    assert dict(featurizer_registries["sample"].metadata("baseline")) == {
         "description": "baseline",
         "tags": frozenset({"baseline"}),
     }
-    catalog = featurizer_component_metadata(featurizer_registry("sample"), "baseline")
+    catalog = featurizer_component_metadata(featurizer_registries["sample"], "baseline")
     assert (catalog["registry"], catalog["output_format"], catalog["side"]) == (
         "sample featurizer",
         "numeric_matrix",
@@ -91,9 +91,9 @@ def test_get_featurizer_looks_up_the_side() -> None:
 
 
 def test_an_unknown_side_is_rejected() -> None:
-    with pytest.raises(ValueError, match="Unknown featurizer side 'protein'"):
+    with pytest.raises(ValueError, match="Unknown side 'protein'"):
         get_featurizer("known", "protein")
-    with pytest.raises(ValueError, match="Unknown featurizer side 'protein'"):
+    with pytest.raises(ValueError, match="Unknown side 'protein'"):
         register("bad", side="protein", description="bad")  # type: ignore[arg-type]
 
 
@@ -101,8 +101,8 @@ def test_each_side_has_a_registry_of_its_own() -> None:
     register("onlySample", side=Side.SAMPLE, description="s")(_subclass("OnlySample"))
     register("onlyDrug", side=Side.DRUG, description="d")(_subclass("OnlyDrug"))
 
-    assert featurizer_registry("sample").names() == ("onlySample",)
-    assert featurizer_registry("drug").names() == ("onlyDrug",)
+    assert featurizer_registries["sample"].names() == ("onlySample",)
+    assert featurizer_registries["drug"].names() == ("onlyDrug",)
 
 
 def test_a_non_featurizer_class_is_rejected() -> None:

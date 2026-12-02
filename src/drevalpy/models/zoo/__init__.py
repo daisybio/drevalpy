@@ -1,11 +1,11 @@
 """The model zoo: named model configurations, built in and external.
 
 Every preset lives in one :class:`~drevalpy.registry._registry.Registry` of ``ModelConfig``,
-reached through :func:`zoo_registry`. The built-in presets are the ``*.yaml`` files in this
-directory, parsed on first access; each carries ``builtin=True`` in its registry metadata.
-External presets come from :func:`load_external_zoo_file`. Like every registry, the zoo raises on a
-name that is already taken unless the caller passes ``replace=True``; a built-in preset is never
-replaced.
+reached through :func:`zoo_registry`; :func:`get` looks one preset up by name. The built-in
+presets are the ``*.yaml`` files in this directory, parsed on first access; each carries
+``builtin=True`` in its registry metadata. External presets come from :func:`load_external_zoo_file`.
+Like every registry, the zoo raises on a name that is already taken unless the caller passes
+``replace=True``; a built-in preset is never replaced.
 
 The registry is behind :func:`zoo_registry` rather than a module attribute, because a preset is validated
 against the predictor and featurizer registries, which must be filled before the first preset is parsed.

@@ -127,9 +127,9 @@ def test_an_unsupported_side_or_a_featurizer_that_needs_fitting_raises(synthetic
 def test_precompute_all_covers_eligible_featurizers_and_skips_the_rest(
     dataset: Dataset, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
 
-    featurizers = featurizer_registry("sample")
+    featurizers = featurizer_registries["sample"]
     eligible = _register("eligibleStub", input_views=("eligible",))
     absent = _register("absentStub", input_views=("absent",), source_views=("not_a_view",))
 

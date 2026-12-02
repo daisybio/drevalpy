@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import pickle
 import tempfile
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -22,17 +21,6 @@ from tests.models.synthetic_fixtures import (
 
 if TYPE_CHECKING:
     import pytest
-
-_T = TypeVar("_T")
-
-
-def pickle_round_trip(obj: _T) -> _T:
-    """Return *obj* pickled and loaded again, the way a fitted predictor is persisted.
-
-    :param obj: Object to round-trip.
-    :returns: The loaded copy.
-    """
-    return pickle.loads(pickle.dumps(obj))  # noqa: S301 -- pickled one line earlier
 
 
 def with_stopping(batch: PredictorInput, stopping: ResponseTable | None) -> PredictorInput:
