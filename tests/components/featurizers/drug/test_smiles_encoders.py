@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from typing import Any
 
 import numpy as np
@@ -29,6 +28,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._import_shims import block_imports
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.drug._helpers import DrugSource
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
@@ -210,7 +210,7 @@ def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
 def test_fitting_twice_on_the_same_drugs_draws_the_same_bank_and_pickling_keeps_it() -> None:
     first = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS))
     second = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS[::-1]))
-    restored = pickle.loads(pickle.dumps(first))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(first)
 
     expected = _blocks(first, IDS)
     for other in (second, restored):
@@ -301,7 +301,7 @@ def test_transform_leaves_unknown_drugs_as_zero_rows(drug_source: FeatureSource,
 def test_a_fitted_bpe_featurizer_pickles(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, drug_ids = _fitted(drug_source, drug_ids, max_length=32)
 
-    restored = pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(
         restored.transform(drug_source, drug_ids).matrix, featurizer.transform(drug_source, drug_ids).matrix

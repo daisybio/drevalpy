@@ -14,7 +14,8 @@ from drevalpy.components.predictors.neural_network.network import FeedForwardNet
 from drevalpy.components.predictors.neural_network.predictor import NeuralNetworkPredictor
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.registry.predictor import predictor_registry
-from tests.components.predictors._helpers import neural_batch, pickle_round_trip
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import neural_batch
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset
 
 HPAMS = {"units_per_layer": [8, 4, 2], "dropout_prob": 0.0}

@@ -5,7 +5,6 @@ Only the real weight downloads are ``network``-marked; the loaders are exercised
 
 from __future__ import annotations
 
-import pickle
 import sys
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
@@ -24,6 +23,7 @@ from drevalpy.data import artifacts
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._import_shims import block_imports
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.drug._helpers import DrugSource
 
 _EMBEDDERS = [
@@ -170,7 +170,7 @@ def test_fitted_fingerprints_pickle_and_transform_identically(drug_source: Featu
     ids = drug_ids
     fitted = FingerprintsFeaturizer().fit(drug_source, FitEntities(ids))
 
-    restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(fitted)
 
     np.testing.assert_array_equal(
         restored.transform(drug_source, ids).matrix, fitted.transform(drug_source, ids).matrix

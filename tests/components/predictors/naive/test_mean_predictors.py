@@ -14,7 +14,7 @@ from drevalpy.components.predictors.naive.tissue import NaiveTissueDrugMeanPredi
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.feature_source import Side
-from tests.components.predictors._helpers import pickle_round_trip
+from tests._round_trip import pickle_round_trip
 from tests.components.predictors.naive._helpers import naive_batch, one_hot
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset_identity
 

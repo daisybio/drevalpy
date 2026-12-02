@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 import torch
@@ -25,6 +23,7 @@ from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._import_shims import block_imports
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.drug._helpers import DrugSource
 
 _D1 = np.array(["d1"])
@@ -91,7 +90,7 @@ def test_fitted_drug_graph_pickles_and_transforms_identically(smiles_only: DrugS
     ids = smiles_only.identifiers[:3]
     fitted = DrugGraphFeaturizer(add_hydrogens=True).fit(smiles_only, FitEntities(ids))
 
-    restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(fitted)
 
     for before, after in zip(_graphs(fitted, smiles_only, ids), _graphs(restored, smiles_only, ids), strict=True):
         torch.testing.assert_close(after.x, before.x)

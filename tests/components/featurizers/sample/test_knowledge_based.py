@@ -19,7 +19,7 @@ from drevalpy.components.featurizers.sample.pathways import PathwaysSampleFeatur
 from drevalpy.components.featurizers.sample.sparsego_ontology import SparseGOOntologyFeaturizer
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
-from tests.components.featurizers.sample._helpers import pickled
+from tests._round_trip import pickle_round_trip
 from tests.conftest import MockFeatureSource
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
@@ -103,7 +103,9 @@ def test_bionic_computes_from_gene_expression_when_the_view_is_absent(monkeypatc
     )
     ids = np.array(["cl1", "cl2"], dtype=str)
 
-    result = pickled(BionicSampleFeaturizer(gene_add_num=1).fit(source, FitEntities(ids))).transform(source, ids)
+    result = pickle_round_trip(BionicSampleFeaturizer(gene_add_num=1).fit(source, FitEntities(ids))).transform(
+        source, ids
+    )
 
     np.testing.assert_allclose(result.matrix, [[1.0, 5.0], [3.0, 1.0]])
     assert result.blocks["bionic_features"].feature_names is None
@@ -299,7 +301,7 @@ class TestGSVAIntegration:
         assert featurizer.transform(source, np.array([], dtype=str)).matrix.shape == (0, len(names))
         requested = synthetic_dataset.sample_ids[:7]
         expected = featurizer.transform(source, requested).matrix
-        restored = pickled(featurizer)
+        restored = pickle_round_trip(featurizer)
         monkeypatch.setitem(synthetic_dataset.mdata.uns, "pathways_gmt", "invalid replacement")
         restored_result = restored.transform(source, requested)
         np.testing.assert_allclose(restored_result.matrix, expected)
@@ -391,7 +393,7 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
     assert block.annotations["gene_dim_input"] == 2
-    np.testing.assert_allclose(pickled(featurizer).transform(features, _CL1).matrix, block.values)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _CL1).matrix, block.values)
 
 
 def test_sparsego_mutations_input_type_reads_the_mutations_view() -> None:

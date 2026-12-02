@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 from sklearn.base import clone
@@ -11,6 +9,7 @@ from sklearn.preprocessing import StandardScaler
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.response_transformation import GroupMeanCenterer
+from tests._round_trip import pickle_round_trip
 
 _RESPONSE = np.array([1.0, 3.0, 10.0, 20.0, 30.0, 5.0])
 _DRUGS = np.array(["A", "A", "B", "B", "B", "C"])
@@ -137,7 +136,7 @@ def test_sklearn_tags_describe_a_transformer() -> None:
 
 def test_pickling_keeps_the_fitted_state() -> None:
     fitted = _tissue_centerer()
-    restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled one line earlier
+    restored = pickle_round_trip(fitted)
     assert np.allclose(
         restored.transform(_TT_RESPONSE, groups=_TT_GROUPS), fitted.transform(_TT_RESPONSE, groups=_TT_GROUPS)
     )

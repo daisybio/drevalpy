@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import pickle
 import sys
 from pathlib import Path
 from typing import Any
@@ -24,6 +23,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests._import_shims import block_imports
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.drug._helpers import DrugSource
 
 _D1 = np.arange(6, dtype=np.float32).reshape(2, 3)
@@ -160,7 +160,7 @@ def test_molgnet_featurizers_pickle() -> None:
     source = _ragged_source()
     for featurizer in (MolGNetDrugFeaturizer(), MolGNetPooledFeaturizer(pooling="max")):
         fitted = featurizer.fit(source, FitEntities(_IDS))
-        restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
+        restored = pickle_round_trip(fitted)
         np.testing.assert_array_equal(
             restored.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
             fitted.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
