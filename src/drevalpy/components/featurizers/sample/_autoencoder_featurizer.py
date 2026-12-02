@@ -31,7 +31,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import FeatureSource
@@ -181,13 +181,13 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One unnamed ``gene_expression`` block of latent vectors.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         from drevalpy.components.featurizers.sample._gene_expression_encoder import encode_gene_expression
 
         if self._encoder is None:
             msg = f"{type(self).__name__} must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             matrix = np.empty((0, int(self._encoder.latent_dim)))
         else:

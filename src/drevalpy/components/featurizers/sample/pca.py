@@ -14,6 +14,7 @@ import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -72,11 +73,11 @@ class PCASampleFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One block of components, named after the view.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._pipeline is None:
             msg = "PCASampleFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             matrix = np.empty((0, int(self._pipeline[-1].n_components_)))
         else:

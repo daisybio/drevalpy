@@ -10,6 +10,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_lists, view_genes
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -87,11 +88,11 @@ class SuperFELTROmicsFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One block per omics view, projected as the gene-expression block.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._masks is None:
             msg = "SuperFELTROmicsFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         blocks = {
             view: FeatureBlock(
                 self._view_matrix(source, view, ids)[:, mask].astype(np.float32),

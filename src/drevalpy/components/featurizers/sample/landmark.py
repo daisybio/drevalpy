@@ -10,6 +10,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import select_genes
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -122,11 +123,11 @@ class LandmarkGenesFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One ``gene_expression`` block named by the selected genes.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._names is None:
             msg = f"{type(self).__name__} must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         result = self._transform_genes(view_matrix(source, self._view, ids, self._names))
         if len(ids) > 0:
             if self._scaler is not None:

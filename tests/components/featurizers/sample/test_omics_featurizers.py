@@ -13,7 +13,7 @@ from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import 
     PharmaFormerGeneExpressionFeaturizer,
 )
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from tests.components.featurizers.sample._helpers import pickled, use_gene_lists
 from tests.conftest import MockFeatureSource
 
@@ -74,7 +74,7 @@ def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width
 
 
 def test_molir_omics_unfitted_and_without_metadata() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         MOLIROmicsFeaturizer().transform(MockFeatureSource({}), np.array(["cl0"]))
     assert set(MOLIROmicsFeaturizer.get_hyperparameter_space()) == {"n_gene_expression_features"}
     features = MockFeatureSource(
@@ -189,7 +189,7 @@ def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> 
 
 
 def test_superfeltr_omics_without_metadata_and_before_fit() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         SuperFELTROmicsFeaturizer().transform(MockFeatureSource({}), np.array(["cl0"]))
     features = MockFeatureSource(
         {
@@ -289,7 +289,7 @@ def _features() -> MockFeatureSource:
 def test_pharmaformer_gene_expression_round_trips_through_pickle() -> None:
     features = _features()
     featurizer = PharmaFormerGeneExpressionFeaturizer()
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         featurizer.transform(features, np.array(["cl0"]))
     featurizer.fit(features, FitEntities(np.array(["cl0", "cl1"]), train_pairs=np.array(["cl0", "cl1", "cl0"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks

@@ -15,7 +15,7 @@ from drevalpy.components.featurizers.sample import gene_lists
 from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
 from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer, LandmarkGenesReducedFeaturizer
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from tests.components.featurizers._helpers import mock_source, random_views
 from tests.components.featurizers.sample._helpers import assert_reads_by_name, pickled, use_gene_lists
 from tests.conftest import MockFeatureSource
@@ -40,9 +40,9 @@ def test_scaled_gene_expression_pickle_round_trips() -> None:
 
 def test_scaled_gene_expression_transform_before_fit_raises() -> None:
     empty = MockFeatureSource(features={})
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         ScaledGeneExpressionFeaturizer().transform(empty, np.array(["cl1"]))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         ScaledGeneExpressionFeaturizer().transform(empty, np.array([], dtype=str))
 
 
@@ -254,9 +254,9 @@ def test_landmark_scaling_options(small_lists: tuple[str, ...]) -> None:
 
 
 def test_landmark_unfitted_featurizer_raises() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         LandmarkGenesFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         LandmarkGenesReducedFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
 
 

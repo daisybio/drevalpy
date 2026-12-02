@@ -10,6 +10,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_lists, view_genes
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -91,11 +92,11 @@ class MOLIROmicsFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: Per-omics numeric blocks, projected as the gene-expression block.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._scaler is None or self._mask is None:
             msg = "MOLIROmicsFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             matrix = np.empty((0, int(self._mask.sum())))
         else:

@@ -17,6 +17,7 @@ from drevalpy.components.featurizers.sample.bionic import (
 )
 from drevalpy.components.featurizers.sample.pathways import PathwaysSampleFeaturizer
 from drevalpy.components.featurizers.sample.sparsego_ontology import SparseGOOntologyFeaturizer
+from drevalpy.errors import NotFittedError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
 from tests.components.featurizers.sample._helpers import pickled
@@ -170,7 +171,7 @@ def test_load_ppi_data_returns_features_gene_names_and_selection() -> None:
 
 
 def test_unfitted_pathways_featurizer() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         PathwaysSampleFeaturizer().transform(MockFeatureSource(features={}), np.array(["cl1"]))
 
 
@@ -409,7 +410,7 @@ def test_sparsego_rejects_unknown_input_type_and_unfitted_use() -> None:
         SparseGOOntologyFeaturizer(input_type="methylation")
     with pytest.raises(ValueError, match="ontology metadata is missing"):
         SparseGOOntologyFeaturizer().fit(_source(), FitEntities(_CL1))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         SparseGOOntologyFeaturizer().transform(_source(), _CL1)
 
 

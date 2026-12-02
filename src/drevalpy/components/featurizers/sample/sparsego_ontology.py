@@ -12,6 +12,7 @@ from drevalpy.components.featurizers.sample._sparsego_metadata import (
     SparseGOOntologyMetadata,
     read_sparsego_ontology_metadata,
 )
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -97,12 +98,12 @@ class SparseGOOntologyFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: Result with one metadata-rich numeric block.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         :raises ValueError: If the view has no feature names or lacks ontology genes.
         """
         metadata = self._metadata
         if metadata is None:
-            raise RuntimeError("SparseGOOntologyFeaturizer must be fit before transform")
+            raise NotFittedError("SparseGOOntologyFeaturizer must be fit before transform")
         names = source.feature_names(self._view)
         if names is None:
             raise ValueError("SparseGO requires named input features to align ontology genes")

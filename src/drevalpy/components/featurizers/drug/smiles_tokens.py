@@ -19,7 +19,7 @@ from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     randomize_smiles,
 )
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
@@ -145,10 +145,10 @@ class SmilesTokensFeaturizer(Featurizer):
         :param source: Drug feature source.
         :param ids: Drug IDs to encode, in output order.
         :returns: Result with the ``smiles_tokens`` and ``smiles_token_variants`` blocks.
-        :raises RuntimeError: If called before the featurizer is fitted.
+        :raises NotFittedError: If called before the featurizer is fitted.
         """
         if not self._is_fitted:
-            raise RuntimeError("SmilesTokensFeaturizer must be fit before transform")
+            raise NotFittedError("SmilesTokensFeaturizer must be fit before transform")
         smiles = self._smiles(source, ids)
         length = self._padding_length
         tokens = encode_smiles(smiles, self._vocabulary, length)

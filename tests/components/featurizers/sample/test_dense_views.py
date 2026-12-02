@@ -24,7 +24,7 @@ from drevalpy.components.featurizers.sample.scaled_gene_expression import Scaled
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from tests.components.featurizers._helpers import mock_source, random_views
 from tests.components.featurizers.sample._helpers import (
@@ -143,7 +143,7 @@ def test_pca_reduces_view_dimension_caps_components_and_requires_a_view() -> Non
     assert capped.transform(features, _PCA_IDS).matrix.shape == (3, 3)
     with pytest.raises(ValueError, match="requires an explicit view"):
         PCASampleFeaturizer(view="")
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         PCASampleFeaturizer(view="gene_expression").transform(features, _PCA_IDS)
 
 
@@ -218,7 +218,7 @@ def test_normalized_proteomics_fit_transform_and_state_round_trip() -> None:
     features = _proteomics_features()
     entity_ids = np.array(["cl1", "cl2"], dtype=str)
     featurizer = NormalizedProteomicsSampleFeaturizer()
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         featurizer.transform(features, entity_ids)
     featurizer.fit(features, FitEntities(entity_ids))
 

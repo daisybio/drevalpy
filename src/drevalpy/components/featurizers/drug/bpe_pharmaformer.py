@@ -11,6 +11,7 @@ import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
+from drevalpy.errors import NotFittedError
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -118,12 +119,12 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         :param source: Drug feature source.
         :param ids: Drug IDs to encode, in output order.
         :returns: Result with a ``(n_drugs, max_length)`` block.
-        :raises RuntimeError: If called before the featurizer is fitted.
+        :raises NotFittedError: If called before the featurizer is fitted.
         :raises ValueError: If the source has no SMILES for the requested drugs.
         """
         if self._bpe is None:
             msg = "BpePharmaformerDrugFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             return dense_result(ids, _BLOCK, np.empty((0, self._max_length), dtype=np.float32), None)
         smiles = source.smiles(ids)

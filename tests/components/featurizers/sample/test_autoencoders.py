@@ -17,7 +17,7 @@ from drevalpy.components.featurizers.sample.dipk_gene_expression import (
     DIPKGeneExpressionFeaturizer,
     dipk_preprocess,
 )
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_source import FeatureSource
 from tests.components.featurizers.sample._helpers import pickled, use_gene_lists
 from tests.conftest import MockFeatureSource
@@ -225,7 +225,7 @@ def test_dipk_transform_encodes_the_preprocessed_matrix_and_survives_pickling(re
 
 @pytest.mark.parametrize("make", [lambda: _ae(), DIPKGeneExpressionFeaturizer], ids=["ae", "dipk"])
 def test_unfitted_transform_and_missing_holdout_raise(make) -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         make().transform(_source(), np.array(["cl0"]))
     with pytest.raises(InvalidInputError, match="requires a usable early-stopping holdout"):
         make().fit(_source(), FitEntities(np.array(["cl0"])))
