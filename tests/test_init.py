@@ -23,7 +23,7 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "load": "drevalpy.data.datasets",
     "predict": "drevalpy._predict",
     "randomization": "drevalpy.execution",
-    "report": "drevalpy._report",
+    "report": "drevalpy.visualization.report",
     "robustness": "drevalpy.execution",
     "run": "drevalpy._run",
     "split": "drevalpy.data",
