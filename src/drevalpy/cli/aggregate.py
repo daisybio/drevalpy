@@ -28,9 +28,10 @@ def aggregate_cmd(
 ) -> None:
     """Aggregate parallel RunResult files into an ExperimentResult."""
     from drevalpy import aggregate
+    from drevalpy.types.results import RunResult
 
     group_dataset = resolve_group_by_dataset(group_by, dataset)
-    experiment = aggregate(runs)
+    experiment = aggregate([RunResult.load(path) for path in runs])
     experiment.save(output)
     typer.echo(f"Aggregated {len(runs)} runs into ExperimentResult at {output}")
     typer.echo(repr(experiment))

@@ -27,8 +27,8 @@ next section explains what that does. Leave ``--reference-model`` out to report 
       .. code-block:: bash
 
          drevalpy synthetic --output toy.h5mu
-         drevalpy experiment toy.h5mu LPO -m NaiveDrugMeanPredictor -m NaiveMeanEffectsPredictor \
-             -m Ridge --output results --no-tuning
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor Ridge toy.h5mu LPO \
+             --output results --no-tuning
          drevalpy report results --reference-model NaiveMeanEffectsPredictor --output report
 
       The report command prints the progress of the plots and ends with:
@@ -40,8 +40,10 @@ next section explains what that does. Leave ``--reference-model`` out to report 
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.report`` takes the result object itself, so there is no need to save it first.
-      To report on results from disk, pass the directory: ``drevalpy.report("results", "report")``.
+      ``drevalpy.report`` takes the result object itself, so there is no need to save it first, and
+      returns a ``Report``; its ``save`` writes the HTML into a directory. To report on results from
+      disk, load them first, without the predictions of the tuning trials that no plot reads:
+      ``drevalpy.report(ExperimentResult.load("results", with_trials=False)).save("report")``.
 
       .. code-block:: python
 
@@ -52,15 +54,16 @@ next section explains what that does. Leave ``--reference-model`` out to report 
          names = ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor", "Ridge"]
          models = [ModelSpec.from_name(name) for name in names]
          results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
-         drevalpy.report(results, "report", reference_model="NaiveMeanEffectsPredictor")
+         report = drevalpy.report(results, reference_model="NaiveMeanEffectsPredictor")
+         report.save("report")
 
 Open ``report/Drug-Response-Evaluation_multiqc_report.html`` in a browser. The report is a
 single file, next to a ``_data`` directory with the tables behind it. The file name follows the
 title, with spaces replaced by hyphens: a report called ``My title`` is
 ``My-title_multiqc_report.html``. Choose the title with ``--title`` (``-t``), or ``title=`` in
-Python, and the directory with ``--output`` (``-o``).
+Python, and the directory with ``--output`` (``-o``) or ``Report.save(directory)``.
 
-Given a directory, ``report`` reads only the predictions and metrics of the final models. It skips the
+The command reads only the predictions and metrics of the final models. It skips the
 predictions of the tuning trials, which makes loading faster and uses less memory. It does not
 read the dataset either, so ``report`` has no ``--dataset`` option.
 

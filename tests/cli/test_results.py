@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from types import SimpleNamespace
 
 import anndata
 import numpy as np
@@ -106,8 +107,9 @@ def experiment_dir(tmp_path: UPath) -> UPath:
 
 @pytest.fixture()
 def worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder()
-    patch_worker(monkeypatch, "drevalpy.visualization.report", "create_report", recorder)
+    """The patched ``build_report``; the report it returns has a recording ``save``."""
+    recorder = Recorder(SimpleNamespace(save=Recorder()))
+    patch_worker(monkeypatch, "drevalpy.visualization.report", "build_report", recorder)
     return recorder
 
 
@@ -121,16 +123,16 @@ def test_forwards_defaults(worker: Recorder, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir)])
 
     assert result.exit_code == 0, result.output
-    experiment, output_dir = worker.args
+    (experiment,) = worker.args
     assert isinstance(experiment, ExperimentResult)
-    assert output_dir == "report"
     assert worker.kwargs == {"title": "Drug Response Evaluation", "reference_model": None}
+    assert worker.return_value.save.args == ("report",)
 
 
 def test_forwards_short_options_and_echoes_the_output_directory(worker: Recorder, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir), "-o", "out_here", "-t", "My Title", "-r", "Naive"])
 
-    assert worker.args[1] == "out_here"
+    assert worker.return_value.save.args == ("out_here",)
     assert worker.kwargs == {"title": "My Title", "reference_model": "Naive"}
     assert "Report generated at out_here" in plain(result.output)
 

@@ -22,12 +22,12 @@ def _run(model_name: str, fold_index: int) -> RunResult:
     )
 
 
-def test_run_files_and_run_objects_are_gathered_into_one_experiment(tmp_path: UPath) -> None:
+def test_runs_are_gathered_into_one_experiment(tmp_path: UPath) -> None:
     saved = _run("A", 0)
     saved.save(tmp_path / "a0.npz")
 
     experiment = drevalpy.aggregate(
-        [str(tmp_path / "a0.npz"), replace(saved, identity=replace(saved.identity, model_name="B"))]
+        [RunResult.load(tmp_path / "a0.npz"), replace(saved, identity=replace(saved.identity, model_name="B"))]
     )
 
     assert isinstance(experiment, ExperimentResult)
