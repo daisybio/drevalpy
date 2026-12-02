@@ -18,7 +18,7 @@ from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.registry.predictor import register as register_predictor
 from drevalpy.types.data.feature_source import Side
-from drevalpy.types.enums import Accelerator
+from drevalpy.types.enums import Accelerator, EarlyStopping
 
 
 def test_from_name_returns_reusable_named_recipe() -> None:
@@ -277,6 +277,14 @@ def test_invalid_arguments_are_rejected(kwargs: dict, match: str) -> None:
 )
 def test_the_model_takes_the_strongest_accelerator_level_of_its_components(name: str, accelerator: Accelerator) -> None:
     assert ModelSpec.from_name(name).accelerator is accelerator
+
+
+@pytest.mark.parametrize(
+    ("name", "level"),
+    [("ElasticNet", EarlyStopping.NONE), ("DrugGNN", EarlyStopping.OPTIONAL), ("DIPK", EarlyStopping.REQUIRED)],
+)
+def test_the_model_reports_whether_it_stops_early(name: str, level: EarlyStopping) -> None:
+    assert ModelSpec.from_name(name).early_stopping is level
 
 
 def test_a_required_featurizer_makes_the_model_require_an_accelerator() -> None:

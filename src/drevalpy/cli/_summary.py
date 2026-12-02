@@ -62,8 +62,7 @@ def format_grouped_summary(experiment: ExperimentResult, group_by: str, dataset:
     :param dataset: Dataset the annotation is read from; needed only for an annotation grouping.
     :returns: A heading and one row per model.
     """
-    means = experiment.summary_table(group_by=group_by, dataset=dataset)
-    counts = experiment.summary_group_counts(group_by, dataset)
+    means, counts = experiment.group_summary(group_by, dataset)
     metrics = list(means.columns)
     table = [["Model", *metrics]]
     for name, row in means.iterrows():

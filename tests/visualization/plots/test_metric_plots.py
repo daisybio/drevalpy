@@ -17,7 +17,6 @@ from drevalpy.visualization.plots._utils import placeholder_figure, runs_frame
 from drevalpy.visualization.plots.heatmap import (
     HeatmapPlot,
     _ssmd_matrix,
-    compute_ssmd,
 )
 from drevalpy.visualization.plots.violin import ViolinPlot, _violins
 from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_result
@@ -30,6 +29,10 @@ def _ssmd_frame() -> pd.DataFrame:
 @pytest.fixture(scope="module")
 def heatmap(experiment) -> BaseFigure:
     return HeatmapPlot().figure(experiment)
+
+
+def _closed_form_ssmd(a: list[float], b: list[float]) -> float:
+    return (np.mean(a) - np.mean(b)) / math.sqrt(np.var(a, ddof=1) + np.var(b, ddof=1))
 
 
 class TestSsmdMatrix:
@@ -47,7 +50,28 @@ class TestSsmdMatrix:
     def test_ignores_nan_folds(self):
         df = pd.DataFrame({"algorithm": list("AAABBB"), "MSE": [np.nan, 2.0, 4.0, 5.0, 6.0, 7.0]})
 
-        assert _ssmd_matrix(df, Metric.MSE).loc["A", "B"] == pytest.approx(compute_ssmd([2.0, 4.0], [5.0, 6.0, 7.0]))
+        assert _ssmd_matrix(df, Metric.MSE).loc["A", "B"] == pytest.approx(
+            _closed_form_ssmd([2.0, 4.0], [5.0, 6.0, 7.0])
+        )
+
+    def test_matches_the_closed_form_for_each_ordered_pair(self):
+        df = pd.DataFrame({"algorithm": list("AAABBBCCC"), "MSE": [2.0, 3.0, 5.0, 1.0, 2.0, 2.5, 0.0, 1.0, 4.0]})
+        values = {name: group["MSE"].tolist() for name, group in df.groupby("algorithm")}
+
+        matrix = _ssmd_matrix(df, Metric.MSE)
+
+        for first in "ABC":
+            for second in "ABC":
+                expected = 0.0 if first == second else _closed_form_ssmd(values[first], values[second])
+                assert matrix.loc[first, second] == pytest.approx(expected)
+
+    def test_is_nan_for_a_model_with_a_single_fold(self):
+        df = pd.DataFrame({"algorithm": list("AABBB"), "MSE": [1.0, 2.0, 5.0, 6.0, 7.0]}).iloc[1:]
+
+        matrix = _ssmd_matrix(df, Metric.MSE)
+
+        assert math.isnan(matrix.loc["A", "B"]) and math.isnan(matrix.loc["B", "A"])
+        assert matrix.loc["A", "A"] == 0.0
 
     def test_is_nan_when_both_models_have_zero_variance(self):
         df = _ssmd_frame()
@@ -260,26 +284,6 @@ class TestViolinOutputs:
         assert [len(fig.data) for fig in calls] == [len(experiment.models) * N_PLOTTED_METRICS]
 
 
-class TestComputeSsmd:
-    def test_sign_and_antisymmetry(self):
-        a, b = [2.0, 3.0, 5.0], [1.0, 2.0, 2.5]
-
-        assert compute_ssmd(a, a) == 0.0
-        assert compute_ssmd(a, b) > 0
-        assert compute_ssmd(a, b) == pytest.approx(-compute_ssmd(b, a))
-
-    def test_matches_the_closed_form_and_returns_a_builtin_float(self):
-        a = np.array([1.0, 2.0, 3.0])
-        b = np.array([0.0, 0.5, 1.5])
-        expected = (a.mean() - b.mean()) / math.sqrt(a.var(ddof=1) + b.var(ddof=1))
-
-        assert compute_ssmd(a, b) == pytest.approx(expected)
-        assert type(compute_ssmd([1, 2, 3], [0, 1, 2])) is float
-
-    def test_is_nan_when_both_inputs_are_constant(self):
-        assert math.isnan(compute_ssmd([2.0, 2.0], [1.0, 1.0]))
-
-
 class TestPlaceholderFigure:
     def test_holds_only_the_message_on_an_axis_free_canvas(self):
         fig = placeholder_figure("Nothing here", (4, 3))
@@ -290,24 +294,15 @@ class TestPlaceholderFigure:
 
 
 class TestRunsFrame:
-    def test_one_row_per_run_with_identity_columns_and_every_metric(self, experiment):
+    def test_one_row_per_run_with_the_algorithm_and_every_metric(self, experiment):
         df = runs_frame(experiment)
 
         assert len(df) == sum(m.n_folds for m in experiment.models)
-        assert list(df.columns[:4]) == ["algorithm", "rand_setting", "test_mode", "CV_split"]
+        assert df.columns[0] == "algorithm"
         assert {"MSE", "RMSE", "MAE", "R^2", "Pearson", "Spearman", "Kendall"} <= set(df.columns)
-        assert set(df["test_mode"]) == {experiment.split_mode}
-        assert set(df["rand_setting"]) == {"predictions"}
         assert list(df.index) == list(range(len(df)))
 
-    def test_randomized_runs_get_a_composite_setting_label(self):
-        result = ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
-
-        df = runs_frame(result, randomization="all")
-
-        assert df["rand_setting"].tolist() == ["SVRC_gene_expression"]
-
-    def test_default_selection_excludes_randomized_and_robustness_variants(self):
+    def test_only_ordinary_runs_are_flattened(self):
         result = ExperimentResult(
             [
                 make_run_result(),
@@ -317,4 +312,3 @@ class TestRunsFrame:
         )
 
         assert len(runs_frame(result)) == 1
-        assert len(runs_frame(result, randomization="all", robustness="all")) == 3

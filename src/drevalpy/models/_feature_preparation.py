@@ -8,12 +8,12 @@ prediction time.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from drevalpy.components._nan_threshold import warn_if_above_nan_threshold
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 
@@ -21,8 +21,6 @@ if TYPE_CHECKING:
     from drevalpy.components.featurizers.featurizer import Featurizer
     from drevalpy.types.data.feature_source import FeatureSource
     from drevalpy.types.data.response_table import ResponseTable
-
-_logger = logging.getLogger(__name__)
 
 
 def unique_entity_ids(entity_ids: np.ndarray) -> np.ndarray:
@@ -33,20 +31,6 @@ def unique_entity_ids(entity_ids: np.ndarray) -> np.ndarray:
     """
     uniq, index = np.unique(entity_ids, return_index=True)
     return uniq[index.argsort()]
-
-
-def _warn_if_above_threshold(featurizer: Featurizer, valid: np.ndarray, step: str) -> None:
-    """Log a warning when the invalid-entity share exceeds ``featurizer.nan_threshold``."""
-    if len(valid) == 0:
-        return
-    invalid_frac = 1.0 - valid.mean()
-    if invalid_frac > featurizer.nan_threshold:
-        _logger.warning(
-            "%s: %.0f%% of inputs are invalid (threshold: %.0f%%)",
-            f"{type(featurizer).__name__}.{step}",
-            invalid_frac * 100,
-            featurizer.nan_threshold * 100,
-        )
 
 
 def usable_pairs(
@@ -70,7 +54,7 @@ def usable_pairs(
         stopping_ids = None if stopping is None else getattr(stopping, attr)
         ids = unique_entity_ids(pair_ids if stopping_ids is None else np.concatenate([pair_ids, stopping_ids]))
         valid = featurizer.valid_mask(source, ids)
-        _warn_if_above_threshold(featurizer, valid, "fit")
+        warn_if_above_nan_threshold(featurizer, valid, "fit")
         if valid.all():
             continue
         keep &= np.isin(pair_ids, ids[valid])
@@ -121,7 +105,7 @@ def prepare_features(
     ids = unique_entity_ids(ids)
     if train_pair_ids is None:
         valid = featurizer.valid_mask(source, ids)
-        _warn_if_above_threshold(featurizer, valid, "transform")
+        warn_if_above_nan_threshold(featurizer, valid, "transform")
     else:
         if featurizer.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
             raise ValueError(f"{type(featurizer).__name__} requires a usable early-stopping holdout")

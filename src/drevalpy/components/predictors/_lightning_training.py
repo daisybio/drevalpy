@@ -3,7 +3,7 @@
 Each of them assembled the same trainer by hand: monitor the validation loss when there
 is a validation loader and the training loss otherwise, early-stop on it, checkpoint the
 best epoch into a freshly randomised subdirectory, and choose how loud the run is. The
-few things that differ between them (``save_weights_only``, accelerator level, pinned devices, precision,
+few things that differ between them (``save_weights_only``, accelerator level, pinned devices,
 the progress bar, the logger, whether to checkpoint at all) are
 fields of :class:`LightningRun` rather than forks.
 
@@ -80,11 +80,9 @@ class LightningRun:
     :param devices: Device count or spec, pinned by MOLIR and SuperFELTR and left to Lightning's auto-detection
         when ``None``.
     :param enable_model_summary: Print Lightning's model summary.
-    :param precision: Numerical precision passed to the trainer.
-    :param log_every_n_steps: Logging interval in training steps.
-    :param logger: Attach the logger from :func:`_loggers`; ``False`` disables logging.
-    :param default_logger: Keep Lightning's default logger when no W&B run is active. ``False`` logs to W&B
-        only, so concurrent fits (one process per drug) do not race for the same ``lightning_logs`` version.
+    :param logger: Log into the active W&B tracking run, and nowhere when none is active. Lightning's default
+        logger is never used, so concurrent fits (one process per drug) do not race for the same
+        ``lightning_logs`` version; ``False`` disables logging altogether.
     :param enable_progress_bar: Show Lightning's progress bar.
     :param checkpoint: Early-stop on the monitored loss and keep the best epoch. When ``False`` neither
         callback is attached, which is the choice when there is no validation loader to monitor.
@@ -97,10 +95,7 @@ class LightningRun:
     accelerator: Accelerator = Accelerator.OPTIONAL
     devices: int | str | None = None
     enable_model_summary: bool = True
-    precision: int | str = 32
-    log_every_n_steps: int = 50
     logger: bool = True
-    default_logger: bool = True
     enable_progress_bar: bool = False
     checkpoint: bool = True
 
@@ -143,10 +138,8 @@ def run_lightning_fit(
     trainer = pl.Trainer(
         max_epochs=run.max_epochs,
         accelerator=lightning_accelerator(run.accelerator),
-        precision=run.precision,
-        log_every_n_steps=run.log_every_n_steps,
         default_root_dir=str(run.checkpoint_dir),
-        logger=_loggers(default=run.default_logger) if run.logger else False,
+        logger=_loggers() if run.logger else False,
         callbacks=callbacks,
         enable_checkpointing=run.checkpoint,
         enable_model_summary=run.enable_model_summary,
@@ -170,16 +163,14 @@ def reload_best_weights(model: pl.LightningModule, checkpoint: pl.callbacks.Mode
         model.load_state_dict(load_state_dict(checkpoint.best_model_path)["state_dict"])
 
 
-def _loggers(*, default: bool = True) -> list[Any] | bool:
+def _loggers() -> list[Any] | bool:
     """Resolve the Lightning ``logger`` argument.
 
-    :param default: Whether Lightning's default logger stands in when no W&B run is active.
-    :returns: A one-element list logging into the active W&B tracking run, or ``default`` when no
-        run is active.
+    :returns: A one-element list logging into the active W&B tracking run, or ``False`` when no run is active.
     """
     wandb_run = active_run()
     if wandb_run is None:
-        return default
+        return False
     from pytorch_lightning.loggers import WandbLogger
 
     return [WandbLogger(experiment=wandb_run, log_model=False)]

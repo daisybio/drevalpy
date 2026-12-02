@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from abc import ABC, abstractmethod
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
+from drevalpy.components._nan_threshold import warn_if_above_nan_threshold
 from drevalpy.components.hyperparameter_space import TunableComponent
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.errors import NotFittedError
@@ -16,8 +16,6 @@ from drevalpy.types.enums import Accelerator, ModelScope, PredictionMode
 
 if TYPE_CHECKING:
     from drevalpy.types.data.predictor_input import PredictorInput
-
-_logger = logging.getLogger(__name__)
 
 
 def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:
@@ -95,7 +93,7 @@ class Predictor(TunableComponent, ABC):
             raise ValueError("Predictors require response values during fit")
         valid_mask = self._valid_pair_mask(data)
         valid_mask &= ~np.isnan(data.response)
-        self._warn_if_above_threshold(valid_mask, f"{type(self).__name__}.fit")
+        warn_if_above_nan_threshold(self, valid_mask, "fit")
         if not valid_mask.all():
             data = data[valid_mask]
         self._fit(self._filter_early_stopping(data))
@@ -187,23 +185,6 @@ class Predictor(TunableComponent, ABC):
         if rows.dtype == object:
             return np.array([all(item is not None for item in row.flat) for row in rows.reshape(len(rows), -1)])
         return np.ones(len(rows), dtype=bool)
-
-    def _warn_if_above_threshold(self, valid_mask: np.ndarray, context: str) -> None:
-        """Log a warning when the fraction of invalid pairs exceeds the threshold.
-
-        :param valid_mask: Boolean array (True = valid).
-        :param context: Human-readable label for the warning message.
-        """
-        if len(valid_mask) == 0:
-            return
-        invalid_frac = 1.0 - valid_mask.mean()
-        if invalid_frac > self.nan_threshold:
-            _logger.warning(
-                "%s: %.0f%% of pairs have NaN features (threshold: %.0f%%)",
-                context,
-                invalid_frac * 100,
-                self.nan_threshold * 100,
-            )
 
     def is_fitted(self) -> bool:
         """Return whether ``fit`` has completed on this predictor.

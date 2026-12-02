@@ -126,7 +126,6 @@ def fit_omics_model(
     *,
     batch_size: int,
     epochs: int,
-    patience: int,
     accelerator: Accelerator,
     **run_options: Any,
 ) -> pl.callbacks.ModelCheckpoint:
@@ -138,7 +137,6 @@ def fit_omics_model(
     :param data: Training batch carrying all three omic sample blocks and optional early-stopping pairs.
     :param batch_size: Mini-batch size of both loaders.
     :param epochs: Upper bound on training epochs.
-    :param patience: Epochs without improvement before early stopping.
     :param accelerator: The registered level of the predictor; ``NONE``, as MOLIR and SuperFELTR are registered,
         keeps the fit on the CPU.
     :param \**run_options: Further :class:`LightningRun` fields.
@@ -151,11 +149,9 @@ def fit_omics_model(
         val_loader,
         LightningRun(
             max_epochs=epochs,
-            patience=patience,
             checkpoint_dir=data.training_context.checkpoint_dir,
             accelerator=accelerator,
             devices=1,
-            default_logger=False,
             **run_options,
         ),
     )

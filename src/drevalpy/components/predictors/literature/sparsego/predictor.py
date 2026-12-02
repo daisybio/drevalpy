@@ -15,7 +15,12 @@ import numpy as np
 from drevalpy.components.predictors._pair_loader import concatenated_forward, pair_loader, predict_pairs
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin, run_epoch
+from drevalpy.components.predictors.literature._torch_training import (
+    DevicePicklingMixin,
+    Epoch,
+    FixedEpochRun,
+    train_for_epochs,
+)
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
@@ -79,7 +84,6 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         "num_neurons_per_final_GO": 30,
         "num_neurons_drug": [100, 50, 6],
         "num_neurons_final": 12,
-        "drug_dim": 2048,
         "learning_rate": 0.1,
         "momentum": 0.9,
         "decay_rate": 0.002,
@@ -98,35 +102,33 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         """
         super().__init__(hyperparameters)
         self._model: SparseGONetwork | None = None
-        self._layer_connections: list | None = None
-        self._gene2id_mapping_ont: dict[str, int] | None = None
 
-    def _build_network(self) -> SparseGONetwork:
-        """Construct the SparseGONetwork from stored ontology metadata and hyperparameters.
+    def _build_network(
+        self, layer_connections: list, gene2id_mapping: dict[str, int], drug_dim: int
+    ) -> SparseGONetwork:
+        """Construct the SparseGONetwork from the ontology metadata and the hyperparameters.
 
-        :returns: The new network, also stored on ``self._model``.
-        :raises ValueError: If ontology metadata is not available.
+        :param layer_connections: Connections between the ontology layers.
+        :param gene2id_mapping: Index of each ontology gene.
+        :param drug_dim: Width of the drug fingerprint.
+        :returns: The new network on this predictor's device.
         """
         from drevalpy.components.predictors.literature.sparsego.algorithm import SparseGONetwork
 
-        if self._layer_connections is None or self._gene2id_mapping_ont is None:
-            raise ValueError("SparseGO ontology metadata must be provided before building the network.")
         hp = self._hyperparameters
-        model = SparseGONetwork(
-            layer_connections=self._layer_connections,
+        return SparseGONetwork(
+            layer_connections=layer_connections,
             num_neurons_per_go=hp["num_neurons_per_GO"],
             num_neurons_per_final_go=hp["num_neurons_per_final_GO"],
             num_neurons_drug=hp["num_neurons_drug"],
             num_neurons_final=hp["num_neurons_final"],
-            drug_dim=hp["drug_dim"],
-            gene2id_mapping=self._gene2id_mapping_ont,
+            drug_dim=drug_dim,
+            gene2id_mapping=gene2id_mapping,
             p_drop_final=hp["p_drop_final"],
             p_drop_genes=hp["p_drop_genes"],
             p_drop_terms=hp["p_drop_terms"],
             p_drop_drugs=hp["p_drop_drugs"],
         ).to(self._device)
-        self._model = model
-        return model
 
     def _entity_matrices(self, data: PredictorInput, active_view: str) -> tuple[np.ndarray, np.ndarray]:
         """Return the entity-level sample and fingerprint matrices as float32.
@@ -153,11 +155,11 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
 
         from .utils import resolve_ontology_metadata
 
-        self._layer_connections, self._gene2id_mapping_ont, _ = resolve_ontology_metadata(dict(block.annotations))
+        layer_connections, gene2id_mapping, _ = resolve_ontology_metadata(dict(block.annotations))
 
         cell_entity, drug_entity = self._entity_matrices(data, active_view)
-        self._hyperparameters["drug_dim"] = int(drug_entity.shape[1])
-        model = self._build_network()
+        model = self._build_network(layer_connections, gene2id_mapping, int(drug_entity.shape[1]))
+        self._model = model
         loader = pair_loader(
             data, cell_entity, drug=drug_entity, batch_size=self._hyperparameters["batch_size"], shuffle=True
         )
@@ -186,10 +188,14 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
             batch_features = torch.cat([cell_feats, drug_feats], dim=1).to(self._device)
             return criterion(model(batch_features), batch_labels.reshape(-1, 1).to(self._device))
 
-        for epoch in range(self._hyperparameters["epochs"]):
-            for param_group in optimizer.param_groups:
-                param_group["lr"] = lr * (1 / (1 + decay_rate * epoch))
-            run_epoch(model, loader, batch_loss, optimizer)
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: 1 / (1 + decay_rate * epoch))
+        train_for_epochs(
+            model,
+            FixedEpochRun(epochs=self._hyperparameters["epochs"], model_name="SparseGO"),
+            Epoch(loader, batch_loss),
+            optimizer,
+            scheduler,
+        )
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
         """Predict drug response for pairs in the batch.

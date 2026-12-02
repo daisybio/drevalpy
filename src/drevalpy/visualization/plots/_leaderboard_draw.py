@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from drevalpy.registry.splitter._groups import MODES, Validation
+
 if TYPE_CHECKING:
     import pandas as pd
     from matplotlib.axes import Axes
@@ -241,9 +243,6 @@ def draw_legend(fig: Figure, font_adder: int, y: float = 0.02) -> None:
         text.set_color(colors["text"])
 
 
-LEAVE_OUT_ENTITIES = {"LSO": "Sample", "LDO": "Drug", "LPO": "Pair", "LTO": "Tissue", "LStO": "Study"}
-
-
 def get_test_mode_name(test_mode: str, n_folds: int) -> str:
     """Spell out a split mode for the subtitle.
 
@@ -252,8 +251,9 @@ def get_test_mode_name(test_mode: str, n_folds: int) -> str:
         per study, so its title leaves the count out.
     :returns: For example ``"5-Fold Leave-Sample-Out Cross Validation"``; an unknown mode is returned unchanged.
     """
-    entity = LEAVE_OUT_ENTITIES.get(test_mode)
-    if entity is None:
+    try:
+        mode = Validation(test_mode)
+    except ValueError:
         return test_mode
-    folds = "" if test_mode == "LStO" else f"{n_folds}-Fold "
-    return f"{folds}Leave-{entity}-Out Cross Validation"
+    folds = "" if mode is Validation.LStO else f"{n_folds}-Fold "
+    return f"{folds}Leave-{MODES[mode].entity}-Out Cross Validation"

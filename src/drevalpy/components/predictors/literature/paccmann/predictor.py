@@ -20,7 +20,8 @@ from drevalpy.components.predictors.literature._torch_training import (
     DevicePicklingMixin,
     EarlyStoppingRun,
     Epoch,
-    run_epoch,
+    FixedEpochRun,
+    train_for_epochs,
     train_with_early_stopping,
 )
 from drevalpy.registry._component import LiteratureReference
@@ -211,8 +212,12 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         optimizer = optim.Adam(model.parameters(), lr=hp["learning_rate"], weight_decay=hp["weight_decay"])
         train_loss = self._batch_loss(model, self._architecture["n_variants"])
         if val_loader is None:
-            for _ in range(hp["epochs"]):
-                run_epoch(model, train_loader, train_loss, optimizer)
+            train_for_epochs(
+                model,
+                FixedEpochRun(epochs=hp["epochs"], model_name="PaccMann"),
+                Epoch(train_loader, train_loss),
+                optimizer,
+            )
             return
         train_with_early_stopping(
             model,

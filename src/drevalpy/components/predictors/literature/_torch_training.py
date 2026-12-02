@@ -1,6 +1,8 @@
 """Training scaffolding shared by the literature predictors that run their own torch code.
 
 * :func:`run_epoch` runs one training or evaluation epoch over a loader;
+* :func:`train_for_epochs` is the fixed-budget loop around a training :class:`Epoch`, for models without a
+  validation loader to stop on;
 * :func:`train_with_early_stopping` is the checkpointed early-stopping loop around a training and a
   validation :class:`Epoch`: track the best validation loss, write the best weights to a freshly randomised
   checkpoint file, stop after *patience* epochs without improvement, then reload the best weights;
@@ -8,7 +10,8 @@
   (see :func:`drevalpy._utils.accelerator.select_device`).
 
 ``pharmaformer``, ``paccmann`` and ``dipk`` use the early-stopping loop and none of them use Lightning;
-``precily`` and ``sparsego`` run only :func:`run_epoch`.
+``precily`` and ``sparsego`` run only :func:`train_for_epochs`, and ``paccmann`` also does when it has no
+early-stopping pairs.
 
 ``torch`` is imported inside the entry points: every caller lives in a ``predictor.py``
 that ``drevalpy.registry`` imports on ``import drevalpy``. See
@@ -25,7 +28,7 @@ from upath import UPath
 
 from drevalpy._utils.accelerator import select_device
 from drevalpy._utils.filenames import safe_filename
-from drevalpy._utils.torch_io import load_state_dict, save_torch_payload
+from drevalpy._utils.torch_io import load_state_dict
 from drevalpy.components.predictors._lightning_training import _versioned_name
 from drevalpy.execution._tracking import log_metrics
 
@@ -34,6 +37,7 @@ if TYPE_CHECKING:
 
     import torch
     from torch.optim import Optimizer
+    from torch.optim.lr_scheduler import LRScheduler
 
 logger = logging.getLogger(__name__)
 
@@ -48,15 +52,21 @@ class Epoch:
 
 
 @dataclass(frozen=True)
-class EarlyStoppingRun:
-    """How long to train, how long to wait, and where the best weights go."""
+class FixedEpochRun:
+    """How long to train, and how loudly."""
 
     epochs: int
-    patience: int
-    checkpoint_dir: str | UPath
-    #: Used both in the checkpoint filename and as the log prefix.
+    #: The log prefix, and the checkpoint filename of an :class:`EarlyStoppingRun`.
     model_name: str
     verbose: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class EarlyStoppingRun(FixedEpochRun):
+    """How long to train, how long to wait, and where the best weights go."""
+
+    patience: int
+    checkpoint_dir: str | UPath
 
 
 def train_with_early_stopping(
@@ -76,6 +86,8 @@ def train_with_early_stopping(
     :param optimizer: Optimizer of *model*.
     :param device: Device the reloaded weights are mapped onto.
     """
+    import torch
+
     checkpoint_path = _prepare_checkpoint_path(run)
     best_val_loss = float("inf")
     epochs_without_improvement = 0
@@ -91,7 +103,7 @@ def train_with_early_stopping(
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             epochs_without_improvement = 0
-            save_torch_payload(model.state_dict(), checkpoint_path)
+            torch.save(model.state_dict(), checkpoint_path)
             _log(run, f"{run.model_name}: Saved best model at epoch {epoch + 1}")
             continue
 
@@ -105,11 +117,37 @@ def train_with_early_stopping(
     model.to(device)
 
 
+def train_for_epochs(
+    model: torch.nn.Module,
+    run: FixedEpochRun,
+    train: Epoch,
+    optimizer: Optimizer,
+    scheduler: LRScheduler | None = None,
+) -> None:
+    """Train *model* on *train* for the whole epoch budget, keeping the last weights.
+
+    :param model: Torch module being trained.
+    :param run: Epoch budget and logging.
+    :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
+    :param optimizer: Optimizer of *model*.
+    :param scheduler: Learning-rate scheduler of *optimizer*, stepped after each epoch.
+    """
+    _log(run, f"Training {run.model_name} model")
+    for epoch in range(run.epochs):
+        train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
+        if scheduler is not None:
+            scheduler.step()
+        _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Training Loss: {train_loss:.4f}")
+        log_metrics({"epoch": epoch + 1, "train_loss": train_loss})
+
+
 def run_epoch(
     model: torch.nn.Module,
     loader: Iterable[Any],
     batch_loss: Callable[[Any], torch.Tensor],
     optimizer: Optimizer | None,
+    *,
+    max_grad_norm: float | None = None,
 ) -> float:
     """Run one training or evaluation epoch over *loader*.
 
@@ -120,6 +158,7 @@ def run_epoch(
     :param loader: Iterable of batches, each passed unchanged to *batch_loss*.
     :param batch_loss: Computes the loss tensor of one batch, moving the batch to the device itself.
     :param optimizer: Optimizer to step after each batch, or ``None`` for an evaluation epoch.
+    :param max_grad_norm: Largest gradient norm the model keeps before each step; ``None`` does not clip.
     :returns: Mean batch loss, or ``0.0`` for an empty *loader*.
     """
     import torch
@@ -134,6 +173,8 @@ def run_epoch(
             if optimizer is not None:
                 optimizer.zero_grad()
                 loss.backward()
+                if max_grad_norm is not None:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
                 optimizer.step()
             total += loss.detach().item()
             count += 1
@@ -151,7 +192,7 @@ def _prepare_checkpoint_path(run: EarlyStoppingRun) -> UPath:
     return directory / f"{_versioned_name()}_best_{safe_filename(run.model_name)}_model.pth"
 
 
-def _log(run: EarlyStoppingRun, message: str) -> None:
+def _log(run: FixedEpochRun, message: str) -> None:
     """Log *message* at INFO level when the run is verbose.
 
     :param run: The run whose verbosity to honour.

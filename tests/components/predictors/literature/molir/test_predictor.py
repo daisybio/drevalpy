@@ -71,7 +71,16 @@ def test_molir_predictor_registry_name() -> None:
 class TestTinyMOLIRFit:
     pytestmark = pytest.mark.slow
 
-    def test_updates_parameters_and_round_trips_through_pickle_without_feature_names(self, tmp_path) -> None:
+    def test_updates_parameters_and_round_trips_through_pickle_without_feature_names(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        checkpoints: list = []
+        fit = utils.fit_omics_model
+        monkeypatch.setattr(
+            utils,
+            "fit_omics_model",
+            lambda *args, **kwargs: checkpoints.append(fit(*args, **kwargs)) or checkpoints[-1],
+        )
         hyperparameters = {
             "epochs": 1,
             # One full batch: BatchNorm over two rows amplifies platform rounding to ~1e-2.
@@ -91,13 +100,14 @@ class TestTinyMOLIRFit:
         predictor.fit(batch)
         fitted = predictor._models["d1"]
         assert_trainable_parameters_changed(initial, fitted)
-        assert fitted.checkpoint_callback is not None
+        (checkpoint,) = checkpoints
+        assert checkpoint is not None
         expected = finite_predictions(predictor, batch)
         # The gamma correction supersedes the v2 baseline in training.json for MOLIR.
         assert_corrected_training_result(
             "molir_gamma_weighting",
             expected,
-            fitted.checkpoint_callback.best_model_score,
+            checkpoint.best_model_score,
         )
         assert_frozen_reference("molir")
 

@@ -43,31 +43,30 @@ def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:
     """
     import pandas as pd
 
-    runs = [run for model in result.models for run in model.select_runs()] + list(result.reference_runs)
     rows = [
         {
             "algorithm": run.identity.model_name,
             "CV_split": run.identity.fold_index,
             metric: run.metrics.get(metric, float("nan")),
         }
-        for run in runs
+        for run in result.ranked_runs
     ]
     return pd.DataFrame(rows, columns=["algorithm", "CV_split", metric]).dropna(subset=[metric])
 
 
 def _generate_discrete_palette(n_colors: int) -> list[str]:
-    """Pick *n_colors* hex colors: the D3 palette, stretched by linear interpolation past its ten colors.
+    """Pick *n_colors* hex colors: the ``tab10`` palette, stretched by linear interpolation past its ten colors.
 
     :param n_colors: Number of colors.
     :returns: *n_colors* distinct hex colors.
     """
-    import plotly.colors as pc
+    import matplotlib
     from matplotlib.colors import LinearSegmentedColormap, to_hex
 
-    base_palette = pc.qualitative.D3
+    base_palette = matplotlib.colormaps["tab10"].colors
     if n_colors <= len(base_palette):
-        return list(base_palette[:n_colors])
-    colormap = LinearSegmentedColormap.from_list("d3", base_palette)
+        return [to_hex(color) for color in base_palette[:n_colors]]
+    colormap = LinearSegmentedColormap.from_list("tab10_stretched", base_palette)
     return [to_hex(color) for color in colormap(np.linspace(0, 1, n_colors))]
 
 

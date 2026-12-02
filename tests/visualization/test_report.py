@@ -21,7 +21,7 @@ from drevalpy.visualization.base import Plot, Section
 from drevalpy.visualization.report import (
     Report,
     ReportModule,
-    _applicable_results,
+    _applicable_plots,
     _ensure_experiment,
     report,
     save_all_png,
@@ -159,25 +159,25 @@ class TestReportSave:
         assert [m.name for m in multiqc.report.modules] == ["Second"]
 
 
-class TestApplicableResults:
+class TestApplicablePlots:
     def test_experiment_plots_get_the_experiment_and_model_plots_get_each_model(self, experiment, monkeypatch):
         _make_applicable(monkeypatch, _StubPlot, ExperimentResult)
-        assert list(_applicable_results(experiment)) == [(_StubPlot, experiment)]
+        assert list(_applicable_plots(experiment)) == [(_StubPlot, [experiment])]
 
         _make_applicable(monkeypatch, _StubPlot, ModelResult)
-        pairs = list(_applicable_results(experiment))
-        assert [cls for cls, _ in pairs] == [_StubPlot] * len(experiment.models)
-        assert [model.model_name for _, model in pairs] == experiment.model_names
+        ((plot_cls, models),) = list(_applicable_plots(experiment))
+        assert plot_cls is _StubPlot
+        assert [model.model_name for model in models] == experiment.model_names
 
         monkeypatch.setattr(visualization, "applicable", lambda experiment: [])
-        assert list(_applicable_results(experiment)) == []
+        assert list(_applicable_plots(experiment)) == []
 
     def test_real_plots_get_the_result_type_they_declare(self, experiment):
-        pairs = list(_applicable_results(experiment))
+        plots = list(_applicable_plots(experiment))
 
-        assert "leaderboard" in {cls.name for cls, result in pairs if result is experiment}
-        assert "regression_scatter" in {cls.name for cls, result in pairs if result is not experiment}
-        assert all(isinstance(result, cls.result_type) for cls, result in pairs)
+        assert "leaderboard" in {cls.name for cls, targets in plots if targets == [experiment]}
+        assert "regression_scatter" in {cls.name for cls, targets in plots if targets != [experiment]}
+        assert all(isinstance(target, cls.result_type) for cls, targets in plots for target in targets)
 
     @pytest.mark.parametrize(
         ("n_models", "n_folds", "expected"),
@@ -209,17 +209,17 @@ class TestApplicableResults:
     def test_a_plot_is_built_exactly_when_its_requirements_are_met(self, n_models, n_folds, expected):
         experiment = make_experiment_result(n_models=n_models, n_folds=n_folds)
 
-        assert {cls.name for cls, _ in _applicable_results(experiment)} == expected
+        assert {cls.name for cls, _ in _applicable_plots(experiment)} == expected
 
     def test_a_normalized_experiment_counts_its_reference_model_for_the_plots_that_list_it(self):
         one_model_and_reference = make_experiment_result(n_models=2, n_folds=3).normalize(REFERENCE_MODEL)
         two_models_and_reference = make_experiment_result(n_models=3, n_folds=3).normalize(REFERENCE_MODEL)
 
-        names = {cls.name for cls, _ in _applicable_results(one_model_and_reference)}
+        names = {cls.name for cls, _ in _applicable_plots(one_model_and_reference)}
         assert "leaderboard" in names
         assert "comparison_scatter" not in names
         assert "critical_difference" not in names
-        assert "critical_difference" in {cls.name for cls, _ in _applicable_results(two_models_and_reference)}
+        assert "critical_difference" in {cls.name for cls, _ in _applicable_plots(two_models_and_reference)}
 
 
 class TestBuildReport:

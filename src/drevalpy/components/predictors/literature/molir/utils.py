@@ -233,15 +233,13 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
         # set in fit method
         self.positive_range = 1.0
         self.negative_range = 1.0
-        # Checkpoint callback for early stopping, set in fit method
-        self.checkpoint_callback: pl.callbacks.ModelCheckpoint | None = None
 
         self.expression_encoder = MOLIEncoder(input_dim_expr, self.h_dim1, self.dropout_rate)
         self.mutation_encoder = MOLIEncoder(input_dim_mut, self.h_dim2, self.dropout_rate)
         self.cna_encoder = MOLIEncoder(input_dim_cnv, self.h_dim3, self.dropout_rate)
         self.regressor = MOLIRegressor(self.h_dim1 + self.h_dim2 + self.h_dim3, self.dropout_rate)
 
-    def fit(self, data: PredictorInput, accelerator: Accelerator, patience: int = 5) -> None:
+    def fit(self, data: PredictorInput, accelerator: Accelerator) -> None:
         """Train the MOLIR model.
 
         First, the ranges for the triplet loss are determined using the standard deviation of the training responses.
@@ -250,23 +248,21 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
 
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
         :param accelerator: The registered accelerator level of the MOLIR predictor.
-        :param patience: For early stopping.
         """
         std = float(np.std(np.asarray(data.response, dtype=np.float32)))
         self.positive_range = std * 0.1
         self.negative_range = std
 
-        self.checkpoint_callback = fit_omics_model(
+        checkpoint = fit_omics_model(
             self,
             data,
             batch_size=self.mini_batch,
             epochs=self.epochs,
-            patience=patience,
             accelerator=accelerator,
             save_weights_only=True,
             enable_model_summary=False,
         )
-        reload_best_weights(self, self.checkpoint_callback)
+        reload_best_weights(self, checkpoint)
 
     def _encode_and_concatenate(
         self, gene_expression: torch.Tensor, mutations: torch.Tensor, copy_number: torch.Tensor

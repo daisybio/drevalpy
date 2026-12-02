@@ -324,7 +324,7 @@ class TestPairsWithMissingFeatures:
         assert len(predictor.fitted_on) == 1 and len(predictor.fitted_on[0]) == 0
         assert predictor.is_fitted()
         assert predictions.shape == (0,)
-        assert "NaN features" not in caplog.text
+        assert "invalid" not in caplog.text
 
     def test_fit_warns_when_too_many_pairs_are_dropped(self, caplog) -> None:
         batch = _batch_with_sample_values(np.array([[1.0], [np.nan]]))
@@ -333,7 +333,7 @@ class TestPairsWithMissingFeatures:
         with caplog.at_level("WARNING", logger="drevalpy"):
             predictor.fit(batch)
 
-        assert "_RecordingPredictor.fit: 50% of pairs have NaN features (threshold: 20%)" in caplog.text
+        assert "_RecordingPredictor.fit: 50% of inputs are invalid (threshold: 20%)" in caplog.text
         assert len(predictor.fitted_on[0]) == 2
 
 

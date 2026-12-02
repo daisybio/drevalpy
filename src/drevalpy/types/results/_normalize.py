@@ -48,7 +48,6 @@ def normalize_run(run: RunResult, ref_run: RunResult) -> RunResult:
         predictions=norm_pred,
         ground_truth=norm_gt,
         metrics=evaluate(norm_pred, norm_gt),
-        trials=[replace(trial) for trial in run.trials] if run.trials else None,
         raw_metrics=dict(run.metrics),
         raw_per_drug_pearson=run_per_group_score(run, "drug", Metric.PEARSON),
     )

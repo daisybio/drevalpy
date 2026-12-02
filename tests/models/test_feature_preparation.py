@@ -17,7 +17,7 @@ from drevalpy.types.data.feature_source import FeatureSource
 from drevalpy.types.data.response_table import ResponseTable
 from tests._feature_source import MockFeatureSource
 
-_LOGGER = "drevalpy.models._feature_preparation"
+_LOGGER = "drevalpy.components._nan_threshold"
 
 
 def _source(*, with_view: bool = True, names: tuple[str, ...] = ("g0", "g1")) -> MockFeatureSource:

@@ -9,7 +9,9 @@ import pytest
 from drevalpy.components.predictors.literature._torch_training import (
     EarlyStoppingRun,
     Epoch,
+    FixedEpochRun,
     run_epoch,
+    train_for_epochs,
     train_with_early_stopping,
 )
 from drevalpy.execution._tracking import tracking_run
@@ -213,3 +215,46 @@ def test_run_epoch_over_an_empty_loader_returns_zero() -> None:
     model, _ = _linear_model_and_loader()
 
     assert run_epoch(model, [], _squared_error(model), None) == 0.0
+
+
+def test_train_for_epochs_runs_the_whole_budget_keeps_the_last_weights_and_logs_each_epoch(monkeypatch, caplog) -> None:
+    import torch
+
+    fake = install_fake_wandb(monkeypatch)
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    run = FixedEpochRun(epochs=3, model_name="Fixed", verbose=True)
+
+    with caplog.at_level(logging.INFO), tracking_run("proj", name="r"):
+        train_for_epochs(model, run, Epoch(loader, _squared_error(model)), optimizer)
+
+    assert [entry["epoch"] for entry in fake.runs[0].logged] == [1, 2, 3]
+    assert fake.runs[0].logged[0]["train_loss"] > fake.runs[0].logged[-1]["train_loss"]
+    assert "Fixed: Epoch [3/3] Training Loss:" in "\n".join(caplog.messages)
+    assert model.weight.item() == pytest.approx(2.0, abs=1.0)
+
+
+def test_train_for_epochs_is_silent_unless_verbose(caplog) -> None:
+    import torch
+
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+
+    with caplog.at_level(logging.INFO):
+        train_for_epochs(
+            model, FixedEpochRun(epochs=1, model_name="Fixed"), Epoch(loader, _squared_error(model)), optimizer
+        )
+
+    assert caplog.messages == []
+
+
+def test_run_epoch_clips_the_gradient_norm_before_each_step() -> None:
+    import torch
+
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
+
+    run_epoch(model, loader[:1], _squared_error(model), optimizer, max_grad_norm=0.5)
+
+    # The gradient of (w * 1 - 2) ** 2 at w = 0 is -4; clipped to norm 0.5, one step of lr 1 moves w by 0.5.
+    assert model.weight.item() == pytest.approx(0.5)

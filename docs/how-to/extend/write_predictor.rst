@@ -248,9 +248,8 @@ tabular foundation model does. This example fits one ridge regression per drug:
   ``data.training_context.checkpoint_dir``: in the input of ``_fit_drug`` it is already a
   directory of the drug's own. Turn off the default logger of PyTorch Lightning, which
   writes to ``lightning_logs/`` in the working directory and makes concurrent fits race for the
-  same version directory. The built-in neural predictors do it with
-  ``default_logger=False`` in their ``LightningRun``; Weights & Biases logging stays on when a
-  tracking run is active.
+  same version directory. ``LightningRun`` never uses it: it logs into the active Weights & Biases
+  tracking run, and nowhere when none is active.
 - **Return the fitted model instead of storing it on ``self``.** A worker fits a copy of the
   predictor, so an attribute that ``_fit_drug`` sets is lost. The base class collects the
   returned models in the parent predictor and saves them with it.

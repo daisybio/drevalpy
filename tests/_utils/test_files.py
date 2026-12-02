@@ -9,7 +9,7 @@ import pytest
 import torch
 
 from drevalpy._utils.filenames import safe_filename, unique_safe_filenames
-from drevalpy._utils.torch_io import load_state_dict, save_torch_payload
+from drevalpy._utils.torch_io import load_state_dict
 
 
 @pytest.mark.parametrize(
@@ -33,12 +33,12 @@ def test_unique_safe_filenames_suffixes_collisions_case_insensitively() -> None:
 
 def test_a_saved_state_dict_loads_back(tmp_path: Path) -> None:
     state = {"layer.weight": torch.tensor([1.0, 2.0])}
-    save_torch_payload(state, tmp_path / "model.pt")
+    torch.save(state, tmp_path / "model.pt")
     assert torch.equal(load_state_dict(tmp_path / "model.pt")["layer.weight"], state["layer.weight"])
 
 
 def test_non_mapping_payload_is_rejected(tmp_path: Path) -> None:
-    save_torch_payload(torch.tensor([1.0, 2.0]), tmp_path / "tensor.pt")
+    torch.save(torch.tensor([1.0, 2.0]), tmp_path / "tensor.pt")
     with pytest.raises(TypeError, match="state dict mapping"):
         load_state_dict(tmp_path / "tensor.pt")
 
@@ -47,7 +47,7 @@ def test_non_mapping_payload_is_rejected(tmp_path: Path) -> None:
 def test_load_state_dict_from_path_and_map_location(tmp_path: Path, as_str: bool) -> None:
     path = tmp_path / "model.pt"
     state = {"layer.bias": torch.tensor([0.5])}
-    save_torch_payload(state, path)
+    torch.save(state, path)
     loaded = load_state_dict(str(path) if as_str else path, map_location="cpu")
     assert torch.equal(loaded["layer.bias"], state["layer.bias"])
     assert loaded["layer.bias"].device.type == "cpu"

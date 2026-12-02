@@ -65,8 +65,6 @@ def test_registry_name_contract_and_defaults() -> None:
     assert [(spec.name, spec.format) for spec in cls.drug_inputs.specs] == [("drug_graph", FeatureFormat.GRAPH)]
     assert cls.supports_early_stopping is True
     defaults = DrugGNNPredictor.default_hyperparameters()
-    assert defaults["precision"] == 32
-    assert defaults["log_every_n_steps"] == 50
     for name, spec in DrugGNNPredictor.get_hyperparameter_space().items():
         assert defaults[name] == spec["default"]
 
@@ -302,3 +300,12 @@ def test_module_hyperparameters_forward_steps_and_optimizer() -> None:
     optimizer = module.configure_optimizers()
     assert isinstance(optimizer, Adam)
     assert optimizer.param_groups[0]["lr"] == pytest.approx(0.01)
+
+
+@pytest.mark.slow
+def test_predicting_no_pairs_gives_an_empty_array() -> None:
+    batch = _druggnn_batch()
+    predictor = DrugGNNPredictor(hyperparameters=TINY)
+    predictor.fit(batch)
+
+    assert predictor._predict(batch[np.zeros(len(batch), dtype=bool)]).shape == (0,)

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 
 from drevalpy.components.predictors._lightning_training import LightningRun, reload_best_weights, run_lightning_fit
-from drevalpy.components.predictors._pair_loader import collect_predictions, pair_loader
+from drevalpy.components.predictors._pair_loader import collect_predictions, concatenated_forward, pair_loader
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry.predictor import register
@@ -162,12 +162,9 @@ class NeuralNetworkPredictor(Predictor):
         :param data: Featurized pairs to score.
         :returns: Predicted responses.
         """
-        import torch
-
         if self._model is None or len(data) == 0:
             return np.full(len(data), np.nan, dtype=np.float64)
 
         loader = self._build_pair_loader(data, shuffle=False, response=False)
-
-        model = self._model
-        return collect_predictions(model, loader, lambda tensors: model(torch.cat(tensors, dim=1)))
+        forward = concatenated_forward(self._model)
+        return collect_predictions(self._model, loader, lambda tensors: forward(*tensors))
