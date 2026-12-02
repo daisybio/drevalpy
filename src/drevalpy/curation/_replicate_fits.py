@@ -36,7 +36,7 @@ from drevalpy.types.data.dataset._dataset import X_MEASURE
 
 logger = logging.getLogger(__name__)
 
-#: pEC50 followed by the layer metrics of :func:`drevalpy.curation.build_anndata`.
+#: pEC50 followed by the layer metrics of :func:`drevalpy.curation._anndata.build_anndata`.
 METRICS = [X_MEASURE, *LAYER_METRICS]
 
 #: Leading columns, in order; the metadata columns follow the metrics.
