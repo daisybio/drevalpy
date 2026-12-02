@@ -29,7 +29,7 @@ import numpy as np
 
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.components.predictors.abstract.base import Predictor
-from drevalpy.components.predictors.inputs import predictor_inputs
+from drevalpy.components.predictors.inputs import InputKind, predictor_inputs
 from drevalpy.data import synthetic
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -63,6 +63,43 @@ def _side(cls: type[Any]) -> Side:
     side = getattr(cls, "side", None)
     _require(side is not None, f"{cls.__name__} has no side; register it with register_featurizer(..., side=...)")
     return Side(side)
+
+
+def _instantiate(cls: type[Any], base: type[Any], kwargs: Mapping[str, Any]) -> Any:
+    """Construct *cls* with *kwargs* and require the result to be a *base*.
+
+    :param cls: Component class to instantiate.
+    :param base: The component base class the instance must derive from.
+    :param kwargs: Constructor keyword arguments.
+    :returns: The constructed instance.
+    :raises ConformanceError: If construction raises ``TypeError`` or the result is not a *base*.
+    """
+    try:
+        instance = cls(**kwargs)
+    except TypeError as exc:
+        msg = f"{cls.__name__} could not be constructed with {dict(kwargs)!r}: {exc}"
+        raise ConformanceError(msg) from exc
+    _require(isinstance(instance, base), f"{cls.__name__} is not a {base.__name__} subclass instance")
+    return instance
+
+
+def _joblib_round_trip(obj: Any, cls: type[Any]) -> Any:
+    """Dump *obj* with joblib and load it back.
+
+    :param obj: A fitted featurizer or predictor.
+    :param cls: Its class, for the message.
+    :returns: The loaded copy.
+    :raises ConformanceError: If *obj* cannot be pickled.
+    """
+    import joblib
+
+    buffer = io.BytesIO()
+    try:
+        joblib.dump(obj, buffer)
+    except Exception as exc:
+        raise ConformanceError(f"{cls.__name__} could not be pickled: {exc}") from exc
+    buffer.seek(0)
+    return joblib.load(buffer)
 
 
 def feature_source_for(cls: type[Featurizer], dataset: Dataset) -> FeatureSource:
@@ -107,13 +144,7 @@ def check_featurizer_instantiates(
         :class:`~drevalpy.components.featurizers.featurizer.Featurizer`.
     """
     _ = dataset
-    try:
-        instance = cls(**kwargs)
-    except TypeError as exc:
-        msg = f"{cls.__name__} could not be constructed with {kwargs!r}: {exc}"
-        raise ConformanceError(msg) from exc
-    _require(isinstance(instance, Featurizer), f"{cls.__name__} is not a Featurizer subclass instance")
-    return instance
+    return _instantiate(cls, Featurizer, kwargs)
 
 
 def check_featurizer_fit_transform(
@@ -149,10 +180,7 @@ def check_featurizer_fit_transform(
             len(block.values) == len(entity_ids),
             f"{cls.__name__} block {name!r} has {len(block.values)} rows for {len(entity_ids)} entities",
         )
-    config = dict(kwargs)
-    for key, spec in cls.get_hyperparameter_space().items():
-        if isinstance(spec, Mapping) and "default" in spec:
-            config.setdefault(key, spec["default"])
+    config = {**cls.default_hyperparameters(), **kwargs}
     declared = {spec.name for spec in cls.output_blocks(config)}
     aligned = {name for name, block in blocks.items() if block.entity_aligned}
     _require(
@@ -179,8 +207,6 @@ def check_featurizer_pickle_round_trip(
     :raises ConformanceError: If the featurizer cannot be pickled or the loaded copy
         produces different features.
     """
-    import joblib
-
     dataset = dataset if dataset is not None else synthetic()
     source = feature_source_for(cls, dataset)
     entity_ids = _entity_ids(cls, dataset)
@@ -188,13 +214,7 @@ def check_featurizer_pickle_round_trip(
     fitted = check_featurizer_instantiates(cls, **kwargs)
     expected = _features(fitted, source, entity_ids, fit=True)
 
-    buffer = io.BytesIO()
-    try:
-        joblib.dump(fitted, buffer)
-    except Exception as exc:
-        raise ConformanceError(f"{cls.__name__} could not be pickled: {exc}") from exc
-    buffer.seek(0)
-    restored = joblib.load(buffer)
+    restored = _joblib_round_trip(fitted, cls)
     actual = _features(restored, source, entity_ids, fit=False)
 
     _require(
@@ -225,7 +245,7 @@ def _default_input(cls: type[Predictor]) -> PredictorInput:
     :param cls: Predictor class under check.
     :returns: A featurized :class:`PredictorInput` over the synthetic dataset.
     """
-    if predictor_inputs(cls, Side.DRUG).kind == "none":
+    if predictor_inputs(cls, Side.DRUG).kind is InputKind.NONE:
         return build_synthetic_input(synthetic(), n_drug_features=None, response_layers=cls.response_layers)
     return build_synthetic_input(synthetic(), response_layers=cls.response_layers)
 
@@ -246,13 +266,7 @@ def check_predictor_instantiates(
         :class:`~drevalpy.plugin.Predictor`.
     """
     _ = data
-    try:
-        instance = cls(**kwargs)
-    except TypeError as exc:
-        msg = f"{cls.__name__} could not be constructed with {kwargs!r}: {exc}"
-        raise ConformanceError(msg) from exc
-    _require(isinstance(instance, Predictor), f"{cls.__name__} is not a Predictor subclass instance")
-    return instance
+    return _instantiate(cls, Predictor, kwargs)
 
 
 def check_predictor_fit_predict(
@@ -308,8 +322,6 @@ def check_predictor_pickle_round_trip(
     :raises ConformanceError: If the predictor cannot be pickled or the loaded copy
         predicts differently.
     """
-    import joblib
-
     data = data if data is not None else _default_input(cls)
 
     trained = check_predictor_instantiates(cls, **kwargs)
@@ -320,13 +332,7 @@ def check_predictor_pickle_round_trip(
         f"{cls.__name__} produced non-finite predictions before the round trip, so it cannot be compared",
     )
 
-    buffer = io.BytesIO()
-    try:
-        joblib.dump(trained, buffer)
-    except Exception as exc:
-        raise ConformanceError(f"{cls.__name__} could not be pickled: {exc}") from exc
-    buffer.seek(0)
-    restored = joblib.load(buffer)
+    restored = _joblib_round_trip(trained, cls)
     actual = np.asarray(restored.predict(data))
 
     _require(
