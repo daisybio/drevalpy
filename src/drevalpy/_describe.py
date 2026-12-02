@@ -28,19 +28,13 @@ def _describe_row(spec: ModelSpec) -> dict[str, str]:
 
     config = spec.config
     sample, drug = config.sample_featurizer, config.drug_featurizer
-    if spec.requires_early_stopping:
-        early_stopping = "required"
-    elif spec.supports_early_stopping:
-        early_stopping = "optional"
-    else:
-        early_stopping = "none"
     return {
         "model": spec.name,
         "predictor": config.predictor.name,
         "sample_featurizer": "" if sample is None else format_featurizer_recipe(sample),
         "drug_featurizer": "" if drug is None else format_featurizer_recipe(drug),
         "accelerator": spec.accelerator.value,
-        "early_stopping": early_stopping,
+        "early_stopping": spec.early_stopping.value,
         "licenses": ", ".join(spec.licenses),
     }
 

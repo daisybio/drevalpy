@@ -1,4 +1,4 @@
-"""Closed sets of choices shared across the package: error handling, accelerator, scope, prediction, randomization."""
+"""Closed sets of choices: error handling, accelerator, early stopping, scope, prediction, randomization."""
 
 from __future__ import annotations
 
@@ -36,6 +36,19 @@ class Accelerator(StrEnum):
         """
         order = list(cls)
         return max(levels, key=order.index, default=cls.NONE)
+
+
+class EarlyStopping(StrEnum):
+    """Whether a model stops training early on a holdout of its training pairs."""
+
+    NONE = "none"
+    """The model trains for a fixed budget."""
+
+    OPTIONAL = "optional"
+    """The model stops early when it is given a holdout, and runs without one."""
+
+    REQUIRED = "required"
+    """The model cannot run without a holdout."""
 
 
 class ModelScope(StrEnum):

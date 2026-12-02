@@ -14,7 +14,7 @@ from drevalpy.models import hyperparameters as hp
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.immutable import freeze_value, thaw_value
 from drevalpy.models.tuning.search_space import space
-from drevalpy.types.enums import Accelerator
+from drevalpy.types.enums import Accelerator, EarlyStopping
 
 
 class UnknownModelError(UnknownNameError):
@@ -145,6 +145,13 @@ class ModelSpec:
         from drevalpy.registry.predictor import get as get_predictor
 
         return get_predictor(self.config.predictor.name).supports_early_stopping or self.requires_early_stopping
+
+    @property
+    def early_stopping(self) -> EarlyStopping:
+        """Whether the recipe stops early: required, optional, or not at all."""
+        if self.requires_early_stopping:
+            return EarlyStopping.REQUIRED
+        return EarlyStopping.OPTIONAL if self.supports_early_stopping else EarlyStopping.NONE
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""
