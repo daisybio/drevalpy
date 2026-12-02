@@ -62,6 +62,17 @@ def test_capabilities_are_absent_by_default_and_detected_from_the_data() -> None
     assert make_experiment_result(n_models=2, n_folds=1, with_robustness=True).has_robustness is True
 
 
+def test_ranked_runs_are_the_ordinary_runs_of_every_model_plus_the_reference_runs() -> None:
+    plain = make_experiment_result(n_models=3, n_folds=2, with_randomization=True)
+    normalized = make_experiment_result(n_models=3, n_folds=2).normalize()
+
+    assert plain.n_ranked_models == plain.n_models == 3
+    assert plain.ranked_runs == [run for model in plain.models for run in model.select_runs()]
+    assert len(plain.ranked_runs) < sum(len(model.runs) for model in plain.models)
+    assert normalized.n_ranked_models == normalized.n_models + 1
+    assert normalized.ranked_runs[-len(normalized.reference_runs) :] == list(normalized.reference_runs)
+
+
 class TestPersistence:
     def test_save_writes_one_directory_per_model_and_only_the_metadata_the_runs_cannot_give(self, tmp_path) -> None:
         directory = UPath(tmp_path) / "experiment"

@@ -95,6 +95,16 @@ class ExperimentResult:
         return len(self.models)
 
     @property
+    def n_ranked_models(self) -> int:
+        """Number of models a ranking compares: the models, and the reference model of a normalized result."""
+        return self.n_models + (1 if self.reference_runs else 0)
+
+    @property
+    def ranked_runs(self) -> list[RunResult]:
+        """The runs a ranking compares: the ordinary runs of every model, and the reference model's runs."""
+        return [run for model in self.models for run in model.select_runs()] + list(self.reference_runs)
+
+    @property
     def max_folds(self) -> int:
         """Maximum number of folds across models."""
         return max((m.n_folds for m in self.models), default=0)

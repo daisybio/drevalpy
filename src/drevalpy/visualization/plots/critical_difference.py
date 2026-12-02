@@ -43,14 +43,13 @@ def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:
     """
     import pandas as pd
 
-    runs = [run for model in result.models for run in model.select_runs()] + list(result.reference_runs)
     rows = [
         {
             "algorithm": run.identity.model_name,
             "CV_split": run.identity.fold_index,
             metric: run.metrics.get(metric, float("nan")),
         }
-        for run in runs
+        for run in result.ranked_runs
     ]
     return pd.DataFrame(rows, columns=["algorithm", "CV_split", metric]).dropna(subset=[metric])
 
