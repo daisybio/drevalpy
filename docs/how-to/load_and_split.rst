@@ -217,7 +217,6 @@ The default ``seed`` (``--seed`` on the command line) is 42, so repeating a spli
                  validation_ratio: 0.1
                  random_state: 42
                  dataset: SYNTHETIC
-                 fold_id: 35d304f70093
                  quality: {'min_relevance_score': 1.3010299956639813, 'min_abs_fold_change': 0.45}
                  measure: LN_IC50
 
@@ -290,11 +289,11 @@ them:
          from drevalpy.types import Fold
 
          fold.save("fold_0.npz")
-         print(Fold.load("fold_0.npz").fold_id)
+         print(Fold.load("fold_0.npz").digest)
 
       .. code-block:: text
 
          35d304f70093
 
-The ``fold_id`` identifies the exact masks, and DrEvalPy stores it in the results of every model
-that ran on the fold.
+The ``digest`` identifies the exact masks, and DrEvalPy stores it as the ``fold_id`` in the results of every
+model that ran on the fold.

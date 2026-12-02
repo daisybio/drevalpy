@@ -120,7 +120,7 @@ class TestFold:
 
         assert fold.train.shape == fold.test.shape == fold.val.shape == shape
         assert [len(fold.train), len(fold.test), len(fold.val)] == [2, 1, 1]
-        assert (fold.split_mode, fold.fold_index, fold.fold_id, fold.measure) == ("", 0, "", None)
+        assert (fold.split_mode, fold.fold_index, fold.measure) == ("", 0, None)
         assert fold.robustness_repeat is None
 
     def test_save_load_roundtrip(self, tmp_path):
@@ -131,7 +131,6 @@ class TestFold:
             val=_pairs_mask(shape, (5, 2)),
             split_mode="LSO",
             fold_index=2,
-            fold_id="abc",
             n_splits=3,
             validation_ratio=0.1,
             random_state=7,

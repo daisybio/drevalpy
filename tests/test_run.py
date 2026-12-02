@@ -113,7 +113,6 @@ def _fold_with_val_pairs(shape: tuple[int, int], n_val: int) -> Fold:
         test=SelectionMask(test),
         val=SelectionMask(val),
         split_mode="LSO",
-        fold_id="abc123",
     )
 
 
@@ -157,7 +156,7 @@ class TestFoldIdentity:
         identity = result.identity
         assert identity.split_mode == folds[1].split_mode
         assert identity.fold_index == folds[1].fold_index
-        assert identity.fold_id == folds[1].fold_id
+        assert identity.fold_id == folds[1].digest
         assert "scopes" in result.execution
 
     def test_a_fold_without_a_record_has_the_default_identity(self, synthetic_dataset, stub_model) -> None:
@@ -171,7 +170,7 @@ class TestFoldIdentity:
         result = run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
 
         identity = result.identity
-        assert (identity.split_mode, identity.fold_index, identity.fold_id) == ("", 0, "")
+        assert (identity.split_mode, identity.fold_index, identity.fold_id) == ("", 0, fold.digest)
 
     def test_the_dataset_randomization_is_propagated(self, synthetic_dataset, folds, stub_model) -> None:
         test = make_randomization()
