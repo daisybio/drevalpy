@@ -146,6 +146,8 @@ def run_epoch(
     loader: Iterable[Any],
     batch_loss: Callable[[Any], torch.Tensor],
     optimizer: Optimizer | None,
+    *,
+    max_grad_norm: float | None = None,
 ) -> float:
     """Run one training or evaluation epoch over *loader*.
 
@@ -156,6 +158,7 @@ def run_epoch(
     :param loader: Iterable of batches, each passed unchanged to *batch_loss*.
     :param batch_loss: Computes the loss tensor of one batch, moving the batch to the device itself.
     :param optimizer: Optimizer to step after each batch, or ``None`` for an evaluation epoch.
+    :param max_grad_norm: Largest gradient norm the model keeps before each step; ``None`` does not clip.
     :returns: Mean batch loss, or ``0.0`` for an empty *loader*.
     """
     import torch
@@ -170,6 +173,8 @@ def run_epoch(
             if optimizer is not None:
                 optimizer.zero_grad()
                 loss.backward()
+                if max_grad_norm is not None:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
                 optimizer.step()
             total += loss.detach().item()
             count += 1

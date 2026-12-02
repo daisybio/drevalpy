@@ -246,3 +246,15 @@ def test_train_for_epochs_is_silent_unless_verbose(caplog) -> None:
         )
 
     assert caplog.messages == []
+
+
+def test_run_epoch_clips_the_gradient_norm_before_each_step() -> None:
+    import torch
+
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
+
+    run_epoch(model, loader[:1], _squared_error(model), optimizer, max_grad_norm=0.5)
+
+    # The gradient of (w * 1 - 2) ** 2 at w = 0 is -4; clipped to norm 0.5, one step of lr 1 moves w by 0.5.
+    assert model.weight.item() == pytest.approx(0.5)

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 
+from drevalpy.components.predictors.literature._torch_training import run_epoch
 from drevalpy.components.predictors.literature.ensemblemf.network import MFNet
 
 #: Smallest validation improvement that resets the patience counter.
@@ -70,19 +71,17 @@ def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer,
     """
     pairs = data.train
     loss_fn = nn.MSELoss()
-    net.train()
-    perm = torch.randperm(len(pairs), device=pairs.response.device)
-    for start in range(0, len(pairs), batch_size):
-        idx = perm[start : start + batch_size]
+
+    def batch_loss(idx: torch.Tensor) -> torch.Tensor:
         uniq_sample, inv_sample = torch.unique(pairs.sample_idx[idx], return_inverse=True)
         uniq_drug, inv_drug = torch.unique(pairs.drug_idx[idx], return_inverse=True)
-        optimizer.zero_grad()
         drug_id_emb_rows = net.drug_id_emb.weight[uniq_drug] if net.use_drug_id_embedding else None
         z_sample, z_drug = net.encode(data.x_sample[uniq_sample], data.x_drug[uniq_drug], drug_id_emb_rows)
-        loss = loss_fn(net.score_pairs(z_sample[inv_sample], z_drug[inv_drug]), pairs.response[idx])
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), MAX_GRAD_NORM)
-        optimizer.step()
+        return loss_fn(net.score_pairs(z_sample[inv_sample], z_drug[inv_drug]), pairs.response[idx])
+
+    perm = torch.randperm(len(pairs), device=pairs.response.device)
+    batches = [perm[start : start + batch_size] for start in range(0, len(pairs), batch_size)]
+    run_epoch(net, batches, batch_loss, optimizer, max_grad_norm=MAX_GRAD_NORM)
 
 
 def train_member(
