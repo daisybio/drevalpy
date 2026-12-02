@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.evaluation import evaluate
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.types import SelectionMask
@@ -29,11 +29,12 @@ def predict(model: DRPModel, dataset: DatasetLike) -> RunResult:
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
     :returns: The predictions of the full sample by drug grid with the observed responses and ids of the same pairs, in
         the layout of a run file. For the training dataset the metrics are in-sample.
-    :raises InvalidInputError: If the model is not fitted, or *dataset* was set to another measure than the model's.
+    :raises NotFittedError: If the model is not fitted.
+    :raises InvalidInputError: If *dataset* was set to another measure than the model's.
     """
     measure = model.measure
     if measure is None:
-        raise InvalidInputError(f"Model {model.name!r} must be trained or loaded before it predicts")
+        raise NotFittedError(f"Model {model.name!r} must be trained or loaded before it predicts")
     data = resolve_dataset(dataset)
     if data.measure not in (measure, data.default_measure):
         msg = f"Model {model.name!r} was trained on {measure!r}, but the dataset is set to {data.measure!r}"

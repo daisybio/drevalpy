@@ -11,7 +11,7 @@ from upath import UPath
 import drevalpy
 from drevalpy import predict
 from drevalpy.data import CurveQuality, split, synthetic
-from drevalpy.errors import InvalidInputError, UnknownNameError
+from drevalpy.errors import InvalidInputError, NotFittedError, UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.results.experiment import ExperimentResult
@@ -146,5 +146,5 @@ class TestFittedModel:
             predict(model, dataset.with_measure("pEC50"))
 
     def test_an_untrained_model_cannot_predict(self, dataset: Dataset) -> None:
-        with pytest.raises(InvalidInputError, match="must be trained or loaded"):
+        with pytest.raises(NotFittedError, match="must be trained or loaded"):
             predict(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)
