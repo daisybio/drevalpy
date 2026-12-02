@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from drevalpy.curation._series import split_names
+from drevalpy.types.data.dataset._dataset import X_MEASURE
 
 _COLUMN_RENAME = {
     "pEC50": "pEC50",
@@ -38,6 +39,9 @@ _LABEL_COLUMNS = ["sample", "drug"]
 
 #: Metrics derived here rather than read from the fit.
 DERIVED_METRICS = ("EC50", "IC50", "LN_IC50")
+
+#: The curve metrics stored as layers: every fitted metric except the measure ``X`` holds, and the derived ones.
+LAYER_METRICS = (*DERIVED_METRICS, *(metric for metric in _COLUMN_RENAME.values() if metric != X_MEASURE))
 
 _KEEP_COLUMNS = [*_LABEL_COLUMNS, *_COLUMN_RENAME.values(), *DERIVED_METRICS]
 

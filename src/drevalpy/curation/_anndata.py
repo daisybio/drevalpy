@@ -6,36 +6,10 @@ import anndata
 import numpy as np
 import pandas as pd
 
+from drevalpy.curation._postprocess import LAYER_METRICS
+from drevalpy.types.data.dataset._dataset import X_MEASURE
+
 REGULATION_ENCODING = {"up": 1, "down": -1, "not": 0}
-
-#: Measure ``X`` holds. Not duplicated as a layer.
-X_MEASURE = "pEC50"
-
-_LAYER_METRICS = [
-    "EC50",
-    "IC50",
-    "LN_IC50",
-    "AUC",
-    "fold_change",
-    "slope",
-    "front",
-    "back",
-    "R2",
-    "RMSE",
-    "p_value",
-    "log_p_value",
-    "f_value",
-    "f_value_sam",
-    "relevance_score",
-    "signal_quality",
-    "regulation",
-    # Per-parameter standard errors from the fit's Jacobian. ``pec50_error`` is
-    # the uncertainty on X itself, so it belongs next to it.
-    "pec50_error",
-    "slope_error",
-    "front_error",
-    "back_error",
-]
 
 
 def _pivot_metric(df: pd.DataFrame, metric: str, samples: pd.Index, drugs: pd.Index) -> np.ndarray:
@@ -60,7 +34,7 @@ def build_anndata(df: pd.DataFrame) -> anndata.AnnData:
     work_df["regulation"] = work_df["regulation"].map(REGULATION_ENCODING).astype(float)
 
     layers: dict[str, np.ndarray] = {}
-    for metric in _LAYER_METRICS:
+    for metric in LAYER_METRICS:
         if metric in work_df.columns:
             layers[metric] = _pivot_metric(work_df, metric, samples, drugs)
 

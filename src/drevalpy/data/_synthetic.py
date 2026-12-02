@@ -67,6 +67,7 @@ from drevalpy.data._synthetic_omics import (
 )
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.data.views import SMILES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
 
 if TYPE_CHECKING:
@@ -82,12 +83,6 @@ N_TISSUES: Final = 6
 #: Minimum view width and the number of genes the pathway and ontology payloads cover. Each
 #: view is at least as wide as the union of its shipped gene lists, which is far above this.
 N_FEATURES: Final = 16
-
-#: A curve-metric layer name the curation pipeline really emits. ``response.X``
-#: holds pEC50, which curation does not duplicate as a layer, so the dataset
-#: derives this one from ``X`` the way a real fit would - see
-#: :func:`drevalpy.curation.curate`.
-MEASURE: Final = "LN_IC50"
 
 DATASET_NAME: Final = "SYNTHETIC"
 SEED: Final = 3
@@ -197,7 +192,8 @@ def _response_anndata(
             index=pd.Index(drug_ids, name="pubchem_id"),
         ),
     )
-    response.layers[MEASURE] = _ln_ic50_from_pec50(matrix)
+    # ``X`` holds pEC50, which curation does not duplicate as a layer; derive the default measure from it.
+    response.layers[DEFAULT_MEASURE] = _ln_ic50_from_pec50(matrix)
     for layer_name in extra_layers:
         response.layers[layer_name] = _EXTRA_LAYERS[layer_name](matrix)
     for name, layer in _quality_layers(rng, matrix, low_quality_fraction=low_quality_fraction).items():

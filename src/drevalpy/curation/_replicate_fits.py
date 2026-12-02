@@ -27,15 +27,17 @@ import logging
 import numpy as np
 import pandas as pd
 
-from drevalpy.curation._anndata import _LAYER_METRICS, REGULATION_ENCODING, X_MEASURE
+from drevalpy.curation._anndata import REGULATION_ENCODING
+from drevalpy.curation._postprocess import LAYER_METRICS
 from drevalpy.curation._fit import STATUS_COLUMN, Source, Status
 from drevalpy.curation._series import SERIES_COLUMNS, SERIES_ID_COLUMNS
 from drevalpy.errors import InvalidInputError
+from drevalpy.types.data.dataset._dataset import X_MEASURE
 
 logger = logging.getLogger(__name__)
 
 #: pEC50 followed by the layer metrics of :func:`drevalpy.curation.build_anndata`.
-METRICS = [X_MEASURE, *_LAYER_METRICS]
+METRICS = [X_MEASURE, *LAYER_METRICS]
 
 #: Leading columns, in order; the metadata columns follow the metrics.
 ID_COLUMNS = [

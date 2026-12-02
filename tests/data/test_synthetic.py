@@ -12,7 +12,6 @@ from drevalpy.components.featurizers.sample.gene_lists import GENE_LISTS_BY_VIEW
 from drevalpy.data._synthetic import (
     DATASET_NAME,
     MAX_SYNTHETIC_DRUGS,
-    MEASURE,
     N_DRUGS,
     N_FEATURES,
     N_SAMPLES,
@@ -22,6 +21,7 @@ from drevalpy.data._synthetic import (
 from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.data.feature_source import FeatureSource
 from drevalpy.types.data.views import TISSUE_IDENTIFIER
 from drevalpy.types.results import ExperimentResult
@@ -70,7 +70,7 @@ def test_metadata_layout(dataset):
     assert obs.index[0] == "SYNTH-000"
     assert len(tissues) == N_SAMPLES
     assert all(isinstance(tissue, str) for tissue in tissues)
-    np.testing.assert_array_equal(np.isnan(dataset.get_response_layer(MEASURE)), np.isnan(dataset.response_matrix))
+    np.testing.assert_array_equal(np.isnan(dataset.get_response_layer(DEFAULT_MEASURE)), np.isnan(dataset.response_matrix))
     assert dataset.response.var["drug_name"].notna().all()
 
 
