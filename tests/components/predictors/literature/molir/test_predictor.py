@@ -77,7 +77,9 @@ class TestTinyMOLIRFit:
         checkpoints: list = []
         fit = utils.fit_omics_model
         monkeypatch.setattr(
-            utils, "fit_omics_model", lambda *args, **kwargs: checkpoints.append(fit(*args, **kwargs)) or checkpoints[-1]
+            utils,
+            "fit_omics_model",
+            lambda *args, **kwargs: checkpoints.append(fit(*args, **kwargs)) or checkpoints[-1],
         )
         hyperparameters = {
             "epochs": 1,

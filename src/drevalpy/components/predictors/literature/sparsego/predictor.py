@@ -98,7 +98,9 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         super().__init__(hyperparameters)
         self._model: SparseGONetwork | None = None
 
-    def _build_network(self, layer_connections: list, gene2id_mapping: dict[str, int], drug_dim: int) -> SparseGONetwork:
+    def _build_network(
+        self, layer_connections: list, gene2id_mapping: dict[str, int], drug_dim: int
+    ) -> SparseGONetwork:
         """Construct the SparseGONetwork from the ontology metadata and the hyperparameters.
 
         :param layer_connections: Connections between the ontology layers.
