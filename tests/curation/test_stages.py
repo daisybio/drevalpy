@@ -12,6 +12,7 @@ from drevalpy.curation._normalize import PRE_NORM_SIGNAL_QUALITY, normalize_grou
 from drevalpy.curation._postprocess import _COLUMN_RENAME, DERIVED_METRICS, LAYER_METRICS, postprocess
 from drevalpy.curation._preprocess import preprocess
 from drevalpy.types.data.dataset._dataset import X_MEASURE
+from tests.curation._helpers import build_normalizable_df
 
 
 def test_returns_groups_of_a_wide_frame_and_group_info(dose_response_df: pd.DataFrame) -> None:
@@ -29,33 +30,6 @@ def test_returns_groups_of_a_wide_frame_and_group_info(dose_response_df: pd.Data
 
 def test_replicates_are_counted(dose_response_df_with_replicates: pd.DataFrame) -> None:
     assert preprocess(dose_response_df_with_replicates)[0][1]["n_replicates"] == 2
-
-
-_CONCENTRATIONS = (0.001, 0.01, 0.1, 1.0, 10.0)
-
-
-def _viability_rows(samples: list[str], drug: str, scale: float) -> list[dict]:
-    """Long-form rows for a sigmoid scaled by a per-sample offset (median normalization removes it)."""
-    return [
-        {
-            "drug": drug,
-            "sample": sample,
-            "concentration": concentration,
-            "intensity": scale * (index + 1) * (0.1 + 0.9 / (1 + (concentration / 0.5) ** 1.5)),
-        }
-        for index, sample in enumerate(samples)
-        for concentration in _CONCENTRATIONS
-    ]
-
-
-def build_normalizable_df() -> pd.DataFrame:
-    """Twelve curves across two dose-range groups, each on its own intensity scale."""
-    rows = _viability_rows([f"CL_{index}" for index in range(6)], "DrugX", scale=1.0)
-    rows += _viability_rows([f"CL_{index}" for index in range(6)], "DrugY", scale=3.0)
-    frame = pd.DataFrame(rows)
-    # Push DrugY into a second dose-range group so the fix is exercised per group.
-    frame.loc[frame["drug"] == "DrugY", "concentration"] *= 10.0
-    return frame
 
 
 @pytest.fixture()

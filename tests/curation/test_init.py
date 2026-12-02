@@ -13,7 +13,7 @@ from drevalpy.curation._anndata import build_anndata
 from drevalpy.curation._fit import Source, Status
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
-from tests.curation.conftest import build_dose_response_df, build_replicated_wells, fit_table
+from tests.curation._helpers import build_dose_response_df, build_replicated_wells, fit_table
 
 
 class TestCurationSurface(DeclaredSurface):

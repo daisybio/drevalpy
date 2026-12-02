@@ -19,7 +19,7 @@ from drevalpy.curation._replicate_fits import (
 )
 from drevalpy.curation._series import SERIES_COLUMNS
 from drevalpy.errors import InvalidInputError
-from tests.curation.conftest import fit_table
+from tests.curation._helpers import fit_table
 
 
 def _series(rows: list[tuple]) -> pd.DataFrame:

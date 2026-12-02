@@ -16,7 +16,7 @@ from drevalpy.cli.main import app
 from drevalpy.curation import FitSpeed
 from drevalpy.types.results import ExperimentResult
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
-from tests.curation.conftest import build_dose_response_df, build_replicated_wells
+from tests.curation._helpers import build_dose_response_df, build_replicated_wells
 from tests.synthetic import DEFAULT_DATASET_NAME, make_experiment_result, make_run_result
 
 runner = make_runner()

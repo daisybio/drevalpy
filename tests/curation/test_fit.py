@@ -23,8 +23,7 @@ from drevalpy.curation._fit import (
     split,
 )
 from drevalpy.errors import InvalidInputError
-from tests.curation.conftest import fit_table
-from tests.curation.test_stages import build_normalizable_df
+from tests.curation._helpers import build_normalizable_df, fit_table
 
 _DOSES = [0.0, 0.001, 0.01, 0.1, 1.0, 10.0]
 _FAST = FitOptions(fit_speed="fast")

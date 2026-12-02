@@ -7,7 +7,7 @@ import pytest
 from upath import UPath
 
 from drevalpy.curation import Chunk, Plan, collect, curate, fit_chunk, plan
-from tests.curation.conftest import build_dose_response_df
+from tests.curation._helpers import build_dose_response_df
 
 pytestmark = pytest.mark.slow
 
