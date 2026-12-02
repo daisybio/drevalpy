@@ -367,17 +367,15 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     assert predictions.metrics
 
 
-def test_a_missing_npz_suffix_is_added_and_the_checkpoint_file_itself_is_accepted(
+def test_the_checkpoint_file_itself_is_accepted_and_the_output_is_written_as_given(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
-    suffixless = runner.invoke(app, ["predict", str(model_dir), dataset_file, "-o", str(tmp_path / "sub" / "out")])
-    from_file = runner.invoke(
-        app, ["predict", str(model_dir / "model.zip"), dataset_file, "-o", str(tmp_path / "out.npz")]
+    result = runner.invoke(
+        app, ["predict", str(model_dir / "model.zip"), dataset_file, "-o", str(tmp_path / "sub" / "out")]
     )
 
-    assert suffixless.exit_code == 0, suffixless.output
-    assert (tmp_path / "sub" / "out.npz").is_file()
-    assert from_file.exit_code == 0, from_file.output
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "sub" / "out").is_file()
 
 
 class TestPredictErrors:

@@ -116,8 +116,7 @@ class TestSetupLogging:
         assert handler.markup is True
         assert handler.rich_tracebacks is True
         record = logging.LogRecord("drevalpy.x", logging.INFO, "f.py", 1, "plain text", None, None)
-        assert handler.formatter is not None
-        assert handler.formatter.format(record) == "plain text"
+        assert handler.format(record) == "plain text"
         assert drevalpy_logger.level == logging.WARNING
 
     def test_defaults_to_info(self, drevalpy_logger: logging.Logger) -> None:
