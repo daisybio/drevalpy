@@ -85,14 +85,14 @@ class _MeanPanel:
         if not columns:
             return None
         ascending = self.kind is not MetricKind.ERROR
-        grouped = df.astype(dict.fromkeys(columns, float)).groupby(["algorithm", "rand_setting", "test_mode"])[columns]
+        grouped = df.astype(dict.fromkeys(columns, float)).groupby("algorithm")[columns]
         dt = grouped.mean().sort_values(by=columns[0], ascending=ascending)
         dt_std = grouped.sem().fillna(0.0).loc[dt.index]
         text_labels = dt.round(3).astype(str) + " ± " + dt_std.round(3).astype(str)
         return go.Heatmap(
             z=dt.values,
             x=list(dt.columns),
-            y=list(dt.index.get_level_values("algorithm")),
+            y=list(dt.index),
             colorscale=self.colorscale,
             texttemplate="%{text}",
             text=text_labels.values,

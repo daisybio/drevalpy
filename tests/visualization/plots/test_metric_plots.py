@@ -290,24 +290,15 @@ class TestPlaceholderFigure:
 
 
 class TestRunsFrame:
-    def test_one_row_per_run_with_identity_columns_and_every_metric(self, experiment):
+    def test_one_row_per_run_with_the_algorithm_and_every_metric(self, experiment):
         df = runs_frame(experiment)
 
         assert len(df) == sum(m.n_folds for m in experiment.models)
-        assert list(df.columns[:4]) == ["algorithm", "rand_setting", "test_mode", "CV_split"]
+        assert df.columns[0] == "algorithm"
         assert {"MSE", "RMSE", "MAE", "R^2", "Pearson", "Spearman", "Kendall"} <= set(df.columns)
-        assert set(df["test_mode"]) == {experiment.split_mode}
-        assert set(df["rand_setting"]) == {"predictions"}
         assert list(df.index) == list(range(len(df)))
 
-    def test_randomized_runs_get_a_composite_setting_label(self):
-        result = ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
-
-        df = runs_frame(result, randomization="all")
-
-        assert df["rand_setting"].tolist() == ["SVRC_gene_expression"]
-
-    def test_default_selection_excludes_randomized_and_robustness_variants(self):
+    def test_only_ordinary_runs_are_flattened(self):
         result = ExperimentResult(
             [
                 make_run_result(),
@@ -317,4 +308,3 @@ class TestRunsFrame:
         )
 
         assert len(runs_frame(result)) == 1
-        assert len(runs_frame(result, randomization="all", robustness="all")) == 3
