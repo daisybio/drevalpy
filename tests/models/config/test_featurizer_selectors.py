@@ -1,4 +1,4 @@
-"""Tests for featurizer selectors, selector uniqueness and leaf kwargs."""
+"""Tests for featurizer selectors, selector uniqueness and leaf kwargs of the model config."""
 
 from __future__ import annotations
 

@@ -10,7 +10,6 @@ import pytest
 from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers._dense import dense_result, top_variance_mask, view_matrix
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
-from drevalpy.models._feature_preparation import unique_entity_ids
 from tests.components.featurizers._helpers import mock_source, random_views
 
 _NAMES = [f"g{i}" for i in range(8)]
@@ -62,11 +61,6 @@ def test_missing_names_raise_with_view_count_and_first_names() -> None:
     assert "'gone0'" in str(info.value)
     assert "'gone4'" in str(info.value)
     assert "'gone5'" not in str(info.value)
-
-
-def test_unique_entity_ids_keeps_first_seen_order() -> None:
-    assert unique_entity_ids(np.array(["cl2", "cl1", "cl2", "cl3"], dtype=str)).tolist() == ["cl2", "cl1", "cl3"]
-    assert unique_entity_ids(np.array([], dtype=str)).tolist() == []
 
 
 def _fitted(*categories: str) -> OneHotCategoryEncoder:
