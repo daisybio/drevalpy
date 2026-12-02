@@ -40,7 +40,7 @@ def _batch(sample_block_names: tuple[str, ...], *, metadata: dict | None = None)
 def test_registry_name_defaults_and_no_tunable_hyperparameters() -> None:
     assert get_predictor("sparsego") is SparseGOPredictor
     defaults = SparseGOPredictor.default_hyperparameters()
-    assert {"num_neurons_per_GO", "num_neurons_drug", "drug_dim", "epochs"} <= set(defaults)
+    assert {"num_neurons_per_GO", "num_neurons_drug", "epochs"} <= set(defaults)
     assert all(is_fixed(spec) for spec in SparseGOPredictor.get_hyperparameter_space().values())
 
 
@@ -77,7 +77,6 @@ class TestTinySparseGOFit:
             "num_neurons_per_final_GO": 2,
             "num_neurons_drug": [3, 2],
             "num_neurons_final": 3,
-            "drug_dim": 4,
             "learning_rate": 0.05,
             "momentum": 0.0,
             "decay_rate": 0.0,
@@ -91,11 +90,9 @@ class TestTinySparseGOFit:
 
         seed_literature()
         initial_predictor = SparseGOPredictor(hyperparameters)
-        initial_predictor._layer_connections = metadata["layer_connections"]
-        initial_predictor._gene2id_mapping_ont = metadata["gene2id_mapping_ont"]
-        initial_predictor._build_network()
-        assert initial_predictor._model is not None
-        initial = trainable_parameter_vector(initial_predictor._model)
+        initial = trainable_parameter_vector(
+            initial_predictor._build_network(metadata["layer_connections"], metadata["gene2id_mapping_ont"], 4)
+        )
 
         seed_literature()
         predictor = SparseGOPredictor(hyperparameters)
@@ -161,8 +158,6 @@ def test_zero_or_two_supported_blocks_are_rejected(blocks: tuple[str, ...]) -> N
 
 
 def test_guards_before_fit() -> None:
-    with pytest.raises(ValueError, match="ontology metadata"):
-        SparseGOPredictor()._build_network()
     with pytest.raises(ValueError, match="requires ontology metadata"):
         SparseGOPredictor()._fit(_batch(("gene_expression",)))
     assert SparseGOPredictor().is_fitted() is False
