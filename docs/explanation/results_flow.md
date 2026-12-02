@@ -51,7 +51,7 @@ ExperimentResult (runs, failures)
   └── normalize(reference) → residuals, raw_metrics, reference_runs
        │
        ▼
-visualization.report.build_report
+drevalpy.report (visualization/report.py)
   │  registry.visualization.applicable(experiment) → PlotRequirement → MultiQC
 ```
 
@@ -294,7 +294,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
 
 ## Step 7: How the report picks its plots
 
-Finally, {func}`~drevalpy.visualization.report.build_report` turns an `ExperimentResult` into a
+Finally, {func}`drevalpy.report` turns an `ExperimentResult` into a
 {class}`~drevalpy.visualization.report.Report`, which `save` writes as a MultiQC HTML report. Rather than hard-coding a fixed list of plots, it asks
 {func}`~drevalpy.registry.visualization.applicable` which registered plot classes match the
 experiment.

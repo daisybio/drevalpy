@@ -107,9 +107,9 @@ def experiment_dir(tmp_path: UPath) -> UPath:
 
 @pytest.fixture()
 def worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    """The patched ``build_report``; the report it returns has a recording ``save``."""
+    """The patched ``report``; the report it returns has a recording ``save``."""
     recorder = Recorder(SimpleNamespace(save=Recorder()))
-    patch_worker(monkeypatch, "drevalpy.visualization.report", "build_report", recorder)
+    patch_worker(monkeypatch, "drevalpy", "report", recorder)
     return recorder
 
 

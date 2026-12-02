@@ -105,7 +105,7 @@ reporting:
 - **`visualization/`** builds plots and the MultiQC HTML report:
   {py:class}`~drevalpy.visualization.base.Plot`,
   {py:class}`~drevalpy.visualization.requirements.PlotRequirement`,
-  {py:func}`~drevalpy.visualization.report.build_report`, and the concrete plots under
+  {py:func}`drevalpy.report`, and the concrete plots under
   `visualization/plots/`.
 
 ### Layer 2: Extensible building blocks

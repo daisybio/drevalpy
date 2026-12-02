@@ -1,7 +1,7 @@
 """Build a report from plots and write it with MultiQC.
 
-:func:`build_report` draws the plots into a :class:`Report`, a plain value; MultiQC's global state is touched only by
-:meth:`Report.save`.
+:func:`report` (``drevalpy.report``) draws the plots into a :class:`Report`, a plain value; MultiQC's global state
+is touched only by :meth:`Report.save`.
 """
 
 from __future__ import annotations
@@ -171,7 +171,7 @@ def _applicable_results(
 def _plot_module(plot: Plot, target: ExperimentResult | ModelResult) -> ReportModule | None:
     """Draw one plot of one result into a module.
 
-    The per-target timing and memory lines are logged at DEBUG; :func:`build_report` logs the
+    The per-target timing and memory lines are logged at DEBUG; :func:`report` logs the
     INFO summary for the whole plot.
 
     :param plot: Plot to draw.
@@ -190,19 +190,25 @@ def _plot_module(plot: Plot, target: ExperimentResult | ModelResult) -> ReportMo
     return ReportModule(label, anchor, tuple(sections)) if sections else None
 
 
-def build_report(
-    result: ExperimentResult | ModelResult | RunResult,
+def report(
+    experiment: ExperimentResult | ModelResult | RunResult,
     *,
     title: str = "Drug Response Evaluation",
     reference_model: str | None = None,
 ) -> Report:
-    """Draw every applicable plot of *result* into a :class:`Report`.
+    """Build the MultiQC report of an experiment, with the plots that apply to its runs.
 
-    :param result: Experiment, model, or run result.
+    Nothing is written until :meth:`Report.save`; ``drevalpy.report(experiment).save("report")`` writes the HTML into
+    a directory. MultiQC loads in :meth:`Report.save`, and matplotlib and plotly when the first plot is drawn, not on
+    ``import drevalpy``.
+
+    :param experiment: The experiment to report on; a model or run result is reported as an experiment of its runs.
+        Pass it inline (``report(ExperimentResult.load(path))``) to let the copy from before normalization be released.
     :param title: Report title.
-    :param reference_model: If set, normalize metrics against this model.
+    :param reference_model: Name of a model to normalize every metric against; ``None`` reports the raw metrics.
     :returns: The report, written with :meth:`Report.save`.
     """
+    result = experiment
     experiment = _ensure_experiment(result)
     n_models = experiment.n_models
     logger.info(

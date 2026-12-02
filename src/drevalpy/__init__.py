@@ -21,7 +21,6 @@ from ._describe import describe as describe
 from ._experiment import experiment as experiment
 from ._final_model import final_model as final_model
 from ._predict import predict as predict
-from ._report import report as report
 from ._run import run as run
 from .data import concat as concat
 from .data import split as split
@@ -32,6 +31,7 @@ from .execution import robustness as robustness
 from .models import DRPModel as DRPModel
 from .models import ModelSpec as ModelSpec
 from .models.tuning import Tuning as Tuning
+from .visualization.report import report as report
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 

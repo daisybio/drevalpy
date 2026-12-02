@@ -23,7 +23,7 @@ from drevalpy.visualization.report import (
     ReportModule,
     _applicable_results,
     _ensure_experiment,
-    build_report,
+    report,
     save_all_png,
 )
 from tests.synthetic import (
@@ -99,9 +99,9 @@ def _build_report(out: UPath, result, **kwargs) -> _BuiltReport:
     previous_level = logger.level
     logger.setLevel(logging.INFO)
     try:
-        report = build_report(result, **kwargs)
-        report.save(out)
-        modules = list(report.modules)
+        built = report(result, **kwargs)
+        built.save(out)
+        modules = list(built.modules)
     finally:
         logger.setLevel(previous_level)
         logger.removeHandler(handler)
@@ -186,31 +186,31 @@ class TestBuildReport:
     def test_returns_the_title_and_one_module_per_applicable_plot_without_touching_multiqc(
         self, experiment, only_stub_is_applicable
     ):
-        report = build_report(experiment, title="W4 Report")
+        built = report(experiment, title="W4 Report")
 
-        assert report.title == "W4 Report"
-        assert [(m.name, m.anchor) for m in report.modules] == [("stub_viz", "stub_viz")]
+        assert built.title == "W4 Report"
+        assert [(m.name, m.anchor) for m in built.modules] == [("stub_viz", "stub_viz")]
         assert multiqc.report.modules == []
 
     def test_writes_a_multiqc_html_report_for_every_applicable_plot(self, experiment, tmp_path):
-        build_report(experiment, title="W4 Report").save(tmp_path / "report")
+        report(experiment, title="W4 Report").save(tmp_path / "report")
 
         assert [p.name for p in (tmp_path / "report").glob("*.html")] == ["W4-Report_multiqc_report.html"]
 
     def test_save_creates_directories_and_accepts_a_string_path(self, experiment, tmp_path, only_stub_is_applicable):
         out = tmp_path / "deep" / "nested"
 
-        build_report(experiment).save(str(out))
+        report(experiment).save(str(out))
 
         assert any(out.glob("*.html"))
 
     def test_wraps_a_bare_run_result(self, only_stub_is_applicable):
-        build_report(make_run_result(model_name="ElasticNet"))
+        report(make_run_result(model_name="ElasticNet"))
 
         assert only_stub_is_applicable.drawn[0].model_names == ["ElasticNet"]
 
     def test_normalizes_against_the_reference_model_when_asked(self, experiment, only_stub_is_applicable):
-        build_report(experiment, reference_model=REFERENCE_MODEL)
+        report(experiment, reference_model=REFERENCE_MODEL)
 
         normalized = only_stub_is_applicable.drawn[0]
         assert normalized.normalized_by == REFERENCE_MODEL
@@ -224,7 +224,7 @@ class TestBuildReport:
             sentinel.append(weakref.ref(experiment))
             return experiment
 
-        build_report(built_inline(), reference_model=REFERENCE_MODEL)
+        report(built_inline(), reference_model=REFERENCE_MODEL)
         gc.collect()
 
         assert sentinel[0]() is None
@@ -249,13 +249,13 @@ class TestLogging:
 
     def test_logs_the_reference_model_before_normalizing(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.INFO, logger="drevalpy.visualization.report"):
-            build_report(experiment, reference_model=REFERENCE_MODEL)
+            report(experiment, reference_model=REFERENCE_MODEL)
 
         assert any(f"Normalizing against reference model '{REFERENCE_MODEL}'" in r.getMessage() for r in caplog.records)
 
     def test_experiment_plot_logs_one_summary_at_info(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.INFO, logger="drevalpy.visualization.report"):
-            build_report(experiment)
+            report(experiment)
 
         messages = [r.getMessage() for r in caplog.records]
         assert sum(m.startswith("plot stub_viz: done in") for m in messages) == 1
@@ -263,7 +263,7 @@ class TestLogging:
 
     def test_experiment_plot_logs_computing_at_debug(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.DEBUG, logger="drevalpy.visualization.report"):
-            build_report(experiment)
+            report(experiment)
 
         assert any(r.getMessage().startswith("plot stub_viz: computing | rss=") for r in caplog.records)
 
@@ -273,7 +273,7 @@ class TestLogging:
     ):
         _make_applicable(monkeypatch, _StubPlot, ModelResult)
         with caplog.at_level(level, logger="drevalpy.visualization.report"):
-            build_report(experiment)
+            report(experiment)
 
         messages = [r.getMessage() for r in caplog.records]
         per_model = [m for m in messages if m.startswith("plot stub_viz (")]

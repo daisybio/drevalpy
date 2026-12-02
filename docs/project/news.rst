@@ -210,9 +210,8 @@ These affect only code, configurations and datasets written for an unreleased 2.
   files read for you, and a function writes nothing but the one directory of ``experiment``.
   ``drevalpy.report(experiment, *, title, reference_model)`` returns a ``Report`` and takes no
   ``output_dir`` or path: write it with ``report.save(directory)``, and load a saved experiment with
-  ``ExperimentResult.load`` first. ``drevalpy.visualization.report.create_report`` is replaced by
-  ``build_report(result, *, title, reference_model)``, which returns the ``Report`` and leaves MultiQC's
-  global state alone until ``Report.save``. ``drevalpy.aggregate(runs, *, failures)`` takes ``RunResult``
+  ``ExperimentResult.load`` first. ``drevalpy.visualization.report.create_report`` is gone; ``drevalpy.report``
+  leaves MultiQC's global state alone until ``Report.save``. ``drevalpy.aggregate(runs, *, failures)`` takes ``RunResult``
   objects, not paths; read the files with ``RunResult.load``. ``drevalpy.concat`` takes datasets, names or
   ``.h5mu`` paths.
 - **``drevalpy.split`` takes keywords and no ``measure``.** ``split(dataset, mode, *, n_splits, validation_ratio,
