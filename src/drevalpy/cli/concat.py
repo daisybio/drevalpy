@@ -41,8 +41,8 @@ def concat_cmd(
     Run any split mode on the result, such as ``LStO`` to train on one study and
     test on another.
     """
-    from drevalpy.data import concat, load
+    from drevalpy.data import concat
 
-    combined = concat([load(item) for item in datasets], join=join.value, name=name)
+    combined = concat(datasets, join=join.value, name=name)
     combined.save(output)
     typer.echo(f"Wrote {combined.name} to {output}")

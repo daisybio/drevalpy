@@ -174,8 +174,8 @@ also pass several datasets and let ``experiment`` concatenate them:
 
       .. code-block:: bash
 
-         drevalpy experiment studies.h5mu LStO -m NaiveDrugMeanPredictor \
-             -m NaiveMeanEffectsPredictor --output results_lsto --no-tuning
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor studies.h5mu LStO \
+             --output results_lsto --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -257,8 +257,8 @@ the concatenated dataset:
 
       .. code-block:: bash
 
-         drevalpy experiment studies.h5mu LPO -m NaiveDrugMeanPredictor \
-             -m NaiveMeanEffectsPredictor --output results_lpo_studies --no-tuning \
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor studies.h5mu LPO \
+             --output results_lpo_studies --no-tuning \
              --group-by study
 
       The extra table has one row per model and, in brackets, the number of studies scored.

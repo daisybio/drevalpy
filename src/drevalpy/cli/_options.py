@@ -1,9 +1,9 @@
 """Typer option definitions shared by several commands, and the values they resolve to.
 
-The groups: the models (the MODELS argument, the ``--model`` option and the ``-S/-D/-P`` grid), hyperparameter
+The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), hyperparameter
 tuning (``--tuning``, ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``, ``--wandb-project``),
-``--response-transformation``, ``--n-jobs``, ``--group-by``, the curve-quality rule (``--no-quality-filter``,
-``--min-relevance-score``, ``--min-abs-fold-change``) and the FOLD argument.
+``--response-transformation``, ``--n-jobs``, ``--group-by``, ``--measure``, the curve-quality rule
+(``--no-quality-filter``, ``--min-relevance-score``, ``--min-abs-fold-change``) and the FOLD argument.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from drevalpy.models.tuning import Tuning
 from ._summary import normalize_group_by
 
 if TYPE_CHECKING:
+    from drevalpy.data._resolve import DatasetLike
     from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
     from drevalpy.types import Fold
@@ -28,12 +29,6 @@ if TYPE_CHECKING:
 
 ModelsArgument = Annotated[
     list[str] | None, typer.Argument(help="Zoo name(s) or recipe(s), such as pca[gene_expression]:elasticNet.")
-]
-ModelOption = Annotated[
-    list[str] | None,
-    typer.Option(
-        "--model", "-m", help="Zoo name or recipe, such as pca[gene_expression]:elasticNet; repeat for several models."
-    ),
 ]
 SampleFeaturizerOption = Annotated[
     list[str] | None,
@@ -174,6 +169,21 @@ def tuning_from_cli(
         return None
     given = {"metric": metric, "n_trials": trials, "seed": seed}
     return Tuning(**{name: value for name, value in given.items() if value is not None})
+
+
+def dataset_from_cli(dataset: DatasetLike, measure: str | None) -> DatasetLike:
+    """Apply ``--measure`` to the dataset a command was given.
+
+    :param dataset: The DATASET argument: a name or ``.h5mu`` path, or the dataset already loaded for the grouping.
+    :param measure: ``--measure``, or ``None`` to keep the dataset's own measure.
+    :returns: *dataset* itself without a measure, else the loaded dataset with that response measure
+        (:meth:`~drevalpy.types.data.dataset.Dataset.with_measure`).
+    """
+    if measure is None:
+        return dataset
+    from drevalpy.data._resolve import resolve_dataset
+
+    return resolve_dataset(dataset).with_measure(measure)
 
 
 def quality_from_cli(

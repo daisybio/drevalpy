@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import sys
-from contextlib import redirect_stdout
 from typing import Annotated, TextIO
 
 import typer
@@ -53,7 +52,12 @@ def describe_cmd(
     predictor: PredictorOption = None,
     output: Annotated[
         str | None,
-        typer.Option("--output", "-o", help="Also write the rows as TSV to FILE ('-' for stdout).", metavar="FILE"),
+        typer.Option(
+            "--output",
+            "-o",
+            help="Write the rows as TSV to FILE ('-' for stdout) instead of printing the table.",
+            metavar="FILE",
+        ),
     ] = None,
 ) -> None:
     """Describe models: their components, whether they use an accelerator, early stopping and licenses.
@@ -65,14 +69,10 @@ def describe_cmd(
 
     specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
     rows = describe(specs)
-    if output == "-":
-        # Keep stdout clean TSV; rich's console writes to whatever sys.stdout is at print time.
-        with redirect_stdout(sys.stderr):
-            _render_table(rows)
+    if output is None:
+        _render_table(rows)
+    elif output == "-":
         _write_tsv(rows, sys.stdout)
-        return
-    _render_table(rows)
-    if output is not None:
+    else:
         with UPath(output).open("w", encoding="utf-8", newline="") as stream:
             _write_tsv(rows, stream)
-        typer.echo(f"Wrote {len(rows)} model(s) to {output}")

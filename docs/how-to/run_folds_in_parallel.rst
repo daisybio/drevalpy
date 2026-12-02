@@ -352,7 +352,7 @@ an annotation grouping, ``--dataset`` is not read.
              Models: 1
                  ElasticNet (2 folds): MSE=3.0334, RMSE=1.7408, MAE=1.3638, R^2=0.7878, Pearson=0.8897, Spearman=0.8996, Kendall=0.7195
 
-These are the numbers that ``drevalpy experiment toy.h5mu LSO -m ElasticNet --n-splits 2 --tuning-trials 2
+These are the numbers that ``drevalpy experiment ElasticNet toy.h5mu LSO --n-splits 2 --tuning-trials 2
 --randomization-modes SVRC --robustness-repeats 1`` prints for the same dataset and seed. Its experiment holds
 the stress-test runs of every fold; here, only those of fold 0 were run. The experiment directory loads with
 ``ExperimentResult.load`` and feeds ``drevalpy report`` as any other; see :doc:`/how-to/make_report`.

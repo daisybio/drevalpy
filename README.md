@@ -89,8 +89,8 @@ This runs offline. It writes a small simulated dataset, evaluates three baseline
 
 ```bash
 drevalpy synthetic --output toy.h5mu
-drevalpy experiment toy.h5mu LSO -m NaiveTissueMeanPredictor -m NaiveDrugMeanPredictor \
-  -m NaiveMeanEffectsPredictor --no-tuning --group-by drug
+drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+  --no-tuning --group-by drug
 drevalpy report results --reference-model NaiveMeanEffectsPredictor --output report
 ```
 

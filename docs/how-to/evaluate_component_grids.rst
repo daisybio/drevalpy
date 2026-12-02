@@ -128,8 +128,8 @@ for several; both can be mixed on one command line, and a model that appears twi
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LSO -m "view[gene_expression]:fingerprints:ridge" \
-             -m NaiveDrugMeanPredictor --output results_recipe --no-tuning
+         drevalpy experiment "view[gene_expression]:fingerprints:ridge" NaiveDrugMeanPredictor toy.h5mu LSO \
+             --output results_recipe --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -171,8 +171,8 @@ The model below asks for a methylation view that the simulated dataset does not 
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LSO -m "view[methylation]:fingerprints:ridge" \
-             -m NaivePredictor --output results_failed --no-tuning
+         drevalpy experiment "view[methylation]:fingerprints:ridge" NaivePredictor toy.h5mu LSO \
+             --output results_failed --no-tuning
 
       ``NaivePredictor`` is scored and saved. The failures are listed on standard error after the
       summary:

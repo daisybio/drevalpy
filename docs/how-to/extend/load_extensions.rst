@@ -182,7 +182,7 @@ Run a model from the extension
       .. code-block:: bash
 
          drevalpy synthetic --output toy.h5mu
-         drevalpy -e my_extensions experiment toy.h5mu LSO -m MeanBaseline --output results --no-tuning
+         drevalpy -e my_extensions experiment MeanBaseline toy.h5mu LSO --output results --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -220,7 +220,7 @@ extensions, and its directories are loaded **before** any ``-e`` directory.
       .. code-block:: bash
 
          export DREVALPY_EXTENSIONS_DIR=my_extensions
-         drevalpy experiment toy.h5mu LSO -m MeanBaseline --no-tuning
+         drevalpy experiment MeanBaseline toy.h5mu LSO --no-tuning
 
    .. tab-item:: Python
       :sync: python

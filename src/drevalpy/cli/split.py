@@ -14,6 +14,7 @@ from ._options import (
     NoQualityFilter,
     NSplits,
     ValidationRatio,
+    dataset_from_cli,
     quality_from_cli,
 )
 
@@ -41,13 +42,12 @@ def split_cmd(
     from drevalpy.data import split
 
     folds = split(
-        dataset,
+        dataset_from_cli(dataset, measure),
         mode,
         n_splits=n_splits,
         validation_ratio=validation_ratio,
         seed=seed,
         quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),
-        measure=measure,
     )
     out = UPath(output)
     with Progress() as progress:

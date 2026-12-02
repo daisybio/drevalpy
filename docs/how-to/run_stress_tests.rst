@@ -30,7 +30,7 @@ model on the original data and on the shuffled data, for each fold and each repe
       .. code-block:: bash
 
          drevalpy synthetic --output toy.h5mu
-         drevalpy experiment toy.h5mu LPO -m Ridge --output results_stress --no-tuning \
+         drevalpy experiment Ridge toy.h5mu LPO --output results_stress --no-tuning \
              --randomization-modes SVRC --robustness-repeats 1
 
       The command ends with the summary of the ordinary runs:
@@ -133,7 +133,7 @@ loses the values. The shuffle is seeded by ``--seed``.
 
       .. code-block:: bash
 
-         drevalpy experiment toy.h5mu LPO -m Ridge --output results_invariant --no-tuning \
+         drevalpy experiment Ridge toy.h5mu LPO --output results_invariant --no-tuning \
              --randomization-modes SVRC --randomization-modes SVCC --randomization-type invariant
 
    .. tab-item:: Python

@@ -229,7 +229,7 @@ number of measured pairs. The rule is the default one unless you pass ``quality=
 has ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``.
 
 Only pairs that have the response measure are split, so the folds depend on it. ``--measure``
-on the command line and ``measure=`` on ``split`` choose it, and the fold records it under
+on the command line and ``dataset.with_measure(...)`` in Python choose it, and the fold records it under
 ``measure``. ``drevalpy.run`` trains on the measure its fold records; see
 :ref:`how-to/run_experiment:Choose the response measure`.
 
