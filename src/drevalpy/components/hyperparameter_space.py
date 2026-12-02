@@ -9,22 +9,62 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any, ClassVar
+from enum import StrEnum
+from typing import Any, ClassVar, NoReturn
 
 __all__ = [
+    "SpaceType",
     "TunableComponent",
     "admits",
     "default_values",
     "effective_space",
     "fixed_entries",
     "is_fixed",
+    "space_type",
     "validate_component_hyperparameter_space",
     "validate_hyperparameter_space",
 ]
 
 
-_FIXED = "fixed"
+class SpaceType(StrEnum):
+    """The ``type`` of a search-space entry: how tuning draws its value."""
+
+    FIXED = "fixed"
+    """HPO never draws it; the entry's ``default`` is the value."""
+
+    INT = "int"
+    """An integer in ``[low, high]``, on a log scale with ``log``."""
+
+    FLOAT = "float"
+    """A float in ``[low, high]``, on a log scale with ``log``."""
+
+    CATEGORICAL = "categorical"
+    """One of ``choices``; the type of an entry that declares none."""
+
+    POW2 = "pow2"
+    """A power of two ``2**e``, with the exponent ``e`` an integer in ``[low, high]``."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown type with the list of known ones.
+
+        :param value: The type that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown hyperparameter type {value!r}. Available: {', '.join(cls)}")
+
+
 _SEARCH_KEYS = ("low", "high", "choices", "log")
+
+
+def space_type(spec: Mapping[str, Any]) -> SpaceType:
+    """Return the type of the search-space entry *spec*: its ``type``, else ``categorical``.
+
+    :param spec: One search-space entry.
+    :returns: The entry's type.
+    :raises ValueError: If ``type`` is not a :class:`SpaceType`.
+    """
+    return SpaceType(spec.get("type", SpaceType.CATEGORICAL))
 
 
 def is_fixed(spec: Mapping[str, Any]) -> bool:
@@ -33,7 +73,7 @@ def is_fixed(spec: Mapping[str, Any]) -> bool:
     :param spec: One search-space entry.
     :returns: ``True`` for a fixed entry.
     """
-    return spec.get("type") == _FIXED
+    return spec.get("type") == SpaceType.FIXED
 
 
 def fixed_entries(values: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
@@ -42,7 +82,7 @@ def fixed_entries(values: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     :param values: Parameter names mapped to the value HPO must leave untouched.
     :returns: ``{"type": "fixed", "default": value}`` per name.
     """
-    return {name: {"type": _FIXED, "default": value} for name, value in values.items()}
+    return {name: {"type": SpaceType.FIXED, "default": value} for name, value in values.items()}
 
 
 def _plain(value: Any) -> Any:
@@ -67,7 +107,8 @@ def admits(spec: Any, value: Any) -> bool:
     ``fixed`` entries and non-mapping entries admit any value: they are never drawn. ``int`` and
     ``float`` entries admit numbers in ``[low, high]``, ``pow2`` entries the powers ``2**low`` to
     ``2**high``, and ``categorical`` entries an element of ``choices`` (tuples and lists compare equal).
-    Only the bounds and choices an entry declares are checked.
+    Only the bounds and choices an entry declares are checked. An entry of an unknown ``type``
+    raises ``ValueError``, as :func:`space_type` does.
 
     :param spec: One search-space entry.
     :param value: A hyperparameter value.
@@ -75,29 +116,29 @@ def admits(spec: Any, value: Any) -> bool:
     """
     if not isinstance(spec, Mapping) or is_fixed(spec):
         return True
-    kind = spec.get("type", "categorical")
-    if kind == "categorical":
+    kind = space_type(spec)
+    if kind is SpaceType.CATEGORICAL:
         return "choices" not in spec or _plain(value) in [_plain(choice) for choice in spec["choices"]]
-    if kind not in ("int", "float", "pow2"):
-        return True
-    if not _is_number(value, integer=kind != "float"):
+    if not _is_number(value, integer=kind is not SpaceType.FLOAT):
         return False
-    if kind == "pow2":
+    if kind is SpaceType.POW2:
         if value <= 0 or value & (value - 1):
             return False
         value = value.bit_length() - 1
     return spec.get("low", value) <= value <= spec.get("high", value)
 
 
-def _classify_specs(space: Mapping[str, Any]) -> tuple[list[str], list[str], list[str], list[str]]:
-    """Split *space* into invalid, default-less, malformed fixed and out-of-range-default entries.
+def _classify_specs(space: Mapping[str, Any]) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
+    """Split *space* into invalid, untyped, default-less, malformed fixed and out-of-range-default entries.
 
-    An entry is invalid if it is not a mapping, and out of range if its ``default`` lies outside it.
+    An entry is invalid if it is not a mapping, untyped if its ``type`` is not a :class:`SpaceType`, and
+    out of range if its ``default`` lies outside it.
 
     :param space: Hyperparameter space to inspect.
-    :returns: ``(invalid, missing, bad_fixed, outside)`` name lists.
+    :returns: ``(invalid, bad_type, missing, bad_fixed, outside)`` name lists.
     """
     invalid: list[str] = []
+    bad_type: list[str] = []
     missing: list[str] = []
     bad_fixed: list[str] = []
     outside: list[str] = []
@@ -105,19 +146,27 @@ def _classify_specs(space: Mapping[str, Any]) -> tuple[list[str], list[str], lis
         if not isinstance(spec, Mapping):
             invalid.append(str(name))
             continue
+        try:
+            space_type(spec)
+        except ValueError:
+            bad_type.append(str(name))
+            continue
         if "default" not in spec:
             missing.append(str(name))
         elif not admits(spec, spec["default"]):
             outside.append(str(name))
         if is_fixed(spec) and any(key in spec for key in _SEARCH_KEYS):
             bad_fixed.append(str(name))
-    return invalid, missing, bad_fixed, outside
+    return invalid, bad_type, missing, bad_fixed, outside
 
 
-def _describe_problems(invalid: list[str], missing: list[str], bad_fixed: list[str], outside: list[str]) -> str:
+def _describe_problems(
+    invalid: list[str], bad_type: list[str], missing: list[str], bad_fixed: list[str], outside: list[str]
+) -> str:
     """Phrase the offending names, sorted, for the error message.
 
     :param invalid: Names whose spec is not a mapping.
+    :param bad_type: Names whose ``type`` is not a :class:`SpaceType`.
     :param missing: Names whose spec declares no ``default``.
     :param bad_fixed: Names of fixed specs that also declare search keys.
     :param outside: Names whose ``default`` lies outside their own range or choices.
@@ -126,6 +175,10 @@ def _describe_problems(invalid: list[str], missing: list[str], bad_fixed: list[s
     parts: list[str] = []
     if invalid:
         parts.append("non-mapping specs for " + ", ".join(repr(name) for name in sorted(invalid)))
+    if bad_type:
+        parts.append(
+            f"unknown 'type' (one of {', '.join(SpaceType)}) for " + ", ".join(repr(name) for name in sorted(bad_type))
+        )
     if missing:
         parts.append("missing 'default' for " + ", ".join(repr(name) for name in sorted(missing)))
     if bad_fixed:
@@ -153,8 +206,8 @@ def validate_hyperparameter_space(
 
     :param space: Local or merged hyperparameter space, or ``None`` / empty.
     :param context: Label included in error messages (class or config field).
-    :raises ValueError: If any entry is not a mapping, lacks ``default``, has a ``default`` outside its range or
-        choices, or is a malformed fixed entry.
+    :raises ValueError: If any entry is not a mapping, has an unknown ``type``, lacks ``default``, has a ``default``
+        outside its range or choices, or is a malformed fixed entry.
     """
     if not space:
         return

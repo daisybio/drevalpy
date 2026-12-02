@@ -112,5 +112,7 @@ class TestDraw:
         assert draw(FixedTrial(trial.params), merged) == drawn
 
     def test_an_unknown_type_is_rejected(self) -> None:
-        with pytest.raises(ValueError, match="Unknown hyperparameter type 'nope'"):
+        with pytest.raises(
+            ValueError, match="Unknown hyperparameter type 'nope'. Available: fixed, int, float, categorical, pow2"
+        ):
             draw(optuna.create_study().ask(), {"param": {"type": "nope"}})
