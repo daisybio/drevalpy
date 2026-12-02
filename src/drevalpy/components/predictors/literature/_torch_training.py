@@ -28,7 +28,7 @@ from upath import UPath
 
 from drevalpy._utils.accelerator import select_device
 from drevalpy._utils.filenames import safe_filename
-from drevalpy._utils.torch_io import load_state_dict, save_torch_payload
+from drevalpy._utils.torch_io import load_state_dict
 from drevalpy.components.predictors._lightning_training import _versioned_name
 from drevalpy.execution._tracking import log_metrics
 
@@ -86,6 +86,8 @@ def train_with_early_stopping(
     :param optimizer: Optimizer of *model*.
     :param device: Device the reloaded weights are mapped onto.
     """
+    import torch
+
     checkpoint_path = _prepare_checkpoint_path(run)
     best_val_loss = float("inf")
     epochs_without_improvement = 0
@@ -101,7 +103,7 @@ def train_with_early_stopping(
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             epochs_without_improvement = 0
-            save_torch_payload(model.state_dict(), checkpoint_path)
+            torch.save(model.state_dict(), checkpoint_path)
             _log(run, f"{run.model_name}: Saved best model at epoch {epoch + 1}")
             continue
 
