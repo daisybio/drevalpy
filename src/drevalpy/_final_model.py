@@ -10,6 +10,7 @@ from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.splitters import observed_mask
+from drevalpy.data.splitters._folds import validation_split
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
@@ -38,10 +39,9 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int) -> Fold:
     pairs = np.argwhere(observed)
     if len(pairs) < 2:
         raise InvalidInputError(f"Dataset '{dataset.name}' has {len(pairs)} usable pair(s); training needs at least 2.")
-    n_val = max(1, int(len(pairs) * VALIDATION_RATIO))
-    order = np.random.default_rng(seed).permutation(len(pairs))
-    val = SelectionMask.from_pairs(pairs[order[:n_val]], observed.shape)
-    train = SelectionMask.from_pairs(pairs[order[n_val:]], observed.shape)
+    train_idx, val_idx = validation_split(np.arange(len(pairs)), VALIDATION_RATIO, seed)
+    val = SelectionMask.from_pairs(pairs[val_idx], observed.shape)
+    train = SelectionMask.from_pairs(pairs[train_idx], observed.shape)
     nothing = SelectionMask(np.zeros(observed.shape, dtype=bool))
     return Fold(train, nothing, val, split_mode="LPO")
 
