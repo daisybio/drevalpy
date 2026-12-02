@@ -141,7 +141,7 @@ class TestExtensionLoading:
     def loader(self, monkeypatch: pytest.MonkeyPatch) -> Recorder:
         recorder = Recorder()
         monkeypatch.delenv("DREVALPY_EXTENSIONS_DIR", raising=False)
-        monkeypatch.setattr("drevalpy.registry._extensions.load_extension_dir", recorder)
+        monkeypatch.setattr("drevalpy.registry._extensions._load_dir", recorder)
         return recorder
 
     @staticmethod

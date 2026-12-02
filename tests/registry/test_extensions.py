@@ -21,9 +21,9 @@ from drevalpy.registry._extensions import (
     EXTENSIONS_DIR_ENV_VAR,
     _extension_module_name,
     extension_dirs_from_env,
-    load_extension_dir,
-    load_extension_file,
-    load_extension_module,
+    _load_dir,
+    _load_file,
+    _load_module,
     load_extensions,
 )
 from drevalpy.registry.dataset._registry import DatasetRegistry
@@ -73,7 +73,7 @@ def _write_toy_predictor_dir(directory: Path, name: str, filename: str = "toy.py
     return directory
 
 
-def test_load_extension_file_registers_components(tmp_path: Path) -> None:
+def test_a_file_load_registers_components(tmp_path: Path) -> None:
     ext_file = tmp_path / "toy_extension.py"
     ext_file.write_text(
         _SAMPLE_FEATURIZER_SOURCE.format(name="toySample") + _TOY_PREDICTOR_TEMPLATE.format(name="toyPredictor"),
@@ -81,18 +81,18 @@ def test_load_extension_file_registers_components(tmp_path: Path) -> None:
     )
     assert "toySample" not in featurizer_registries["sample"]
 
-    load_extension_file(ext_file)
+    _load_file(ext_file)
 
     assert "toySample" in featurizer_registries["sample"]
     get_featurizer("toySample", "sample")
     predictor_registry.get("toyPredictor")
 
 
-def test_load_extension_dir_imports_every_file(tmp_path: Path) -> None:
+def test_a_directory_load_imports_every_file(tmp_path: Path) -> None:
     _write_toy_predictor_dir(tmp_path, "toyB", "b_ext.py")
     _write_toy_predictor_dir(tmp_path, "toyA", "a_ext.py")
 
-    load_extension_dir(tmp_path)
+    _load_dir(tmp_path)
 
     predictor_registry.get("toyA")
     predictor_registry.get("toyB")
@@ -156,9 +156,9 @@ class TestRepeatedLoads:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "twiceToy")
         monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, str(ext_dir))
 
-        load_extension_dir(ext_dir)
-        load_extension_dir(ext_dir)
-        load_extension_file(ext_dir / "toy.py")
+        _load_dir(ext_dir)
+        _load_dir(ext_dir)
+        _load_file(ext_dir / "toy.py")
         load_extensions()
         load_extensions(directories=[ext_dir])
 
@@ -166,11 +166,11 @@ class TestRepeatedLoads:
 
     def test_file_is_executed_again_after_its_registrations_were_evicted(self, tmp_path: Path) -> None:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "evictedToy")
-        load_extension_dir(ext_dir)
+        _load_dir(ext_dir)
         restore_builtin_components()
         assert "evictedToy" not in predictor_registry
 
-        load_extension_dir(ext_dir)
+        _load_dir(ext_dir)
 
         predictor_registry.get("evictedToy")
 
@@ -188,8 +188,8 @@ def test_loading_the_same_dataset_declaration_yaml_twice_is_harmless(
         encoding="utf-8",
     )
 
-    load_extension_dir(ext_dir)
-    load_extension_dir(ext_dir)
+    _load_dir(ext_dir)
+    _load_dir(ext_dir)
 
     assert registry.custom_datasets["Toy"].file == "toy.h5mu"
 
@@ -207,7 +207,7 @@ def test_a_dataset_declaration_yaml_reads_sources_like_the_config_file(
         encoding="utf-8",
     )
 
-    load_extension_dir(ext_dir)
+    _load_dir(ext_dir)
 
     assert registry.sources["plain"].url == "file:///plain"
     assert registry.sources["bucket"].storage_options == {"anon": True}
@@ -285,7 +285,7 @@ def test_failed_extension_file_does_not_leave_sys_modules_or_registry_mutation(t
     before_predictors = set(predictor_registry.names())
 
     with pytest.raises(ImportError, match="broken_extension.py"):
-        load_extension_file(ext_file)
+        _load_file(ext_file)
 
     assert module_name not in sys.modules
     assert set(predictor_registry.names()) == before_predictors
@@ -322,7 +322,7 @@ class TestLoadExtensionModule:
 
     def test_an_empty_module_name_is_rejected(self) -> None:
         with pytest.raises(InvalidInputError, match="non-empty"):
-            load_extension_module("")
+            _load_module("")
 
     @pytest.mark.parametrize(
         ("raised", "message"),
@@ -338,7 +338,7 @@ class TestLoadExtensionModule:
         before = set(predictor_registry.names())
 
         with pytest.raises(ImportError, match=message):
-            load_extension_module(module)
+            _load_module(module)
 
         assert set(predictor_registry.names()) == before
 
@@ -346,14 +346,14 @@ class TestLoadExtensionModule:
 class TestLoadExtensionFileErrors:
     def test_a_missing_file_raises_input_not_found(self, tmp_path: Path) -> None:
         with pytest.raises(InputNotFoundError, match="Extension file not found"):
-            load_extension_file(tmp_path / "absent.py")
+            _load_file(tmp_path / "absent.py")
 
     def test_a_file_python_cannot_import_is_rejected(self, tmp_path: Path) -> None:
         not_python = tmp_path / "notes.txt"
         not_python.write_text("print('hi')\n", encoding="utf-8")
 
         with pytest.raises(ImportError, match="Could not load extension file"):
-            load_extension_file(not_python)
+            _load_file(not_python)
 
     def test_an_import_error_in_the_file_propagates_and_rolls_back_its_registrations(self, tmp_path: Path) -> None:
         ext_file = tmp_path / "needs_missing.py"
@@ -364,7 +364,7 @@ class TestLoadExtensionFileErrors:
         module_name = _extension_module_name(ext_file.resolve())
 
         with pytest.raises(ImportError, match="drevalpy_no_such_dependency"):
-            load_extension_file(ext_file)
+            _load_file(ext_file)
 
         assert module_name not in sys.modules
         assert "beforeImportError" not in predictor_registry
@@ -373,7 +373,7 @@ class TestLoadExtensionFileErrors:
 class TestLoadExtensionDirErrors:
     def test_a_missing_directory_raises_input_not_found(self, tmp_path: Path) -> None:
         with pytest.raises(InputNotFoundError, match="Extension directory not found"):
-            load_extension_dir(tmp_path / "absent")
+            _load_dir(tmp_path / "absent")
 
     def test_a_zoo_yaml_in_the_directory_is_dispatched_to_the_zoo_loader_and_other_yaml_is_ignored(
         self, tmp_path: Path
@@ -381,7 +381,7 @@ class TestLoadExtensionDirErrors:
         (tmp_path / "a_zoo.yaml").write_text("name: dirZoo\npredictor: naiveMean\n", encoding="utf-8")
         (tmp_path / "b_list.yaml").write_text("- not\n- a mapping\n", encoding="utf-8")
 
-        load_extension_dir(tmp_path)
+        _load_dir(tmp_path)
 
         assert "dirZoo" in list_zoo_names(include_external=True)
 
@@ -392,7 +392,7 @@ class TestLoadExtensionDirErrors:
         )
 
         with pytest.raises(ValueError, match="brokenEntry"):
-            load_extension_dir(tmp_path)
+            _load_dir(tmp_path)
 
         assert "rolledBackToy" not in predictor_registry
 
@@ -403,7 +403,7 @@ class TestLoadExtensionDirErrors:
         _write_toy_predictor_dir(tmp_path, "dupToy", "b_second.py")
 
         with pytest.raises(ImportError, match="b_second.py"):
-            load_extension_dir(tmp_path)
+            _load_dir(tmp_path)
 
         assert "dupToy" not in predictor_registry
 
@@ -447,9 +447,9 @@ class TestSubprocessImportIsolation:
     def test_subprocess_extension_load_does_not_import_optional_families(self, tmp_path: Path) -> None:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "isolatedPredictor")
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent(f"""
-            from drevalpy.registry._extensions import load_extension_file
+            from drevalpy.registry._extensions import _load_file
 
-            load_extension_file({str(ext_dir / "toy.py")!r})
+            _load_file({str(ext_dir / "toy.py")!r})
             predictor_registry.get("isolatedPredictor")
             """)
         completed = run_trusted_python(script)
