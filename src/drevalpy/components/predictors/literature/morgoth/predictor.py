@@ -23,22 +23,6 @@ logger = logging.getLogger(__name__)
 #: Response layer with the CurveCurator verdict of each pair: -1 down, 0 not, 1 up, NaN none.
 REGULATION = "regulation"
 
-#: Hyperparameters passed on to ``MorgothRegressor`` unchanged.
-_FOREST_PARAMETERS = (
-    "n_estimators",
-    "min_samples_leaf",
-    "max_features",
-    "max_depth",
-    "criterion_class",
-    "criterion_reg",
-    "impact_classification",
-    "sample_weights",
-    "tree_weights",
-    "threshold_quantile",
-    "random_state",
-    "fast_split",
-)
-
 _REFERENCE = LiteratureReference(
     repo_url="https://github.com/volkamerlab/MORGOTH",
     citation_doi="10.1039/D5DD00284B",
@@ -78,8 +62,9 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
         from drevalpy.components.predictors._mrmr import MRMRSelector
         from drevalpy.components.predictors.literature.morgoth._forest import MorgothRegressor
 
-        forest = MorgothRegressor(**{name: self._hyperparameters[name] for name in _FOREST_PARAMETERS})
-        return Pipeline([("mrmr", MRMRSelector(k=self._hyperparameters["mrmr_k"])), ("morgoth", forest)])
+        params = self._estimator_params()
+        mrmr_k = params.pop("mrmr_k")
+        return Pipeline([("mrmr", MRMRSelector(k=mrmr_k)), ("morgoth", MorgothRegressor(**params))])
 
     def _fit(self, data: PredictorInput) -> None:
         """Warn once when the dataset has no ``regulation`` layer, then fit one forest per drug.
