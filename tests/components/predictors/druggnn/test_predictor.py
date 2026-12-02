@@ -301,3 +301,12 @@ def test_module_hyperparameters_forward_steps_and_optimizer() -> None:
     optimizer = module.configure_optimizers()
     assert isinstance(optimizer, Adam)
     assert optimizer.param_groups[0]["lr"] == pytest.approx(0.01)
+
+
+@pytest.mark.slow
+def test_predicting_no_pairs_gives_an_empty_array() -> None:
+    batch = _druggnn_batch()
+    predictor = DrugGNNPredictor(hyperparameters=TINY)
+    predictor.fit(batch)
+
+    assert predictor._predict(batch[np.zeros(len(batch), dtype=bool)]).shape == (0,)

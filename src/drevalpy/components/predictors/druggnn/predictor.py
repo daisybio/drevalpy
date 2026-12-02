@@ -8,14 +8,12 @@ mean squared error, stops early on the validation loss and restores the weights 
 
 from __future__ import annotations
 
-import tempfile
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
 
-from drevalpy._utils.accelerator import lightning_accelerator
 from drevalpy.components.predictors._lightning_training import LightningRun, reload_best_weights, run_lightning_fit
-from drevalpy.components.predictors._pair_loader import require_drug_pair_idx
+from drevalpy.components.predictors._pair_loader import collect_predictions, require_drug_pair_idx
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry.predictor import register
@@ -31,6 +29,7 @@ from drevalpy.types.enums import Accelerator
 if TYPE_CHECKING:
     import torch
     from torch.utils.data import DataLoader
+    from upath import UPath
 
     from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule
 
@@ -84,7 +83,7 @@ class DrugGNNPredictor(Predictor):
         self._model = self._build_model(sample_matrix, drug_graphs)
         train_loader = self._graph_loader(data, batch_size=self._hyperparameters["batch_size"], shuffle=True)
         val_loader = self._build_val_loader(data)
-        self._run_training(train_loader, val_loader)
+        self._run_training(train_loader, val_loader, data.training_context.checkpoint_dir)
 
     def _build_model(self, sample_matrix: np.ndarray, drug_graphs: np.ndarray) -> DrugGNNModule:
         """Create an untrained module sized for *sample_matrix* and *drug_graphs* from the current hyperparameters.
@@ -103,26 +102,28 @@ class DrugGNNPredictor(Predictor):
             learning_rate=self._hyperparameters["learning_rate"],
         )
 
-    def _run_training(self, train_loader: DataLoader, val_loader: DataLoader | None) -> None:
+    def _run_training(
+        self, train_loader: DataLoader, val_loader: DataLoader | None, checkpoint_dir: str | UPath
+    ) -> None:
         """Fit the model, early-stopping on the validation loss when one is available.
 
         :param train_loader: Training loader.
         :param val_loader: Validation loader, or ``None``, in which case nothing is checkpointed.
+        :param checkpoint_dir: Directory that receives the checkpoint of the best epoch.
         """
-        with tempfile.TemporaryDirectory() as directory:
-            checkpoint = run_lightning_fit(
-                self._model,
-                train_loader,
-                val_loader,
-                LightningRun(
-                    max_epochs=self._hyperparameters["epochs"],
-                    checkpoint_dir=directory,
-                    logger=False,
-                    enable_progress_bar=True,
-                    checkpoint=val_loader is not None,
-                ),
-            )
-            reload_best_weights(self._model, checkpoint)
+        checkpoint = run_lightning_fit(
+            self._model,
+            train_loader,
+            val_loader,
+            LightningRun(
+                max_epochs=self._hyperparameters["epochs"],
+                checkpoint_dir=checkpoint_dir,
+                logger=False,
+                enable_progress_bar=True,
+                checkpoint=val_loader is not None,
+            ),
+        )
+        reload_best_weights(self._model, checkpoint)
 
     @staticmethod
     def _graph_loader(data: PredictorInput, *, batch_size: int, shuffle: bool = False) -> DataLoader:
@@ -179,23 +180,5 @@ class DrugGNNPredictor(Predictor):
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
         """
-        import pytorch_lightning as pl
-        import torch
-
-        if len(data) == 0:
-            return np.array([])
-
         predict_loader = self._graph_loader(data, batch_size=self._hyperparameters["batch_size"])
-
-        trainer = pl.Trainer(
-            accelerator=lightning_accelerator(), devices="auto", enable_progress_bar=False, logger=False
-        )
-        predictions_list = trainer.predict(self._model, dataloaders=predict_loader)
-
-        if not predictions_list:
-            return np.array([])
-
-        predictions_flat = [
-            item for sublist in predictions_list for item in (sublist if isinstance(sublist, list) else [sublist])
-        ]
-        return torch.cat(predictions_flat).cpu().numpy()
+        return collect_predictions(self._model, predict_loader, self._model)
