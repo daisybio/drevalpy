@@ -228,14 +228,14 @@ def test_predictor_scores_one_response_per_pair_and_trains_the_attention_stage()
 
 
 def _layer(*, hid_dim: int = 8, n_heads: int = 2, dropout: float = 0.0) -> MultiHeadAttentionLayer:
-    layer = MultiHeadAttentionLayer(hid_dim=hid_dim, n_heads=n_heads, dropout=dropout, device="cpu")
+    layer = MultiHeadAttentionLayer(hid_dim=hid_dim, n_heads=n_heads, dropout=dropout)
     layer.eval()
     return layer
 
 
 def test_layer_rejects_indivisible_heads_and_splits_the_hidden_dim() -> None:
     with pytest.raises(ValueError, match="divisible by the number of heads"):
-        MultiHeadAttentionLayer(hid_dim=10, n_heads=4, dropout=0.0, device="cpu")
+        MultiHeadAttentionLayer(hid_dim=10, n_heads=4, dropout=0.0)
     layer = _layer(hid_dim=16, n_heads=4)
     assert layer.head_dim == 4
     assert layer.scale.item() == pytest.approx(2.0)
@@ -268,7 +268,7 @@ def test_attention_mask_removes_masked_keys_from_the_weights() -> None:
 
 
 def test_attention_scale_moves_with_the_module_and_is_not_in_the_state_dict() -> None:
-    layer = MultiHeadAttentionLayer(hid_dim=8, n_heads=2, dropout=0.0, device="cpu")
+    layer = MultiHeadAttentionLayer(hid_dim=8, n_heads=2, dropout=0.0)
 
     assert "scale" in dict(layer.named_buffers())
     assert "scale" not in layer.state_dict()
