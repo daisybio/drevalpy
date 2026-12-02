@@ -113,14 +113,9 @@ class SRMFPredictor(Predictor):
         :param drug_features: Binary fingerprint matrix, one row per drug.
         :returns: Symmetric similarity matrix with ones on the diagonal.
         """
-        from scipy.spatial.distance import jaccard
+        from scipy.spatial.distance import pdist, squareform
 
-        n_drugs = len(drug_features)
-        similarity = np.eye(n_drugs, dtype=np.float64)
-        for i in range(n_drugs):
-            for j in range(i + 1, n_drugs):
-                similarity[i, j] = similarity[j, i] = 1.0 - jaccard(drug_features[i], drug_features[j])
-        return similarity
+        return 1.0 - squareform(pdist(drug_features, "jaccard"))
 
     @staticmethod
     def _response_matrix(
