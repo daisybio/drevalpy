@@ -78,6 +78,7 @@ class XGBoostPredictor(SklearnTabularPredictor):
             "reg_alpha": {"type": "float", "low": 0.0, "high": 10.0, "default": 0.0},
             "reg_lambda": {"type": "float", "low": 0.0, "high": 10.0, "default": 0.1},
             "random_state": {"type": "fixed", "default": 42},
+            "n_jobs": {"type": "fixed", "default": -1},
         }
 
     def _make_estimator(self) -> Any:
@@ -87,4 +88,4 @@ class XGBoostPredictor(SklearnTabularPredictor):
         """
         from xgboost import XGBRegressor
 
-        return XGBRegressor(**self._estimator_params(), n_jobs=-1)
+        return XGBRegressor(**self._estimator_params())
