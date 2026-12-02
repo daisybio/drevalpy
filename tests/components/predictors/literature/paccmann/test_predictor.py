@@ -190,6 +190,7 @@ def test_inputs_missing_vocabulary_metadata_or_drug_features_are_rejected(tmp_pa
 
 
 SMALL = {
+    **PaccMannPredictor.default_hyperparameters(),
     "smiles_vocabulary_size": 12,
     "smiles_embedding_size": 4,
     "smiles_padding_length": 16,
