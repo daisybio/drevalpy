@@ -61,6 +61,8 @@ class LeakageGroups:
 
     #: The groups in the plural, for messages (``"tissues"``).
     unit: str
+    #: One group in the singular, capitalized, for titles (``"Tissue"``).
+    entity: str
     #: Group ID of every pair, shape (n_samples, n_drugs).
     groups: Callable[[Dataset], np.ndarray]
     #: Names of the groups of the pairs at the given (rows, columns), for messages.
@@ -164,12 +166,20 @@ def _sample_drug_labels(dataset: Dataset, rows: np.ndarray, columns: np.ndarray)
 
 
 MODES: dict[Validation, LeakageGroups] = {
-    Validation.LSO: LeakageGroups("samples", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO),
-    Validation.LDO: LeakageGroups("drugs", _drug_groups, _drug_labels, cut=Validation.LDO),
-    Validation.LTO: LeakageGroups("tissues", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO),
+    Validation.LSO: LeakageGroups(
+        "samples", "Sample", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO
+    ),
+    Validation.LDO: LeakageGroups("drugs", "Drug", _drug_groups, _drug_labels, cut=Validation.LDO),
+    Validation.LTO: LeakageGroups(
+        "tissues", "Tissue", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO
+    ),
     # A study holds many samples and drugs, so validation and early stopping are cut by
     # (source sample, drug): a sample measured in two training studies stays on one side.
-    Validation.LStO: LeakageGroups("studies", _by_sorted_label(_studies), _row_labels(_studies), cut=Validation.LPO),
-    Validation.LPO: LeakageGroups("(sample, drug) pairs", _sample_drug_groups, _sample_drug_labels, cut=Validation.LPO),
+    Validation.LStO: LeakageGroups(
+        "studies", "Study", _by_sorted_label(_studies), _row_labels(_studies), cut=Validation.LPO
+    ),
+    Validation.LPO: LeakageGroups(
+        "(sample, drug) pairs", "Pair", _sample_drug_groups, _sample_drug_labels, cut=Validation.LPO
+    ),
 }
 """The leakage groups of every split mode."""
