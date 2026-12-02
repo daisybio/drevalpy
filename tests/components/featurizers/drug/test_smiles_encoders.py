@@ -24,7 +24,7 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
     SmilesTokensFeaturizer,
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
@@ -257,7 +257,7 @@ def test_the_smiles_encoders_read_no_view_because_they_compute_from_the_smiles()
 )
 def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_error) -> None:
     source = MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG)
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         featurizer_cls().transform(source, np.array(["d1"]))
     with pytest.raises(ValueError, match=fit_error):
         featurizer_cls().fit(source, FitEntities(np.array(["d1"])))

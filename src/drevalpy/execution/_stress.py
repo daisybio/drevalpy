@@ -29,7 +29,7 @@ def stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
     expected = {
         "model_name": model.name,
         "fold_index": fold.fold_index,
-        "fold_id": fold.fold_id,
+        "fold_id": fold.digest,
         "split_mode": fold.split_mode,
         "randomization": None,
         "robustness_repeat": None,

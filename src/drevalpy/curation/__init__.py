@@ -22,10 +22,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from drevalpy.curation._anndata import build_anndata
-from drevalpy.curation._fit import Chunk, FitOptions, FitSpeed, Source, Status, fit_chunk
+from drevalpy.curation._fit import Chunk, FitOptions, FitSpeed, fit_chunk
 from drevalpy.curation._plan import Plan, collect, plan
-from drevalpy.curation._replicate_fits import METRICS
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 
 if TYPE_CHECKING:
@@ -38,11 +36,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Chunk",
     "FitSpeed",
-    "METRICS",
     "Plan",
-    "Source",
-    "Status",
-    "build_anndata",
     "collect",
     "curate",
     "fit_chunk",

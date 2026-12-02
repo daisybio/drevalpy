@@ -1,4 +1,8 @@
-"""Built-in cross-validation splitters: LDO, LSO, LPO, LStO, and LTO."""
+"""Built-in cross-validation splitters: LDO, LSO, LPO, LStO, and LTO.
+
+LDO, LSO, LPO and LTO are one splitter each over :func:`~drevalpy.data.splitters._folds.grouped_folds`, made from the
+same function by :func:`_grouped_splitter`; ``LStO`` builds its folds from the studies and has its own function.
+"""
 
 from __future__ import annotations
 
@@ -8,59 +12,36 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from drevalpy.data.splitters._folds import group_out_folds, grouped_folds
-from drevalpy.registry.splitter import register
+from drevalpy.registry.splitter import Splitter, Validation, register
 from drevalpy.types import Dataset, Fold
 
 if TYPE_CHECKING:
     from drevalpy.data.quality import CurveQuality
 
 
-@register("LDO", description="Leave-Drug-Out: test folds contain unseen drugs", validation="LDO")
-def leave_drug_out(
-    dataset: Dataset,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
-    random_state: int = 42,
-    *,
-    quality: CurveQuality,
-) -> list[Fold]:
-    """Generate LDO folds where each drug appears in exactly one test set."""
-    return grouped_folds(
-        dataset, quality, mode="LDO", n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state
-    )
+def _grouped_splitter(mode: Validation) -> Splitter:
+    """Return the splitter of *mode* that assigns whole leakage groups to the test sets.
+
+    :param mode: The split mode, which names the leakage group of a pair.
+    :returns: A splitter whose folds each test on a distinct part of the groups.
+    """
+
+    def splitter(
+        dataset: Dataset,
+        n_splits: int = 5,
+        validation_ratio: float = 0.1,
+        random_state: int = 42,
+        *,
+        quality: CurveQuality,
+    ) -> list[Fold]:
+        """Generate the folds where each leakage group of the mode appears in exactly one test set."""
+        return grouped_folds(
+            dataset, quality, mode=mode, n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state
+        )
+
+    return splitter
 
 
-@register("LSO", description="Leave-Sample-Out: test folds contain unseen samples", validation="LSO")
-def leave_sample_out(
-    dataset: Dataset,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
-    random_state: int = 42,
-    *,
-    quality: CurveQuality,
-) -> list[Fold]:
-    """Generate LSO folds where each source sample appears in exactly one test set."""
-    return grouped_folds(
-        dataset, quality, mode="LSO", n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state
-    )
-
-
-@register("LPO", description="Leave-Pair-Out: groups by (sample, drug) pairs", validation="LPO")
-def leave_pair_out(
-    dataset: Dataset,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
-    random_state: int = 42,
-    *,
-    quality: CurveQuality,
-) -> list[Fold]:
-    """Generate LPO folds where each (source sample, drug) pair appears in exactly one test set."""
-    return grouped_folds(
-        dataset, quality, mode="LPO", n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state
-    )
-
-
-@register("LStO", description="Leave-Study-Out: test folds contain one unseen study", validation="LStO")
 def leave_study_out(
     dataset: Dataset,
     n_splits: int = 5,
@@ -92,16 +73,16 @@ def leave_study_out(
     return [replace(fold, test_study=str(study)) for fold, study in zip(folds, unique_studies, strict=True)]
 
 
-@register("LTO", description="Leave-Tissue-Out: test folds contain unseen tissue types", validation="LTO")
-def leave_tissue_out(
-    dataset: Dataset,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
-    random_state: int = 42,
-    *,
-    quality: CurveQuality,
-) -> list[Fold]:
-    """Generate LTO folds where each tissue appears in exactly one test set."""
-    return grouped_folds(
-        dataset, quality, mode="LTO", n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state
+#: The split modes in registration order, which is the order they are listed in, and what each is for.
+_DESCRIPTIONS = {
+    Validation.LDO: "Leave-Drug-Out: test folds contain unseen drugs",
+    Validation.LSO: "Leave-Sample-Out: test folds contain unseen samples",
+    Validation.LPO: "Leave-Pair-Out: groups by (sample, drug) pairs",
+    Validation.LStO: "Leave-Study-Out: test folds contain one unseen study",
+    Validation.LTO: "Leave-Tissue-Out: test folds contain unseen tissue types",
+}
+
+for _mode, _description in _DESCRIPTIONS.items():
+    register(_mode.value, description=_description, validation=_mode)(
+        leave_study_out if _mode is Validation.LStO else _grouped_splitter(_mode)
     )

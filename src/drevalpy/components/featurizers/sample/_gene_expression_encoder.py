@@ -27,19 +27,15 @@ class GeneExpressionEncoder(nn.Module):
     DIPK model https://github.com/user15632/DIPK.
     """
 
-    def __init__(
-        self, input_dim: int, latent_dim: int = 512, h_dims: list[int] | None = None, drop_out_rate: float = 0.3
-    ) -> None:
+    def __init__(self, input_dim: int, latent_dim: int, h_dims: list[int], drop_out_rate: float = 0.3) -> None:
         """Initialize the gene expression encoder.
 
         :param input_dim: Number of input genes.
         :param latent_dim: Size of the latent embedding returned by the bottleneck.
-        :param h_dims: Widths of the hidden layers between input and bottleneck; defaults to [2048, 1024].
+        :param h_dims: Widths of the hidden layers between input and bottleneck.
         :param drop_out_rate: Dropout probability after each hidden layer.
         """
         super().__init__()
-        if h_dims is None:
-            h_dims = [2048, 1024]
         hidden_dims = deepcopy(h_dims)
         hidden_dims.insert(0, input_dim)
         modules = []
@@ -70,20 +66,15 @@ class GeneExpressionEncoder(nn.Module):
 class GeneExpressionDecoder(nn.Module):
     """Gene expression decoder."""
 
-    def __init__(
-        self, input_dim: int, latent_dim: int = 512, h_dims: list[int] | None = None, drop_out_rate: float = 0.3
-    ) -> None:
+    def __init__(self, input_dim: int, latent_dim: int, h_dims: list[int], drop_out_rate: float = 0.3) -> None:
         """Initialize the gene expression decoder.
 
         :param input_dim: Number of genes to reconstruct.
         :param latent_dim: Size of the latent embedding that is decoded.
-        :param h_dims: Widths of the hidden layers of the matching encoder; the decoder mirrors them. Defaults to
-            [2048, 1024].
+        :param h_dims: Widths of the hidden layers of the matching encoder; the decoder mirrors them.
         :param drop_out_rate: Dropout probability after each hidden layer.
         """
         super().__init__()
-        if h_dims is None:
-            h_dims = [2048, 1024]
         hidden_dims = deepcopy(h_dims)
         hidden_dims.insert(0, input_dim)
         self.decoder_input = nn.Linear(latent_dim, hidden_dims[-1])
@@ -155,7 +146,7 @@ def train_gene_expression_autoencoder(
     batch_size: int = 1024,
     patience: int = 3,
     latent_dim: int = 512,
-    h_dims: list[int] | None = None,
+    h_dims: list[int],
 ) -> GeneExpressionEncoder:
     """Train the autoencoder model for gene expression data with early stopping.
 
@@ -175,8 +166,7 @@ def train_gene_expression_autoencoder(
     :param batch_size: Mini-batch size for training and for the chunked validation pass.
     :param patience: Number of epochs without improvement after which training stops.
     :param latent_dim: Size of the latent embedding the encoder returns.
-    :param h_dims: Widths of the hidden layers between input and bottleneck, mirrored by the decoder; defaults to
-        [2048, 1024].
+    :param h_dims: Widths of the hidden layers between input and bottleneck, mirrored by the decoder.
     :returns: The trained encoder in eval mode.
     """
     device = select_device()
@@ -256,28 +246,13 @@ def train_gene_expression_autoencoder(
 def encode_gene_expression(gene_expression_input: np.ndarray, encoder: GeneExpressionEncoder) -> np.ndarray:
     """Encode gene expression data.
 
-    :param gene_expression_input: Gene expression of shape [n_samples, n_genes], or a single vector of shape [n_genes].
+    :param gene_expression_input: Gene expression of shape [n_samples, n_genes].
     :param encoder: Trained encoder.
-    :returns: Latent embeddings with the leading dimension of the input.
+    :returns: Latent embeddings, one row per sample.
     """
     encoder.eval()
     device = select_device()
     encoder.to(device)
-
-    # Check the original input shape, because we have to unsqueeze the input if it is a single vector
-    original_shape = gene_expression_input.shape
-
     gene_expression_tensor = torch.tensor(gene_expression_input, dtype=torch.float32).to(device)
-
-    # Add batch dimension if input is a single vector
-    if gene_expression_tensor.ndim == 1:
-        gene_expression_tensor = gene_expression_tensor.unsqueeze(0)
-
     with torch.no_grad():
-        encoded_data = encoder(gene_expression_tensor).cpu().numpy()
-
-    # Match the output shape to the input shape
-    if len(original_shape) == 1:
-        encoded_data = encoded_data.squeeze(0)
-
-    return encoded_data
+        return encoder(gene_expression_tensor).cpu().numpy()

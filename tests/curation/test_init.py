@@ -8,15 +8,12 @@ import pandas as pd
 import pytest
 
 import drevalpy.curation as curation
-from drevalpy.curation import (
-    Source,
-    Status,
-    build_anndata,
-    curate,
-)
+from drevalpy.curation import curate
+from drevalpy.curation._anndata import build_anndata
+from drevalpy.curation._fit import Source, Status
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
-from tests.curation.conftest import build_dose_response_df, build_replicated_wells, fit_table
+from tests.curation._helpers import build_dose_response_df, build_replicated_wells, fit_table
 
 
 class TestCurationSurface(DeclaredSurface):
@@ -24,17 +21,13 @@ class TestCurationSurface(DeclaredSurface):
     origins = {
         "Chunk": "drevalpy.curation._fit",
         "FitSpeed": "drevalpy.curation._fit",
-        "METRICS": "drevalpy.curation._replicate_fits",
         "Plan": "drevalpy.curation._plan",
-        "Source": "drevalpy.curation._fit",
-        "Status": "drevalpy.curation._fit",
-        "build_anndata": "drevalpy.curation._anndata",
         "collect": "drevalpy.curation._plan",
         "fit_chunk": "drevalpy.curation._fit",
         "plan": "drevalpy.curation._plan",
     }
     unpinned_names = ("curate",)
-    callable_names = ("build_anndata", "collect", "curate", "fit_chunk", "plan")
+    callable_names = ("collect", "curate", "fit_chunk", "plan")
 
 
 class TestFitOptionValidation:

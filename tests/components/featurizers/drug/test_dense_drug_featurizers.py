@@ -17,8 +17,8 @@ from drevalpy.components.featurizers.drug import chemberta, smilesvec
 from drevalpy.components.featurizers.drug.chemberta import ChemBertaFeaturizer, load_chemberta
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturizer
-from drevalpy.components.featurizers.drug.view import ViewDrugFeaturizer
 from drevalpy.components.featurizers.featurizer import FitEntities
+from drevalpy.components.featurizers.shared.view import ViewDrugFeaturizer
 from drevalpy.data import artifacts
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -224,16 +224,20 @@ def _smiles_lengths(source: FeatureSource, ids: np.ndarray) -> list[int]:
     return [len(smi) for smi in smiles]
 
 
+def test_chemberta_rejects_an_unknown_pooling() -> None:
+    with pytest.raises(ValueError, match="'not-a-strategy' is not a valid Pooling"):
+        ChemBertaFeaturizer(pooling="not-a-strategy")
+
+
 @pytest.mark.parametrize(
     ("pooling", "expected"),
     [
         ("mean", lambda n: [(n + 1) / 2, 1.0]),
         ("cls", lambda n: [1.0, 1.0]),
         ("max", lambda n: [float(n), 1.0]),
-        ("not-a-strategy", lambda n: [(n + 1) / 2, 1.0]),
     ],
 )
-def test_chemberta_embeds_each_drug_with_the_configured_pooling_and_falls_back_to_mean(
+def test_chemberta_embeds_each_drug_with_the_configured_pooling(
     tiny_chemberta, smiles_only: MockFeatureSource, pooling, expected
 ) -> None:
     ids = smiles_only.identifiers[:2]

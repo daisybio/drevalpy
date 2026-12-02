@@ -30,8 +30,9 @@ def split(
     :param quality: Curve-quality rule handed to the splitter as ``quality=``. The built-in splitters leave out the
         pairs that fail it. The rule is recorded in each fold's ``quality`` as the one requested; a
         custom splitter may deliberately ignore it.
-    :returns: List of Fold, one per fold.
-    :raises ValueError: If two folds produce the same fold ID.
+    :returns: List of Fold, one per fold, each recording the split mode, its position, the split arguments, the
+        quality rule and the measure.
+    :raises ValueError: If two folds have the same digest.
     """
     from drevalpy.registry.splitter import splitter_registry
 
@@ -39,11 +40,20 @@ def split(
     splitter = splitter_registry.get(mode)
     folds = splitter(dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality)
 
-    fold_ids = [fold.digest for fold in folds]
-    if len(set(fold_ids)) != len(fold_ids):
-        raise ValueError(f"Duplicate fold_ids generated: {fold_ids}")
+    digests = [fold.digest for fold in folds]
+    if len(set(digests)) != len(digests):
+        raise ValueError(f"Duplicate fold digests generated: {digests}")
 
     return [
-        replace(fold, fold_id=fold_id, quality=quality.to_metadata(), measure=dataset.measure)
-        for fold, fold_id in zip(folds, fold_ids, strict=True)
+        replace(
+            fold,
+            split_mode=mode,
+            fold_index=index,
+            n_splits=len(folds),
+            validation_ratio=validation_ratio,
+            random_state=seed,
+            quality=quality.to_metadata(),
+            measure=dataset.measure,
+        )
+        for index, fold in enumerate(folds)
     ]

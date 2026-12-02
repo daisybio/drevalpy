@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import copy
 import json
-import logging
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, find_view
 from drevalpy.types.enums import RandomizationType
 
@@ -32,8 +32,6 @@ from ._anndata import precomputed_views, to_dense
 
 if TYPE_CHECKING:
     import mudata as md
-
-logger = logging.getLogger(__name__)
 
 
 def _randomize_matrix(data: np.ndarray, rng: np.random.Generator, randomization_type: RandomizationType) -> np.ndarray:
@@ -88,24 +86,27 @@ def _randomize_graph(graph: dict[str, np.ndarray], rng: np.random.Generator) -> 
 
 
 def _randomize_uns_view(
-    data: Any,
-    view: str,
-    new_uns: dict[str, Any],
-    rng: np.random.Generator,
-    randomization_type: RandomizationType,
-) -> None:
-    """Randomize a view stored in uns (dict of dicts or plain dict)."""
+    data: Any, view: str, rng: np.random.Generator, randomization_type: RandomizationType
+) -> dict[str, Any]:
+    """Randomize a view stored in uns (dict of dicts or plain dict).
+
+    :param data: The stored payload.
+    :param view: Its ``uns`` key, for the message.
+    :param rng: Source of randomness.
+    :param randomization_type: How to replace the values.
+    :returns: The randomized payload; *data* is not changed.
+    :raises InvalidInputError: If *data* is not a dict, such as the BPE merges, a string.
+    """
     if not isinstance(data, dict):
-        logger.warning("Cannot randomize uns key '%s' (not a dict). Skipping.", view)
-        return
+        raise InvalidInputError(
+            f"Cannot randomize uns key '{view}': its payload is a {type(data).__name__}, not a dict"
+        )
 
     is_graph_collection = any(isinstance(val, dict) and "edge_index" in val for val in data.values())
     if randomization_type == RandomizationType.INVARIANT and is_graph_collection:
-        new_uns[view] = {key: _randomize_graph(val, rng) if isinstance(val, dict) else val for key, val in data.items()}
-    else:
-        keys = list(data.keys())
-        shuffled_keys = rng.permutation(keys).tolist()
-        new_uns[view] = dict(zip(shuffled_keys, data.values(), strict=True))
+        return {key: _randomize_graph(val, rng) if isinstance(val, dict) else val for key, val in data.items()}
+    shuffled_keys = rng.permutation(list(data.keys())).tolist()
+    return dict(zip(shuffled_keys, data.values(), strict=True))
 
 
 def _randomize_single_view(
@@ -133,7 +134,7 @@ def _randomize_single_view(
     stored = find_view(view, new_uns)
     if stored is None:
         raise KeyError(f"View '{view}' not found in any storage location of the dataset.")
-    _randomize_uns_view(new_uns[stored], stored, new_uns, rng, randomization_type)
+    new_uns[stored] = _randomize_uns_view(new_uns[stored], stored, rng, randomization_type)
 
 
 def _forget_recorded_settings(mdata: md.MuData, views: list[str]) -> None:

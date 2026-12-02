@@ -67,7 +67,7 @@ class RunIdentity:
             dataset.name,
             fold.split_mode,
             fold.fold_index,
-            fold.fold_id,
+            fold.digest,
             dataset.randomization,
             fold.robustness_repeat,
             dataset.measure,

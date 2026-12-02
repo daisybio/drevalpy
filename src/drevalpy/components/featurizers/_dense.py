@@ -16,8 +16,9 @@ own; otherwise it computes, so a tuned setting never reads a view computed with 
 
 from __future__ import annotations
 
+import logging
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -28,6 +29,8 @@ from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import FeatureSource
 
 _SHOWN_NAMES = 5
+
+logger = logging.getLogger(__name__)
 
 
 class FeatureMismatchError(ValueError):
@@ -68,6 +71,70 @@ def view_matrix(
         )
         raise FeatureMismatchError(msg)
     return matrix[:, [position[name] for name in fitted_names]]
+
+
+def required_smiles(source: FeatureSource, ids: np.ndarray, purpose: str) -> np.ndarray:
+    """Return the SMILES of *ids*, for a featurizer that cannot work without them.
+
+    :param source: Drug feature source.
+    :param ids: Drug IDs, in output order.
+    :param purpose: What the SMILES are for, completing "Cannot ...: no SMILES available.".
+    :returns: One SMILES value per ID; a drug without one has a missing value.
+    :raises ValueError: If the source holds no SMILES at all.
+    """
+    smiles = source.smiles(ids)
+    if smiles is None:
+        msg = f"Cannot {purpose}: no SMILES available."
+        raise ValueError(msg)
+    return smiles
+
+
+def stored_or_computed(
+    stored: Sequence[Any | None],
+    ids: np.ndarray,
+    source: FeatureSource,
+    compute: Callable[[str], Any | None],
+    view: str,
+) -> list[Any]:
+    """Return the stored payload of every drug, computing the ones that have none from their SMILES.
+
+    :param stored: The stored payload of each ID, ``None`` where the drug has none.
+    :param ids: Drug IDs, in output order.
+    :param source: Drug feature source; its SMILES are read once, when a payload is missing.
+    :param compute: Payload of one SMILES string, or ``None`` when it cannot be computed.
+    :param view: View holding the payloads, for the log and error messages.
+    :returns: One payload per ID.
+    :raises KeyError: If a drug has no stored payload and none can be computed from its SMILES.
+    """
+    smiles: np.ndarray | None = None
+    loaded = False
+    payloads: list[Any] = []
+    for row, (drug_id, payload) in enumerate(zip(ids, stored, strict=True)):
+        if payload is None:
+            if not loaded:
+                logger.info("Computing %s on the fly from SMILES.", view)
+                smiles = source.smiles(ids)
+                loaded = True
+            smi = None if smiles is None else smiles[row]
+            payload = compute(smi) if smi and isinstance(smi, str) else None
+        if payload is None:
+            msg = f"View {view!r} missing for drug {str(drug_id)!r} and computing it from the SMILES failed"
+            raise KeyError(msg)
+        payloads.append(payload)
+    return payloads
+
+
+def top_variance_mask(matrix: np.ndarray, k: int) -> np.ndarray:
+    """Mark the *k* columns of *matrix* with the highest variance.
+
+    :param matrix: Matrix with one row per entity.
+    :param k: Number of columns to keep; at most the number of columns.
+    :returns: Boolean mask over the columns, ``True`` for the kept ones.
+    """
+    variances = np.var(matrix, axis=0)
+    mask = np.zeros(len(variances), dtype=bool)
+    mask[np.argsort(variances)[::-1][: min(k, len(variances))]] = True
+    return mask
 
 
 def dense_result(

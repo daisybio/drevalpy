@@ -13,11 +13,8 @@ from drevalpy.components.featurizers.sample._gene_expression_encoder import (
     encode_gene_expression,
 )
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
-from drevalpy.components.featurizers.sample.dipk_gene_expression import (
-    DIPKGeneExpressionFeaturizer,
-    dipk_preprocess,
-)
-from drevalpy.errors import InvalidInputError
+from drevalpy.components.featurizers.sample.dipk_gene_expression import DIPKGeneExpressionFeaturizer
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
@@ -66,7 +63,7 @@ def recording_trainer(monkeypatch: pytest.MonkeyPatch) -> dict:
     def _train(train, validation, epochs, **kwargs):
         seen.update(train=train, validation=validation, epochs=epochs, **kwargs)
         seen["calls"] += 1
-        return GeneExpressionEncoder(train.shape[1])
+        return GeneExpressionEncoder(train.shape[1], 512, [16])
 
     monkeypatch.setattr(f"{_ENCODER_MODULE}.train_gene_expression_autoencoder", _train)
     return seen
@@ -172,21 +169,20 @@ def test_dipk_reads_the_expression_unit_from_a_real_dataset(recording_trainer) -
 
 
 @pytest.mark.parametrize(("unit", "log_applied"), [("tpm", True), (None, False)])
-def test_dipk_preprocess_logs_linear_units_and_zscores_each_row(unit, log_applied) -> None:
+def test_dipk_preprocessing_logs_linear_units_and_zscores_each_row(unit, log_applied) -> None:
     source = _source(unit=unit)
     raw = source.view("gene_expression", np.array(["cl0", "cl1", "cl2"]))
 
-    actual = dipk_preprocess(source, raw)
+    actual = DIPKGeneExpressionFeaturizer()._preprocess(source, raw)
 
     np.testing.assert_allclose(actual, _zscore(np.log2(raw + 1) if log_applied else raw))
-    np.testing.assert_allclose(dipk_preprocess(source, raw, view="absent"), _zscore(raw))
 
 
 def test_dipk_preprocess_promotes_integer_counts_to_float() -> None:
     source = _source(unit=None)
     counts = np.array([[1, 2, 4, 8], [3, 3, 5, 9]])
 
-    actual = dipk_preprocess(source, counts)
+    actual = DIPKGeneExpressionFeaturizer()._preprocess(source, counts)
 
     assert actual.dtype == np.float64
     np.testing.assert_allclose(actual, _zscore(counts.astype(np.float64)))
@@ -226,7 +222,7 @@ def test_dipk_transform_encodes_the_preprocessed_matrix_and_survives_pickling(re
 
 @pytest.mark.parametrize("make", [lambda: _ae(), DIPKGeneExpressionFeaturizer], ids=["ae", "dipk"])
 def test_unfitted_transform_and_missing_holdout_raise(make) -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         make().transform(_source(), np.array(["cl0"]))
     with pytest.raises(InvalidInputError, match="requires a usable early-stopping holdout"):
         make().fit(_source(), FitEntities(np.array(["cl0"])))

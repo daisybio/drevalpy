@@ -8,6 +8,7 @@ import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -146,12 +147,12 @@ class NormalizedProteomicsSampleFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One block of the retained proteins, named after the view.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         protein_indices = self._protein_indices
         if protein_indices is None:
             msg = "NormalizedProteomicsSampleFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         raw = log10_and_set_na(view_matrix(source, self._view, ids, self._names))
         rows = [
             _median_center_and_impute(

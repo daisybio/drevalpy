@@ -8,17 +8,19 @@ from typing import Any
 import numpy as np
 import pytest
 
+from drevalpy.components.featurizers._dense import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import pathways
-from drevalpy.components.featurizers.sample._sparsego_metadata import read_sparsego_ontology_metadata
 from drevalpy.components.featurizers.sample.bionic import (
     BionicSampleFeaturizer,
     _aggregate_ppi_for_sample,
 )
 from drevalpy.components.featurizers.sample.pathways import PathwaysSampleFeaturizer
 from drevalpy.components.featurizers.sample.sparsego_ontology import SparseGOOntologyFeaturizer
+from drevalpy.errors import NotFittedError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.data.views import SPARSEGO_KEY
 from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
@@ -34,7 +36,7 @@ _PPI_LOOKUP = {
 
 def test_hyperparameter_space_and_default_gene_add_num() -> None:
     assert set(BionicSampleFeaturizer.get_hyperparameter_space()) == {"gene_add_num", "aggregation"}
-    assert BionicSampleFeaturizer()._gene_add_num == 256
+    assert BionicSampleFeaturizer().settings["gene_add_num"] == 256
 
 
 def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, embed_dim=2, aggregation="mean"):
@@ -49,9 +51,14 @@ def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, emb
     )
 
 
+def test_an_unknown_aggregation_is_rejected() -> None:
+    with pytest.raises(ValueError, match="'unrecognised' is not a valid Aggregation"):
+        BionicSampleFeaturizer(aggregation="unrecognised")
+
+
 @pytest.mark.parametrize(
     ("aggregation", "expected"),
-    [("mean", [2.0, 3.0]), ("max", [3.0, 5.0]), ("sum", [4.0, 6.0]), ("unrecognised", [2.0, 3.0])],
+    [("mean", [2.0, 3.0]), ("max", [3.0, 5.0]), ("sum", [4.0, 6.0])],
 )
 def test_aggregate_selects_the_top_expressed_eligible_genes(aggregation: str, expected: list[float]) -> None:
     vector = _aggregate(_EXPR_ROW, _GENE_NAMES, {"g_high", "g_mid"}, aggregation=aggregation)
@@ -172,7 +179,7 @@ def test_load_ppi_data_returns_features_gene_names_and_selection() -> None:
 
 
 def test_unfitted_pathways_featurizer() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         PathwaysSampleFeaturizer().transform(MockFeatureSource(features={}), np.array(["cl1"]))
 
 
@@ -375,12 +382,7 @@ def _source() -> MockFeatureSource:
 
 def _with_ontology() -> MockFeatureSource:
     features = _source()
-    features._meta_info["sparsego_ontology"] = {
-        "layer_connections": [np.array([["term", "a"]])],
-        "gene2id_mapping_ont": {"a": 0, "b": 1},
-        "ontology_gene_order": ("a", "b"),
-        "gene_dim_input": 2,
-    }
+    features._meta_info[SPARSEGO_KEY] = _metadata()
     return features
 
 
@@ -392,7 +394,7 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
     featurizer = SparseGOOntologyFeaturizer().fit(features, FitEntities(_CL1))
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
-    assert block.annotations["gene_dim_input"] == 2
+    assert block.annotations["ontology_gene_order"] == ("a", "b")
     np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _CL1).matrix, block.values)
 
 
@@ -407,11 +409,11 @@ def test_sparsego_mutations_input_type_reads_the_mutations_view() -> None:
 
 
 def test_sparsego_rejects_unknown_input_type_and_unfitted_use() -> None:
-    with pytest.raises(ValueError, match="input_type must be"):
+    with pytest.raises(ValueError, match="not a valid InputType"):
         SparseGOOntologyFeaturizer(input_type="methylation")
     with pytest.raises(ValueError, match="ontology metadata is missing"):
         SparseGOOntologyFeaturizer().fit(_source(), FitEntities(_CL1))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         SparseGOOntologyFeaturizer().transform(_source(), _CL1)
 
 
@@ -451,7 +453,7 @@ def test_ontology_order_controls_values_and_names_and_missing_genes_fail() -> No
     assert result.blocks["gene_expression"].feature_names == ("a", "b")
 
     source._meta_info["gene_expression"] = ["a", "unrelated"]
-    with pytest.raises(ValueError, match="missing ontology genes"):
+    with pytest.raises(FeatureMismatchError, match="missing 1 of the 2 features"):
         SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1)).transform(source, _CL1)
 
 
@@ -469,39 +471,37 @@ def _metadata() -> dict[str, Any]:
         "layer_connections": [np.array([["term", "a"]])],
         "gene2id_mapping_ont": {"a": 0, "b": 1},
         "ontology_gene_order": ("a", "b"),
-        "gene_dim_input": 2,
     }
 
 
-def test_read_resolves_metadata_from_the_source() -> None:
-    source = MockFeatureSource(
-        {"cl1": {"gene_expression": np.array([1.0, 2.0])}}, meta_info={"sparsego_ontology": _metadata()}
+def test_fit_resolves_the_metadata_of_the_source() -> None:
+    features = _with_ontology()
+
+    block = (
+        SparseGOOntologyFeaturizer()
+        .fit(features, FitEntities(_CL1))
+        .transform(features, _CL1)
+        .blocks["gene_expression"]
     )
 
-    restored = read_sparsego_ontology_metadata(source)
-
-    assert restored is not None
-    assert restored["gene_dim_input"] == 2
-    assert restored["gene2id_mapping_ont"] == {"a": 0, "b": 1}
-    assert restored["ontology_gene_order"] == ("a", "b")
-    np.testing.assert_array_equal(restored["layer_connections"][0], np.array([["term", "a"]]))
+    assert block.annotations is not None
+    assert block.annotations["gene2id_mapping_ont"] == {"a": 0, "b": 1}
+    connections = block.annotations["layer_connections"]
+    assert isinstance(connections, list)
+    np.testing.assert_array_equal(connections[0], np.array([["term", "a"]]))
 
 
-def test_read_returns_none_without_usable_metadata() -> None:
-    assert read_sparsego_ontology_metadata(MockFeatureSource({"cl1": {"gene_expression": np.array([1.0])}})) is None
-    assert (
-        read_sparsego_ontology_metadata(MockFeatureSource({}, meta_info={"sparsego_ontology": {"gene_dim_input": 2}}))
-        is None
-    )
+def test_fit_needs_usable_metadata() -> None:
+    incomplete = MockFeatureSource({}, meta_info={SPARSEGO_KEY: {"unrelated": 2}})
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
-    assert read_sparsego_ontology_metadata(_sample_source(dataset)) is None
+
+    for source in (_source(), incomplete, _sample_source(dataset)):
+        with pytest.raises(ValueError, match="ontology metadata is missing"):
+            SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1))
 
 
-def test_read_resolves_metadata_stored_in_mdata_uns() -> None:
+def test_fit_reads_the_metadata_stored_in_mdata_uns() -> None:
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
-    dataset.mdata.uns["sparsego_ontology"] = _metadata()
+    dataset.mdata.uns[SPARSEGO_KEY] = _metadata()
 
-    restored = read_sparsego_ontology_metadata(_sample_source(dataset))
-
-    assert restored is not None
-    assert restored["gene_dim_input"] == 2
+    SparseGOOntologyFeaturizer().fit(_sample_source(dataset), FitEntities(_CL1))

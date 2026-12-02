@@ -10,15 +10,14 @@ dataset and decides which pairs to use, normally ``observed_mask(dataset, qualit
 deliberately ignore the rule. Registering a function without a ``quality`` parameter raises.
 
 Register custom splitters with the ``@register`` decorator; validation runs automatically
-after each split, with no way to bypass it. The registry also records the mode, the position and the split
-arguments in each returned fold, so a splitter leaves those fields of its folds unset.
+after each split, with no way to bypass it. :func:`drevalpy.data.split` records the mode, the position and the
+split arguments in each returned fold, so a splitter leaves those fields of its folds unset.
 """
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from dataclasses import replace
 from functools import wraps
 from typing import TYPE_CHECKING, Protocol
 
@@ -53,8 +52,8 @@ class Splitter(Protocol):
 splitter_registry: Registry[Splitter] = Registry("split mode")
 
 
-def _wrap_with_validation(fn: Splitter, mode: str, validation: Validation) -> Splitter:
-    """Wrap a splitter so validation runs and each fold records its split mode, position and split arguments."""
+def _wrap_with_validation(fn: Splitter, validation: Validation) -> Splitter:
+    """Wrap a splitter so validation runs on its folds."""
 
     @wraps(fn)
     def wrapper(
@@ -67,17 +66,7 @@ def _wrap_with_validation(fn: Splitter, mode: str, validation: Validation) -> Sp
     ) -> list[Fold]:
         folds = fn(dataset, n_splits, validation_ratio, random_state, quality=quality)
         validate_folds(folds, validation, dataset)
-        return [
-            replace(
-                fold,
-                split_mode=mode,
-                fold_index=i,
-                n_splits=len(folds),
-                validation_ratio=validation_ratio,
-                random_state=random_state,
-            )
-            for i, fold in enumerate(folds)
-        ]
+        return folds
 
     return wrapper  # type: ignore[return-value]
 
@@ -134,7 +123,7 @@ def register(
         _require_quality_parameter(fn, mode)
         metadata = {"description": description, "validation": constraint}
         return splitter_registry.register(
-            mode, _wrap_with_validation(fn, mode, constraint), metadata=metadata, replace=replace
+            mode, _wrap_with_validation(fn, constraint), metadata=metadata, replace=replace
         )
 
     return decorator

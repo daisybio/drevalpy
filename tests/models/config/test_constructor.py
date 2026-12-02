@@ -6,9 +6,14 @@ The built-in featurizers are used as they are: what they accept is read from the
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
+from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer
 from drevalpy.models.config import FeaturizerConfig, from_dict, from_recipe
+from drevalpy.registry.featurizer import register
+from drevalpy.types.data.feature_source import Side
 
 
 def _parse(raw: object, side: str) -> FeaturizerConfig:
@@ -73,7 +78,7 @@ def test_the_error_of_a_view_a_featurizer_cannot_read_points_to_the_view_featuri
         ("view[anything_the_dataset_has]", "drug"),
         ("pca[methylation]", "sample"),
         ("view[mutations]+pca[methylation]", "sample"),
-        ("landmarkGenesReduced[gene_expression]", "sample"),
+        ("landmarkGenes[gene_expression]", "sample"),
     ],
 )
 def test_a_view_the_featurizer_reads_is_accepted(raw: str, side: str) -> None:
@@ -138,7 +143,12 @@ def test_an_unknown_option_fails_through_the_model_mapping_too() -> None:
 
 
 def test_a_constructor_with_keyword_arguments_accepts_any_option() -> None:
-    config = _parse({"name": "landmarkGenesReduced", "options": {"anything": 1}}, "sample")
+    @register("kwargsFeaturizer", side=Side.SAMPLE, description="Takes any option.")
+    class _KwargsFeaturizer(LandmarkGenesFeaturizer):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+
+    config = _parse({"name": "kwargsFeaturizer", "options": {"anything": 1}}, "sample")
     assert config.options == {"anything": 1}
 
 

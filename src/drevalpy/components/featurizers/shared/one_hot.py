@@ -27,7 +27,7 @@ class OneHotCategoryEncoder:
     @property
     def categories(self) -> list[str]:
         """Return fitted category labels in index order."""
-        return [category for category, _ in sorted(self._category_to_index.items(), key=lambda item: item[1])]
+        return list(self._category_to_index)
 
     @property
     def output_dim(self) -> int:
@@ -42,25 +42,19 @@ class OneHotCategoryEncoder:
         unique = sorted({str(category) for category in np.asarray(categories).reshape(-1)})
         self._category_to_index = {category: index for index, category in enumerate(unique)}
 
-    def transform(self, categories: np.ndarray, *, unknown_zero: bool = True) -> np.ndarray:
-        """Encode values as one-hot rows against the fitted vocabulary.
+    def transform(self, categories: np.ndarray) -> np.ndarray:
+        """Encode values as one-hot rows against the fitted vocabulary; an unseen category is an all-zero row.
 
         :param categories: Values to encode, one per output row.
-        :param unknown_zero: Emit an all-zero row for unseen categories instead of raising.
         :returns: Float32 matrix of shape ``(len(categories), output_dim)``.
-        :raises KeyError: If a category is unseen and *unknown_zero* is false.
         """
         if self.output_dim == 0:
             return np.empty((len(categories), 0), dtype=np.float32)
         matrix = np.zeros((len(categories), self.output_dim), dtype=np.float32)
         for row, category in enumerate(np.asarray(categories).reshape(-1)):
             index = self._category_to_index.get(str(category))
-            if index is None:
-                if not unknown_zero:
-                    msg = f"Unknown category {category!r} for one-hot featurizer"
-                    raise KeyError(msg)
-                continue
-            matrix[row, index] = 1.0
+            if index is not None:
+                matrix[row, index] = 1.0
         return matrix
 
 

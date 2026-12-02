@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from drevalpy.data import synthetic
+from drevalpy.errors import InvalidInputError
 from drevalpy.execution._randomization import randomization
 from drevalpy.models import ModelSpec
 from drevalpy.types.enums import RandomizationMode, RandomizationType
@@ -27,8 +28,9 @@ class _StubConfig:
 
 
 class _StubDataset:
-    def __init__(self, missing: tuple[str, ...] = ()) -> None:
+    def __init__(self, missing: tuple[str, ...] = (), unrandomizable: tuple[str, ...] = ()) -> None:
         self.missing = missing
+        self.unrandomizable = unrandomizable
         self.calls: list[tuple[list[str], Randomization]] = []
         self.tag = "dataset"
         self.randomization: Randomization | None = None
@@ -39,6 +41,8 @@ class _StubDataset:
         for view in views:
             if view in self.missing:
                 raise KeyError(f"View '{view}' not found in any storage location of the dataset.")
+            if view in self.unrandomizable:
+                raise InvalidInputError(f"Cannot randomize uns key '{view}': its payload is a str, not a dict")
         child = _StubDataset()
         child.tag = f"dataset({','.join(views)})"
         child.randomization = randomization
@@ -137,6 +141,15 @@ def test_missing_view_and_empty_complement_are_skipped_with_warnings(caplog: pyt
         results = randomization(_stub_model(samples=["expr"], drugs=["fp", "smiles"]), _StubDataset(), ["SVCC", "SVCD"])
     assert [result.randomization.key for result in results] == [("SVCD", "fp"), ("SVCD", "smiles")]
     assert "Skipping the SVCC randomization test of 'expr': no other view to randomize" in caplog.text
+
+
+def test_a_view_that_cannot_be_randomized_skips_its_test_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    dataset = _StubDataset(unrandomizable=("fp",))
+    with caplog.at_level("WARNING", logger="drevalpy.execution._randomization"):
+        results = randomization(_stub_model(samples=["expr"], drugs=["fp"]), dataset, ["SVRC", "SVRD"])
+
+    assert [result.randomization.key for result in results] == [("SVRC", "expr")]
+    assert "Skipping the SVRD randomization test of 'fp': Cannot randomize uns key 'fp'" in caplog.text
 
 
 def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pytest.LogCaptureFixture) -> None:

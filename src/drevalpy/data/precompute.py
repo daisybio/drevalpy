@@ -47,18 +47,15 @@ def _store_view(
         import mudata as md
         import pandas as pd
 
+        columns = [str(column) for column in range(matrix.shape[1])]
         mdata.mod[view] = ad.AnnData(
-            matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=_column_names(matrix))
+            matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=columns)
         )
         with md.set_options(pull_on_update=False):
             mdata.update()
     record = precomputed_views(mdata)
     record.setdefault(side, {})[view] = settings
     mdata.uns[PRECOMPUTED_VIEWS_KEY] = json.dumps(record)
-
-
-def _column_names(matrix: np.ndarray) -> list[str]:
-    return [str(column) for column in range(matrix.shape[1])]
 
 
 def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None:
@@ -73,7 +70,6 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     :raises ValueError: If the featurizer cannot be precomputed (it is not a ``PrecomputableFeaturizer``).
     """
     from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
-    from drevalpy.components.featurizers.featurizer import FitEntities
     from drevalpy.registry.featurizer import get as get_featurizer
 
     cls = get_featurizer(featurizer_name, side)
@@ -86,7 +82,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     if featurizer.reads_view(source):
         return None
     logger.info("Precomputing %s into view %r", featurizer_name, featurizer.view)
-    matrix = featurizer.fit(source, FitEntities(ids)).transform(source, ids).matrix
+    matrix = featurizer.compute(source, ids).astype(np.float32)
     _store_view(dataset, side, featurizer.view, ids, matrix, featurizer.settings)
     return featurizer.view
 

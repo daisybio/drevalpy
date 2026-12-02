@@ -58,7 +58,7 @@ def _construct_global_model_spec(whole_name: str, model_name: str) -> ModelSpec:
                 name="landmarkGenes",
                 side="sample",
                 options={
-                    "gene_list_stem": "gene_list_paccmann_network_prop_reduced",
+                    "gene_list": "gene_list_paccmann_network_prop_reduced",
                     "arcsinh": False,
                     "fit_on_pairs": True,
                 },

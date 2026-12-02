@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -90,7 +90,7 @@ def test_molgnet_without_view_or_smiles_raises_a_key_error() -> None:
     source = MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)
     featurizer = MolGNetDrugFeaturizer().fit(source, FitEntities(_IDS[:1]))
 
-    with pytest.raises(KeyError, match="on-the-fly computation failed"):
+    with pytest.raises(KeyError, match="computing it from the SMILES failed"):
         featurizer.transform(source, _IDS[:1])
 
 
@@ -168,19 +168,6 @@ def test_molgnet_featurizers_pickle() -> None:
         )
 
 
-def test_the_checkpoint_is_the_molgnet_artifact(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    requested: list[str] = []
-
-    def get_artifact(name: str) -> UPath:
-        requested.append(name)
-        return UPath(tmp_path) / name
-
-    monkeypatch.setattr(molgnet_module, "get_artifact", get_artifact)
-
-    assert molgnet_module._get_molgnet_checkpoint() == str(UPath(tmp_path) / "MolGNet.pt")
-    assert requested == ["MolGNet.pt"]
-
-
 @pytest.fixture(scope="module")
 def random_molgnet(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], dict[str, UPath]]:
     """A randomly initialised MolGNet, as the state dict it was built from and as saved checkpoints.
@@ -204,6 +191,12 @@ def random_molgnet(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, 
 class TestComputeEmbeddingFromCheckpoint:
     """``_compute_molgnet_embedding`` against a random checkpoint, so no download is needed."""
 
+    @pytest.fixture(autouse=True)
+    def _fresh_model(self) -> Iterator[None]:
+        molgnet_module._load_molgnet.cache_clear()
+        yield
+        molgnet_module._load_molgnet.cache_clear()
+
     @staticmethod
     def _expected(state_dict: dict[str, Any], smiles: str) -> np.ndarray:
         import torch
@@ -222,7 +215,7 @@ class TestComputeEmbeddingFromCheckpoint:
         self, monkeypatch: pytest.MonkeyPatch, random_molgnet, checkpoint_format: str
     ) -> None:
         state_dict, paths = random_molgnet
-        monkeypatch.setattr(molgnet_module, "_get_molgnet_checkpoint", lambda: str(paths[checkpoint_format]))
+        monkeypatch.setattr(molgnet_module, "get_artifact", lambda name: paths[checkpoint_format])
 
         embedding = _compute_molgnet_embedding("CCO")
 
@@ -231,13 +224,31 @@ class TestComputeEmbeddingFromCheckpoint:
         assert np.isfinite(embedding).all()
         np.testing.assert_allclose(embedding, self._expected(state_dict, "CCO"), rtol=1e-4, atol=1e-5)
 
+    def test_the_model_is_built_once_from_the_molgnet_artifact(
+        self, monkeypatch: pytest.MonkeyPatch, random_molgnet
+    ) -> None:
+        _, paths = random_molgnet
+        requested: list[str] = []
+
+        def get_artifact(name: str) -> UPath:
+            requested.append(name)
+            return paths["plain"]
+
+        monkeypatch.setattr(molgnet_module, "get_artifact", get_artifact)
+
+        first = molgnet_module._load_molgnet()
+
+        assert molgnet_module._load_molgnet() is first
+        assert requested == ["MolGNet.pt"]
+        assert not first.training
+
     def test_an_invalid_smiles_returns_none_without_reading_the_checkpoint(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def unexpected() -> str:
+        def unexpected(name: str) -> UPath:
             raise AssertionError("the checkpoint must not be fetched for an invalid SMILES")
 
-        monkeypatch.setattr(molgnet_module, "_get_molgnet_checkpoint", unexpected)
+        monkeypatch.setattr(molgnet_module, "get_artifact", unexpected)
 
         assert _compute_molgnet_embedding("not-a-smiles") is None
 
@@ -245,7 +256,7 @@ class TestComputeEmbeddingFromCheckpoint:
         self, monkeypatch: pytest.MonkeyPatch, random_molgnet
     ) -> None:
         state_dict, paths = random_molgnet
-        monkeypatch.setattr(molgnet_module, "_get_molgnet_checkpoint", lambda: str(paths["plain"]))
+        monkeypatch.setattr(molgnet_module, "get_artifact", lambda name: paths["plain"])
         source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "CCO"})
 
         values = MolGNetDrugFeaturizer().transform(source, _IDS[:1]).blocks["molgnet_features"].values
@@ -257,9 +268,6 @@ class TestComputeEmbeddingFromCheckpoint:
 
 @pytest.mark.network
 def test_molgnet_computes_an_embedding_from_the_checkpoint() -> None:
-    from drevalpy.components.featurizers.drug.molgnet import _get_molgnet_checkpoint
-
-    assert _get_molgnet_checkpoint().endswith("MolGNet.pt")
     embedding = _compute_molgnet_embedding("CCO")
     assert embedding is not None
     assert embedding.shape == (3, 768)

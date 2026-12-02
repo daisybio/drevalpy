@@ -264,7 +264,8 @@ class Dataset:
         samples. For drug views (varm keys), rows are permuted across drugs.
         For uns dict keys, values are reassigned to shuffled keys.
 
-        Raises ``KeyError`` if a view is not found in any storage location.
+        Raises ``KeyError`` if a view is not found in any storage location and ``InvalidInputError`` if a view
+        stored in ``uns`` is not a dict.
 
         :param views: View names to randomize.
         :param randomization_type: ``permutation`` shuffles rows; ``invariant`` replaces

@@ -103,9 +103,6 @@ Each fold records where it comes from, in these fields:
    * - ``n_splits``, ``validation_ratio``, ``random_state``
      - The number of folds of the split and the ``validation_ratio`` of ``split``; ``seed`` is recorded as
        ``random_state``
-   * - ``fold_id``
-     - First 12 characters of the SHA-256 of the train, test and validation masks, which ``split`` records
-       (``Fold.digest`` computes it); empty on a fold made by hand
    * - ``quality``
      - The curve-quality rule of the split, as written by ``CurveQuality.to_metadata()``: a
        mapping from each threshold that is set to its value, such as ``min_abs_fold_change``
@@ -116,7 +113,8 @@ Each fold records where it comes from, in these fields:
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
 
-In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
+``Fold.digest`` is the first 12 characters of the SHA-256 of the train, test and validation masks; a run's
+``fold_id`` is that digest. In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
 ``robustness_repeat``. Folds are ordered by study name. The
 sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell line measured in
 two studies is two samples, one per study, and the test study's cell lines may appear in training

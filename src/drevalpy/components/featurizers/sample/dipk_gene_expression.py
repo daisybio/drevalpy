@@ -16,7 +16,6 @@ import numpy as np
 from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
     BLOCK,
     AutoencoderGeneExpressionFeaturizer,
-    autoencoder_hyperparameter_space,
     is_linear_expression,
 )
 from drevalpy.registry.featurizer import register
@@ -40,20 +39,6 @@ def _zscore_rows(matrix: np.ndarray) -> np.ndarray:
     for i, row in enumerate(matrix):
         out[i] = (row - np.mean(row)) / np.std(row, ddof=1)
     return out
-
-
-def dipk_preprocess(source: FeatureSource, matrix: np.ndarray, view: str = "gene_expression") -> np.ndarray:
-    """Apply DIPK's expression preparation: ``log2(x + 1)`` for linear units, then a per-sample z-score.
-
-    :param source: Feature source the matrix came from; the ``expression_unit`` of its *view* decides the
-        log step.
-    :param matrix: Raw gene-expression matrix, one sample per row, already restricted to the encoder's genes.
-    :param view: Name of the gene-expression view.
-    :returns: Matrix of z-scored profiles.
-    """
-    if is_linear_expression(source, view):
-        matrix = np.log2(matrix + 1)
-    return _zscore_rows(matrix)
 
 
 @register(
@@ -102,13 +87,25 @@ class DIPKGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
 
         :returns: Hyperparameter search space mapping.
         """
-        return autoencoder_hyperparameter_space(epochs=1000, patience=3, max_patience=20)
+        return {
+            "epochs_autoencoder": {"type": "int", "low": 1, "high": 2000, "default": 1000},
+            "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
+            "patience_autoencoder": {"type": "int", "low": 1, "high": 20, "default": 3},
+            "batch_size_autoencoder": {
+                "type": "categorical",
+                "choices": [32, 64, 128, 256, 512, 1024],
+                "default": 1024,
+            },
+        }
 
     def _preprocess(self, source: FeatureSource, matrix: np.ndarray) -> np.ndarray:
         """Apply DIPK's expression preparation to *matrix*.
 
         :param source: Feature source the matrix came from.
         :param matrix: Gene-expression matrix restricted to the fitted genes.
-        :returns: Matrix of z-scored profiles.
+        :returns: Matrix of z-scored profiles: ``log2(x + 1)`` first for a linear expression unit, then a z-score
+            of each sample.
         """
-        return dipk_preprocess(source, matrix, self._view)
+        if is_linear_expression(source, self._view):
+            matrix = np.log2(matrix + 1)
+        return _zscore_rows(matrix)

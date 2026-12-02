@@ -19,7 +19,7 @@ from drevalpy.curation._replicate_fits import (
 )
 from drevalpy.curation._series import SERIES_COLUMNS
 from drevalpy.errors import InvalidInputError
-from tests.curation.conftest import fit_table
+from tests.curation._helpers import fit_table
 
 
 def _series(rows: list[tuple]) -> pd.DataFrame:
@@ -102,9 +102,9 @@ class TestBuild:
 
 
 def test_the_metrics_are_x_and_the_layers_of_build_anndata() -> None:
-    from drevalpy.curation._anndata import _LAYER_METRICS
+    from drevalpy.curation._postprocess import LAYER_METRICS
 
-    assert METRICS == ["pEC50", *_LAYER_METRICS]
+    assert METRICS == ["pEC50", *LAYER_METRICS]
 
 
 def _table() -> pd.DataFrame:

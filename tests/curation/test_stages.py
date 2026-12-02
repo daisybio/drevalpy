@@ -6,11 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drevalpy.curation._anndata import _LAYER_METRICS, X_MEASURE, build_anndata
+from drevalpy.curation._anndata import build_anndata
 from drevalpy.curation._fit import FitOptions, Source, fit_config, split
 from drevalpy.curation._normalize import PRE_NORM_SIGNAL_QUALITY, normalize_group, restore_signal_quality
-from drevalpy.curation._postprocess import _COLUMN_RENAME, DERIVED_METRICS, postprocess
+from drevalpy.curation._postprocess import _COLUMN_RENAME, DERIVED_METRICS, LAYER_METRICS, postprocess
 from drevalpy.curation._preprocess import preprocess
+from drevalpy.types.data.dataset._dataset import X_MEASURE
+from tests.curation._helpers import build_normalizable_df
 
 
 def test_returns_groups_of_a_wide_frame_and_group_info(dose_response_df: pd.DataFrame) -> None:
@@ -28,33 +30,6 @@ def test_returns_groups_of_a_wide_frame_and_group_info(dose_response_df: pd.Data
 
 def test_replicates_are_counted(dose_response_df_with_replicates: pd.DataFrame) -> None:
     assert preprocess(dose_response_df_with_replicates)[0][1]["n_replicates"] == 2
-
-
-_CONCENTRATIONS = (0.001, 0.01, 0.1, 1.0, 10.0)
-
-
-def _viability_rows(samples: list[str], drug: str, scale: float) -> list[dict]:
-    """Long-form rows for a sigmoid scaled by a per-sample offset (median normalization removes it)."""
-    return [
-        {
-            "drug": drug,
-            "sample": sample,
-            "concentration": concentration,
-            "intensity": scale * (index + 1) * (0.1 + 0.9 / (1 + (concentration / 0.5) ** 1.5)),
-        }
-        for index, sample in enumerate(samples)
-        for concentration in _CONCENTRATIONS
-    ]
-
-
-def build_normalizable_df() -> pd.DataFrame:
-    """Twelve curves across two dose-range groups, each on its own intensity scale."""
-    rows = _viability_rows([f"CL_{index}" for index in range(6)], "DrugX", scale=1.0)
-    rows += _viability_rows([f"CL_{index}" for index in range(6)], "DrugY", scale=3.0)
-    frame = pd.DataFrame(rows)
-    # Push DrugY into a second dose-range group so the fix is exercised per group.
-    frame.loc[frame["drug"] == "DrugY", "concentration"] *= 10.0
-    return frame
 
 
 @pytest.fixture()
@@ -236,7 +211,7 @@ class TestMultipleGroups:
 
 
 def _make_metrics_df() -> pd.DataFrame:
-    """A 2 samples x 2 drugs frame; checked against ``_LAYER_METRICS`` so a new metric fails loudly."""
+    """A 2 samples x 2 drugs frame with every curve metric."""
     values: dict[str, list] = {
         "sample": ["CL_A", "CL_A", "CL_B", "CL_B"],
         "drug": ["DrugX", "DrugY", "DrugX", "DrugY"],
@@ -263,8 +238,6 @@ def _make_metrics_df() -> pd.DataFrame:
         "front_error": [0.01, 3.0, 0.02, 4.0],
         "back_error": [0.01, 4.0, 0.03, 5.0],
     }
-    unset = set(_LAYER_METRICS) - set(values)
-    assert not unset, f"metrics frame is missing layer metric(s): {sorted(unset)}"
     return pd.DataFrame(values)
 
 
@@ -296,8 +269,8 @@ class TestBuildAnndata:
     def test_every_layer_metric_is_a_float32_layer_and_absent_ones_are_skipped(
         self, adata, metrics_df: pd.DataFrame
     ) -> None:
-        assert set(_LAYER_METRICS) <= set(adata.layers)
-        assert all(adata.layers[metric].dtype == np.float32 for metric in _LAYER_METRICS)
+        assert set(LAYER_METRICS) <= set(adata.layers)
+        assert all(adata.layers[metric].dtype == np.float32 for metric in LAYER_METRICS)
         assert "AUC" not in build_anndata(metrics_df.drop(columns=["AUC"])).layers
 
     def test_regulation_is_encoded_numerically_without_mutating_the_input(

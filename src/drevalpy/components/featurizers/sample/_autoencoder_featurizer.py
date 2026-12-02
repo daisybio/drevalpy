@@ -31,7 +31,7 @@ import numpy as np
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import FeatureSource
@@ -57,26 +57,6 @@ def is_linear_expression(source: FeatureSource, view: str) -> bool:
     :returns: ``True`` only when ``expression_unit`` names a linear unit; a missing unit counts as log scale.
     """
     return str(source.expression_unit(view) or "").lower() in _LINEAR_UNITS
-
-
-def autoencoder_hyperparameter_space(*, epochs: int, patience: int, max_patience: int) -> dict[str, dict[str, Any]]:
-    """Return the tunable autoencoder settings with the defaults of one featurizer.
-
-    :param epochs: Default maximum number of training epochs.
-    :param patience: Default number of epochs without improvement before training stops.
-    :param max_patience: Upper end of the patience search range.
-    :returns: Hyperparameter search space mapping.
-    """
-    return {
-        "epochs_autoencoder": {"type": "int", "low": 1, "high": 2000, "default": epochs},
-        "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
-        "patience_autoencoder": {"type": "int", "low": 1, "high": max_patience, "default": patience},
-        "batch_size_autoencoder": {
-            "type": "categorical",
-            "choices": [32, 64, 128, 256, 512, 1024],
-            "default": 1024,
-        },
-    }
 
 
 class AutoencoderGeneExpressionFeaturizer(Featurizer):
@@ -181,13 +161,13 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One unnamed ``gene_expression`` block of latent vectors.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         from drevalpy.components.featurizers.sample._gene_expression_encoder import encode_gene_expression
 
         if self._encoder is None:
             msg = f"{type(self).__name__} must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             matrix = np.empty((0, int(self._encoder.latent_dim)))
         else:

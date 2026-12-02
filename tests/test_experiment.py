@@ -62,14 +62,13 @@ def _make_fold(*, fold_index: int, shape: tuple[int, int] = (4, 3)) -> Fold:
     val = np.zeros(shape, dtype=bool)
     train[:2, :] = True
     test[2, :] = True
-    val[3, :] = True
+    val[3, fold_index] = True  # one validation pair per fold, so every fold has its own digest
     return Fold(
         train=SelectionMask(train),
         test=SelectionMask(test),
         val=SelectionMask(val),
         split_mode="LSO",
         fold_index=fold_index,
-        fold_id=f"fold_{fold_index}",
     )
 
 
@@ -95,6 +94,7 @@ class _SingleRecorder:
             model_name=spec.name,
             dataset_name=dataset.name,
             fold_index=fold.fold_index,
+            fold_id=fold.digest,
             split_mode=fold.split_mode,
             robustness_repeat=fold.robustness_repeat,
             measure=dataset.measure,

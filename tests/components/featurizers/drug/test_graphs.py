@@ -12,8 +12,6 @@ from drevalpy.components.featurizers.drug._molgnet_network import (
     BertLayerNorm,
     LinearActivation,
     MolGNet,
-    _gelu,
-    _MessagePassing,
     atom_cumsum,
     bond_cumsum,
     mol_to_graph_data_obj_complex,
@@ -60,9 +58,9 @@ def test_drug_graph_converts_stored_graph_mappings(drug_source: FeatureSource, d
 
 
 def test_drug_graph_raises_for_a_drug_without_a_graph_or_smiles() -> None:
-    with pytest.raises(KeyError, match="graph computation failed"):
+    with pytest.raises(KeyError, match="computing it from the SMILES failed"):
         _graphs(DrugGraphFeaturizer(), MockFeatureSource({}, side=Side.DRUG), _D1)
-    with pytest.raises(KeyError, match="graph computation failed"):
+    with pytest.raises(KeyError, match="computing it from the SMILES failed"):
         _graphs(DrugGraphFeaturizer(), MockFeatureSource({}, side=Side.DRUG, smiles={"d1": float("nan")}), _D1)
 
 
@@ -164,24 +162,31 @@ def test_mol_to_graph_encodes_atoms_both_bond_directions_self_loops_and_zero_seg
     assert graph.edge_seg.tolist() == [0] * edges
 
 
-def test_mol_to_graph_rejects_none() -> None:
-    with pytest.raises(ValueError, match="must not be None"):
-        mol_to_graph_data_obj_complex(None)
-
-
-def test_molgnet_forward_returns_one_embedding_row_per_atom_from_a_graph_or_tensors() -> None:
+def test_molgnet_forward_returns_one_embedding_row_per_atom() -> None:
     graph = _mol_graph("CCO")
-    model = _tiny_model()
 
     with torch.no_grad():
-        embedding = model(graph)
-        unpacked = model(graph.x, graph.edge_index, graph.edge_attr, graph.node_seg, graph.edge_seg)
+        embedding = _tiny_model()(graph)
 
     assert embedding.shape == (3, 8)
     assert torch.isfinite(embedding).all()
-    torch.testing.assert_close(unpacked, embedding)
-    with pytest.raises(ValueError, match="unmatched number of arguments"):
-        model(1, 2)
+
+
+def test_molgnet_state_dict_keys_are_those_of_the_pretrained_checkpoint() -> None:
+    keys = set(_tiny_model().state_dict())
+
+    assert {
+        "x_embedding.weight",
+        "edge_seg_embed.weight",
+        "gnns.0.attention.query.weight",
+        "gnns.0.att_out.dense.weight",
+        "gnns.0.att_out.LayerNorm.bias",
+        "gnns.0.intermediate.dense_act.weight",
+        "gnns.0.intermediate.dense_act.bias",
+        "gnns.0.output.dense.weight",
+        "gnns.0.gru.weight_ih_l0",
+        "gnns.0.LayerNorm.weight",
+    } <= keys
 
 
 def test_layer_primitives() -> None:
@@ -189,22 +194,6 @@ def test_layer_primitives() -> None:
     assert out.shape == (1, 4)
     assert abs(float(out.mean().detach())) < 1e-5
 
-    values = _gelu(torch.tensor([-2.0, 0.0, 2.0]))
-    assert float(values[1]) == pytest.approx(0.0)
-    assert float(values[0]) < float(values[1]) < float(values[2])
-
     torch.manual_seed(0)
-    layer = LinearActivation(4, 2, bias=False)
-    assert layer.bias is None
+    layer = LinearActivation(4, 2)
     assert layer(torch.ones((1, 4))).shape == (1, 2)
-
-
-def test_message_passing_defaults_and_required_arguments() -> None:
-    passing = _MessagePassing()
-    edge_index = torch.tensor([[0, 1], [1, 0]], dtype=torch.long)
-
-    assert passing.propagate(edge_index=edge_index, x=torch.tensor([[1.0], [2.0]])).shape == (2, 1)
-    with pytest.raises(ValueError, match="propagate requires 'x'"):
-        passing.propagate(edge_index=torch.tensor([[0], [1]], dtype=torch.long))
-    with pytest.raises(ValueError, match="message requires 'x_j'"):
-        _MessagePassing().message()

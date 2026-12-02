@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 import numpy as np
 from upath import UPath
 
-from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
+from drevalpy.components.featurizers._dense import PrecomputableFeaturizer, required_smiles
 from drevalpy.data.artifacts import get_artifact
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -38,8 +38,7 @@ class SmilesVecDrugFeaturizer(PrecomputableFeaturizer):
         :param view: Name of the view holding pre-computed embeddings.
         :param k: Length of SMILES subsequences (chemical words).
         """
-        self._k = int(k)
-        super().__init__(view, {"k": self._k})
+        super().__init__(view, {"k": int(k)})
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
@@ -54,21 +53,17 @@ class SmilesVecDrugFeaturizer(PrecomputableFeaturizer):
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Compute SMILESVec embeddings from SMILES using a pre-trained k-mer Word2Vec model.
 
-        Auto-downloads the model from the artifacts bucket on first use.
+        Auto-downloads the model from the artifacts bucket on first use. A source without SMILES raises ``ValueError``.
 
         :param source: Drug feature source.
         :param ids: Drug identifiers.
         :returns: Embedding matrix of shape (n_drugs, dim).
-        :raises ValueError: If the source has no SMILES.
         """
-        smiles = source.smiles(ids)
-        if smiles is None:
-            msg = f"Cannot compute {self._view}: no SMILES available."
-            raise ValueError(msg)
+        smiles = required_smiles(source, ids, f"compute {self._view}")
 
         model_path = get_artifact(_SMILESVEC_MODEL_FILE)
         key_to_index, vectors = _read_word2vec_text(model_path)
-        k = self._k
+        k = self._settings["k"]
         dim = vectors.shape[1]
 
         results = np.zeros((len(ids), dim), dtype=np.float32)

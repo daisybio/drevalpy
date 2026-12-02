@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import numpy as np
 
+from drevalpy.components.featurizers._dense import stored_or_computed
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
-
-_logger = logging.getLogger(__name__)
 
 _BLOCK = "drug_graph"
 
@@ -61,41 +59,21 @@ class DrugGraphFeaturizer(Featurizer):
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one graph per drug: the stored graph when the source has one, else computed from the SMILES.
 
+        A drug with neither raises ``KeyError``.
+
         :param source: Drug feature source.
         :param ids: Drug IDs, in output order.
         :returns: Result with the ``drug_graph`` block.
-        :raises KeyError: If a drug has no stored graph and none can be computed from its SMILES.
         """
         stored = source.graphs(ids) if self._view in source else None
-        if stored is None:
-            stored = [None] * len(ids)
-        smiles: np.ndarray | None = None
-        smiles_loaded = False
-        graphs = np.empty(len(ids), dtype=object)
-        for row, (drug_id, stored_graph) in enumerate(zip(ids, stored, strict=True)):
-            key = str(drug_id)
-            graph = as_pyg_graph(stored_graph)
-            if graph is None:
-                if not smiles_loaded:
-                    _logger.info("Computing %s on the fly from SMILES.", _BLOCK)
-                    smiles = source.smiles(ids)
-                    smiles_loaded = True
-                graph = self._graph_from_smiles(None if smiles is None else smiles[row])
-            if graph is None:
-                msg = f"View {self._view!r} missing for drug {key!r} and SMILES-based graph computation failed"
-                raise KeyError(msg)
-            graphs[row] = graph
-        return FeaturizerOutput(ids, {_BLOCK: FeatureBlock(graphs, FeatureFormat.GRAPH)})
-
-    def _graph_from_smiles(self, smiles: object) -> Any:
-        """Compute the graph of one SMILES string.
-
-        :param smiles: SMILES string, or a missing value.
-        :returns: torch_geometric Data, or ``None`` when *smiles* is missing or unparseable.
-        """
-        if not smiles or not isinstance(smiles, str):
-            return None
-        return smiles_to_graph(smiles, add_hydrogens=self._add_hydrogens)
+        graphs = [as_pyg_graph(graph) for graph in stored] if stored is not None else [None] * len(ids)
+        computed = stored_or_computed(
+            graphs, ids, source, lambda smiles: smiles_to_graph(smiles, add_hydrogens=self._add_hydrogens), self._view
+        )
+        block = np.empty(len(ids), dtype=object)
+        for row, graph in enumerate(computed):
+            block[row] = graph
+        return FeaturizerOutput(ids, {_BLOCK: FeatureBlock(block, FeatureFormat.GRAPH)})
 
 
 def smiles_to_graph(smiles: str, *, add_hydrogens: bool = False) -> Any:
