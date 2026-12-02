@@ -8,7 +8,6 @@ import matplotlib
 import matplotlib.colors
 import matplotlib.pyplot as plt
 import pandas as pd
-import plotly.colors as pc
 import pytest
 from matplotlib.figure import Figure
 from upath import UPath
@@ -101,15 +100,17 @@ class TestBuildCdDf:
 
 class TestGenerateDiscretePalette:
     def test_short_requests_slice_the_base_palette(self):
-        assert _generate_discrete_palette(3) == list(pc.qualitative.D3[:3])
+        assert _generate_discrete_palette(3) == [
+            matplotlib.colors.to_hex(c) for c in matplotlib.colormaps["tab10"].colors[:3]
+        ]
         assert _generate_discrete_palette(0) == []
 
     def test_longer_requests_interpolate_between_the_palette_ends_as_hex(self):
         colors = _generate_discrete_palette(17)
 
         assert len(colors) == 17
-        assert colors[0] == matplotlib.colors.to_hex(pc.qualitative.D3[0])
-        assert colors[-1] == matplotlib.colors.to_hex(pc.qualitative.D3[-1])
+        assert colors[0] == matplotlib.colors.to_hex(matplotlib.colormaps["tab10"].colors[0])
+        assert colors[-1] == matplotlib.colors.to_hex(matplotlib.colormaps["tab10"].colors[-1])
         assert all(c.startswith("#") and len(c) == 7 for c in colors)
 
 
