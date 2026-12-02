@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
     import torch
     from torch.optim import Optimizer
+    from torch.optim.lr_scheduler import LRScheduler
 
 logger = logging.getLogger(__name__)
 
@@ -114,17 +115,26 @@ def train_with_early_stopping(
     model.to(device)
 
 
-def train_for_epochs(model: torch.nn.Module, run: FixedEpochRun, train: Epoch, optimizer: Optimizer) -> None:
+def train_for_epochs(
+    model: torch.nn.Module,
+    run: FixedEpochRun,
+    train: Epoch,
+    optimizer: Optimizer,
+    scheduler: LRScheduler | None = None,
+) -> None:
     """Train *model* on *train* for the whole epoch budget, keeping the last weights.
 
     :param model: Torch module being trained.
     :param run: Epoch budget and logging.
     :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
     :param optimizer: Optimizer of *model*.
+    :param scheduler: Learning-rate scheduler of *optimizer*, stepped after each epoch.
     """
     _log(run, f"Training {run.model_name} model")
     for epoch in range(run.epochs):
         train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
+        if scheduler is not None:
+            scheduler.step()
         _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Training Loss: {train_loss:.4f}")
         log_metrics({"epoch": epoch + 1, "train_loss": train_loss})
 

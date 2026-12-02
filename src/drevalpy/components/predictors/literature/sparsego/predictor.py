@@ -15,7 +15,12 @@ import numpy as np
 from drevalpy.components.predictors._pair_loader import concatenated_forward, pair_loader, predict_pairs
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin, run_epoch
+from drevalpy.components.predictors.literature._torch_training import (
+    DevicePicklingMixin,
+    Epoch,
+    FixedEpochRun,
+    train_for_epochs,
+)
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
@@ -183,10 +188,14 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
             batch_features = torch.cat([cell_feats, drug_feats], dim=1).to(self._device)
             return criterion(model(batch_features), batch_labels.reshape(-1, 1).to(self._device))
 
-        for epoch in range(self._hyperparameters["epochs"]):
-            for param_group in optimizer.param_groups:
-                param_group["lr"] = lr * (1 / (1 + decay_rate * epoch))
-            run_epoch(model, loader, batch_loss, optimizer)
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: 1 / (1 + decay_rate * epoch))
+        train_for_epochs(
+            model,
+            FixedEpochRun(epochs=self._hyperparameters["epochs"], model_name="SparseGO"),
+            Epoch(loader, batch_loss),
+            optimizer,
+            scheduler,
+        )
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
         """Predict drug response for pairs in the batch.
