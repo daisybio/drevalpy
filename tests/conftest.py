@@ -20,10 +20,14 @@ from upath import UPath
 
 import drevalpy.registry  # noqa: F401  -- registers the built-ins and discovers plugins
 import tests.registry._helpers  # noqa: F401  -- captures the built-in component state before any test module registers
+from drevalpy.data import split
+from drevalpy.models import ModelSpec
 from drevalpy.registry._all import restore_all, snapshot_all
+from drevalpy.types import Fold
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._trusted_subprocess import run_trusted_python
+from tests.execution._stub_model import FIT_MODULE, StubModel
 from tests.synthetic import build_synthetic_dataset
 
 REPO_ROOT = UPath(__file__).resolve().parents[1]
@@ -231,3 +235,30 @@ def pytest_configure(config: pytest.Config) -> None:
     matplotlib.use("Agg")
     config.option.tbstyle = "short"
     _limit_threads_per_worker()
+
+
+@pytest.fixture
+def stub_model(monkeypatch):
+    cls = type("_FreshStubModel", (StubModel,), {"instances": []})
+    cls.recipe = ModelSpec("StubModel", ModelSpec.from_name("ElasticNet").config)
+    monkeypatch.setattr(FIT_MODULE, "DRPModel", cls)
+    monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda spec: cls.early_stopping))
+    return cls
+
+
+@pytest.fixture
+def folds(synthetic_dataset) -> list[Fold]:
+    return split(synthetic_dataset, "LSO", n_splits=2)
+
+
+@pytest.fixture
+def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Replace ``hpam_tune``; the kwargs of its last call are collected in the returned dict."""
+    seen: dict[str, Any] = {}
+
+    def fake_tune(spec, dataset, fold, **kwargs: Any):
+        seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
+        return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
+
+    monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+    return seen
