@@ -2,47 +2,28 @@
 
 from __future__ import annotations
 
-import anndata
+import numpy as np
 import pytest
 from upath import UPath
 
-from drevalpy.curation import collect, curate, fit_chunk, plan
-from drevalpy.errors import InvalidInputError
+from drevalpy.curation import Chunk, Plan, collect, curate, fit_chunk, plan
 from tests.curation.conftest import build_dose_response_df
 
 pytestmark = pytest.mark.slow
 
 
 def test_the_steps_assemble_the_anndata_curate_returns(tmp_path: UPath) -> None:
-    frame = build_dose_response_df()
-    frame.to_csv(tmp_path / "wells.csv", index=False)
+    table = build_dose_response_df()
 
-    plan(str(tmp_path / "wells.csv"), str(tmp_path / "plan"), fit_speed="fast", max_chunk_size=2)
-    chunks = sorted((tmp_path / "plan" / "chunks").iterdir())
+    plan(table, fit_speed="fast", max_chunk_size=2).save(tmp_path / "plan")
+    chunks = [Chunk.load(path) for path in sorted((tmp_path / "plan" / "chunks").iterdir())]
     assert len(chunks) > 1
-    (tmp_path / "fitted").mkdir()
-    for chunk in chunks:
-        fit_chunk(str(chunk), str(tmp_path / "fitted" / f"{chunk.stem}.parquet"))
-    collect(str(tmp_path / "plan"), str(tmp_path / "fitted"), str(tmp_path / "out.h5ad"))
+    result = collect(Plan.load(tmp_path / "plan"), {chunk.name: fit_chunk(chunk) for chunk in chunks})
 
-    expected = curate(frame, fit_speed="fast", max_workers=1)
-    result = anndata.read_h5ad(tmp_path / "out.h5ad")
+    expected = curate(table, fit_speed="fast", max_workers=1)
     assert list(result.obs_names) == list(expected.obs_names)
     assert list(result.var_names) == list(expected.var_names)
-    assert result.X.shape == expected.X.shape
-
-
-def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
-    build_dose_response_df().to_csv(tmp_path / "wells.csv", index=False)
-    plan(str(tmp_path / "wells.csv"), str(tmp_path / "plan"), fit_speed="fast")
-    (tmp_path / "fitted").mkdir()
-
-    with pytest.raises(InvalidInputError, match="no fit"):
-        collect(str(tmp_path / "plan"), str(tmp_path / "fitted"), str(tmp_path / "out.h5ad"))
-
-
-def test_an_unsupported_table_format_is_refused(tmp_path: UPath) -> None:
-    (tmp_path / "wells.tsv").write_text("a\tb\n", encoding="utf-8")
-
-    with pytest.raises(InvalidInputError, match="Unsupported file format: .tsv"):
-        plan(str(tmp_path / "wells.tsv"), str(tmp_path / "plan"))
+    np.testing.assert_array_equal(result.X, expected.X)
+    assert result.layers.keys() == expected.layers.keys()
+    for name in expected.layers.keys():
+        np.testing.assert_array_equal(result.layers[name], expected.layers[name], err_msg=name)

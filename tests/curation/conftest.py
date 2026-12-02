@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from drevalpy.curation import curate
-from drevalpy.curation._fit import FitOptions, Source, combine_fits, split
+from drevalpy.curation._fit import FitOptions, Source, combine_fits, fit_chunk, split
 
 
 def sigmoid(x: np.ndarray, top: float, bottom: float, ec50: float, slope: float) -> np.ndarray:
@@ -50,7 +50,7 @@ def fit_table(viability: pd.DataFrame, options: FitOptions) -> pd.DataFrame:
     :returns: As :func:`drevalpy.curation._fit.combine_fits`.
     """
     chunks = split(viability, options, Source.POOLED)
-    return combine_fits(chunks, [chunk.run() for chunk in chunks])
+    return combine_fits(chunks, [fit_chunk(chunk) for chunk in chunks])
 
 
 @pytest.fixture()

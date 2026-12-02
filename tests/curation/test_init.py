@@ -22,14 +22,16 @@ from tests.curation.conftest import build_dose_response_df, build_replicated_wel
 class TestCurationSurface(DeclaredSurface):
     barrel = curation
     origins = {
+        "Chunk": "drevalpy.curation._fit",
         "FitSpeed": "drevalpy.curation._fit",
         "METRICS": "drevalpy.curation._replicate_fits",
+        "Plan": "drevalpy.curation._plan",
         "Source": "drevalpy.curation._fit",
         "Status": "drevalpy.curation._fit",
         "build_anndata": "drevalpy.curation._anndata",
-        "collect": "drevalpy.curation._steps",
-        "fit_chunk": "drevalpy.curation._steps",
-        "plan": "drevalpy.curation._steps",
+        "collect": "drevalpy.curation._plan",
+        "fit_chunk": "drevalpy.curation._fit",
+        "plan": "drevalpy.curation._plan",
     }
     unpinned_names = ("curate",)
     callable_names = ("build_anndata", "collect", "curate", "fit_chunk", "plan")

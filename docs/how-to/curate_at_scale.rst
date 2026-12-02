@@ -84,8 +84,10 @@ Then plan, fit and collect:
    .. tab-item:: Python
       :sync: python
 
-      Each step is a function of ``drevalpy.curation``, ``plan``, ``fit_chunk`` and ``collect``; ``curate`` runs all three in
-      local processes:
+      Each step is a function of ``drevalpy.curation`` that takes and returns objects, where the
+      commands of the CLI tab read and write the files: ``plan`` takes the table and returns a
+      ``Plan`` of ``Chunk`` objects, ``fit_chunk`` fits one chunk and ``collect`` assembles the
+      fits of a plan into the AnnData. ``curate`` runs all three in local processes:
 
       .. code-block:: python
 
@@ -98,8 +100,21 @@ Then plan, fit and collect:
 
          (3, 2)
 
-      To fit the chunks as separate jobs, save the table with ``wells.to_parquet(...)`` and call
-      ``plan``, ``fit_chunk`` and ``collect`` with file paths, as the commands of the CLI tab do.
+      The same curation as separate steps. ``Plan.save`` and ``Chunk.save`` write the files that
+      ``Plan.load`` and ``Chunk.load`` read in the jobs that fit the chunks:
+
+      .. code-block:: python
+
+         from drevalpy.curation import Chunk, Plan, collect, fit_chunk, plan
+
+         plan(wells, max_chunk_size=2000).save("plan")
+         chunk = Chunk.load("plan/chunks/pooled-00000.parquet")
+         fitted = {chunk.name: fit_chunk(chunk)}
+         print(collect(Plan.load("plan"), fitted).shape)
+
+      .. code-block:: text
+
+         (3, 2)
 
 ``plan`` writes the directory ``plan/``:
 

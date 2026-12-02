@@ -18,6 +18,7 @@ from drevalpy.curation._fit import (
     Source,
     Status,
     _assemble_groups,
+    fit_chunk,
     fit_config,
     split,
 )
@@ -73,7 +74,7 @@ class _Fitted(NamedTuple):
 
 def _fit_groups(viability: pd.DataFrame) -> _Fitted:
     chunks = split(viability, _FAST, Source.POOLED)
-    fitted = [chunk.run() for chunk in chunks]
+    fitted = [fit_chunk(chunk) for chunk in chunks]
     return _Fitted(chunks, fitted, _assemble_groups(chunks, fitted))
 
 
@@ -128,13 +129,13 @@ class TestFitOptions:
 
 
 @pytest.mark.slow
-def test_a_chunk_run_returns_one_row_per_curve() -> None:
+def test_fit_chunk_returns_one_row_per_curve() -> None:
     [chunk] = split(_single_group(), _FAST, Source.POOLED)
 
-    assert len(chunk.run()) == len(chunk.frame)
+    assert len(fit_chunk(chunk)) == len(chunk.frame)
 
 
-class TestChunkRunExits:
+class TestFitChunkExits:
     @staticmethod
     def _exits_with(monkeypatch: pytest.MonkeyPatch, code: object) -> None:
         def run_pipeline(chunk_df: pd.DataFrame, config: dict) -> pd.DataFrame:
@@ -152,14 +153,14 @@ class TestChunkRunExits:
     ) -> None:
         self._exits_with(monkeypatch, None)
 
-        assert self._chunk().run().empty
+        assert fit_chunk(self._chunk()).empty
 
     @pytest.mark.parametrize("code", [-1, 0])
     def test_an_exit_code_is_a_failure(self, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
         self._exits_with(monkeypatch, code)
 
         with pytest.raises(RuntimeError, match=f"exited with code {code}") as info:
-            self._chunk().run()
+            fit_chunk(self._chunk())
 
         assert isinstance(info.value.__cause__, SystemExit)
 

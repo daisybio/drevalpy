@@ -206,6 +206,16 @@ def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Recorde
     assert curate_worker.call_count == 0
 
 
+def test_plan_rejects_an_unsupported_suffix_as_a_usage_error(tmp_path: UPath) -> None:
+    path = tmp_path / "input.tsv"
+    path.write_text("drug\tsample\n")
+
+    result = runner.invoke(app, ["curation", "plan", str(path), "-o", str(tmp_path / "plan")], env=HELP_ENV)
+
+    assert result.exit_code == 2
+    assert "Unsupported file format: .tsv" in plain(result.output)
+
+
 _DEFAULT_CURATE_KWARGS = {
     "replicate_fits": False,
     "min_doses": 4,

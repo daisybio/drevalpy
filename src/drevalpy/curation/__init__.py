@@ -5,8 +5,10 @@ dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair
 (:mod:`drevalpy.curation._fit`), optionally fits every series on its own
 (:mod:`drevalpy.curation._replicate_fits`), and pivots the metrics into an
 :class:`~anndata.AnnData`. The fits run in chunks, here in local processes and, through
-``drevalpy curation``, as separate jobs: :func:`plan`, :func:`fit_chunk` and :func:`collect`
-(:mod:`drevalpy.curation._steps`, file formats in :mod:`drevalpy.curation._plan`).
+``drevalpy curation``, as separate jobs: :func:`plan` splits the table into a :class:`Plan` of
+:class:`Chunk`, :func:`fit_chunk` fits one chunk and :func:`collect` assembles the fits, so
+``curate(table)`` is ``collect(plan(table), ...)`` over the fitted chunks. :meth:`Plan.save` and
+:meth:`Chunk.save` write the files the jobs pass on (:mod:`drevalpy.curation._plan`).
 
 Fitting is identifier-agnostic - CurveCurator groups by dose range and treats
 ``sample``/``drug`` purely as labels - and :func:`curate` keys the returned
@@ -21,10 +23,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from drevalpy.curation._anndata import build_anndata
-from drevalpy.curation._fit import FitOptions, FitSpeed, Source, Status
+from drevalpy.curation._fit import Chunk, FitOptions, FitSpeed, Source, Status, fit_chunk
+from drevalpy.curation._plan import Plan, collect, plan
 from drevalpy.curation._replicate_fits import METRICS
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
-from drevalpy.curation._steps import collect, fit_chunk, plan
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,8 +36,10 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "Chunk",
     "FitSpeed",
     "METRICS",
+    "Plan",
     "Source",
     "Status",
     "build_anndata",
@@ -47,7 +51,7 @@ __all__ = [
 
 
 def curate(
-    df: pd.DataFrame,
+    table: pd.DataFrame,
     *,
     replicate_fits: bool = False,
     min_doses: int = DEFAULT_MIN_DOSES,
@@ -64,10 +68,10 @@ def curate(
     every series is also fitted on its own, which shows how well the replicates of a pair
     agree. See :mod:`drevalpy.curation._series` for how series are formed and numbered.
 
-    Before anything is fitted, :class:`~drevalpy.errors.InvalidInputError` rejects a *df* that
+    Before anything is fitted, :class:`~drevalpy.errors.InvalidInputError` rejects a *table* that
     lacks a required column or has an unexpected one, and an unsupported *fit_speed*.
 
-    :param df: Well-level table. Required columns: ``sample``, ``drug``, ``concentration``
+    :param table: Well-level table. Required columns: ``sample``, ``drug``, ``concentration``
         (in µM) and ``intensity`` (viability relative to the untreated control). Optional:
         ``experiment`` (one independently seeded culture: series of one experiment are
         technical replicates, different experiments of a pair biological replicates),
@@ -80,7 +84,7 @@ def curate(
         replicate-fits table in ``uns["replicate_fits"]``.
     :param min_doses: Minimum number of distinct doses for a series to be fitted at all;
         shorter series are left out of the pooled fit and listed as ``too_few_doses``.
-    :param metadata: Further columns of *df* to keep per series in the replicate-fits table,
+    :param metadata: Further columns of *table* to keep per series in the replicate-fits table,
         lowercased. Values that differ within one series are ``;``-joined.
     :param normalize: Whether to apply median-centric normalization before fitting. Factors are
         computed once per dose-range group, not per chunk.
@@ -97,8 +101,15 @@ def curate(
         ``front_error``/``back_error``. No quality filtering is applied. With
         *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series.
     """
-    from drevalpy.curation._plan import assemble, make_plan, run_chunks
+    from drevalpy.curation._plan import run_chunks
 
-    options = FitOptions(normalize=normalize, fit_speed=fit_speed, max_chunk_size=max_chunk_size)
-    work = make_plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=options)
-    return assemble(work, run_chunks(work.chunks, max_workers))
+    work = plan(
+        table,
+        replicate_fits=replicate_fits,
+        min_doses=min_doses,
+        metadata=metadata,
+        normalize=normalize,
+        fit_speed=fit_speed,
+        max_chunk_size=max_chunk_size,
+    )
+    return collect(work, run_chunks(work.chunks, max_workers))

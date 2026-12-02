@@ -24,16 +24,16 @@ for a step-by-step guide to packaging your own screen.
 
 ```text
 Well table (CSV / Parquet)
-  │  drevalpy.curation.curate(df)
+  │  drevalpy.curation.curate(table)
   │  validates columns, numbers dose series, tags replicates
   ▼
-_plan.make_plan
+drevalpy.curation.plan
   │  splits into dose-range groups, normalizes group-wide, chunks into work units
   ▼
-_plan.run_chunks (local) or Chunk.run per chunk (cluster / workflow manager)
+_plan.run_chunks (local) or drevalpy.curation.fit_chunk per chunk (cluster / workflow manager)
   │  CurveCurator fits each chunk independently
   ▼
-_plan.assemble
+drevalpy.curation.collect
   │  reassembles groups, applies SAM significance thresholds, builds AnnData
   ▼
 AnnData (.h5ad)
@@ -142,37 +142,36 @@ print(f"relevance_score of S0 × drugA: {adata['S0', 'drugA'].layers['relevance_
 ## Step 2: Splitting curation into plan, fit, and collect
 
 Fitting tens of thousands of curves on a large screen can take hours. To make that work easy to
-parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation._plan` breaks
+parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation` breaks
 curation into three stages:
 
-1. **Plan** ({py:func}`~drevalpy.curation._plan.make_plan`): checks the columns of the well table,
+1. **Plan** ({py:func}`~drevalpy.curation.plan`): checks the columns of the well table,
    numbers dose series, groups wells by dose range, runs any group-wide normalization once (so results never depend on chunk size), and
    splits each group into chunks of at most `max_chunk_size` curves. Each
-   {py:class}`~drevalpy.curation._fit.Chunk` is self-contained — identical curves and fit options
+   {py:class}`~drevalpy.curation.Chunk` is self-contained — identical curves and fit options
    produce identical chunk files, so content-addressed workflow caches only refit chunks that
    actually changed.
-2. **Fit** ({py:meth}`Chunk.run <drevalpy.curation._fit.Chunk.run>`): runs CurveCurator on a
+2. **Fit** ({py:func}`~drevalpy.curation.fit_chunk`): runs CurveCurator on a
    single chunk on one core. Failures are turned into clean rows rather than crashes: a dropped
    curve gets `status = "fit_failed"` with `NaN` metrics, and even a chunk where CurveCurator
    drops every curve (triggering an internal `exit()`) is caught and returned as an empty result.
-3. **Collect** ({py:func}`~drevalpy.curation._plan.assemble`): stitches each group's fitted chunks
+3. **Collect** ({py:func}`~drevalpy.curation.collect`): stitches each group's fitted chunks
    back together, applies SAM significance thresholding once across the entire group (again keeping
    results independent of chunking), extracts the final metrics, and pivots everything into an
    {py:class}`~anndata.AnnData`.
 
 Locally, `curate()` runs all three stages in one process. On a cluster, you can drive them
 separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `drevalpy curation collect`
-({py:mod}`drevalpy.cli.curation`), using {py:func}`~drevalpy.curation._plan.write_plan`,
-{py:func}`~drevalpy.curation._plan.write_chunk`, and
-{py:func}`~drevalpy.curation._plan.write_fitted` between jobs.
+({py:mod}`drevalpy.cli.curation`), which pass {py:meth}`Plan.save <drevalpy.curation.Plan.save>`,
+{py:meth}`Chunk.save <drevalpy.curation.Chunk.save>` and
+{py:func}`~drevalpy.curation._plan.write_fitted` files between jobs.
 
 ```{code-cell} ipython3
 :tags: [remove-stderr]
 
-from drevalpy.curation._fit import FitOptions
-from drevalpy.curation._plan import make_plan
+from drevalpy.curation import plan
 
-work = make_plan(wells, options=FitOptions(fit_speed="fast"))
+work = plan(wells, fit_speed="fast")
 print(f"Planned {len(work.chunks)} chunks for {len(work.series)} series")
 print(f"Chunk 0: {len(work.chunks[0].frame)} curves, group {work.chunks[0].group}")
 print(f"Group info: {work.chunks[0].info}")

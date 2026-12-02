@@ -1,13 +1,15 @@
 """Fit dose-response curves chunk by chunk, so the chunks can run anywhere.
 
-A fit has three steps, which :mod:`drevalpy.curation._plan` runs in one process or hands
-to a workflow manager one by one:
+A fit has three steps, which :func:`drevalpy.curation.curate` runs in one process and
+``drevalpy curation`` hands to a workflow manager one by one (:mod:`drevalpy.curation._plan`):
 
 1. :func:`split` preprocesses a viability table into dose-range groups and splits each group
    into :class:`Chunk` of at most ``max_chunk_size`` curves (normalizing each group first, once
    over all of its curves, when asked to).
-2. :meth:`Chunk.run` fits one chunk with CurveCurator, single-core. A chunk carries only its
-   curves, its group's description and the fit options, so it can be fitted on another machine.
+2. :func:`fit_chunk` fits one chunk with CurveCurator, single-core. A chunk carries only its
+   curves, its group's description and the fit options, so it can be fitted on another machine;
+   :meth:`Chunk.save` and :meth:`Chunk.load` are its file, one Parquet file whose schema metadata
+   holds the description.
 3. :func:`combine_fits` puts the fitted chunks of each group back together, applies the group's
    significance thresholds and returns one row per attempted curve.
 
@@ -17,7 +19,7 @@ gap:
 * a curve CurveCurator drops (too many missing values) gets ``status = "fit_failed"`` and
   NaN metrics;
 * a chunk in which it drops every curve ends with a bare ``exit()`` inside CurveCurator, which
-  :meth:`Chunk.run` turns into an empty result;
+  :func:`fit_chunk` turns into an empty result;
 * a group left without any curve is skipped;
 * a group with too few curves for the SAM significance thresholding keeps its fits, with NaN
   in the three columns that thresholding writes.
@@ -28,20 +30,29 @@ depend on the chunk size or on where the chunks ran.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 
 import numpy as np
 import pandas as pd
+from upath import UPath
 
 from drevalpy.curation._series import split_names
 from drevalpy.errors import InvalidInputError
 
 logger = logging.getLogger(__name__)
+
+#: Version of the files :meth:`Chunk.save` and :meth:`Plan.save <drevalpy.curation.Plan.save>` write; their ``load``
+#: rejects others.
+FORMAT_VERSION = 2
+
+#: Parquet schema metadata key holding a chunk's description.
+_CHUNK_KEY = b"drevalpy.curation.chunk"
 
 #: Column of :func:`combine_fits`'s result telling whether a curve was fitted.
 STATUS_COLUMN = "status"
@@ -134,29 +145,95 @@ class Chunk:
     options: FitOptions
     frame: pd.DataFrame
 
-    def run(self) -> pd.DataFrame:
-        """Fit the chunk's curves with CurveCurator, single-core.
+    def save(self, path: str | UPath) -> None:
+        """Write the chunk as one Parquet file, its description in the schema metadata.
 
-        CurveCurator ends a run with a bare ``exit()`` (``SystemExit(None)``) when missing values
-        leave no curve to fit; that is a legitimate empty result.
+        Equal chunks give equal files.
 
-        :returns: The fitted curves, or an empty frame if CurveCurator dropped every curve.
-        :raises RuntimeError: If CurveCurator exits with a code other than ``None``.
+        :param path: The file.
         """
-        from curve_curator import quantification
+        import pyarrow as pa
+        import pyarrow.parquet as pq
 
-        from drevalpy.curation._normalize import restore_signal_quality
+        table = pa.Table.from_pandas(self.frame, preserve_index=False)
+        description = {
+            "format": FORMAT_VERSION,
+            "name": self.name,
+            "fit": self.fit.value,
+            "group": self.group,
+            "info": self.info,
+            "options": asdict(self.options),
+        }
+        metadata = {**(table.schema.metadata or {}), _CHUNK_KEY: json.dumps(description, sort_keys=True).encode()}
+        with UPath(path).open("wb") as handle:
+            pq.write_table(table.replace_schema_metadata(metadata), handle)
 
-        start = time.time()
-        try:
-            result = quantification.run_pipeline(self.frame, fit_config(self.info, self.options, normalize=False))
-        except SystemExit as exc:
-            if exc.code is None:
-                logger.warning("CurveCurator dropped all %d curves of a chunk (missing values)", len(self.frame))
-                return pd.DataFrame()
-            raise RuntimeError(f"CurveCurator exited with code {exc.code!r}") from exc
-        logger.debug("Fitted %d curves in %.1fs", len(self.frame), time.time() - start)
-        return restore_signal_quality(result)
+    @classmethod
+    def load(cls, path: str | UPath) -> Chunk:
+        """Read a chunk written by :meth:`save`.
+
+        :param path: The file.
+        :returns: The chunk.
+        :raises ValueError: If the file is not a chunk of this format.
+        """
+        import pyarrow.parquet as pq
+
+        path = UPath(path)
+        with path.open("rb") as handle:
+            table = pq.read_table(handle)
+        raw = (table.schema.metadata or {}).get(_CHUNK_KEY)
+        if raw is None:
+            raise ValueError(f"{path} is not a curation chunk: its Parquet metadata has no {_CHUNK_KEY.decode()!r}")
+        description = json.loads(raw)
+        check_format(description, path)
+        return cls(
+            name=description["name"],
+            fit=Source(description["fit"]),
+            group=int(description["group"]),
+            info=description["info"],
+            options=FitOptions(**description["options"]),
+            frame=table.to_pandas(),
+        )
+
+
+def check_format(description: dict, path: UPath) -> None:
+    """Reject a plan or chunk file written in another format version.
+
+    :param description: The description the file carries.
+    :param path: The file, named in the error.
+    :raises ValueError: If the description is of another :data:`FORMAT_VERSION`.
+    """
+    if description.get("format") != FORMAT_VERSION:
+        raise ValueError(
+            f"{path} has format {description.get('format')!r}, but this drevalpy reads format {FORMAT_VERSION}; "
+            "plan and fit it with the same drevalpy version."
+        )
+
+
+def fit_chunk(chunk: Chunk) -> pd.DataFrame:
+    """Fit the curves of one chunk with CurveCurator, on one core.
+
+    CurveCurator ends a run with a bare ``exit()`` (``SystemExit(None)``) when missing values
+    leave no curve to fit; that is a legitimate empty result.
+
+    :param chunk: A chunk of a :func:`~drevalpy.curation.plan`.
+    :returns: The fitted curves, or an empty frame if CurveCurator dropped every curve.
+    :raises RuntimeError: If CurveCurator exits with a code other than ``None``.
+    """
+    from curve_curator import quantification
+
+    from drevalpy.curation._normalize import restore_signal_quality
+
+    start = time.time()
+    try:
+        result = quantification.run_pipeline(chunk.frame, fit_config(chunk.info, chunk.options, normalize=False))
+    except SystemExit as exc:
+        if exc.code is None:
+            logger.warning("CurveCurator dropped all %d curves of a chunk (missing values)", len(chunk.frame))
+            return pd.DataFrame()
+        raise RuntimeError(f"CurveCurator exited with code {exc.code!r}") from exc
+    logger.debug("Fitted %d curves in %.1fs", len(chunk.frame), time.time() - start)
+    return restore_signal_quality(result)
 
 
 def fit_config(info: GroupInfo, options: FitOptions, normalize: bool) -> dict:
@@ -256,7 +333,7 @@ def combine_fits(chunks: Sequence[Chunk], fitted: Sequence[pd.DataFrame]) -> pd.
     """Combine the fitted chunks of one fit into one row per attempted curve.
 
     :param chunks: :func:`split`'s chunks.
-    :param fitted: :meth:`Chunk.run`'s result for each chunk, in the same order.
+    :param fitted: :func:`fit_chunk`'s result for each chunk, in the same order.
     :returns: ``sample``, ``drug``, :data:`STATUS_COLUMN` and the metric columns of
         :func:`drevalpy.curation._postprocess.postprocess` (``regulation`` as text), NaN where
         the fit failed; only the first three columns when there were no chunks.

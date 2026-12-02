@@ -73,6 +73,15 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``get_drug_features``, ``get_sample_feature_names``, ``get_drug_feature_names``,
   ``get_drug_graphs``, ``get_uns``, ``subset_samples`` and ``subset_drugs`` are removed.
 - ``drevalpy.testing.build_synthetic_dataset`` is removed; use ``drevalpy.synthetic``.
+- **The curation steps take and return objects, like every other function.** ``drevalpy.curation.plan``,
+  ``fit_chunk`` and ``collect`` took file paths and returned nothing; the commands of ``drevalpy curation``
+  read and write the files now. ``plan(table, ...)`` takes the well table and the options of ``curate`` and returns
+  a ``Plan``, ``fit_chunk(chunk)`` takes a ``Chunk`` and returns its fit as a DataFrame, and ``collect(plan,
+  fitted)`` takes the plan and the fits by chunk name and returns the AnnData. ``Plan.save``, ``Plan.load``,
+  ``Chunk.save`` and ``Chunk.load`` read and write the plan directory, whose format is unchanged. The ``df``
+  parameter of ``curate`` is ``table``, and ``drevalpy curation curate`` and ``plan`` name their argument ``TABLE``
+  (``fit-chunk`` ``CHUNK``, ``collect`` ``PLAN_DIR`` and ``FITTED_DIR``). A path to an unsupported table format
+  is a usage error of the command, no longer an ``InvalidInputError`` of ``plan``.
 - ``LiteratureReference`` requires an ``http(s)`` ``repo_url``, a citation (``citation_text`` or
   ``citation_doi``) and ``deviations``. Registered classes no longer carry ``description``,
   ``tags`` or ``registry_name`` attributes; read them with ``registry.metadata(name)``.
@@ -341,8 +350,8 @@ New commands and functions
   own`.
 - ``drevalpy curation plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps, and
   ``drevalpy.curation.plan``, ``fit_chunk`` and ``collect`` are the same steps in Python:
-  ``plan`` writes one self-contained file per chunk, ``fit-chunk`` fits one chunk on one core,
-  and ``collect`` assembles the same ``.h5ad`` as ``curate``. Equal chunks are equal files,
+  ``plan`` returns a ``Plan`` of ``Chunk`` objects, whose ``save`` writes one self-contained file per chunk,
+  ``fit-chunk`` fits one chunk on one core, and ``collect`` assembles the same ``.h5ad`` as ``curate``. Equal chunks are equal files,
   so a workflow manager that caches by content refits only the chunks that changed. The Nextflow
   pipeline `drevalpy/curate <https://github.com/drevalpy/curate>`__ runs these steps on SLURM,
   AWS Batch and other schedulers. ``--max-chunk-size`` sets the number of curves per chunk. See
