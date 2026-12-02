@@ -208,12 +208,11 @@ The ``predictor`` key takes a predictor name or a mapping with the fields ``name
 ``{name: elasticNet, defaults: {alpha: 0.5}}``.
 
 Other spellings, such as a list of featurizers or a one-key mapping like
-``{"pca[methylation]": {n_components: 8}}``, raise a ``ValueError`` that shows the form to
-write instead. A key that a featurizer or predictor mapping does not have raises with the
-keys it accepts; for a featurizer, the message adds that its arguments go under ``options``, and
-for a predictor that its hyperparameters go under ``defaults`` or ``hyperparameter_space``. A
-``view`` under ``options`` raises with the mapping to write instead, ``{name: pca, view:
-gene_expression}``.
+``{"pca[methylation]": {n_components: 8}}``, raise a ``ValueError`` that points to this page. A key
+that a featurizer or predictor mapping does not have raises with the keys it accepts; for a
+featurizer, the message adds that its arguments go under ``options``, and for a predictor that its
+hyperparameters go under ``defaults`` or ``hyperparameter_space``. A ``view`` under ``options``
+raises with the mapping to write instead, ``{name: pca, view: gene_expression}``.
 
 A model configuration has the keys ``sample_featurizer``, ``drug_featurizer``, ``predictor``
 and ``prediction_mode`` (``regression`` by default). Other keys raise an error.

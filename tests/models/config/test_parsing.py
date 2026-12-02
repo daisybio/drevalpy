@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import re
 from typing import Any
 
@@ -269,37 +268,17 @@ def test_normalizing_needs_a_side_and_keeps_a_matching_one() -> None:
         normalize_featurizer({"name": "fingerprints", "side": "drug"}, "sample")
 
 
+NO_NAME = "must be a recipe string or a mapping with a 'name' key; see docs/reference/recipes"
+
+
 @pytest.mark.parametrize(
     ("raw", "error", "match"),
     [
-        (
-            ["view[gene_expression]", "view[mutations]"],
-            ValueError,
-            "featurizer list is not accepted; write 'view[gene_expression]+view[mutations]'",
-        ),
-        (
-            ["oneHot", {"name": "tissue"}],
-            ValueError,
-            "write {'name': 'concatFeaturizers', 'featurizers': ['oneHot', {'name': 'tissue'}]}",
-        ),
-        (
-            {"fingerprints": {"n_bits": 512}},
-            ValueError,
-            "one-key featurizer mapping {'fingerprints': ...} is not accepted; "
-            "write {'name': 'fingerprints', 'options': {'n_bits': 512}}, "
-            "with tunable hyperparameters under 'defaults' instead of 'options'",
-        ),
-        (
-            {"pca[methylation]": None},
-            ValueError,
-            "write {'name': 'pca', 'view': 'methylation'}",
-        ),
-        (
-            {"concatFeaturizers": {"featurizers": ["scaledGeneExpression", "view[mutations]"]}},
-            ValueError,
-            "write {'name': 'concatFeaturizers', 'featurizers': ['scaledGeneExpression', 'view[mutations]']}",
-        ),
-        ({"view": "methylation", "options": {}}, ValueError, "needs a 'name' key, got keys ['options', 'view']"),
+        (["view[gene_expression]", "view[mutations]"], ValueError, NO_NAME),
+        (["oneHot", {"name": "tissue"}], ValueError, NO_NAME),
+        ({"fingerprints": {"n_bits": 512}}, ValueError, NO_NAME),
+        ({"pca[methylation]": None}, ValueError, NO_NAME),
+        ({"view": "methylation", "options": {}}, ValueError, NO_NAME),
         (
             {"name": "fingerprints", "defaults": {"not_a_knob": 1}},
             ValueError,
@@ -322,11 +301,6 @@ def test_normalizing_needs_a_side_and_keeps_a_matching_one() -> None:
             ValueError,
             "featurizers must be a list when set",
         ),
-        (
-            {"not a recipe[": {"a": 1}},
-            ValueError,
-            "write {'name': 'not a recipe[', 'options': {'a': 1}}",
-        ),
         (123, TypeError, "recipe string or a mapping with 'name'"),
     ],
     ids=[
@@ -334,17 +308,17 @@ def test_normalizing_needs_a_side_and_keeps_a_matching_one() -> None:
         "list-of-mappings",
         "one-key",
         "one-key-without-body",
-        "one-key-concat",
         "no-name",
         "defaults-not-tunable",
         "defaults-not-a-mapping",
         "tunable-option",
         "children-not-a-list",
-        "one-key-that-is-not-a-recipe",
         "not-a-config",
     ],
 )
-def test_rejected_featurizer_spellings_name_the_canonical_form(raw: object, error: type[Exception], match: str) -> None:
+def test_rejected_featurizer_spellings_point_to_the_recipes_reference(
+    raw: object, error: type[Exception], match: str
+) -> None:
     with pytest.raises(error, match=re.escape(match)):
         normalize_featurizer(raw, _side_of(raw))
 
@@ -413,17 +387,15 @@ def test_accepted_predictor_spellings_normalize_to_canonical_fields(raw: object,
     assert normalize_predictor(raw) == expected
 
 
+PREDICTOR_NO_NAME = "A predictor mapping needs a 'name' key; see docs/reference/recipes"
+
+
 @pytest.mark.parametrize(
     ("raw", "error", "match"),
     [
-        (
-            {"neuralNetwork": {"units_per_layer": [16, 8, 4]}},
-            ValueError,
-            "the one-key form is not accepted, "
-            "write {'name': 'neuralNetwork', 'defaults': {'units_per_layer': [16, 8, 4]}}",
-        ),
-        ({"randomForest": None}, ValueError, "write {'name': 'randomForest'}"),
-        ({"hyperparameter_space": {}, "extra": 1}, ValueError, "A predictor mapping needs a 'name' key"),
+        ({"neuralNetwork": {"units_per_layer": [16, 8, 4]}}, ValueError, PREDICTOR_NO_NAME),
+        ({"randomForest": None}, ValueError, PREDICTOR_NO_NAME),
+        ({"hyperparameter_space": {}, "extra": 1}, ValueError, PREDICTOR_NO_NAME),
         (
             {"name": "randomForest", "defaults": {"not_a_knob": 1}},
             ValueError,
@@ -433,7 +405,9 @@ def test_accepted_predictor_spellings_normalize_to_canonical_fields(raw: object,
     ],
     ids=["one-key", "one-key-without-body", "no-name", "defaults-not-tunable", "not-a-config"],
 )
-def test_rejected_predictor_spellings_name_the_canonical_form(raw: object, error: type[Exception], match: str) -> None:
+def test_rejected_predictor_spellings_point_to_the_recipes_reference(
+    raw: object, error: type[Exception], match: str
+) -> None:
     with pytest.raises(error, match=re.escape(match)):
         normalize_predictor(raw)
 
@@ -442,20 +416,3 @@ def test_defaults_do_not_mutate_the_class_space() -> None:
     original = get_featurizer("fingerprints", "drug").get_hyperparameter_space()
     normalize_featurizer({"name": "fingerprints", "defaults": {"n_bits": 512}}, "drug")
     assert get_featurizer("fingerprints", "drug").get_hyperparameter_space() == original
-
-
-def test_the_suggested_form_of_a_nested_removed_spelling_is_canonical_all_the_way_down() -> None:
-    with pytest.raises(ValueError, match="A featurizer list is not accepted") as info:
-        normalize_featurizer(["oneHot", {"tissue": {"allow_missing": True}}], "sample")
-    hint = str(info.value).split("; write ", 1)[1]
-    assert hint == repr(
-        {
-            "name": "concatFeaturizers",
-            "featurizers": ["oneHot", {"name": "tissue", "options": {"allow_missing": True}}],
-        }
-    )
-    assert normalize_featurizer(ast.literal_eval(hint), "sample")["featurizers"][1] == {
-        "name": "tissue",
-        "side": "sample",
-        "options": {"allow_missing": True},
-    }

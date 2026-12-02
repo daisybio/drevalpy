@@ -138,7 +138,7 @@ def test_from_name_prefers_a_zoo_name_and_accepts_a_feature_free_token() -> None
 @pytest.mark.parametrize(
     ("name", "reason"),
     [
-        ("NotAModel", "Unknown model spec 'NotAModel'"),
+        ("NotAModel", "Unknown predictor 'NotAModel'"),
         ("pca:elasticNet", "requires an explicit view"),
         ("view[gene_expression]:fingerprints:naiveTissueMean", "needs sample block"),
         ("a:b:c:d", "Malformed model recipe"),
