@@ -174,3 +174,10 @@ class TestArgumentForms:
         by_object = randomization(ModelSpec.from_name("ElasticNet"), dataset, ["SVRC"])
 
         assert [d.randomization for d in by_name] == [d.randomization for d in by_object] != []
+
+
+@pytest.mark.parametrize("model", ["PharmaFormer", "PaccMann"])
+def test_a_model_computing_from_the_smiles_has_no_drug_view_to_randomize(synthetic_dataset, model: str) -> None:
+    assert "bpe_smiles" in synthetic_dataset.mdata.mod["response"].varm
+
+    assert randomization(ModelSpec.from_name(model), synthetic_dataset, ["SVRD", "SVCD"]) == []

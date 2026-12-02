@@ -8,6 +8,7 @@ import pytest
 from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 
+from drevalpy.evaluation import Metric, evaluate
 from drevalpy.types.results.model import ModelResult
 from drevalpy.visualization.base import save_png
 from drevalpy.visualization.plots.regression_scatter import (
@@ -87,16 +88,31 @@ class TestFigure:
         assert "Pearson =" in text
         assert "R²" in text
 
-    def test_the_annotation_scores_the_pooled_pairs_and_is_nan_where_undefined(self, model_result):
+    def test_label_scores_come_from_the_evaluation_module(self):
+        run = make_run_result(n_pairs=30)
+        run.predictions[:] = 2 * run.ground_truth + 5
+        scores = evaluate(run.predictions, run.ground_truth, [Metric.PEARSON, Metric.R2])
+
+        text = RegressionScatterPlot().figure(_model_result([run])).axes[0].texts[0].get_text()
+
+        assert scores[Metric.PEARSON] == pytest.approx(1.0)
+        assert scores[Metric.R2] < 0
+        assert f"Pearson = {scores[Metric.PEARSON]:.3f}" in text
+        assert f"R² = {scores[Metric.R2]:.3f}" in text
+
+    def test_the_annotation_scores_the_pooled_pairs(self, model_result):
         truth, prediction = _pooled_predictions(model_result)
         annotation = RegressionScatterPlot().figure(model_result).axes[0].texts[0].get_text()
 
         assert f"Pearson = {np.corrcoef(truth, prediction)[0, 1]:.3f}" in annotation
 
-        constant = make_run_result(n_pairs=6)
-        constant.ground_truth[:] = 1.0
-        text = RegressionScatterPlot().figure(_model_result([constant])).axes[0].texts[0].get_text()
-        assert "Pearson = nan" in text
+    def test_undefined_scores_read_n_a(self):
+        run = make_run_result(n_pairs=1)
+
+        text = RegressionScatterPlot().figure(_model_result([run])).axes[0].texts[0].get_text()
+
+        assert "Pearson = n/a" in text
+        assert "R² = n/a" in text
 
     def test_no_data_falls_back_to_a_placeholder(self):
         fig = RegressionScatterPlot().figure(

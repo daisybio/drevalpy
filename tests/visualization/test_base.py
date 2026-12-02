@@ -210,9 +210,23 @@ class TestPlotlyRendering:
         assert plot.last.written == []
 
 
-def test_declares_exactly_the_four_known_capabilities_with_distinct_values():
-    assert [r.name for r in PlotRequirement] == ["MULTIPLE_MODELS", "MULTIPLE_FOLDS", "RANDOMIZATION", "ROBUSTNESS"]
-    assert [str(r) for r in PlotRequirement] == ["multiple_models", "multiple_folds", "randomization", "robustness"]
+def test_declares_exactly_the_known_capabilities_with_distinct_values():
+    assert [r.name for r in PlotRequirement] == [
+        "MULTIPLE_MODELS",
+        "MULTIPLE_RANKED_MODELS",
+        "AT_LEAST_THREE_RANKED_MODELS",
+        "MULTIPLE_FOLDS",
+        "RANDOMIZATION",
+        "ROBUSTNESS",
+    ]
+    assert [str(r) for r in PlotRequirement] == [
+        "multiple_models",
+        "multiple_ranked_models",
+        "at_least_three_ranked_models",
+        "multiple_folds",
+        "randomization",
+        "robustness",
+    ]
 
 
 def test_is_hashable_so_plots_can_declare_frozensets():

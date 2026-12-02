@@ -9,6 +9,15 @@ ID, and predicts NaN for the pairs of a drug it has no model for.
 
 A drug's input keeps only the sample and drug rows its pairs and early-stopping pairs use, so
 what is sent to a worker grows with the drug's pairs rather than with the whole entity table.
+
+The built-in single-drug predictors run on the CPU. Many drugs are fitted in parallel (tens of
+worker processes on a cluster, against a few GPUs), and each of their fits is short, so moving
+every small fit to an accelerator costs more than it saves. They are registered without an
+``accelerator=`` level, so ``drevalpy describe`` reports ``none``, and their torch fits ask for a
+device at that registered level, which stays the CPU for ``NONE``
+(:func:`drevalpy._utils.accelerator.select_device`). A plugin whose per-drug fit gains from an
+accelerator, such as a tabular foundation model, registers with ``accelerator="optional"`` or
+``"required"`` and picks its device itself.
 """
 
 from __future__ import annotations
@@ -126,13 +135,16 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
     :param data: Input holding every drug.
     :param drug_id: Drug the pairs of *mask* belong to.
     :param mask: The drug's pairs.
-    :returns: The drug's pairs over entity tables reduced to the rows they use.
+    :returns: The drug's pairs and early-stopping pairs over entity tables reduced to the rows they use.
     """
     context = TrainingContext(
         checkpoint_dir=_checkpoint_dir_for_drug(data.training_context.checkpoint_dir, drug_id), n_jobs=1
     )
     sub_data = data[mask]
     stopping = sub_data.stopping
+    if stopping is not None:
+        own = stopping.drug_ids == drug_id
+        stopping = stopping[own] if own.any() else None
     sample = _keep_used_rows(
         sub_data.sample, sub_data.sample_pair_idx, None if stopping is None else stopping.sample_ids
     )

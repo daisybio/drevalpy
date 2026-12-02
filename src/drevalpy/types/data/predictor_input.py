@@ -67,8 +67,8 @@ class PredictorInput:
         """
         return len(self.pairs)
 
-    def pair_matrix(self, side: Side, block: str | None = None) -> np.ndarray:
-        """Return one side's features for each pair: its entity-level rows in the order of the pairs.
+    def entity_matrix(self, side: Side, block: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Return one side's features per entity, and the entity row of each pair.
 
         Raises ``ValueError`` (via :attr:`FeaturizerOutput.matrix`) if a numeric feature
         block is not a two-dimensional numeric array.
@@ -76,7 +76,7 @@ class PredictorInput:
         :param side: Which side's features to read.
         :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
             A one-dimensional block is read as a single column.
-        :returns: Matrix with one row per pair.
+        :returns: The matrix with one row per entity, and for each pair the row of its entity in it.
         :raises ValueError: If the drug side is asked for but the input has no drug features, or *block*
             is not one of the side's blocks.
         """
@@ -84,11 +84,23 @@ class PredictorInput:
         if table is None or indices is None:
             raise ValueError(f"The input has no {side} features")
         if block is None:
-            return table.matrix[indices]
+            return table.matrix, indices
         if block not in table.blocks:
             raise ValueError(f"The {side} features have no block {block!r}")
         values = table.blocks[block].values
-        return (values.reshape(-1, 1) if values.ndim == 1 else values)[indices]
+        return (values.reshape(-1, 1) if values.ndim == 1 else values), indices
+
+    def pair_matrix(self, side: Side, block: str | None = None) -> np.ndarray:
+        """Return one side's features for each pair: its entity-level rows in the order of the pairs.
+
+        Raises ``ValueError`` as :meth:`entity_matrix` does.
+
+        :param side: Which side's features to read.
+        :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
+        :returns: Matrix with one row per pair.
+        """
+        matrix, indices = self.entity_matrix(side, block)
+        return matrix[indices]
 
     def to_feature_matrix(self) -> np.ndarray:
         """Return the dense design matrix in the input's requested pair order.
@@ -103,7 +115,10 @@ class PredictorInput:
         return np.concatenate(arrays, axis=1)
 
     def __getitem__(self, selector: np.ndarray | slice) -> PredictorInput:
-        """Select pairs by boolean/integer mask or slice, sharing entity payloads and restricting stopping drugs.
+        """Select pairs by boolean/integer mask or slice, sharing entity payloads and the early-stopping pairs.
+
+        The early-stopping pairs are not part of the selection: they pass through unchanged, since
+        they are held out from the training pairs and need not share a drug or a sample with them.
 
         :param selector: Boolean mask, integer index array, or slice over the pairs.
         :returns: Independent pair selection over the same canonical features.
@@ -113,9 +128,4 @@ class PredictorInput:
             selector = np.asarray(selector)
             if selector.dtype == bool and selector.shape != (len(self),):
                 raise ValueError("subset mask must be a one-dimensional boolean array matching len(self)")
-        pairs = self.pairs[selector]
-        stopping = self.stopping
-        if stopping is not None:
-            keep = np.isin(stopping.drug_ids, np.unique(pairs.drug_ids))
-            stopping = stopping[keep] if keep.any() else None
-        return replace(self, pairs=pairs, stopping=stopping)
+        return replace(self, pairs=self.pairs[selector])

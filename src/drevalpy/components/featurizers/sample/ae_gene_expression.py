@@ -5,17 +5,23 @@
 ``tcga_autoencoder_genes_available``, and the autoencoder trains longer (2000 epochs, patience 50).
 A linear expression unit gets ``log2(x + 1)`` first, as for DIPK. The shared training and encoding
 are in ``_autoencoder_featurizer``.
+
+Tuning spends its trials on what shapes the embedding: the learning rate, the latent size and the
+hidden layer widths. The epoch count is only a cap, since early stopping ends training, and the
+patience and the batch size (32, which suits the few hundred unique samples; 1024 exceeded the data)
+are ``fixed`` entries of the search space: never drawn, but settable.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 
 from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
+    DEFAULT_HIDDEN_DIMS,
     AutoencoderGeneExpressionFeaturizer,
-    autoencoder_hyperparameter_space,
     is_linear_expression,
 )
 from drevalpy.registry.featurizer import register
@@ -25,6 +31,13 @@ from drevalpy.types.enums import Accelerator
 #: Default gene list: the genes of the TCGA autoencoder that the curated screens have.
 DEFAULT_GENE_LIST = "tcga_autoencoder_genes_available"
 
+#: Sizes of the latent vectors the search space draws from.
+LATENT_DIM_CHOICES: list[int] = [64, 128, 256, 512]
+
+#: Hidden layer widths of the encoder the search space draws from; the decoder mirrors them. The default is
+#: DIPK's ``[2048, 1024]``.
+HIDDEN_DIMS_CHOICES: list[list[int]] = [[2048, 1024], [1024, 512], [512, 256], [1024], [2048, 1024, 512]]
+
 
 @register(
     "aeGeneExpression",
@@ -33,7 +46,7 @@ DEFAULT_GENE_LIST = "tcga_autoencoder_genes_available"
     accelerator=Accelerator.OPTIONAL,
 )
 class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
-    """Encode the genes of a gene list into the 512-dimensional DIPK latent space."""
+    """Encode the genes of a gene list into the latent space of DIPK's gene-expression autoencoder."""
 
     def __init__(
         self,
@@ -43,7 +56,9 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         epochs_autoencoder: int = 2000,
         lr_autoencoder: float = 1e-4,
         patience_autoencoder: int = 50,
-        batch_size_autoencoder: int = 1024,
+        batch_size_autoencoder: int = 32,
+        latent_dim_autoencoder: int = 512,
+        hidden_dims_autoencoder: Sequence[int] = DEFAULT_HIDDEN_DIMS,
     ) -> None:
         """Store the gene list and the autoencoder settings.
 
@@ -54,6 +69,8 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         :param lr_autoencoder: Learning rate of the autoencoder's Adam optimizer.
         :param patience_autoencoder: Epochs without improvement before the autoencoder stops.
         :param batch_size_autoencoder: Mini-batch size of the autoencoder.
+        :param latent_dim_autoencoder: Size of the latent vectors the featurizer emits.
+        :param hidden_dims_autoencoder: Widths of the encoder's hidden layers, which the decoder mirrors.
         """
         super().__init__(
             view=view,
@@ -62,15 +79,28 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
             lr_autoencoder=lr_autoencoder,
             patience_autoencoder=patience_autoencoder,
             batch_size_autoencoder=batch_size_autoencoder,
+            latent_dim_autoencoder=latent_dim_autoencoder,
+            hidden_dims_autoencoder=hidden_dims_autoencoder,
         )
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return the tunable autoencoder settings.
+        """Return the autoencoder settings: the learning rate, latent size and hidden layers are tuned.
 
         :returns: Hyperparameter search space mapping.
         """
-        return autoencoder_hyperparameter_space(epochs=2000, patience=50, max_patience=100)
+        return {
+            "epochs_autoencoder": {"type": "fixed", "default": 2000},
+            "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
+            "patience_autoencoder": {"type": "fixed", "default": 50},
+            "batch_size_autoencoder": {"type": "fixed", "default": 32},
+            "latent_dim_autoencoder": {"type": "categorical", "choices": LATENT_DIM_CHOICES, "default": 512},
+            "hidden_dims_autoencoder": {
+                "type": "categorical",
+                "choices": HIDDEN_DIMS_CHOICES,
+                "default": [2048, 1024],
+            },
+        }
 
     def _preprocess(self, source: FeatureSource, matrix: np.ndarray) -> np.ndarray:
         """Apply ``log2(x + 1)`` to linear expression units; log-scale views pass unchanged.

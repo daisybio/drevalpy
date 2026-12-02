@@ -2,9 +2,9 @@
 
 ``aeGeneExpression`` and ``dipkGeneExpression`` restrict an expression view to a gene list, train
 DIPK's gene-expression autoencoder (``_gene_expression_encoder``) on the *unique* training
-samples, validate it on the unique early-stopping samples and emit the 512-dimensional latent
-vectors. They differ in the preprocessing before the encoder (:meth:`_preprocess`), in their
-default hyperparameters and in whether the view is an option, so each is a small subclass.
+samples, validate it on the unique early-stopping samples and emit the latent vectors
+(512-dimensional by default). They differ in the preprocessing before the encoder (:meth:`_preprocess`),
+in their default hyperparameters and in whether the view is an option, so each is a small subclass.
 
 The encoder module defines ``torch.nn.Module`` subclasses and importing it imports ``torch``, while
 ``drevalpy.registry`` imports the featurizer modules to register them on ``import drevalpy``. So the
@@ -23,7 +23,7 @@ dataset name.
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 import numpy as np
@@ -40,6 +40,10 @@ if TYPE_CHECKING:
     from drevalpy.components.featurizers.sample._gene_expression_encoder import GeneExpressionEncoder
 
 BLOCK = "gene_expression"
+
+#: Default size of the latent vectors and widths of the encoder's hidden layers (the decoder mirrors them): DIPK's.
+DEFAULT_LATENT_DIM = 512
+DEFAULT_HIDDEN_DIMS: tuple[int, ...] = (2048, 1024)
 
 #: ``expression_unit`` values that are linear and therefore get ``log2(x + 1)`` first.
 _LINEAR_UNITS = frozenset({"tpm", "rpkm", "fpkm", "cpm"})
@@ -76,7 +80,7 @@ def autoencoder_hyperparameter_space(*, epochs: int, patience: int, max_patience
 
 
 class AutoencoderGeneExpressionFeaturizer(Featurizer):
-    """Encode the genes of a gene list into the 512-dimensional DIPK latent space."""
+    """Encode the genes of a gene list into the latent space of DIPK's gene-expression autoencoder."""
 
     requires_early_stopping: ClassVar[bool] = True
     input_views: ClassVar[tuple[str, ...]] = (BLOCK,)
@@ -90,6 +94,8 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         lr_autoencoder: float,
         patience_autoencoder: int,
         batch_size_autoencoder: int,
+        latent_dim_autoencoder: int = DEFAULT_LATENT_DIM,
+        hidden_dims_autoencoder: Sequence[int] = DEFAULT_HIDDEN_DIMS,
     ) -> None:
         """Store the view, the gene list and the autoencoder settings.
 
@@ -103,6 +109,8 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         :param lr_autoencoder: Learning rate of the autoencoder's Adam optimizer.
         :param patience_autoencoder: Epochs without improvement before the autoencoder stops.
         :param batch_size_autoencoder: Mini-batch size of the autoencoder.
+        :param latent_dim_autoencoder: Size of the latent vectors the featurizer emits.
+        :param hidden_dims_autoencoder: Widths of the encoder's hidden layers, which the decoder mirrors.
         """
         self._view = view
         self._gene_list = gene_list
@@ -110,6 +118,8 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         self._lr = float(lr_autoencoder)
         self._patience = int(patience_autoencoder)
         self._batch_size = int(batch_size_autoencoder)
+        self._latent_dim = int(latent_dim_autoencoder)
+        self._hidden_dims = [int(width) for width in hidden_dims_autoencoder]
         self._names: tuple[str, ...] | None = None
         self._encoder: GeneExpressionEncoder | None = None
 
@@ -160,6 +170,8 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
             lr=self._lr,
             batch_size=self._batch_size,
             patience=self._patience,
+            latent_dim=self._latent_dim,
+            h_dims=self._hidden_dims,
         )
         return self
 
