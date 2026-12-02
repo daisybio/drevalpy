@@ -13,6 +13,7 @@ import scipy.sparse as sp
 from drevalpy.data._concat_stack import stack_response, stack_view
 from drevalpy.data._concat_tables import listed, prefixed, stack_obs, union_var
 from drevalpy.data._concat_uns import merge_uns, same
+from drevalpy.data._join import Join
 from drevalpy.errors import InvalidInputError
 
 NAMES = ["A", "B"]
@@ -176,7 +177,7 @@ class TestStackView:
         first = _view(["s1"], ["g1", "g2"], sp.csr_matrix(np.array([[1.0, 0.0]], dtype=np.float32)))
         second = _view(["s1"], ["g1", "g2"], np.array([[0.0, 2.0]], dtype=np.float32))
 
-        stacked = stack_view("v", [first, second], NAMES, "exact")
+        stacked = stack_view("v", [first, second], NAMES, Join.EXACT)
 
         assert sp.issparse(stacked.X)
         np.testing.assert_array_equal(stacked.X.toarray(), [[1.0, 0.0], [0.0, 2.0]])
@@ -186,7 +187,7 @@ class TestStackView:
         first = _view(["s1"], ["g1", "g2", "g3"], np.array([[1, 2, 3]], dtype=np.float32))
         second = _view(["s1"], ["g3", "g1"], np.array([[30, 10]], dtype=np.float32))
 
-        stacked = stack_view("v", [first, second], NAMES, "inner")
+        stacked = stack_view("v", [first, second], NAMES, Join.INNER)
 
         assert list(stacked.var_names) == ["g1", "g3"]
         np.testing.assert_array_equal(stacked.X, [[1, 3], [10, 30]])
@@ -198,13 +199,13 @@ class TestStackView:
         with pytest.raises(
             InvalidInputError, match=r"1 features of A missing in B \(e\.g\. g2\); 1 only in B \(e\.g\. g9\)"
         ):
-            stack_view("v", [first, second], NAMES, "exact")
+            stack_view("v", [first, second], NAMES, Join.EXACT)
 
     def test_units_are_checked_for_unit_keys_only(self) -> None:
         first = _view(["s1"], ["g1"], np.zeros((1, 1), dtype=np.float32), expression_unit="tpm", note="a")
         second = _view(["s1"], ["g1"], np.zeros((1, 1), dtype=np.float32), expression_unit="tpm", note="b")
 
-        stacked = stack_view("v", [first, second], NAMES, "exact")
+        stacked = stack_view("v", [first, second], NAMES, Join.EXACT)
 
         assert stacked.uns == {"expression_unit": "tpm"}
 
@@ -213,7 +214,7 @@ class TestStackView:
         second = _view(["s1"], ["g1"], np.zeros((1, 1), dtype=np.float32), layer_units={"counts": "raw"})
 
         with pytest.raises(ValueError, match="layer_units"):
-            stack_view("v", [first, second], NAMES, "inner")
+            stack_view("v", [first, second], NAMES, Join.INNER)
 
 
 class TestStackResponse:
