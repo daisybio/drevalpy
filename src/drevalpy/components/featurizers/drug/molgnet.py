@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any, ClassVar
 
 import numpy as np
 
+from drevalpy._utils.torch_io import load_state_dict
+from drevalpy.components.featurizers._dense import stored_or_computed
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.data.artifacts import get_artifact
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
-
-_logger = logging.getLogger(__name__)
 
 _BLOCK = "molgnet_features"
 
@@ -72,30 +72,23 @@ def molgnet_node_matrices(source: FeatureSource, view: str, ids: np.ndarray) -> 
     :raises KeyError: If a drug has no stored matrix and none can be computed from its SMILES.
     """
     stored = source.view(view, ids) if view in source else [None] * len(ids)
-    smiles: np.ndarray | None = None
-    smiles_loaded = False
-    rows: list[np.ndarray] = []
-    for row, (drug_id, entity_view) in enumerate(zip(ids, stored, strict=True)):
-        key = str(drug_id)
-        if entity_view is not None:
-            rows.append(np.asarray(entity_view))
-            continue
-        if not smiles_loaded:
-            _logger.info("Computing %s on the fly from SMILES.", _BLOCK)
-            smiles = source.smiles(ids)
-            smiles_loaded = True
-        smi = None if smiles is None else smiles[row]
-        computed = _compute_molgnet_embedding(smi) if smi and isinstance(smi, str) else None
-        if computed is None:
-            msg = f"View {view!r} missing for drug {key!r} and on-the-fly computation failed"
-            raise KeyError(msg)
-        rows.append(computed)
-    return rows
+    rows = [None if row is None else np.asarray(row) for row in stored]
+    return stored_or_computed(rows, ids, source, _compute_molgnet_embedding, view)
 
 
-def _get_molgnet_checkpoint() -> str:
-    """Return the local path to the MolGNet checkpoint, downloading if needed."""
-    return str(get_artifact("MolGNet.pt"))
+@lru_cache(maxsize=1)
+def _load_molgnet() -> Any:
+    """Build the MolGNet network with the pre-trained weights, once, in eval mode.
+
+    :returns: The ``MolGNet`` module.
+    """
+    from drevalpy.components.featurizers.drug._molgnet_network import MolGNet
+
+    checkpoint = load_state_dict(get_artifact("MolGNet.pt"), map_location="cpu")
+    model = MolGNet(num_layer=5, emb_dim=768, heads=12, num_message_passing=3, drop_ratio=0.0)
+    model.load_state_dict(checkpoint["state_dict"] if "state_dict" in checkpoint else checkpoint)
+    model.eval()
+    return model
 
 
 def _compute_molgnet_embedding(smiles: str) -> np.ndarray | None:
@@ -120,22 +113,8 @@ def _compute_molgnet_embedding(smiles: str) -> np.ndarray | None:
     if mol is None:
         return None
 
-    checkpoint_path = _get_molgnet_checkpoint()
+    from drevalpy.components.featurizers.drug._molgnet_network import mol_to_graph_data_obj_complex
 
-    from drevalpy.components.featurizers.drug._molgnet_network import MolGNet, mol_to_graph_data_obj_complex
-
-    graph = mol_to_graph_data_obj_complex(mol)
-
-    device = torch.device("cpu")
-    model = MolGNet(num_layer=5, emb_dim=768, heads=12, num_message_passing=3, drop_ratio=0.0)
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
-    if isinstance(ckpt, dict) and "state_dict" in ckpt:
-        model.load_state_dict(ckpt["state_dict"])
-    else:
-        model.load_state_dict(ckpt)
-    model.to(device)
-    model.eval()
-
+    model = _load_molgnet()
     with torch.no_grad():
-        emb = model(graph.to(device))
-    return emb.cpu().numpy()
+        return model(mol_to_graph_data_obj_complex(mol)).cpu().numpy()

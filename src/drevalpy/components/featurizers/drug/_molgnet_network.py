@@ -101,10 +101,7 @@ def mol_to_graph_data_obj_complex(mol: RDMol) -> Data:
 
     :param mol: RDKit Mol instance.
     :return: torch_geometric.data.Data with node, edge and segment-id fields.
-    :raises ValueError: If mol is None.
     """
-    if mol is None:
-        raise ValueError("mol must not be None")
     atom_features_list: list = []
     fc_list = allowable_features["formal_charge"]
     ch_list = allowable_features["chirality"]
@@ -182,40 +179,26 @@ class BertLayerNorm(nn.Module):
         return self.weight * x + self.bias
 
 
-def _gelu(x: torch.Tensor) -> torch.Tensor:
-    return x * 0.5 * (1.0 + torch.erf(x / math.sqrt(2)))
-
-
 def _bias_gelu(bias: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     x = bias + y
     return x * 0.5 * (1.0 + torch.erf(x / math.sqrt(2)))
 
 
 class LinearActivation(nn.Module):
-    def __init__(self, in_features: int, out_features: int, bias: bool = True) -> None:
+    def __init__(self, in_features: int, out_features: int) -> None:
         super().__init__()
-        if bias:
-            self.biased_act_fn = _bias_gelu
-        else:
-            self.act_fn = _gelu
         self.weight = Parameter(torch.Tensor(out_features, in_features))
-        if bias:
-            self.bias = Parameter(torch.Tensor(out_features))
-        else:
-            self.register_parameter("bias", None)
+        self.bias = Parameter(torch.Tensor(out_features))
         self.reset_parameters()
 
     def reset_parameters(self) -> None:
         nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
-        if self.bias is not None:
-            fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
-            bound = 1 / math.sqrt(fan_in)
-            nn.init.uniform_(self.bias, -bound, bound)
+        fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
+        bound = 1 / math.sqrt(fan_in)
+        nn.init.uniform_(self.bias, -bound, bound)
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
-        if self.bias is not None:
-            return self.biased_act_fn(self.bias, torch_nn_f.linear(input, self.weight, None))
-        return self.act_fn(torch_nn_f.linear(input, self.weight, self.bias))
+        return _bias_gelu(self.bias, torch_nn_f.linear(input, self.weight, None))
 
 
 class Intermediate(nn.Module):
@@ -227,10 +210,12 @@ class Intermediate(nn.Module):
         return self.dense_act(hidden_states)
 
 
-class AttentionOut(nn.Module):
-    def __init__(self, hidden: int, dropout: float) -> None:
+class LayerOut(nn.Module):
+    """Dense layer, dropout and residual layer norm; the attention output and the layer output differ in width."""
+
+    def __init__(self, in_features: int, hidden: int, dropout: float) -> None:
         super().__init__()
-        self.dense = nn.Linear(hidden, hidden)
+        self.dense = nn.Linear(in_features, hidden)
         self.LayerNorm = BertLayerNorm(hidden, eps=1e-12)
         self.dropout = nn.Dropout(dropout)
 
@@ -240,55 +225,7 @@ class AttentionOut(nn.Module):
         return self.LayerNorm(hidden_states + input_tensor)
 
 
-class GTOut(nn.Module):
-    def __init__(self, hidden: int, dropout: float) -> None:
-        super().__init__()
-        self.dense = nn.Linear(hidden * 4, hidden)
-        self.LayerNorm = BertLayerNorm(hidden, eps=1e-12)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(self, hidden_states: torch.Tensor, input_tensor: torch.Tensor) -> torch.Tensor:
-        hidden_states = self.dense(hidden_states)
-        hidden_states = self.dropout(hidden_states)
-        return self.LayerNorm(hidden_states + input_tensor)
-
-
-class _MessagePassing(nn.Module):
-    """Minimal MessagePassing base for MolGNet layers."""
-
-    def __init__(self, aggr: str = "add", flow: str = "source_to_target", node_dim: int = 0) -> None:
-        super().__init__()
-        self.aggr = aggr
-        self.flow = flow
-        self.node_dim = node_dim
-
-    def propagate(self, edge_index: torch.Tensor, size: int | None = None, **kwargs) -> torch.Tensor:
-        i = 1 if self.flow == "source_to_target" else 0
-        j = 0 if i == 1 else 1
-        x = kwargs.get("x")
-        if x is None:
-            raise ValueError("propagate requires 'x'")
-        x_i = x[edge_index[i]]
-        x_j = x[edge_index[j]]
-        msg = self.message(edge_index_i=edge_index[i], edge_index_j=edge_index[j], x_i=x_i, x_j=x_j, **kwargs)
-        dim_size = x.size(0) if hasattr(x, "size") else len(x)
-        out = self.aggregate(msg, index=edge_index[i], dim_size=dim_size)
-        return self.update(out)
-
-    def message(self, *args: Any, **kwargs: Any) -> torch.Tensor:
-        x_j = kwargs.get("x_j")
-        if x_j is None:
-            raise ValueError("message requires 'x_j'")
-        return x_j
-
-    def aggregate(self, inputs: torch.Tensor, index: torch.Tensor, dim_size: int | None = None) -> torch.Tensor:
-        return scatter(inputs, index, dim=0, dim_size=dim_size, reduce=self.aggr)
-
-    def update(self, inputs: torch.Tensor) -> torch.Tensor:
-        return inputs
-
-
-class GraphAttentionConv(_MessagePassing):
+class GraphAttentionConv(nn.Module):
     def __init__(self, hidden: int, heads: int = 3, dropout: float = 0.0) -> None:
         super().__init__()
         self.hidden = hidden
@@ -298,41 +235,29 @@ class GraphAttentionConv(_MessagePassing):
         self.value = nn.Linear(hidden, heads * int(hidden / heads))
         self.attn_drop = nn.Dropout(dropout)
 
-    def forward(
-        self, x: torch.Tensor, edge_index: torch.Tensor, edge_attr: torch.Tensor, size: int | None = None
-    ) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor, edge_attr: torch.Tensor) -> torch.Tensor:
         pseudo = edge_attr.unsqueeze(-1) if edge_attr.dim() == 1 else edge_attr
-        return self.propagate(edge_index=edge_index, x=x, pseudo=pseudo)
-
-    def message(
-        self,
-        edge_index_i: torch.Tensor,
-        x_i: torch.Tensor,
-        x_j: torch.Tensor,
-        pseudo: torch.Tensor,
-        size_i: int | None = None,
-        **kwargs,
-    ) -> torch.Tensor:
+        source, target = edge_index[0], edge_index[1]
+        x_i = x[target]
+        x_j = x[source]
         head_dim = int(self.hidden / self.heads)
         query = self.query(x_i).view(-1, self.heads, head_dim)
         key = self.key(x_j + pseudo).view(-1, self.heads, head_dim)
         value = self.value(x_j + pseudo).view(-1, self.heads, head_dim)
         alpha = (query * key).sum(dim=-1) / math.sqrt(head_dim)
-        alpha = softmax(src=alpha, index=edge_index_i, num_nodes=size_i)
+        alpha = softmax(src=alpha, index=target)
         alpha = self.attn_drop(alpha.view(-1, self.heads, 1))
-        return alpha * value
-
-    def update(self, aggr_out: torch.Tensor) -> torch.Tensor:
-        return aggr_out.view(-1, self.heads * int(self.hidden / self.heads))
+        out = scatter(alpha * value, target, dim=0, dim_size=x.size(0), reduce="add")
+        return out.view(-1, self.heads * head_dim)
 
 
 class GTLayer(nn.Module):
     def __init__(self, hidden: int, heads: int, dropout: float, num_message_passing: int) -> None:
         super().__init__()
         self.attention = GraphAttentionConv(hidden, heads, dropout)
-        self.att_out = AttentionOut(hidden, dropout)
+        self.att_out = LayerOut(hidden, hidden, dropout)
         self.intermediate = Intermediate(hidden)
-        self.output = GTOut(hidden, dropout)
+        self.output = LayerOut(hidden * 4, hidden, dropout)
         self.gru = nn.GRU(hidden, hidden)
         self.LayerNorm = BertLayerNorm(hidden, eps=1e-12)
         self.time_step = num_message_passing
@@ -373,22 +298,9 @@ class MolGNet(torch.nn.Module):
         torch.nn.init.xavier_uniform_(self.edge_embedding.weight.data)
         torch.nn.init.xavier_uniform_(self.edge_seg_embed.weight.data)
 
-    def forward(self, *argv: Any) -> torch.Tensor:
-        if len(argv) == 5:
-            x, edge_index, edge_attr, node_seg, edge_seg = argv
-        elif len(argv) == 1:
-            data = argv[0]
-            x, edge_index, edge_attr, node_seg, edge_seg = (
-                data.x,
-                data.edge_index,
-                data.edge_attr,
-                data.node_seg,
-                data.edge_seg,
-            )
-        else:
-            raise ValueError("unmatched number of arguments.")
-        x = self.x_embedding(x).sum(1) + self.x_seg_embed(node_seg)
-        edge_attr = self.edge_embedding(edge_attr).sum(1) + self.edge_seg_embed(edge_seg)
+    def forward(self, data: Data) -> torch.Tensor:
+        x = self.x_embedding(data.x).sum(1) + self.x_seg_embed(data.node_seg)
+        edge_attr = self.edge_embedding(data.edge_attr).sum(1) + self.edge_seg_embed(data.edge_seg)
         for gnn in self.gnns:
-            x = gnn(x, edge_index, edge_attr)
+            x = gnn(x, data.edge_index, edge_attr)
         return x
