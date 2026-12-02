@@ -32,7 +32,7 @@ class LandmarkGenesFeaturizer(Featurizer):
         self,
         *,
         view: str = "gene_expression",
-        gene_list_stem: str = "landmark_genes",
+        gene_list: str = "landmark_genes",
         standardize: bool = True,
         minmax_scale: bool = False,
         arcsinh: bool = True,
@@ -41,7 +41,7 @@ class LandmarkGenesFeaturizer(Featurizer):
         """Configure the landmark-gene selection and preprocessing.
 
         :param view: Name of the gene-expression view to read.
-        :param gene_list_stem: Name of the shipped gene list to keep; the view must hold every gene of it.
+        :param gene_list: Name of the shipped gene list to keep; the view must hold every gene of it.
         :param standardize: Z-score the selected genes with a scaler fit on the training samples.
         :param minmax_scale: Min-max scale after standardization; only applied when *standardize* is set.
         :param arcsinh: Apply ``arcsinh`` to the selected genes before scaling.
@@ -49,7 +49,7 @@ class LandmarkGenesFeaturizer(Featurizer):
             DrEvalPy 1.6.1 PaccMann did, instead of once per sample.
         """
         self._view = view
-        self._gene_list_stem = gene_list_stem
+        self._gene_list = gene_list
         self._standardize = standardize
         self._minmax_scale = minmax_scale
         self._arcsinh = arcsinh
@@ -84,7 +84,7 @@ class LandmarkGenesFeaturizer(Featurizer):
             or, when ``fit_on_pairs`` is set and the pairs are given, the training pairs.
         :returns: This featurizer, fitted.
         """
-        self._names = select_genes(source, self._view, self._gene_list_stem)
+        self._names = select_genes(source, self._view, self._gene_list)
         ids = entities.train_pairs if self._fit_on_pairs and entities.train_pairs is not None else entities.train
         self._fit_scalers(self._transform_genes(view_matrix(source, self._view, ids, self._names)))
         return self
@@ -135,35 +135,3 @@ class LandmarkGenesFeaturizer(Featurizer):
             if self._minmax is not None:
                 result = self._minmax.transform(result)
         return dense_result(ids, _BLOCK, result.reshape(len(ids), len(self._names)), self._names)
-
-
-@register(
-    "landmarkGenesReduced", side=Side.SAMPLE, description="Reduced landmark gene set used by DrugGNN and PharmaFormer."
-)
-class LandmarkGenesReducedFeaturizer(LandmarkGenesFeaturizer):
-    """Landmark genes reduced featurizer component."""
-
-    def __init__(
-        self,
-        *,
-        view: str = "gene_expression",
-        standardize: bool = False,
-        minmax_scale: bool = False,
-        arcsinh: bool = False,
-        **kwargs: Any,
-    ) -> None:
-        r"""Initialize the reduced landmark featurizer variant.
-
-        :param view: Omics view name (defaults to ``gene_expression``).
-        :param standardize: Whether to z-score features after loading.
-        :param minmax_scale: Whether to min-max scale features after loading.
-        :param arcsinh: Whether to apply ``arcsinh`` transform after loading.
-        :param \*\*kwargs: Ignored.
-        """
-        super().__init__(
-            view=view,
-            gene_list_stem="landmark_genes_reduced",
-            standardize=standardize,
-            minmax_scale=minmax_scale,
-            arcsinh=arcsinh,
-        )

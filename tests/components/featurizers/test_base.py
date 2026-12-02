@@ -71,7 +71,6 @@ def test_featurizers_with_input_views_need_no_explicit_view() -> None:
 #: Built-in sample featurizers and their output format; the drug ones follow.
 _FORMATS = [
     ("landmarkGenes", FeatureFormat.NUMERIC_MATRIX),
-    ("landmarkGenesReduced", FeatureFormat.NUMERIC_MATRIX),
     ("pathways", FeatureFormat.NUMERIC_MATRIX),
     ("dipkGeneExpression", FeatureFormat.NUMERIC_MATRIX),
     ("pharmaFormerGeneExpression", FeatureFormat.NUMERIC_MATRIX),

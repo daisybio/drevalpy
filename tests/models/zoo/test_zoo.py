@@ -219,7 +219,7 @@ def test_single_drug_knn_zoo_entry_standardizes_per_drug() -> None:
     assert config.sample_featurizer is not None
     assert (config.sample_featurizer.name, config.sample_featurizer.options) == (
         "landmarkGenes",
-        {"gene_list_stem": "landmark_genes"},
+        {"gene_list": "landmark_genes"},
     )
     values = ModelSpec.from_name("SingleDrugKNN").hyperparameters
     assert values["sample_featurizer.landmarkGenes.standardize"] is False
@@ -298,7 +298,7 @@ def test_paccmann_zoo_entry_matches_the_1_6_1_defaults() -> None:
     assert config.sample_featurizer is not None
     assert config.sample_featurizer.name == "landmarkGenes"
     assert config.sample_featurizer.options == {
-        "gene_list_stem": "gene_list_paccmann_network_prop",
+        "gene_list": "gene_list_paccmann_network_prop",
         "arcsinh": False,
         "fit_on_pairs": True,
     }

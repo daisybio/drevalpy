@@ -1,7 +1,7 @@
 sample_featurizer:
   name: landmarkGenes
   options:
-    gene_list_stem: gene_list_paccmann_network_prop
+    gene_list: gene_list_paccmann_network_prop
     arcsinh: false
     fit_on_pairs: true
 drug_featurizer: smilesTokens

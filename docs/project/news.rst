@@ -246,8 +246,8 @@ Defaults and results that changed
   :ref:`reference/datasets:Gene lists` describes them.
 - **A missing gene is an error.** If a dataset lacks genes of a list, the featurizer raises an
   ``InvalidInputError`` that names the list, the view and the number of missing genes, instead of silently
-  keeping a smaller selection. ``gene_list=None`` (``gene_list_stem`` for ``landmarkGenes``) keeps the whole
-  view. ``PDX_Bruna`` and ``BeatAML2`` lack genes of several lists; see :doc:`/how-to/bring_your_own_data`.
+  keeping a smaller selection. ``gene_list=None`` keeps the whole
+  view (``landmarkGenes`` always reads a list). ``PDX_Bruna`` and ``BeatAML2`` lack genes of several lists; see :doc:`/how-to/bring_your_own_data`.
 - **Default hyperparameters follow 1.6.1** for the sklearn, boosted-tree, neural-network, ``PharmaFormer`` and
   ``SparseGO`` presets, and ``GradientBoosting`` is seeded with ``random_state=42``. The values are in
   :doc:`/reference/hyperparameters`.
