@@ -65,11 +65,12 @@ class MolGNetDrugFeaturizer(Featurizer):
 def molgnet_node_matrices(source: FeatureSource, view: str, ids: np.ndarray) -> list[np.ndarray]:
     """Return the MolGNet node matrix of every drug: from *view* when stored, else computed from its SMILES.
 
+    A drug with neither raises ``KeyError``.
+
     :param source: Drug feature source.
     :param view: View holding the node matrices.
     :param ids: Drug IDs, in output order.
     :returns: One ``(n_atoms, n_dim)`` matrix per ID.
-    :raises KeyError: If a drug has no stored matrix and none can be computed from its SMILES.
     """
     stored = source.view(view, ids) if view in source else [None] * len(ids)
     rows = [None if row is None else np.asarray(row) for row in stored]

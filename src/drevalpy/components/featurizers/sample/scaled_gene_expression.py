@@ -66,10 +66,10 @@ class ScaledGeneExpressionFeaturizer(Featurizer):
         :param view: Name of the view to transform and standardize.
         :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every
             gene of it. ``None`` keeps the whole view.
-        :param transform: A :class:`Transform`. ``arcsinh`` applies the pointwise inverse hyperbolic sine.
-            ``rank`` replaces each value by its position among the sorted values of the training samples (see
-            :func:`rank_transform`), so a sample is always scored against the fixed training reference.
-        :raises ValueError: If *transform* is not a :class:`Transform`.
+        :param transform: A :class:`Transform`; any other value raises ``ValueError``. ``arcsinh`` applies the
+            pointwise inverse hyperbolic sine. ``rank`` replaces each value by its position among the sorted
+            values of the training samples (see :func:`rank_transform`), so a sample is always scored against
+            the fixed training reference.
         """
         self._view = view
         self._gene_list = gene_list

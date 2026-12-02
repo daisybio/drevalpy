@@ -484,7 +484,9 @@ def test_fit_resolves_the_metadata_of_the_source() -> None:
 
     assert block.annotations is not None
     assert block.annotations["gene2id_mapping_ont"] == {"a": 0, "b": 1}
-    np.testing.assert_array_equal(block.annotations["layer_connections"][0], np.array([["term", "a"]]))
+    connections = block.annotations["layer_connections"]
+    assert isinstance(connections, list)
+    np.testing.assert_array_equal(connections[0], np.array([["term", "a"]]))
 
 
 def test_fit_needs_usable_metadata() -> None:

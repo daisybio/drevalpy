@@ -53,12 +53,11 @@ class SmilesVecDrugFeaturizer(PrecomputableFeaturizer):
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Compute SMILESVec embeddings from SMILES using a pre-trained k-mer Word2Vec model.
 
-        Auto-downloads the model from the artifacts bucket on first use.
+        Auto-downloads the model from the artifacts bucket on first use. A source without SMILES raises ``ValueError``.
 
         :param source: Drug feature source.
         :param ids: Drug identifiers.
         :returns: Embedding matrix of shape (n_drugs, dim).
-        :raises ValueError: If the source has no SMILES.
         """
         smiles = required_smiles(source, ids, f"compute {self._view}")
 

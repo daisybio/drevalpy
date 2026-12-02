@@ -64,12 +64,11 @@ class FingerprintsFeaturizer(PrecomputableFeaturizer):
         }
 
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Compute Morgan fingerprints from SMILES in one RDKit pass.
+        """Compute Morgan fingerprints from SMILES in one RDKit pass; a source without SMILES raises ``ValueError``.
 
         :param source: Drug feature source.
         :param ids: Drug identifiers.
         :returns: Fingerprint matrix of shape ``(n_drugs, n_bits)``; NaN rows for unusable SMILES.
-        :raises ValueError: If the source has no SMILES.
         :raises ImportError: If rdkit is not installed.
         """
         smiles = required_smiles(source, ids, f"compute {self._view}")

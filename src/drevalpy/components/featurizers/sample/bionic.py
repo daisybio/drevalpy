@@ -48,8 +48,8 @@ class BionicSampleFeaturizer(PrecomputableFeaturizer):
 
         :param view: Name of the view holding pre-computed features; ``None`` uses the declared input view.
         :param gene_add_num: Number of top-expressed genes to aggregate.
-        :param aggregation: How the gene embeddings are combined, an :class:`Aggregation`.
-        :raises ValueError: If *aggregation* is not an :class:`Aggregation`.
+        :param aggregation: How the gene embeddings are combined, an :class:`Aggregation`; any other value
+            raises ``ValueError``.
         """
         super().__init__(
             view or self.input_views[0],

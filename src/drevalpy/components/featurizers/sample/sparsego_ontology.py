@@ -87,8 +87,7 @@ class SparseGOOntologyFeaturizer(Featurizer):
     def __init__(self, *, input_type: InputType | str = InputType.EXPRESSION) -> None:
         """Select the omics view to align with the ontology.
 
-        :param input_type: Either ``expression`` or ``mutations``.
-        :raises ValueError: If *input_type* is not an :class:`InputType`.
+        :param input_type: An :class:`InputType`; any other value raises ``ValueError``.
         """
         self._view = InputType(input_type).view
         self._metadata: SparseGOOntologyMetadata | None = None
@@ -117,12 +116,13 @@ class SparseGOOntologyFeaturizer(Featurizer):
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return the active view's rows for *ids* in ontology gene order, with the ontology attached.
 
+        A view that lacks ontology genes raises ``FeatureMismatchError``.
+
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: Result with one metadata-rich numeric block.
         :raises NotFittedError: If called before ``fit``.
         :raises ValueError: If the view has no feature names.
-        :raises FeatureMismatchError: If the view lacks ontology genes.
         """
         metadata = self._metadata
         if metadata is None:

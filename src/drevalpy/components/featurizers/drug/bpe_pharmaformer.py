@@ -97,12 +97,11 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         return (BlockSpec(_BLOCK),)
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
-        """Learn BPE codes from training SMILES.
+        """Learn BPE codes from training SMILES; a source without SMILES raises ``ValueError``.
 
         :param source: Drug feature source.
         :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
-        :raises ValueError: If the source has no SMILES for the training drugs.
         """
         self._bpe = self._learn_bpe(required_smiles(source, entities.train, "learn BPE codes"))
         return self
@@ -116,7 +115,6 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         :param ids: Drug IDs to encode, in output order.
         :returns: Result with a ``(n_drugs, max_length)`` block.
         :raises NotFittedError: If called before the featurizer is fitted.
-        :raises ValueError: If the source has no SMILES for the requested drugs.
         """
         if self._bpe is None:
             msg = "BpePharmaformerDrugFeaturizer must be fit before transform"

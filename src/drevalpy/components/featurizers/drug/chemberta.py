@@ -95,9 +95,8 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
         """Configure the view and the on-the-fly embedding.
 
         :param view: Name of the view holding pre-computed embeddings.
-        :param pooling: Token aggregation strategy, a :class:`Pooling`.
+        :param pooling: Token aggregation strategy, a :class:`Pooling`; any other value raises ``ValueError``.
         :param max_length: Tokenizer truncation length.
-        :raises ValueError: If *pooling* is not a :class:`Pooling`.
         """
         super().__init__(view, {"pooling": Pooling(pooling), "max_length": int(max_length)})
 
@@ -119,10 +118,11 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Compute ChemBERTa embeddings from SMILES via pooled hidden states.
 
+        A source without SMILES raises ``ValueError``.
+
         :param source: Drug feature source.
         :param ids: Drug identifiers.
         :returns: Embedding matrix of shape (n_drugs, hidden_dim).
-        :raises ValueError: If no SMILES are available.
         """
         smiles = required_smiles(source, ids, f"compute {self._view}")
 

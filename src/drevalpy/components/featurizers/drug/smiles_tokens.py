@@ -99,12 +99,11 @@ class SmilesTokensFeaturizer(Featurizer):
         return np.array([isinstance(value, str) and bool(value) for value in smiles], dtype=bool)
 
     def _smiles(self, source: FeatureSource, entity_ids: np.ndarray) -> list[str]:
-        """Read the SMILES string of every drug.
+        """Read the SMILES string of every drug; a source without SMILES raises ``ValueError``.
 
         :param source: Feature source providing drug views.
         :param entity_ids: Drug identifiers.
         :returns: One SMILES string per identifier.
-        :raises ValueError: If the source has no SMILES.
         """
         return [str(value) for value in required_smiles(source, entity_ids, "tokenize SMILES")]
 

@@ -59,10 +59,11 @@ class DrugGraphFeaturizer(Featurizer):
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one graph per drug: the stored graph when the source has one, else computed from the SMILES.
 
+        A drug with neither raises ``KeyError``.
+
         :param source: Drug feature source.
         :param ids: Drug IDs, in output order.
         :returns: Result with the ``drug_graph`` block.
-        :raises KeyError: If a drug has no stored graph and none can be computed from its SMILES.
         """
         stored = source.graphs(ids) if self._view in source else None
         graphs = [as_pyg_graph(graph) for graph in stored] if stored is not None else [None] * len(ids)
