@@ -52,7 +52,7 @@ def test_encoder_and_decoder_shapes_and_relu_bottleneck() -> None:
     assert h_dims == [8, 4]
 
 
-def test_encode_gene_expression_keeps_shape_squeezes_a_vector_and_leaves_eval_mode() -> None:
+def test_encode_gene_expression_keeps_the_rows_and_leaves_eval_mode() -> None:
     encoder = GeneExpressionEncoder(INPUT_DIM, latent_dim=4, h_dims=SMALL_HIDDEN)
     encoder.train()
 
@@ -60,7 +60,6 @@ def test_encode_gene_expression_keeps_shape_squeezes_a_vector_and_leaves_eval_mo
 
     assert isinstance(encoded, np.ndarray)
     assert encoded.shape == (3, 4)
-    assert encode_gene_expression(_matrix(2)[0], encoder).shape == (4,)
     assert encoder.training is False
 
 
@@ -78,7 +77,7 @@ def test_train_autoencoder_builds_the_requested_latent_size_and_hidden_layers() 
 def test_train_autoencoder_returns_an_eval_encoder_usable_for_encoding() -> None:
     train = _matrix(4, seed=3)
 
-    encoder = train_gene_expression_autoencoder(train, _matrix(4, seed=4), epochs_autoencoder=2)
+    encoder = train_gene_expression_autoencoder(train, _matrix(4, seed=4), epochs_autoencoder=2, h_dims=SMALL_HIDDEN)
     encoded = encode_gene_expression(train, encoder)
 
     assert isinstance(encoder, GeneExpressionEncoder)
@@ -92,7 +91,9 @@ def test_train_autoencoder_logs_each_epoch_to_the_active_tracking_run(monkeypatc
     fake = install_fake_wandb(monkeypatch)
 
     with tracking_run("proj", name="r"):
-        train_gene_expression_autoencoder(_matrix(4, seed=1), _matrix(4, seed=2), epochs_autoencoder=2)
+        train_gene_expression_autoencoder(
+            _matrix(4, seed=1), _matrix(4, seed=2), epochs_autoencoder=2, h_dims=SMALL_HIDDEN
+        )
 
     logged = fake.runs[0].logged
     assert [step["autoencoder_epoch"] for step in logged] == [1, 2]
@@ -120,7 +121,9 @@ class TestAutoencoderFinalWeightsContract:
         handle = torch.nn.modules.module.register_module_forward_hook(capture_validation_state)
         try:
             with caplog.at_level(logging.INFO):
-                encoder = train_gene_expression_autoencoder(train, validation, epochs_autoencoder=10)
+                encoder = train_gene_expression_autoencoder(
+                    train, validation, epochs_autoencoder=10, h_dims=SMALL_HIDDEN
+                )
         finally:
             handle.remove()
 
@@ -145,7 +148,7 @@ def test_training_keeps_the_full_matrices_in_host_memory(monkeypatch) -> None:
 
     monkeypatch.setattr(gee, "DataLoader", _capturing_loader)
 
-    train_gene_expression_autoencoder(_matrix(8), _matrix(3, seed=1), epochs_autoencoder=1)
+    train_gene_expression_autoencoder(_matrix(8), _matrix(3, seed=1), epochs_autoencoder=1, h_dims=SMALL_HIDDEN)
 
     assert len(captured) == 1
     assert captured[0].device == _CPU
@@ -160,7 +163,7 @@ def test_only_batch_sized_tensors_are_moved_to_the_device(monkeypatch) -> None:
 
     def _recording_to(self, *args, **kwargs):
         # Data tensors have n_genes columns; the network weights are told apart by their wide side.
-        if self.ndim == 2 and self.shape[1] == n_genes and self.shape[0] != 2048:
+        if self.ndim == 2 and self.shape[1] == n_genes and self.shape[0] != SMALL_HIDDEN[0]:
             moved_rows.append(self.shape[0])
         return original_to(self, *args, **kwargs)
 
@@ -169,7 +172,9 @@ def test_only_batch_sized_tensors_are_moved_to_the_device(monkeypatch) -> None:
     train = rng.normal(size=(20, n_genes)).astype(np.float32)
     validation = rng.normal(size=(9, n_genes)).astype(np.float32)
 
-    train_gene_expression_autoencoder(train, validation, epochs_autoencoder=2, batch_size=batch_size)
+    train_gene_expression_autoencoder(
+        train, validation, epochs_autoencoder=2, batch_size=batch_size, h_dims=SMALL_HIDDEN
+    )
 
     assert moved_rows
     assert max(moved_rows) <= batch_size
@@ -179,7 +184,7 @@ def test_only_batch_sized_tensors_are_moved_to_the_device(monkeypatch) -> None:
 def test_training_accepts_float64_input_and_a_validation_set_smaller_than_the_batch() -> None:
     train = _matrix(8).astype(np.float64)
 
-    encoder = train_gene_expression_autoencoder(train, _matrix(3, seed=1), epochs_autoencoder=2)
+    encoder = train_gene_expression_autoencoder(train, _matrix(3, seed=1), epochs_autoencoder=2, h_dims=SMALL_HIDDEN)
 
     assert not encoder.training
     assert encode_gene_expression(_matrix(3), encoder).shape == (3, encoder.latent_dim)
@@ -212,7 +217,9 @@ def test_learning_rate_and_batch_size_reach_the_optimizer_and_loader(monkeypatch
     monkeypatch.setattr(gee.optim, "Adam", _capturing_adam)
     monkeypatch.setattr(gee, "DataLoader", _capturing_loader)
 
-    train_gene_expression_autoencoder(_matrix(8), _matrix(4, seed=1), epochs_autoencoder=1, lr=5e-3, batch_size=4)
+    train_gene_expression_autoencoder(
+        _matrix(8), _matrix(4, seed=1), epochs_autoencoder=1, lr=5e-3, batch_size=4, h_dims=SMALL_HIDDEN
+    )
 
     assert seen == {"lr": 5e-3, "batch_size": 4}
 
@@ -246,7 +253,12 @@ def test_patience_controls_when_early_stopping_triggers(monkeypatch, caplog) -> 
         caplog.clear()
         with caplog.at_level(logging.INFO):
             train_gene_expression_autoencoder(
-                _matrix(8), _matrix(4, seed=1), epochs_autoencoder=20, patience=patience, batch_size=4
+                _matrix(8),
+                _matrix(4, seed=1),
+                epochs_autoencoder=20,
+                patience=patience,
+                batch_size=4,
+                h_dims=SMALL_HIDDEN,
             )
         epochs = [message for message in caplog.messages if message.startswith("DIPK Autoenc. Epoch:")]
         # Epoch 0 improves on the initial infinity, every later epoch counts towards patience.
@@ -255,8 +267,8 @@ def test_patience_controls_when_early_stopping_triggers(monkeypatch, caplog) -> 
 
 def _eval_models() -> tuple[GeneExpressionEncoder, GeneExpressionDecoder]:
     torch.manual_seed(0)
-    encoder = GeneExpressionEncoder(INPUT_DIM)
-    decoder = GeneExpressionDecoder(INPUT_DIM)
+    encoder = GeneExpressionEncoder(INPUT_DIM, 4, SMALL_HIDDEN)
+    decoder = GeneExpressionDecoder(INPUT_DIM, 4, SMALL_HIDDEN)
     encoder.eval()
     decoder.eval()
     return encoder, decoder
@@ -306,6 +318,8 @@ def test_a_trailing_batch_of_one_row_moves_to_the_validation_rows(
     monkeypatch.setattr(gee, "DataLoader", _capturing_loader)
     monkeypatch.setattr(gee, "validation_loss", _capturing_validation_loss)
 
-    train_gene_expression_autoencoder(_matrix(n_train), _matrix(3, seed=1), epochs_autoencoder=1, batch_size=batch_size)
+    train_gene_expression_autoencoder(
+        _matrix(n_train), _matrix(3, seed=1), epochs_autoencoder=1, batch_size=batch_size, h_dims=SMALL_HIDDEN
+    )
 
     assert (seen["train_rows"], seen["validation_rows"]) == ((n_train - 1, 4) if moved else (n_train, 3))

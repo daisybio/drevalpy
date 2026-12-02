@@ -59,26 +59,6 @@ def is_linear_expression(source: FeatureSource, view: str) -> bool:
     return str(source.expression_unit(view) or "").lower() in _LINEAR_UNITS
 
 
-def autoencoder_hyperparameter_space(*, epochs: int, patience: int, max_patience: int) -> dict[str, dict[str, Any]]:
-    """Return the tunable autoencoder settings with the defaults of one featurizer.
-
-    :param epochs: Default maximum number of training epochs.
-    :param patience: Default number of epochs without improvement before training stops.
-    :param max_patience: Upper end of the patience search range.
-    :returns: Hyperparameter search space mapping.
-    """
-    return {
-        "epochs_autoencoder": {"type": "int", "low": 1, "high": 2000, "default": epochs},
-        "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
-        "patience_autoencoder": {"type": "int", "low": 1, "high": max_patience, "default": patience},
-        "batch_size_autoencoder": {
-            "type": "categorical",
-            "choices": [32, 64, 128, 256, 512, 1024],
-            "default": 1024,
-        },
-    }
-
-
 class AutoencoderGeneExpressionFeaturizer(Featurizer):
     """Encode the genes of a gene list into the latent space of DIPK's gene-expression autoencoder."""
 

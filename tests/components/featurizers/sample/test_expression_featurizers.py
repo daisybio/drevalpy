@@ -13,7 +13,7 @@ from upath import UPath
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import gene_lists
 from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
-from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer, LandmarkGenesReducedFeaturizer
+from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
 from drevalpy.errors import InvalidInputError, NotFittedError
 from tests.components.featurizers._helpers import mock_source, random_views
@@ -215,16 +215,18 @@ def test_landmark_transforms_no_samples_into_an_empty_matrix_of_the_fitted_width
     assert result.blocks["gene_expression"].feature_names == tuple(small_lists)
 
 
-def test_landmark_reduced_uses_the_reduced_list(small_lists: tuple[str, ...]) -> None:
-    featurizer = LandmarkGenesReducedFeaturizer(standardize=False)
+def test_landmark_takes_another_shipped_list(small_lists: tuple[str, ...]) -> None:
+    featurizer = LandmarkGenesFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False)
     featurizer.fit(_source(small_lists), FitEntities(np.array(["cl1"])))
     assert featurizer.transform(_source(small_lists), np.array(["cl1"])).matrix.shape == (1, 3)
 
 
-def test_landmark_reduced_works_on_the_shipped_list() -> None:
+def test_landmark_works_on_the_shipped_reduced_list() -> None:
     symbols = resolve_gene_list("landmark_genes_reduced")
     source = mock_source(random_views({"gene_expression": symbols}, n_samples=3))
-    featurizer = LandmarkGenesReducedFeaturizer().fit(source, FitEntities(source.identifiers))
+    featurizer = LandmarkGenesFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False).fit(
+        source, FitEntities(source.identifiers)
+    )
     assert featurizer.transform(source, source.identifiers).matrix.shape == (3, len(symbols))
 
 
@@ -234,10 +236,6 @@ def test_landmark_fit_errors(small_lists: tuple[str, ...], tmp_path: Path, monke
     unnamed = MockFeatureSource(features={"cl1": {"gene_expression": np.array([1.0, 2.0], dtype=np.float32)}})
     with pytest.raises(ValueError, match="no feature names for view"):
         LandmarkGenesFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))
-    pd.DataFrame({"other": ["A"]}).to_parquet(tmp_path / "landmark_genes.parquet", index=False)
-    monkeypatch.setattr(gene_lists, "GENE_LISTS_DIR", UPath(tmp_path))
-    with pytest.raises(ValueError, match="recognized gene-name column"):
-        LandmarkGenesFeaturizer().fit(_source(("A",)), FitEntities(np.array(["cl1"])))
 
 
 def test_landmark_scaling_options(small_lists: tuple[str, ...]) -> None:
@@ -256,8 +254,6 @@ def test_landmark_scaling_options(small_lists: tuple[str, ...]) -> None:
 def test_landmark_unfitted_featurizer_raises() -> None:
     with pytest.raises(NotFittedError, match="must be fit before transform"):
         LandmarkGenesFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
-    with pytest.raises(NotFittedError, match="must be fit before transform"):
-        LandmarkGenesReducedFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
 
 
 def test_landmark_blocks_carry_the_selected_gene_names_even_without_source_metadata(
