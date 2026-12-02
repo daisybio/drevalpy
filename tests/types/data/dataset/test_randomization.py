@@ -8,6 +8,7 @@ import pytest
 from drevalpy.data import synthetic
 from drevalpy.data._synthetic_drugs import DRUG_VIEWS, UNS_PAYLOADS
 from drevalpy.data._synthetic_omics import SAMPLE_VIEWS
+from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._randomization import (
     _degree_preserving_rewire,
@@ -120,30 +121,24 @@ class TestRandomizeUnsView:
     def test_a_graph_collection_is_randomized_under_invariant(self):
         edge_index = np.array([[0, 1, 1, 2], [1, 0, 2, 1]])
         graphs = {"drug1": {"x": np.ones((3, 2)), "edge_index": edge_index}}
-        new_uns: dict = {}
 
-        _randomize_uns_view(graphs, "drug_graphs", new_uns, np.random.default_rng(0), RandomizationType.INVARIANT)
+        randomized = _randomize_uns_view(graphs, "drug_graphs", np.random.default_rng(0), RandomizationType.INVARIANT)
 
-        assert set(new_uns["drug_graphs"]) == {"drug1"}
-        assert set(new_uns["drug_graphs"]["drug1"]) == {"x", "edge_index"}
+        assert set(randomized) == {"drug1"}
+        assert set(randomized["drug1"]) == {"x", "edge_index"}
 
     @pytest.mark.parametrize(
         "data", [{"a": 1, "b": 2, "c": 3}, {"d1": {"x": np.zeros((3, 2))}, "d2": {"x": np.ones(5)}}]
     )
     def test_any_other_dict_gets_its_values_reassigned_to_shuffled_keys(self, data):
-        new_uns: dict = {}
+        randomized = _randomize_uns_view(data, "aux", np.random.default_rng(0), RandomizationType.INVARIANT)
 
-        _randomize_uns_view(data, "aux", new_uns, np.random.default_rng(0), RandomizationType.INVARIANT)
+        assert set(randomized) == set(data)
+        assert [id(value) for value in randomized.values()] == [id(value) for value in data.values()]
 
-        assert set(new_uns["aux"]) == set(data)
-        assert [id(value) for value in new_uns["aux"].values()] == [id(value) for value in data.values()]
-
-    def test_a_non_dict_is_skipped(self):
-        new_uns: dict = {}
-
-        _randomize_uns_view([1, 2], "aux", new_uns, np.random.default_rng(0), RandomizationType.PERMUTATION)
-
-        assert new_uns == {}
+    def test_a_non_dict_is_refused(self):
+        with pytest.raises(InvalidInputError, match="Cannot randomize uns key 'aux': its payload is a list"):
+            _randomize_uns_view([1, 2], "aux", np.random.default_rng(0), RandomizationType.PERMUTATION)
 
 
 class TestWithRandomizedViews:
@@ -246,14 +241,9 @@ class TestWithRandomizedAuxiliaryViews:
         assert "pathway_features" not in after.varm
 
     @pytest.mark.parametrize("randomization_type", list(RandomizationType))
-    def test_a_non_dict_uns_payload_is_kept_and_warned_about(
-        self, auxiliary_dataset: Dataset, randomization_type, caplog
-    ):
-        with caplog.at_level("WARNING", logger="drevalpy"):
-            randomized = auxiliary_dataset.with_randomized_views(["bpe_codes"], randomization_type, random_state=0)
-
-        assert randomized.mdata.uns["bpe_codes"] == auxiliary_dataset.mdata.uns["bpe_codes"]
-        assert "Cannot randomize uns key 'bpe_codes' (not a dict)" in caplog.text
+    def test_a_non_dict_uns_payload_is_refused(self, auxiliary_dataset: Dataset, randomization_type):
+        with pytest.raises(InvalidInputError, match="Cannot randomize uns key 'bpe_codes': its payload is a str"):
+            auxiliary_dataset.with_randomized_views(["bpe_codes"], randomization_type, random_state=0)
 
     @pytest.mark.parametrize("randomization_type", list(RandomizationType))
     def test_the_values_of_a_dict_payload_move_to_shuffled_keys(self, auxiliary_dataset: Dataset, randomization_type):

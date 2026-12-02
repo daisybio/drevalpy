@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from drevalpy._utils.seed import digest32
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.errors import InvalidInputError
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
@@ -57,7 +58,7 @@ def randomization(
     a copy of the dataset with the relevant views shuffled. Each returned
     dataset has its ``randomization`` set to the :class:`~drevalpy.types.randomization.Randomization` of its
     test, with the seeds it was made with. A test that would randomize nothing, because the dataset lacks the view
-    or the model has no other view to randomize, is skipped with a warning, so no returned dataset carries a
+    the model has no other view to randomize or a view cannot be randomized, is skipped with a warning, so no returned dataset carries a
     randomization it did not earn.
 
     :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
@@ -83,6 +84,6 @@ def randomization(
         test = Randomization(mode, view, randomization_type, tuple(views), seed, test_seed)
         try:
             results.append(dataset.with_randomization(test))
-        except KeyError as error:
+        except (KeyError, InvalidInputError) as error:
             logger.warning("Skipping the %s randomization test of '%s': %s", mode, view, error.args[0])
     return results
