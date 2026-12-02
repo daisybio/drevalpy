@@ -127,21 +127,18 @@ def test_save_weights_only_produces_a_checkpoint_without_optimizer_state(tmp_pat
 def test_trainer_settings_follow_the_run(tmp_path, monkeypatch) -> None:
     seen = spy_trainer(monkeypatch)
     train_loader, val_loader = _loaders(with_validation=True)
-    run = _run(tmp_path, devices=1, precision=32, log_every_n_steps=1, logger=False, patience=7)
+    run = _run(tmp_path, devices=1, logger=False, patience=7)
 
     run_lightning_fit(_TinyModule(), train_loader, val_loader, run)
     run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, enable_progress_bar=True))
-    run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, default_logger=False))
 
-    first, progress, no_default_logger = seen
-    assert (first["accelerator"], first["devices"], first["precision"]) == ("cpu", 1, 32)
-    assert first["log_every_n_steps"] == 1
+    first, progress = seen
+    assert (first["accelerator"], first["devices"]) == ("cpu", 1)
     assert first["logger"] is False
     assert first["enable_progress_bar"] is False
     (stopping,) = [c for c in list(first["callbacks"]) if isinstance(c, pl.callbacks.EarlyStopping)]  # type: ignore[attr-defined,arg-type]
     assert (stopping.patience, stopping.monitor) == (7, "val_loss")
     assert progress["enable_progress_bar"] is True
-    assert no_default_logger["logger"] is False
 
 
 def test_without_checkpointing_no_callback_is_attached_and_none_is_returned(tmp_path, monkeypatch) -> None:
@@ -172,25 +169,21 @@ def recorded_loggers(monkeypatch) -> list[dict[str, object]]:
 
 def test_loggers_attach_a_wandb_logger_only_to_an_active_tracking_run(monkeypatch, recorded_loggers) -> None:
     fake = install_fake_wandb(monkeypatch)
-    assert _loggers() is True
-    assert _loggers(default=False) is False
+    assert _loggers() is False
     assert recorded_loggers == []
 
     with tracking_run("proj", name="r"):
         loggers = _loggers()
-        kept = _loggers(default=False)
 
     assert isinstance(loggers, list)
     assert len(loggers) == 1
-    assert isinstance(kept, list)
-    assert len(kept) == 1
     assert recorded_loggers[0] == {"experiment": fake.runs[0], "log_model": False}
 
 
-def test_wandb_never_imported_leaves_lightning_its_default_logger(monkeypatch, recorded_loggers) -> None:
+def test_wandb_never_imported_leaves_no_logger(monkeypatch, recorded_loggers) -> None:
     monkeypatch.delitem(sys.modules, "wandb", raising=False)
 
-    assert _loggers() is True
+    assert _loggers() is False
 
 
 def test_a_fit_in_a_tracking_run_trains_with_the_wandb_logger(tmp_path, monkeypatch) -> None:
@@ -213,7 +206,7 @@ def test_a_fit_in_a_tracking_run_trains_with_the_wandb_logger(tmp_path, monkeypa
         run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path))
     run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path))
 
-    assert seen == [[("logger", fake.runs[0])], True]
+    assert seen == [[("logger", fake.runs[0])], False]
 
 
 @pytest.mark.parametrize(

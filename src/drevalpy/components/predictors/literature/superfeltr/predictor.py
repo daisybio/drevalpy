@@ -159,6 +159,5 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
             data,
             batch_size=self._hyperparameters["mini_batch"],
             epochs=self._hyperparameters["epochs"],
-            patience=5,
             accelerator=self.accelerator,
         )

@@ -66,8 +66,6 @@ def test_registry_name_contract_and_defaults() -> None:
     assert [(spec.name, spec.format) for spec in cls.drug_inputs.specs] == [("drug_graph", FeatureFormat.GRAPH)]
     assert cls.supports_early_stopping is True
     defaults = DrugGNNPredictor.default_hyperparameters()
-    assert defaults["precision"] == 32
-    assert defaults["log_every_n_steps"] == 50
     for name, spec in DrugGNNPredictor.get_hyperparameter_space().items():
         assert defaults[name] == spec["default"]
 

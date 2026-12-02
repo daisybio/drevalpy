@@ -59,7 +59,7 @@ class DrugGNNPredictor(Predictor):
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
         """Return the hyperparameter space.
 
-        :returns: Hyperparameter search space specs; the Lightning precision and logging interval are fixed.
+        :returns: Hyperparameter search space specs.
         """
         return {
             "hidden_dim": {"type": "int", "low": 16, "high": 128, "default": 64},
@@ -67,8 +67,6 @@ class DrugGNNPredictor(Predictor):
             "learning_rate": {"type": "float", "low": 1e-4, "high": 1e-2, "log": True, "default": 1e-3},
             "epochs": {"type": "int", "low": 1, "high": 100, "default": 100},
             "batch_size": {"type": "int", "low": 4, "high": 1024, "log": True, "default": 1024},
-            "precision": {"type": "fixed", "default": 32},
-            "log_every_n_steps": {"type": "fixed", "default": 50},
         }
 
     # ------------------------------------------------------------------
@@ -119,8 +117,6 @@ class DrugGNNPredictor(Predictor):
                 LightningRun(
                     max_epochs=self._hyperparameters["epochs"],
                     checkpoint_dir=directory,
-                    precision=self._hyperparameters["precision"],
-                    log_every_n_steps=self._hyperparameters["log_every_n_steps"],
                     logger=False,
                     enable_progress_bar=True,
                     checkpoint=val_loader is not None,
