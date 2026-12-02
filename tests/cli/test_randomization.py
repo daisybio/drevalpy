@@ -2,28 +2,29 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from tests.cli._helpers import (
     FakeDataset,
-    Recorder,
-    make_runner,
     patch_worker,
     plain,
     write_synthetic_fold,
 )
 
-runner = make_runner()
+runner = CliRunner()
 
 
 RANDOMIZED = (("SVRC", "gene_expression"), ("SVRC", "methylation"))
 
 
 @pytest.fixture()
-def worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder(return_value=[FakeDataset(randomization=tag) for tag in RANDOMIZED])
+def worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    recorder = Mock(return_value=[FakeDataset(randomization=tag) for tag in RANDOMIZED])
     patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", recorder)
     return recorder
 
@@ -35,25 +36,25 @@ def _invoke_randomization(tmp_path: UPath, *extra: str, modes: tuple[str, ...] =
     )
 
 
-def test_forwards_the_model_dataset_and_defaults(worker: Recorder, tmp_path: UPath) -> None:
+def test_forwards_the_model_dataset_and_defaults(worker: Mock, tmp_path: UPath) -> None:
     result = _invoke_randomization(tmp_path)
 
     assert result.exit_code == 0, result.output
-    assert worker.args == ("ElasticNet", "TOYv1", ["SVRC"])
-    assert worker.kwargs == {"randomization_type": "permutation", "seed": 42}
+    assert worker.call_args.args == ("ElasticNet", "TOYv1", ["SVRC"])
+    assert worker.call_args.kwargs == {"randomization_type": "permutation", "seed": 42}
 
 
-def test_repeated_modes_are_forwarded_in_order_upper_cased(worker: Recorder, tmp_path: UPath) -> None:
+def test_repeated_modes_are_forwarded_in_order_upper_cased(worker: Mock, tmp_path: UPath) -> None:
     _invoke_randomization(tmp_path, modes=("SVCC", "svrd"))
 
-    assert worker.args[2] == ["SVCC", "SVRD"]
+    assert worker.call_args.args[2] == ["SVCC", "SVRD"]
 
 
 @pytest.mark.parametrize("flag", ["--randomization-type", "-t"])
-def test_randomization_type_and_seed_overrides(worker: Recorder, tmp_path: UPath, flag: str) -> None:
+def test_randomization_type_and_seed_overrides(worker: Mock, tmp_path: UPath, flag: str) -> None:
     _invoke_randomization(tmp_path, flag, "invariant", "--seed", "7")
 
-    assert worker.kwargs == {"randomization_type": "invariant", "seed": 7}
+    assert worker.call_args.kwargs == {"randomization_type": "invariant", "seed": 7}
 
 
 @pytest.mark.parametrize(
@@ -62,7 +63,7 @@ def test_randomization_type_and_seed_overrides(worker: Recorder, tmp_path: UPath
     ids=["mode", "seed", "renamed-option", "no-mode"],
 )
 def test_invalid_options_are_usage_errors_before_the_worker(
-    worker: Recorder, tmp_path: UPath, extra: list[str], modes: tuple[str, ...]
+    worker: Mock, tmp_path: UPath, extra: list[str], modes: tuple[str, ...]
 ) -> None:
     result = _invoke_randomization(tmp_path, *extra, modes=modes)
 
@@ -70,7 +71,7 @@ def test_invalid_options_are_usage_errors_before_the_worker(
     assert worker.call_count == 0
 
 
-def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Recorder, tmp_path: UPath) -> None:
+def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Mock, tmp_path: UPath) -> None:
     out_dir = tmp_path / "nested" / "randomized"
 
     result = runner.invoke(app, ["randomization", "ElasticNet", "TOYv1", "SVRC", "-o", str(out_dir)])
@@ -81,7 +82,7 @@ def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Rec
 
 
 def test_an_empty_result_writes_no_file(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-    patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Recorder(return_value=[]))
+    patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Mock(return_value=[]))
 
     result = _invoke_randomization(tmp_path)
 

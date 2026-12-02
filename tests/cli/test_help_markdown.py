@@ -16,9 +16,10 @@ import typer.main
 from rich.console import Console
 from rich.markdown import Markdown
 from typer.core import TyperCommand, TyperGroup
+from typer.testing import CliRunner
 
 from drevalpy.cli.main import app
-from tests.cli._helpers import make_runner, plain
+from tests.cli._helpers import plain
 
 root = typer.main.get_command(app)
 
@@ -61,7 +62,7 @@ def test_help_text_renders_as_written(name: str) -> None:
 
 @pytest.mark.parametrize("name", COMMANDS)
 def test_help_keeps_every_placeholder(name: str) -> None:
-    result = make_runner().invoke(
+    result = CliRunner().invoke(
         app, [*(name.split() if name != "drevalpy" else []), "--help"], env={"COLUMNS": "10000", "NO_COLOR": "1"}
     )
 

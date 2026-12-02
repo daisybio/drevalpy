@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy import Tuning
@@ -16,9 +19,9 @@ from drevalpy.evaluation import Metric
 from drevalpy.types import Dataset, Fold, SelectionMask
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.run import RunResult
-from tests.cli._helpers import HELP_ENV, FakeDataset, Recorder, make_runner, patch_worker, plain
+from tests.cli._helpers import HELP_ENV, FakeDataset, patch_worker, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 class StubModel:
@@ -34,8 +37,8 @@ class StubModel:
 
 
 @pytest.fixture()
-def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder(return_value=StubModel())
+def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    recorder = Mock(return_value=StubModel())
     monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: f"spec:{name}")
     monkeypatch.setattr("drevalpy.data._resolve.load", lambda name: FakeDataset(name="StubDataset"))
     patch_worker(monkeypatch, "drevalpy._final_model", "final_model", recorder)
@@ -63,13 +66,13 @@ def test_help_lists_the_options() -> None:
 
 
 class TestFinalModelForwarding:
-    def test_forwards_the_defaults(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+    def test_forwards_the_defaults(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         result = _invoke_final_model(tmp_path)
 
         assert result.exit_code == 0, result.output
-        spec, dataset = final_model_worker.args
+        spec, dataset = final_model_worker.call_args.args
         assert (spec, dataset) == ("spec:ElasticNet", "toy.h5mu")
-        forwarded = dict(final_model_worker.kwargs)
+        forwarded = dict(final_model_worker.call_args.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("quality") == CurveQuality()
         assert forwarded.pop("tuning") == Tuning()
@@ -78,32 +81,32 @@ class TestFinalModelForwarding:
             "n_jobs": 1,
         }
 
-    def test_forwards_overridden_options(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+    def test_forwards_overridden_options(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         _invoke_final_model(
             tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
             "--seed", "3", "--response-transformation", "standard", "--min-abs-fold-change", "1.5",
         )  # fmt: skip
 
-        assert final_model_worker.kwargs["tuning"] == Tuning(Metric.PEARSON, n_trials=2, seed=9)
-        assert final_model_worker.kwargs["seed"] == 3
-        assert isinstance(final_model_worker.kwargs["response_transformation"], StandardScaler)
-        assert not hasattr(final_model_worker.kwargs["response_transformation"], "mean_")
-        assert final_model_worker.kwargs["quality"].min_abs_fold_change == 1.5
+        assert final_model_worker.call_args.kwargs["tuning"] == Tuning(Metric.PEARSON, n_trials=2, seed=9)
+        assert final_model_worker.call_args.kwargs["seed"] == 3
+        assert isinstance(final_model_worker.call_args.kwargs["response_transformation"], StandardScaler)
+        assert not hasattr(final_model_worker.call_args.kwargs["response_transformation"], "mean_")
+        assert final_model_worker.call_args.kwargs["quality"].min_abs_fold_change == 1.5
 
-    def test_forwards_the_measure(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+    def test_forwards_the_measure(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         _invoke_final_model(tmp_path, "--measure", "LN_IC50")
 
-        assert final_model_worker.args[1].measure == "LN_IC50"
+        assert final_model_worker.call_args.args[1].measure == "LN_IC50"
 
-    def test_no_quality_filter_turns_the_rule_off(self, final_model_worker: Recorder, tmp_path: UPath) -> None:
+    def test_no_quality_filter_turns_the_rule_off(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         _invoke_final_model(tmp_path, "--no-quality-filter")
 
-        assert final_model_worker.kwargs["quality"] == CurveQuality.off()
+        assert final_model_worker.call_args.kwargs["quality"] == CurveQuality.off()
 
 
 class TestFinalModelOutput:
     def test_saves_only_the_checkpoint_and_echoes_the_destination(
-        self, final_model_worker: Recorder, tmp_path: UPath
+        self, final_model_worker: Mock, tmp_path: UPath
     ) -> None:
         result = _invoke_final_model(tmp_path, "--no-tuning", "--seed", "5", "--response-transformation", "minmax")
 
@@ -164,8 +167,8 @@ def dataset() -> FakeDataset:
 
 
 @pytest.fixture()
-def run_worker(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Recorder:
-    recorder = Recorder(return_value=StubRunResult())
+def run_worker(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Mock:
+    recorder = Mock(return_value=StubRunResult())
     monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: type(f"Stub{name}", (), {}))
     monkeypatch.setattr("drevalpy.data._resolve.load", lambda path: dataset)
     patch_worker(monkeypatch, "drevalpy._run", "run", recorder)
@@ -179,16 +182,16 @@ def _invoke_run(fold_file: UPath, tmp_path: UPath, *extra: str):
 
 class TestRunForwarding:
     def test_passes_model_dataset_and_fold_and_forwards_the_defaults(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, dataset: FakeDataset
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath, dataset: FakeDataset
     ) -> None:
         result = _invoke_run(fold_file, tmp_path)
 
         assert result.exit_code == 0, result.output
-        model_class, passed_dataset, fold = run_worker.args
+        model_class, passed_dataset, fold = run_worker.call_args.args
         assert model_class.__name__ == "StubElasticNet"
         assert passed_dataset == str(tmp_path / "ds.h5mu")
         assert isinstance(fold, Fold)
-        forwarded = dict(run_worker.kwargs)
+        forwarded = dict(run_worker.call_args.kwargs)
         assert forwarded.pop("response_transformation") is None
         assert forwarded.pop("tuning") == Tuning()
         assert forwarded == {
@@ -198,13 +201,13 @@ class TestRunForwarding:
             "original": None,
         }
 
-    def test_forwards_overridden_options(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
+    def test_forwards_overridden_options(self, run_worker: Mock, fold_file: UPath, tmp_path: UPath) -> None:
         _invoke_run(
             fold_file, tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
             "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project",
         )  # fmt: skip
 
-        assert run_worker.kwargs == {
+        assert run_worker.call_args.kwargs == {
             "tuning": Tuning(Metric.PEARSON, n_trials=2, seed=9),
             "seed": 3,
             "wandb_project": "my-project",
@@ -214,12 +217,12 @@ class TestRunForwarding:
         }
 
     def test_a_response_transformation_is_forwarded_unfitted_and_unknown_ones_rejected(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath
     ) -> None:
         _invoke_run(fold_file, tmp_path, "--response-transformation", "standard")
         rejected = _invoke_run(fold_file, tmp_path, "--response-transformation", "logarithmic")
 
-        transformer = run_worker.kwargs["response_transformation"]
+        transformer = run_worker.call_args.kwargs["response_transformation"]
         assert isinstance(transformer, StandardScaler)
         assert not hasattr(transformer, "mean_")
         assert rejected.exit_code == 2
@@ -229,17 +232,15 @@ class TestRunForwarding:
 class TestFoldSplitMode:
     """The fold file records its split mode; ``run`` neither guesses nor rewrites it."""
 
-    def test_the_fold_is_forwarded_as_written(self, run_worker: Recorder, tmp_path: UPath) -> None:
+    def test_the_fold_is_forwarded_as_written(self, run_worker: Mock, tmp_path: UPath) -> None:
         fold_file = tmp_path / "fold.npz"
         _write_fold(fold_file, fold_index=3, split_mode="LSO")
 
         _invoke_run(fold_file, tmp_path)
 
-        assert (run_worker.args[2].fold_index, run_worker.args[2].split_mode) == (3, "LSO")
+        assert (run_worker.call_args.args[2].fold_index, run_worker.call_args.args[2].split_mode) == (3, "LSO")
 
-    def test_a_fold_without_a_split_mode_fails_before_anything_runs(
-        self, run_worker: Recorder, tmp_path: UPath
-    ) -> None:
+    def test_a_fold_without_a_split_mode_fails_before_anything_runs(self, run_worker: Mock, tmp_path: UPath) -> None:
         fold_file = tmp_path / "fold.npz"
         _write_fold(fold_file, fold_index=3)
 
@@ -250,13 +251,13 @@ class TestFoldSplitMode:
         assert run_worker.call_count == 0
 
     def test_the_removed_split_mode_option_is_a_usage_error(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath
     ) -> None:
         assert _invoke_run(fold_file, tmp_path, "--split-mode", "LSO").exit_code == 2
 
 
 def test_run_has_no_measure_option_since_the_fold_records_it(
-    run_worker: Recorder, fold_file: UPath, tmp_path: UPath
+    run_worker: Mock, fold_file: UPath, tmp_path: UPath
 ) -> None:
     assert _invoke_run(fold_file, tmp_path, "--measure", "AUC").exit_code == 2
 
@@ -273,21 +274,21 @@ class TestRunOriginal:
         return path
 
     def test_the_run_file_is_loaded_and_passed_without_tuning(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath, original_file: UPath
     ) -> None:
         result = _invoke_run(fold_file, tmp_path, "--original", str(original_file))
 
         assert result.exit_code == 0, result.output
-        assert isinstance(run_worker.kwargs["original"], RunResult)
-        assert run_worker.kwargs["tuning"] is None
+        assert isinstance(run_worker.call_args.kwargs["original"], RunResult)
+        assert run_worker.call_args.kwargs["tuning"] is None
 
     def test_no_tuning_is_accepted_beside_it(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath, original_file: UPath
     ) -> None:
         result = _invoke_run(fold_file, tmp_path, "--original", str(original_file), "--no-tuning")
 
         assert result.exit_code == 0, result.output
-        assert run_worker.kwargs["tuning"] is None
+        assert run_worker.call_args.kwargs["tuning"] is None
 
     @pytest.mark.parametrize(
         "flags",
@@ -300,7 +301,7 @@ class TestRunOriginal:
         ids=["tuning", "metric", "trials", "seed"],
     )
     def test_a_tuning_option_is_a_usage_error(
-        self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath, original_file: UPath, flags: list[str]
+        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath, original_file: UPath, flags: list[str]
     ) -> None:
         result = _invoke_run(fold_file, tmp_path, "--original", str(original_file), *flags)
 
@@ -308,7 +309,7 @@ class TestRunOriginal:
         assert "--original reuses the hyperparameters" in plain(result.output)
         assert run_worker.call_count == 0
 
-    def test_a_missing_run_file_is_reported(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
+    def test_a_missing_run_file_is_reported(self, run_worker: Mock, fold_file: UPath, tmp_path: UPath) -> None:
         result = _invoke_run(fold_file, tmp_path, "--original", str(tmp_path / "absent.npz"))
 
         assert result.exit_code == 1
@@ -317,14 +318,14 @@ class TestRunOriginal:
 
 
 class TestRunOutput:
-    def test_saves_and_echoes_a_summary(self, run_worker: Recorder, fold_file: UPath, tmp_path: UPath) -> None:
+    def test_saves_and_echoes_a_summary(self, run_worker: Mock, fold_file: UPath, tmp_path: UPath) -> None:
         result = _invoke_run(fold_file, tmp_path)
 
         destination = tmp_path / "out" / "result.npz"
         assert run_worker.return_value.saved == [str(destination)]
         assert f"Result: StubElasticNet on StubDataset (fold 3) -> {destination}" in plain(result.output)
 
-    def test_a_missing_fold_file_is_reported_before_anything_runs(self, run_worker: Recorder, tmp_path: UPath) -> None:
+    def test_a_missing_fold_file_is_reported_before_anything_runs(self, run_worker: Mock, tmp_path: UPath) -> None:
         result = _invoke_run(tmp_path / "absent.npz", tmp_path)
 
         assert result.exit_code == 1

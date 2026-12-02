@@ -10,15 +10,16 @@ from typing import Any
 import pandas as pd
 import pytest
 from rich.text import Text
+from typer.testing import CliRunner
 
 from drevalpy.cli.catalog import _render, list_app
 from drevalpy.cli.catalog import plugins as plugins_module
 from drevalpy.cli.catalog import registries as registries_module
 from drevalpy.cli.catalog.plugins import PluginStatus
 from drevalpy.cli.main import app
-from tests.cli._helpers import HELP_ENV, GroupSurface, make_runner, plain
+from tests.cli._helpers import HELP_ENV, GroupSurface, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 #: ``(command, registry attribute or featurizer side, a name that registry always contains)``.

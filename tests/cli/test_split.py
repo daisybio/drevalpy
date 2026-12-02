@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.data.quality import CurveQuality
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
-from tests.cli._helpers import Recorder, make_runner, patch_loader, patch_worker, plain
+from tests.cli._helpers import patch_loader, patch_worker, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 N_FOLDS = 3
 
@@ -33,8 +36,8 @@ def _make_fold(fold_index: int) -> Fold:
 
 
 @pytest.fixture()
-def splitter(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder(return_value=[_make_fold(i) for i in range(N_FOLDS)])
+def splitter(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    recorder = Mock(return_value=[_make_fold(i) for i in range(N_FOLDS)])
     patch_worker(monkeypatch, "drevalpy.data", "split", recorder)
     return recorder
 
@@ -43,12 +46,12 @@ def _invoke(tmp_path: UPath, *extra: str, mode: str = "LPO"):
     return runner.invoke(app, ["split", "TOYv1", mode, "-o", str(tmp_path / "folds"), *extra])
 
 
-def test_forwards_the_dataset_argument_and_defaults(splitter: Recorder, tmp_path: UPath) -> None:
+def test_forwards_the_dataset_argument_and_defaults(splitter: Mock, tmp_path: UPath) -> None:
     result = _invoke(tmp_path)
 
     assert result.exit_code == 0, result.output
-    assert splitter.args == ("TOYv1", "LPO")
-    assert splitter.kwargs == {
+    assert splitter.call_args.args == ("TOYv1", "LPO")
+    assert splitter.call_args.kwargs == {
         "n_splits": 5,
         "validation_ratio": 0.1,
         "seed": 42,
@@ -63,27 +66,27 @@ def test_forwards_the_dataset_argument_and_defaults(splitter: Recorder, tmp_path
         ("-n", "n_splits", 2),
     ],
 )
-def test_short_and_long_options(splitter: Recorder, tmp_path: UPath, flag: str, key: str, value: object) -> None:
+def test_short_and_long_options(splitter: Mock, tmp_path: UPath, flag: str, key: str, value: object) -> None:
     _invoke(tmp_path, flag, str(value))
 
-    assert splitter.kwargs[key] == value
+    assert splitter.call_args.kwargs[key] == value
 
 
 def test_the_measure_option_sets_the_measure_of_the_dataset(
-    splitter: Recorder, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch, synthetic_dataset: Dataset
+    splitter: Mock, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch, synthetic_dataset: Dataset
 ) -> None:
-    patch_loader(monkeypatch, Recorder(return_value=synthetic_dataset))
+    patch_loader(monkeypatch, Mock(return_value=synthetic_dataset))
 
     _invoke(tmp_path, "--measure", "pEC50")
 
-    assert splitter.args[0].measure == "pEC50"
+    assert splitter.call_args.args[0].measure == "pEC50"
 
 
-def test_validation_ratio_and_seed_overrides(splitter: Recorder, tmp_path: UPath) -> None:
+def test_validation_ratio_and_seed_overrides(splitter: Mock, tmp_path: UPath) -> None:
     _invoke(tmp_path, "--validation-ratio", "0.25", "--seed", "7")
 
-    assert splitter.kwargs["validation_ratio"] == pytest.approx(0.25)
-    assert splitter.kwargs["seed"] == 7
+    assert splitter.call_args.kwargs["validation_ratio"] == pytest.approx(0.25)
+    assert splitter.call_args.kwargs["seed"] == 7
 
 
 @pytest.mark.parametrize(
@@ -98,7 +101,7 @@ def test_validation_ratio_and_seed_overrides(splitter: Recorder, tmp_path: UPath
     ids=["renamed-seed", "ratio", "threshold-with-no-filter", "robustness-moved", "mode-is-positional"],
 )
 def test_invalid_options_are_usage_errors_before_the_splitter(
-    splitter: Recorder, tmp_path: UPath, extra: list[str]
+    splitter: Mock, tmp_path: UPath, extra: list[str]
 ) -> None:
     result = _invoke(tmp_path, *extra)
 
@@ -106,16 +109,16 @@ def test_invalid_options_are_usage_errors_before_the_splitter(
     assert splitter.call_count == 0
 
 
-def test_quality_options_build_the_rule(splitter: Recorder, tmp_path: UPath) -> None:
+def test_quality_options_build_the_rule(splitter: Mock, tmp_path: UPath) -> None:
     _invoke(tmp_path, "--no-quality-filter")
-    assert splitter.kwargs["quality"] == CurveQuality.off()
+    assert splitter.call_args.kwargs["quality"] == CurveQuality.off()
 
-    splitter.calls.clear()
+    splitter.reset_mock()
     _invoke(tmp_path, "--min-relevance-score", "3", "--min-abs-fold-change", "0.8")
-    assert splitter.kwargs["quality"] == CurveQuality(min_relevance_score=3.0, min_abs_fold_change=0.8)
+    assert splitter.call_args.kwargs["quality"] == CurveQuality(min_relevance_score=3.0, min_abs_fold_change=0.8)
 
 
-def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Recorder, tmp_path: UPath) -> None:
+def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Mock, tmp_path: UPath) -> None:
     out_dir = tmp_path / "nested" / "folds"
 
     result = runner.invoke(app, ["split", "TOYv1", "LPO", "-o", str(out_dir)])
@@ -126,7 +129,7 @@ def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Reco
 
 
 def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-    patch_worker(monkeypatch, "drevalpy.data", "split", Recorder(return_value=[]))
+    patch_worker(monkeypatch, "drevalpy.data", "split", Mock(return_value=[]))
 
     assert f"Wrote 0 folds to {tmp_path / 'folds'}" in plain(_invoke(tmp_path).output)
 
@@ -134,7 +137,7 @@ def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, 
 def test_the_quality_rule_reaches_the_written_folds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, synthetic_dataset: Dataset
 ) -> None:
-    patch_loader(monkeypatch, Recorder(return_value=synthetic_dataset))
+    patch_loader(monkeypatch, Mock(return_value=synthetic_dataset))
 
     quality = _invoke(tmp_path, "--n-splits", "2", "--min-relevance-score", "4")
 

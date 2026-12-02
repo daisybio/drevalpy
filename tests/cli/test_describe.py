@@ -5,13 +5,14 @@ from __future__ import annotations
 import csv
 import io
 
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.describe import COLUMNS
 from drevalpy.cli.main import app
-from tests.cli._helpers import HELP_ENV, make_runner, plain
+from tests.cli._helpers import HELP_ENV, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 HEADER = [
     "model",

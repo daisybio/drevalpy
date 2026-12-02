@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
-from tests.cli._helpers import HELP_ENV, FakeDataset, Recorder, make_runner, plain
+from tests.cli._helpers import HELP_ENV, FakeDataset, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 FEATURES = [f"FEATURE{i:04d}" for i in range(12)]
 
@@ -26,14 +29,14 @@ def test_help_lists_the_options_and_output_is_required() -> None:
 def test_join_choices_are_accepted_case_insensitively(
     monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, value: str
 ) -> None:
-    recorder = Recorder(return_value=FakeDataset(name="BOTH"))
+    recorder = Mock(return_value=FakeDataset(name="BOTH"))
     monkeypatch.setattr("drevalpy.data.load", lambda item: item)
     monkeypatch.setattr("drevalpy.data.concat", recorder)
 
     result = runner.invoke(app, ["concat", "a", "b", "-o", str(tmp_path / "out.h5mu"), "--join", value])
 
     assert result.exit_code == 0, result.output
-    assert recorder.kwargs["join"] == value.lower()
+    assert recorder.call_args.kwargs["join"] == value.lower()
 
 
 def test_an_unknown_join_is_a_usage_error() -> None:
