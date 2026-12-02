@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from drevalpy._utils.seed import seed_everything
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -35,13 +36,10 @@ REFERENCE_SEED = 0
 
 
 def seed_literature() -> None:
-    import random
-
+    """Seed every RNG with the reference seed and pin torch to one thread, as the references were recorded."""
     import torch
 
-    random.seed(REFERENCE_SEED)
-    np.random.seed(REFERENCE_SEED)
-    torch.manual_seed(REFERENCE_SEED)
+    seed_everything(REFERENCE_SEED)
     torch.set_num_threads(1)
 
 
@@ -187,7 +185,8 @@ def single_drug_omics_batch(checkpoint_dir: Any) -> PredictorInput:
 
 
 @contextmanager
-def _isolated_reference_rng() -> Iterator[None]:
+def preserved_global_state() -> Iterator[None]:
+    """Restore the Python, numpy and torch RNG states, the determinism flags and the thread count on exit."""
     import random
 
     import torch
@@ -200,11 +199,6 @@ def _isolated_reference_rng() -> Iterator[None]:
     deterministic_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
     thread_count = torch.get_num_threads()
     try:
-        random.seed(REFERENCE_SEED)
-        np.random.seed(REFERENCE_SEED)
-        torch.manual_seed(REFERENCE_SEED)
-        torch.use_deterministic_algorithms(True)
-        torch.set_num_threads(1)
         yield
     finally:
         random.setstate(python_state)
@@ -214,6 +208,16 @@ def _isolated_reference_rng() -> Iterator[None]:
             torch.cuda.set_rng_state_all(cuda_states)
         torch.use_deterministic_algorithms(deterministic, warn_only=deterministic_warn_only)
         torch.set_num_threads(thread_count)
+
+
+@contextmanager
+def _isolated_reference_rng() -> Iterator[None]:
+    import torch
+
+    with preserved_global_state():
+        seed_literature()
+        torch.use_deterministic_algorithms(True)
+        yield
 
 
 def _array_payload(value: Any) -> dict[str, Any]:
