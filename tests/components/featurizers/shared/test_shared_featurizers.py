@@ -15,8 +15,8 @@ from drevalpy.models.config import FeaturizerConfig
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
-from tests.conftest import MockFeatureSource
 
 _IDS = np.array(["cl1", "cl2"], dtype=str)
 _DRUG_IDS = np.array(["drug1", "drug2"], dtype=str)

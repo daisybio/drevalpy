@@ -26,7 +26,7 @@ from drevalpy.components.featurizers.sample.gene_lists import (
 )
 from drevalpy.components.featurizers.sample.gene_lists import _make_autoencoder_gene_list as script
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 
 @pytest.mark.parametrize("suffix", [".parquet", ".csv"])

@@ -19,9 +19,9 @@ from drevalpy.components.featurizers.sample.dipk_gene_expression import (
 )
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.feature_source import FeatureSource
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.sample._helpers import use_gene_lists
-from tests.conftest import MockFeatureSource
 from tests.models.synthetic_fixtures import synthetic_model_dataset
 
 _ENCODER_MODULE = "drevalpy.components.featurizers.sample._gene_expression_encoder"

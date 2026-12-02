@@ -16,10 +16,10 @@ from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
 from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer, LandmarkGenesReducedFeaturizer
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
 from drevalpy.errors import InvalidInputError
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
 from tests.components.featurizers.sample._helpers import assert_reads_by_name, use_gene_lists
-from tests.conftest import MockFeatureSource
 
 
 def test_scaled_gene_expression_pickle_round_trips() -> None:

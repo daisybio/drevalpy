@@ -19,8 +19,8 @@ from drevalpy.components.featurizers.sample.pathways import PathwaysSampleFeatur
 from drevalpy.components.featurizers.sample.sparsego_ontology import SparseGOOntologyFeaturizer
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
-from tests.conftest import MockFeatureSource
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
 _GENE_NAMES = ("g_high", "g_mid", "g_low")

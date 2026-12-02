@@ -26,10 +26,10 @@ from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
 from tests.components.featurizers.sample._helpers import assert_reads_by_name, use_gene_lists
-from tests.conftest import MockFeatureSource
 
 
 def _raw_features() -> MockFeatureSource:

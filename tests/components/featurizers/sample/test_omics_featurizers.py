@@ -14,9 +14,9 @@ from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import 
 )
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
 from drevalpy.errors import InvalidInputError
+from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.sample._helpers import use_gene_lists
-from tests.conftest import MockFeatureSource
 
 
 def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:

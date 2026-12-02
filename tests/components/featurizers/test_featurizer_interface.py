@@ -17,7 +17,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 
 class _PassThrough(Featurizer):
@@ -135,10 +135,13 @@ class _RecordedSource(MockFeatureSource):
     """A source whose precomputed ``cached`` view records the settings it was computed with."""
 
     def __init__(self, recorded: dict[str, Any] | None, *, has_view: bool = True) -> None:
-        names = {"cached": ["c0", "c1"]} if has_view else {}
+        cached = {"cached": ["c0", "c1"]} if has_view else {}
         super().__init__(
-            {key: {"cached": np.array(row), "raw": np.array([10.0, 20.0])} for key, row in _CACHED.items()},
-            {**names, "raw": ["r0", "r1"]},
+            {
+                key: {**({"cached": np.array(row)} if has_view else {}), "raw": np.array([10.0, 20.0])}
+                for key, row in _CACHED.items()
+            },
+            {**cached, "raw": ["r0", "r1"]},
         )
         self._recorded = recorded
 

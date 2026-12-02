@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 Views = Mapping[str, tuple[np.ndarray, Sequence[str]]]
 
