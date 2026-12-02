@@ -70,6 +70,19 @@ def view_matrix(
     return matrix[:, [position[name] for name in fitted_names]]
 
 
+def top_variance_mask(matrix: np.ndarray, k: int) -> np.ndarray:
+    """Mark the *k* columns of *matrix* with the highest variance.
+
+    :param matrix: Matrix with one row per entity.
+    :param k: Number of columns to keep; at most the number of columns.
+    :returns: Boolean mask over the columns, ``True`` for the kept ones.
+    """
+    variances = np.var(matrix, axis=0)
+    mask = np.zeros(len(variances), dtype=bool)
+    mask[np.argsort(variances)[::-1][: min(k, len(variances))]] = True
+    return mask
+
+
 def dense_result(
     ids: np.ndarray,
     block: str,

@@ -7,7 +7,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import view_matrix
+from drevalpy.components.featurizers._dense import top_variance_mask, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_lists, view_genes
 from drevalpy.errors import NotFittedError
@@ -68,12 +68,9 @@ class SuperFELTROmicsFeaturizer(Featurizer):
         masks: dict[str, np.ndarray] = {}
         for view in _VIEWS:
             self._source_names[view] = view_genes(source, view, self._gene_lists.get(view))
-            variances = np.var(self._view_matrix(source, view, ids), axis=0)
-            mask = np.zeros(len(variances), dtype=bool)
-            mask[np.argsort(variances)[::-1][: min(self._n_features, len(variances))]] = True
-            masks[view] = mask
+            masks[view] = top_variance_mask(self._view_matrix(source, view, ids), self._n_features)
             names = self._source_names[view]
-            self._feature_names[view] = () if names is None else tuple(np.array(names)[mask])
+            self._feature_names[view] = () if names is None else tuple(np.array(names)[masks[view]])
         self._masks = masks
         return self
 

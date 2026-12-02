@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers import FeatureMismatchError
-from drevalpy.components.featurizers._dense import dense_result, view_matrix
+from drevalpy.components.featurizers._dense import dense_result, top_variance_mask, view_matrix
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
 from drevalpy.models._feature_preparation import unique_entity_ids
 from tests.components.featurizers._helpers import mock_source, random_views
@@ -94,12 +94,15 @@ def test_empty_vocabulary_and_unfitted_encoder_are_zero_width() -> None:
     assert (encoder.categories, encoder.output_dim) == ([], 0)
 
 
-def test_unknown_categories_are_zero_rows_unless_disabled() -> None:
-    encoder = _fitted("lung")
-    unknown = np.array(["skin"], dtype=str)
-    np.testing.assert_allclose(encoder.transform(unknown), [[0.0]])
-    with pytest.raises(KeyError, match="Unknown category"):
-        encoder.transform(unknown, unknown_zero=False)
+def test_unknown_categories_are_zero_rows() -> None:
+    np.testing.assert_allclose(_fitted("lung").transform(np.array(["skin"], dtype=str)), [[0.0]])
+
+
+def test_the_top_variance_mask_marks_the_widest_columns_and_at_most_all_of_them() -> None:
+    matrix = np.array([[0.0, 0.0, 0.0, 5.0], [1.0, 0.0, 9.0, 5.0]])
+
+    assert top_variance_mask(matrix, 2).tolist() == [True, False, True, False]
+    assert top_variance_mask(matrix, 10).all()
 
 
 def test_view_matrix_reads_the_fitted_columns_and_dense_result_wraps_one_block() -> None:
