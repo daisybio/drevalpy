@@ -98,9 +98,7 @@ def _groups(datasets: Sequence[Dataset]) -> list[tuple[str, list[ad.AnnData | No
     return sorted(groups.values(), key=lambda group: group[0].startswith("response_"))
 
 
-def _stack_all_views(
-    datasets: Sequence[Dataset], names: Sequence[str], join: Join
-) -> dict[str, ad.AnnData]:
+def _stack_all_views(datasets: Sequence[Dataset], names: Sequence[str], join: Join) -> dict[str, ad.AnnData]:
     """Stack the sample views and the extra response-shaped modalities that every input has."""
     stacked: dict[str, ad.AnnData] = {}
     for key, slots in _groups(datasets):

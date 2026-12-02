@@ -28,8 +28,8 @@ import numpy as np
 import pandas as pd
 
 from drevalpy.curation._anndata import REGULATION_ENCODING
-from drevalpy.curation._postprocess import LAYER_METRICS
 from drevalpy.curation._fit import STATUS_COLUMN, Source, Status
+from drevalpy.curation._postprocess import LAYER_METRICS
 from drevalpy.curation._series import SERIES_COLUMNS, SERIES_ID_COLUMNS
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset._dataset import X_MEASURE

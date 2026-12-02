@@ -70,7 +70,9 @@ def test_metadata_layout(dataset):
     assert obs.index[0] == "SYNTH-000"
     assert len(tissues) == N_SAMPLES
     assert all(isinstance(tissue, str) for tissue in tissues)
-    np.testing.assert_array_equal(np.isnan(dataset.get_response_layer(DEFAULT_MEASURE)), np.isnan(dataset.response_matrix))
+    np.testing.assert_array_equal(
+        np.isnan(dataset.get_response_layer(DEFAULT_MEASURE)), np.isnan(dataset.response_matrix)
+    )
     assert dataset.response.var["drug_name"].notna().all()
 
 

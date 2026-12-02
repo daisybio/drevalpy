@@ -57,9 +57,9 @@ def randomization(
     For each randomization test (determined by model views and mode), produces
     a copy of the dataset with the relevant views shuffled. Each returned
     dataset has its ``randomization`` set to the :class:`~drevalpy.types.randomization.Randomization` of its
-    test, with the seeds it was made with. A test that would randomize nothing, because the dataset lacks the view
-    the model has no other view to randomize or a view cannot be randomized, is skipped with a warning, so no returned dataset carries a
-    randomization it did not earn.
+    test, with the seeds it was made with. A test that would randomize nothing, because the dataset lacks the view,
+    the model has no other view to randomize or a view cannot be randomized, is skipped with a warning, so no
+    returned dataset carries a randomization it did not earn.
 
     :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
     :param dataset: Original dataset to randomize, or the name or ``.h5mu`` path of one, or several to concatenate.

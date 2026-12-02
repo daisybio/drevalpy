@@ -98,7 +98,9 @@ def _randomize_uns_view(
     :raises InvalidInputError: If *data* is not a dict, such as the BPE merges, a string.
     """
     if not isinstance(data, dict):
-        raise InvalidInputError(f"Cannot randomize uns key '{view}': its payload is a {type(data).__name__}, not a dict")
+        raise InvalidInputError(
+            f"Cannot randomize uns key '{view}': its payload is a {type(data).__name__}, not a dict"
+        )
 
     is_graph_collection = any(isinstance(val, dict) and "edge_index" in val for val in data.values())
     if randomization_type == RandomizationType.INVARIANT and is_graph_collection:
