@@ -23,7 +23,7 @@ from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import 
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
-from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
+from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
 from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from tests.components.featurizers._helpers import mock_source, random_views

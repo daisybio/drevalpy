@@ -18,8 +18,8 @@ from drevalpy.components.featurizers.drug import chemberta, smilesvec
 from drevalpy.components.featurizers.drug.chemberta import ChemBertaFeaturizer, load_chemberta
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturizer
-from drevalpy.components.featurizers.drug.view import ViewDrugFeaturizer
 from drevalpy.components.featurizers.featurizer import FitEntities
+from drevalpy.components.featurizers.shared.view import ViewDrugFeaturizer
 from drevalpy.data import artifacts
 from drevalpy.registry.featurizer import featurizer_registry
 from drevalpy.types.data.feature_source import FeatureSource

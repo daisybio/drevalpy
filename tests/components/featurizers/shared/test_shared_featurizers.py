@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers.featurizer import FitEntities
-from drevalpy.components.featurizers.sample.view import ViewSampleFeaturizer
 from drevalpy.components.featurizers.shared.concat import ConcatFeaturizer
 from drevalpy.components.featurizers.shared.constant import ConstantFeaturizer
 from drevalpy.components.featurizers.shared.one_hot import OneHotFeaturizer
+from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
 from drevalpy.models._feature_preparation import prepare_features
 from drevalpy.models.config import FeaturizerConfig
 from drevalpy.registry.featurizer import get as get_featurizer
