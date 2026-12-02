@@ -15,7 +15,7 @@ from drevalpy.models.zoo import (
     load_external_zoo_file,
     zoo_registry,
 )
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.enums import ModelScope
 
 LITERATURE_ZOO_NAMES = [
@@ -274,7 +274,7 @@ def test_literature_zoo_entries_validate_and_build_a_model(name: str) -> None:
     assert config.sample_featurizer is not None
     if name in BLOCK_ZOO_NAMES:
         assert config.drug_featurizer is not None
-        assert get_predictor(config.predictor.name).drug_inputs.kind == "blocks"
+        assert predictor_registry.get(config.predictor.name).drug_inputs.kind == "blocks"
     assert DRPModel(ModelSpec(name, config)) is not None
 
 
@@ -288,7 +288,7 @@ def test_ensemble_mf_zoo_entry_matches_the_1_6_1_defaults() -> None:
     assert config.drug_featurizer is not None
     assert config.drug_featurizer.hyperparameter_space is not None
     assert config.drug_featurizer.hyperparameter_space["n_bits"]["default"] == 256
-    defaults = get_predictor("ensembleMF").default_hyperparameters()
+    defaults = predictor_registry.get("ensembleMF").default_hyperparameters()
     assert (defaults["n_ensemble"], defaults["seed"]) == (20, 0)
 
 
@@ -304,7 +304,7 @@ def test_paccmann_zoo_entry_matches_the_1_6_1_defaults() -> None:
     }
     assert config.drug_featurizer is not None
     assert config.drug_featurizer.name == "smilesTokens"
-    defaults = get_predictor("paccMann").default_hyperparameters()
+    defaults = predictor_registry.get("paccMann").default_hyperparameters()
     assert (defaults["epochs"], defaults["patience"]) == (10, 10)
 
 

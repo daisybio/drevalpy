@@ -83,9 +83,9 @@ def _stub_molgnet_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
 def _first_lto_fold(dataset: Dataset) -> Fold:
     """Return the first Leave-Tissue-Out fold of *dataset*."""
     from drevalpy.data import CurveQuality
-    from drevalpy.registry.splitter import get as get_splitter
+    from drevalpy.registry.splitter import splitter_registry
 
-    return get_splitter("LTO")(dataset, n_splits=2, validation_ratio=0.7, quality=CurveQuality.off())[0]
+    return splitter_registry.get("LTO")(dataset, n_splits=2, validation_ratio=0.7, quality=CurveQuality.off())[0]
 
 
 def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:

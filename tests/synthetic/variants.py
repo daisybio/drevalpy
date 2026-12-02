@@ -98,9 +98,9 @@ def predictor_small_hyperparameters(predictor_name: str) -> dict[str, Any]:
     that belong to its featurizers; a predictor no listed model builds on keeps its defaults.
     """
     from drevalpy.models import zoo
-    from drevalpy.registry import predictor
+    from drevalpy.registry.predictor import predictor_registry
 
-    owned = predictor.get(predictor_name).get_hyperparameter_space()
+    owned = predictor_registry.get(predictor_name).get_hyperparameter_space()
     for model_name, values in TEST_SIZE_HYPERPARAMETERS.items():
         if zoo.get(model_name).predictor.name == predictor_name:
             return {key: value for key, value in values.items() if key in owned}

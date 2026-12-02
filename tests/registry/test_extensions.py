@@ -29,7 +29,6 @@ from drevalpy.registry._extensions import (
 from drevalpy.registry.dataset._registry import DatasetRegistry
 from drevalpy.registry.featurizer import featurizer_registry
 from drevalpy.registry.featurizer import get as get_featurizer
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from tests._trusted_subprocess import run_trusted_python
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset
@@ -86,7 +85,7 @@ def test_load_extension_file_registers_components(tmp_path: Path) -> None:
 
     assert "toySample" in featurizer_registry("sample")
     get_featurizer("toySample", "sample")
-    get_predictor("toyPredictor")
+    predictor_registry.get("toyPredictor")
 
 
 def test_load_extension_dir_imports_every_file(tmp_path: Path) -> None:
@@ -95,8 +94,8 @@ def test_load_extension_dir_imports_every_file(tmp_path: Path) -> None:
 
     load_extension_dir(tmp_path)
 
-    get_predictor("toyA")
-    get_predictor("toyB")
+    predictor_registry.get("toyA")
+    predictor_registry.get("toyB")
 
 
 @pytest.mark.parametrize(
@@ -127,8 +126,8 @@ class TestLoadExtensionsEnvVar:
 
         load_extensions()
 
-        get_predictor("envToyA")
-        get_predictor("envToyB")
+        predictor_registry.get("envToyA")
+        predictor_registry.get("envToyB")
 
     @pytest.mark.parametrize("with_flag_dir", [True, False], ids=["flag-dir", "empty-list"])
     def test_explicit_directories_do_not_read_the_env_var(
@@ -163,7 +162,7 @@ class TestRepeatedLoads:
         load_extensions()
         load_extensions(directories=[ext_dir])
 
-        get_predictor("twiceToy")
+        predictor_registry.get("twiceToy")
 
     def test_file_is_executed_again_after_its_registrations_were_evicted(self, tmp_path: Path) -> None:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "evictedToy")
@@ -173,7 +172,7 @@ class TestRepeatedLoads:
 
         load_extension_dir(ext_dir)
 
-        get_predictor("evictedToy")
+        predictor_registry.get("evictedToy")
 
 
 def test_loading_the_same_dataset_declaration_yaml_twice_is_harmless(
@@ -318,8 +317,8 @@ class TestLoadExtensionModule:
 
         load_extensions(modules=[module], files=[ext_file], directories=[])
 
-        get_predictor("moduleToy")
-        get_predictor("fileToy")
+        predictor_registry.get("moduleToy")
+        predictor_registry.get("fileToy")
 
     def test_an_empty_module_name_is_rejected(self) -> None:
         with pytest.raises(InvalidInputError, match="non-empty"):
@@ -449,10 +448,9 @@ class TestSubprocessImportIsolation:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "isolatedPredictor")
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent(f"""
             from drevalpy.registry._extensions import load_extension_file
-            from drevalpy.registry.predictor import get as get_predictor
 
             load_extension_file({str(ext_dir / "toy.py")!r})
-            get_predictor("isolatedPredictor")
+            predictor_registry.get("isolatedPredictor")
             """)
         completed = run_trusted_python(script)
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -460,10 +458,9 @@ class TestSubprocessImportIsolation:
     def test_subprocess_native_lookup_does_not_import_optional_families(self) -> None:
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent("""
             from drevalpy.registry.featurizer import get as get_featurizer
-            from drevalpy.registry.predictor import get as get_predictor
 
             get_featurizer("oneHot", "sample")
-            get_predictor("elasticNet")
+            predictor_registry.get("elasticNet")
             """)
         completed = run_trusted_python(script)
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -472,7 +469,7 @@ class TestSubprocessImportIsolation:
 def test_an_unknown_predictor_in_an_empty_registry_raises() -> None:
     empty_component_registries()
     with pytest.raises(UnknownNameError, match="Unknown predictor 'notRegisteredAnywhere'"):
-        get_predictor("notRegisteredAnywhere")
+        predictor_registry.get("notRegisteredAnywhere")
 
 
 def test_an_unknown_featurizer_in_an_empty_registry_raises() -> None:

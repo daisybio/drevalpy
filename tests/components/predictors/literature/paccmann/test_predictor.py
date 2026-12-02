@@ -17,7 +17,7 @@ from drevalpy.components.predictors.literature.paccmann.predictor import (
     VARIANTS_BLOCK,
     PaccMannPredictor,
 )
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -81,7 +81,7 @@ def _query(sample_ids: list[str], drug_ids: list[str]) -> PredictorInput:
 
 
 def test_registry_name_and_published_defaults() -> None:
-    assert get_predictor("paccMann") is PaccMannPredictor
+    assert predictor_registry.get("paccMann") is PaccMannPredictor
     defaults = PaccMannPredictor.default_hyperparameters()
     assert (defaults["epochs"], defaults["batch_size"], defaults["filters"]) == (10, 64, [16, 16, 16])
     assert defaults["molecule_heads"] == [2, 2, 2, 2]

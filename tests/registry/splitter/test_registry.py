@@ -13,7 +13,7 @@ import pytest
 
 from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.registry.splitter import Validation, get, splitter_registry
+from drevalpy.registry.splitter import Validation, splitter_registry
 from drevalpy.registry.splitter import register as register_splitter
 from drevalpy.registry.splitter._validation import SplitValidationError
 from drevalpy.types.data.fold import Fold
@@ -52,7 +52,7 @@ def register() -> Callable[..., Any]:
 
 def test_an_unknown_mode_raises() -> None:
     with pytest.raises(UnknownNameError, match=r"Unknown split mode 'nope'\. Available: LDO"):
-        get("nope")
+        splitter_registry.get("nope")
     with pytest.raises(UnknownNameError, match="Unknown split mode 'nope'"):
         splitter_registry.metadata("nope")
 
@@ -63,7 +63,7 @@ def test_register_wraps_keeps_registration_order_and_resolves(register: Callable
 
     assert wrapped.__name__ == "splitter"
     assert splitter_registry.names()[-2:] == ("ZZZ", "AAA")
-    assert get("ZZZ") is wrapped
+    assert splitter_registry.get("ZZZ") is wrapped
     assert dict(splitter_registry.metadata("ZZZ")) == {
         "description": "one clean fold",
         "validation": "LSO",
@@ -78,7 +78,7 @@ def test_re_registering_is_rejected_unless_replaced(register: Callable) -> None:
 
     second = register(description="second", replace=True)
     assert splitter_registry.metadata("MY_LSO")["description"] == "second"
-    assert get("MY_LSO") is second
+    assert splitter_registry.get("MY_LSO") is second
 
 
 def test_an_unknown_validation_is_rejected_at_registration() -> None:
@@ -135,7 +135,7 @@ def test_the_builtin_modes_are_registered_and_the_old_lco_name_is_not() -> None:
     assert {"LSO", "LDO", "LPO", "LTO", "LStO"} <= set(splitter_registry.names())
     assert "LCO" not in splitter_registry
     with pytest.raises(UnknownNameError, match="Unknown split mode 'LCO'"):
-        get("LCO")
+        splitter_registry.get("LCO")
 
 
 def test_a_validation_member_registers_like_its_value() -> None:

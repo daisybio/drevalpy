@@ -118,9 +118,9 @@ This block uses the built-in ``LSO``; substitute your own mode name.
 .. code-block:: python
 
    from drevalpy.plugin import CurveQuality
-   from drevalpy.registry import splitter
+   from drevalpy.registry.splitter import splitter_registry
 
-   folds = splitter.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality())
+   folds = splitter_registry.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality())
    assert len(folds) == 3
 
 Plots have no conformance check either: call ``sections(result)`` on a result and save each

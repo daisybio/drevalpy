@@ -10,7 +10,6 @@ from drevalpy.components.predictors.abstract.feature_free import FeatureFreePred
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry._component import predictor_component_metadata
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.registry.predictor import register as register_predictor
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -59,7 +58,7 @@ def test_registration_exposes_catalog_metadata() -> None:
     class DummyPred(_ConcreteFeatureFree):
         pass
 
-    assert get_predictor("dummyPred") is DummyPred
+    assert predictor_registry.get("dummyPred") is DummyPred
     assert dict(predictor_registry.metadata("dummyPred")) == {"description": "pred", "tags": frozenset()}
     meta = predictor_component_metadata(predictor_registry, "dummyPred")
     assert (meta["registry"], meta["name"], meta["input_interface"]) == ("predictor", "dummyPred", "feature_free")

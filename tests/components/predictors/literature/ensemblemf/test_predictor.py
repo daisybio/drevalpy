@@ -9,7 +9,7 @@ import torch
 from drevalpy.components.predictors.literature.ensemblemf.data import sorted_entities, split_pairs
 from drevalpy.components.predictors.literature.ensemblemf.predictor import EnsembleMFPredictor
 from drevalpy.components.predictors.literature.ensemblemf.training import PairTensors
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -59,7 +59,7 @@ def _query(sample_ids: list[str], drug_ids: list[str]) -> PredictorInput:
 
 
 def test_registry_name_and_published_defaults() -> None:
-    assert get_predictor("ensembleMF") is EnsembleMFPredictor
+    assert predictor_registry.get("ensembleMF") is EnsembleMFPredictor
     defaults = EnsembleMFPredictor.default_hyperparameters()
     assert (defaults["n_ensemble"], defaults["hidden_dim"], defaults["emb_dim"]) == (20, 256, 128)
     assert (defaults["batch_size"], defaults["max_epochs"], defaults["patience"]) == (2048, 300, 25)

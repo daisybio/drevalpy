@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from drevalpy.components.hyperparameter_space import effective_space, validate_hyperparameter_space
 from drevalpy.models.config._parse import normalize_predictor
 from drevalpy.models.config.immutable import FrozenMapping, thaw_value
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 if TYPE_CHECKING:
     from drevalpy.components.predictors.abstract.base import Predictor
@@ -53,7 +53,7 @@ class PredictorConfig(BaseModel):
     @property
     def effective_space(self) -> dict[str, Any]:
         """The search space this predictor is tuned over: its declared ``hyperparameter_space``, else its class's."""
-        return effective_space(self.hyperparameter_space, get_predictor(self.name))
+        return effective_space(self.hyperparameter_space, predictor_registry.get(self.name))
 
     def create_instance(self, hyperparameters: Mapping[str, Any] | None = None) -> Predictor:
         """Instantiate the configured predictor from the registry.
@@ -61,6 +61,6 @@ class PredictorConfig(BaseModel):
         :param hyperparameters: Concrete constructor values for this predictor.
         :returns: Predictor instance for this config.
         """
-        cls = get_predictor(self.name)
+        cls = predictor_registry.get(self.name)
         hp = thaw_value(dict(hyperparameters or {}))
         return cls(hyperparameters=hp)

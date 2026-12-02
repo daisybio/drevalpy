@@ -12,7 +12,7 @@ import pytest
 from drevalpy.models import ModelSpec
 from drevalpy.models.config import ModelConfig
 from drevalpy.registry._component import LiteratureReference
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PREDICTORS_ROOT = REPO_ROOT / "src" / "drevalpy" / "components" / "predictors"
@@ -133,7 +133,7 @@ def test_literature_predictor_lazy_package_import() -> None:
     precily_module = "drevalpy.components.predictors.literature.precily.predictor"
     saved = sys.modules.pop(precily_module, None)
     try:
-        cls = get_predictor("dipk")
+        cls = predictor_registry.get("dipk")
         assert cls.__name__ == "DIPKPredictor"
         assert precily_module not in sys.modules
     finally:
@@ -150,7 +150,7 @@ def test_literature_factory_entries_are_native_facades_sharing_the_zoo_name(name
 
 
 def _reference(name: str) -> LiteratureReference:
-    return get_predictor(name).reference
+    return predictor_registry.get(name).reference
 
 
 ALL_REFERENCES = (

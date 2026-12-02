@@ -9,7 +9,7 @@ from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig
 from drevalpy.registry.featurizer import featurizer_registry
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.enums import ModelScope, PredictionMode
 from tests.models.config._stubs import (
@@ -192,7 +192,7 @@ def test_block_alternatives_fail_when_none_of_them_is_emitted() -> None:
 )
 def test_the_prediction_mode_must_be_one_the_predictor_supports(supported, accepted) -> None:
     register_dense_trio()
-    get_predictor("densePred").supported_modes = supported
+    predictor_registry.get("densePred").supported_modes = supported
     mode = PredictionMode.CLASSIFICATION
 
     if accepted:

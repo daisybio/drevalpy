@@ -11,7 +11,7 @@ from torch import nn
 from drevalpy.components.predictors.literature.superfeltr import predictor as superfeltr_predictor
 from drevalpy.components.predictors.literature.superfeltr.predictor import SuperFELTRPredictor
 from drevalpy.components.predictors.literature.superfeltr.utils import SuperFELTEncoder, SuperFELTRegressor
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -30,7 +30,7 @@ from tests.components.predictors.literature._helpers import (
 
 
 def test_superfeltr_predictor_registry_name() -> None:
-    assert get_predictor("superfeltr") is SuperFELTRPredictor
+    assert predictor_registry.get("superfeltr") is SuperFELTRPredictor
 
 
 def test_superfeltr_declares_a_cpu_only_predictor() -> None:

@@ -19,7 +19,7 @@ from drevalpy.components.predictors.literature.dipk.model_utils import (
     features_dim_gene,
 )
 from drevalpy.components.predictors.literature.dipk.predictor import DIPKPredictor, _collate
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -67,7 +67,7 @@ def _trainable_dipk_batch(tmp_path: Path) -> PredictorInput:
 
 
 def test_registry_name_and_default_hyperparameters() -> None:
-    assert get_predictor("dipk") is DIPKPredictor
+    assert predictor_registry.get("dipk") is DIPKPredictor
     assert {"batch_size", "lr", "epochs", "patience"} <= set(DIPKPredictor.default_hyperparameters())
 
 

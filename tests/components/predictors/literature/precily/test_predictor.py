@@ -10,7 +10,7 @@ from torch import nn
 from drevalpy.components.predictors.literature.precily.model_utils import PrecilyNetwork
 from drevalpy.components.predictors.literature.precily.predictor import PrecilyPredictor
 from drevalpy.execution._tracking import tracking_run
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from tests._fake_wandb import install_fake_wandb
 from tests.components.predictors.literature._helpers import (
@@ -26,7 +26,7 @@ from tests.components.predictors.literature._helpers import (
 
 
 def test_precily_predictor_registry_name() -> None:
-    assert get_predictor("precily") is PrecilyPredictor
+    assert predictor_registry.get("precily") is PrecilyPredictor
 
 
 class TestTinyPrecilyFit:

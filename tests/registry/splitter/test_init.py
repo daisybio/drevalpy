@@ -9,7 +9,6 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "SplitValidationError": "drevalpy.registry.splitter._validation",
     "Splitter": "drevalpy.registry.splitter._registry",
     "Validation": "drevalpy.registry.splitter._groups",
-    "get": "drevalpy.registry.splitter._registry",
     "register": "drevalpy.registry.splitter._registry",
     "splitter_registry": "drevalpy.registry.splitter._registry",
 }
@@ -18,4 +17,4 @@ EXPECTED_ORIGINS: dict[str, str] = {
 class TestSplitterSurface(DeclaredSurface):
     barrel = splitter
     origins = EXPECTED_ORIGINS
-    callable_names = ("get", "register")
+    callable_names = ("register",)

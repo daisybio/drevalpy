@@ -56,11 +56,11 @@ class TestItShipsInTheWheel:
 
 
 def test_the_advertised_workflow_runs_end_to_end():
-    from drevalpy.registry import predictor
     from drevalpy.registry.featurizer import get as get_featurizer
+    from drevalpy.registry.predictor import predictor_registry
 
     data = testing.build_synthetic_input(drevalpy.synthetic())
     for check in testing.PREDICTOR_CHECKS:
-        check(predictor.get("ridge"), data)
+        check(predictor_registry.get("ridge"), data)
     for check in testing.FEATURIZER_CHECKS:
         check(get_featurizer("oneHot", "sample"))

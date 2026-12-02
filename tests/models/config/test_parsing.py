@@ -18,7 +18,7 @@ from drevalpy.models.config._parse import (
     parse_model_recipe,
 )
 from drevalpy.registry.featurizer import get as get_featurizer
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 
 @pytest.mark.parametrize(
@@ -394,7 +394,10 @@ PREDICTOR_SPACE = {"n_estimators": {"type": "int", "low": 2, "high": 20, "defaul
         ),
         (
             {"name": "randomForest", "defaults": {"n_estimators": 10}},
-            {"name": "randomForest", "hyperparameter_space": _space(get_predictor("randomForest"), n_estimators=10)},
+            {
+                "name": "randomForest",
+                "hyperparameter_space": _space(predictor_registry.get("randomForest"), n_estimators=10),
+            },
         ),
         (
             {"name": "randomForest", "hyperparameter_space": PREDICTOR_SPACE, "defaults": {"n_estimators": 10}},

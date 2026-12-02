@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import ModelScope
@@ -84,10 +84,7 @@ def validate(config: ModelConfig) -> ModelConfig:
         featurizer emits blocks the predictor cannot read.
     """
     name = config.predictor.name
-    try:
-        pred_cls = get_predictor(name)
-    except ImportError:
-        return config
+    pred_cls = predictor_registry.get(name)
     _validate_prediction_mode(config, pred_cls)
     featurizers = config.featurizers()
     for side in Side:

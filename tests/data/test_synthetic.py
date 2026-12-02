@@ -384,9 +384,9 @@ def test_omics_features_are_centred_on_six_and_share_hidden_factors():
 
 @pytest.mark.parametrize("mode", ["LPO", "LSO", "LDO", "LTO"])
 def test_every_builtin_splitter_accepts_it_and_never_selects_unmeasured_pairs(dataset, mode):
-    from drevalpy.registry import splitter
+    from drevalpy.registry.splitter import splitter_registry
 
-    folds = splitter.get(mode)(dataset, n_splits=2, validation_ratio=0.1, quality=CurveQuality())
+    folds = splitter_registry.get(mode)(dataset, n_splits=2, validation_ratio=0.1, quality=CurveQuality())
     unmeasured = ~_measured(dataset.response_matrix)
 
     assert len(folds) == 2

@@ -9,7 +9,6 @@ import pytest
 
 import drevalpy
 from drevalpy.data.quality import CurveQuality
-from drevalpy.registry.splitter import get as get_splitter
 from drevalpy.registry.splitter import splitter_registry
 from drevalpy.registry.splitter._validation import validate_folds
 from tests._fake_dataset import FakeResponseDataset
@@ -19,7 +18,7 @@ QUALITY = CurveQuality()
 
 
 def test_no_drug_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
-    folds = get_splitter("LDO")(mock_dataset, n_splits=3, quality=QUALITY)
+    folds = splitter_registry.get("LDO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
     for fold in folds:
         train_cols = set(np.where(fold.train.mask.any(axis=0))[0].tolist())
@@ -30,7 +29,7 @@ def test_no_drug_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> No
 @pytest.mark.parametrize("mode", ["LDO", "LTO", "LPO", "LSO"])
 def test_low_quality_pairs_appear_in_no_fold(mock_dataset: FakeResponseDataset, mode: str) -> None:
     failing = first_measured_pairs(mock_dataset, 3)
-    splitter = get_splitter(mode)
+    splitter = splitter_registry.get(mode)
 
     without_filtering = covered_pairs(splitter(mock_dataset, n_splits=3, quality=QUALITY))
     with_filtering = covered_pairs(splitter(FakeResponseDataset(failing_pairs=failing), n_splits=3, quality=QUALITY))
@@ -41,7 +40,7 @@ def test_low_quality_pairs_appear_in_no_fold(mock_dataset: FakeResponseDataset, 
 
 
 def test_no_tissue_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
-    folds = get_splitter("LTO")(mock_dataset, n_splits=3, quality=QUALITY)
+    folds = splitter_registry.get("LTO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
     tissues = mock_dataset.sample_column("tissue", mock_dataset.sample_ids)
     for fold in folds:
@@ -51,7 +50,7 @@ def test_no_tissue_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> 
 
 
 def test_folds_are_disjoint_boolean_masks_with_metadata(mock_dataset: FakeResponseDataset) -> None:
-    folds = get_splitter("LPO")(mock_dataset, n_splits=3, quality=QUALITY)
+    folds = splitter_registry.get("LPO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
     for i, fold in enumerate(folds):
         for part in (fold.train, fold.val, fold.test):
@@ -64,7 +63,7 @@ def test_folds_are_disjoint_boolean_masks_with_metadata(mock_dataset: FakeRespon
 
 
 def test_no_sample_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
-    folds = get_splitter("LSO")(mock_dataset, n_splits=3, quality=QUALITY)
+    folds = splitter_registry.get("LSO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
     for fold in folds:
         train_rows = set(np.where(fold.train.mask.any(axis=1))[0].tolist())
@@ -91,7 +90,7 @@ def study_dataset() -> FakeResponseDataset:
 
 @pytest.fixture
 def splitter():
-    return get_splitter("LStO")
+    return splitter_registry.get("LStO")
 
 
 class TestLeaveStudyOut:
@@ -213,6 +212,8 @@ def test_folds_of_a_dataset_that_is_not_concatenated_are_the_recorded_ones(key: 
         "synthetic": lambda: drevalpy.synthetic(low_quality_fraction=0.1),
         "mock": _study_dataset if mode == "LStO" else FakeResponseDataset,
     }
-    folds = get_splitter(mode)(datasets[source](), n_splits=3, validation_ratio=0.3, random_state=7, quality=QUALITY)
+    folds = splitter_registry.get(mode)(
+        datasets[source](), n_splits=3, validation_ratio=0.3, random_state=7, quality=QUALITY
+    )
 
     assert [_digest(fold) for fold in folds] == RECORDED_FOLDS[key]

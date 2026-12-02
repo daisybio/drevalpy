@@ -44,7 +44,7 @@ import pyparsing as pp
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.hyperparameter_space import effective_space
 from drevalpy.registry.featurizer import get as get_featurizer
-from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 if TYPE_CHECKING:
     from drevalpy.models.config.featurizer import FeaturizerConfig
@@ -384,7 +384,7 @@ def normalize_predictor(raw: Any) -> dict[str, Any]:
     fields = dict(raw)
     if DEFAULTS in fields:
         fields["hyperparameter_space"] = _space_with_defaults(
-            get_predictor(fields["name"]),
+            predictor_registry.get(fields["name"]),
             fields.get("hyperparameter_space"),
             fields.pop(DEFAULTS),
             f"predictor {fields['name']!r}",
