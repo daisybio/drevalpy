@@ -17,36 +17,18 @@ from drevalpy.visualization.requirements import PlotRequirement
 if TYPE_CHECKING:
     import pandas as pd
     import plotly.graph_objects as go
-    from numpy.typing import ArrayLike
 
     from drevalpy.types.results import ExperimentResult
 
 logger = logging.getLogger(__name__)
 
 
-def compute_ssmd(values_a: ArrayLike, values_b: ArrayLike) -> float:
-    """Compute the Strictly Standardized Mean Difference between two arrays.
-
-    SSMD = (mean_a - mean_b) / sqrt(var_a + var_b)
-
-    :param values_a: Metric values for model A (across CV folds).
-    :param values_b: Metric values for model B (across CV folds).
-    :returns: SSMD value, or NaN if either array has fewer than two values or the denominator is zero.
-    """
-    a = np.asarray(values_a, dtype=float)
-    b = np.asarray(values_b, dtype=float)
-    if a.size < 2 or b.size < 2:
-        return float("nan")
-    mu_a, mu_b = a.mean(), b.mean()
-    var_a, var_b = a.var(ddof=1), b.var(ddof=1)
-    denom = var_a + var_b
-    if denom <= 0:
-        return float("nan")
-    return float((mu_a - mu_b) / np.sqrt(denom))
-
-
 def _ssmd_matrix(df: pd.DataFrame, metric: Metric) -> pd.DataFrame:
-    """Build the pairwise SSMD matrix of the models on *metric*.
+    """Build the pairwise Strictly Standardized Mean Difference of the models on *metric*.
+
+    The SSMD of models A and B is ``(mean_a - mean_b) / sqrt(var_a + var_b)`` over their folds (sample
+    variance). It is NaN for a pair where either model has fewer than two folds or both variances are zero,
+    and 0 on the diagonal.
 
     :param df: Per-run frame from :func:`~drevalpy.visualization.plots._utils.runs_frame`.
     :param metric: Metric to compare the models on.
@@ -57,12 +39,14 @@ def _ssmd_matrix(df: pd.DataFrame, metric: Metric) -> pd.DataFrame:
     if metric.value not in df.columns:
         return pd.DataFrame()
 
-    values = {model: group.astype(float).dropna() for model, group in df.groupby("algorithm", sort=False)[metric.value]}
-    matrix = pd.DataFrame(index=list(values), columns=list(values), dtype=float)
-    for m1, values_m1 in values.items():
-        for m2, values_m2 in values.items():
-            matrix.loc[m1, m2] = 0.0 if m1 == m2 else compute_ssmd(values_m1, values_m2)
-    return matrix.astype(float)
+    grouped = df[metric.value].astype(float).groupby(df["algorithm"], sort=False)
+    mean, var = grouped.mean().to_numpy(), grouped.var(ddof=1).to_numpy()
+    variance = var[:, None] + var[None, :]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ssmd = np.where(variance > 0, (mean[:, None] - mean[None, :]) / np.sqrt(variance), np.nan)
+    np.fill_diagonal(ssmd, 0.0)
+    models = list(grouped.groups)
+    return pd.DataFrame(ssmd, index=models, columns=models)
 
 
 @dataclass(frozen=True)
