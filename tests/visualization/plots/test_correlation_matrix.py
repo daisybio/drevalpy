@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from scipy.stats import pearsonr
 
-from drevalpy.evaluation._correlation_matrix import model_group_correlations
 from drevalpy.evaluation._grouping import group_labeller
 from drevalpy.evaluation._scoring import evaluate_per_group
 from drevalpy.types.results.experiment import ExperimentResult
+from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
 from tests.synthetic import make_experiment_result, make_run_result
 from tests.synthetic.results import DEFAULT_N_DRUGS, DEFAULT_N_MODELS, DEFAULT_N_SAMPLES
 

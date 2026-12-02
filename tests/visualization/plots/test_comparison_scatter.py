@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 from plotly.basedatatypes import BaseFigure
 
-from drevalpy.evaluation._correlation_matrix import model_group_correlations
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.visualization.base import Section, save_png, show
+from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
 from drevalpy.visualization.plots.comparison_scatter import (
     _AXIS_RANGE,
     _POINTS_TRACE,

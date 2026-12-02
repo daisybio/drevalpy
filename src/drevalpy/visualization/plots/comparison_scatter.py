@@ -16,10 +16,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from drevalpy.evaluation._correlation_matrix import model_group_correlations
 from drevalpy.evaluation._grouping import GROUPINGS
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot, Section, plotly_html
+from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:

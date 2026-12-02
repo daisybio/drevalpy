@@ -19,9 +19,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ._grouping import defined_labels, group_labeller
-from ._metrics import Metric
-from ._scoring import evaluate_per_group
+from drevalpy.evaluation import Metric, evaluate_per_group
+from drevalpy.evaluation._grouping import defined_labels, group_labeller
 
 if TYPE_CHECKING:
     from collections.abc import Callable
