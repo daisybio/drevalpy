@@ -2,25 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.views import public_view_name
+from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
 
 from ._concat_stack import stack_response, stack_view
-from ._concat_tables import STUDY_SEPARATOR, listed, prefixed, stack_obs
+from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
 
 if TYPE_CHECKING:
     import anndata as ad
     import pandas as pd
 
-logger = get_logger(__name__)
+    from ._resolve import DatasetLike
 
-_OWN_UNS_KEYS = frozenset({"dataset_name", "randomization", "randomization_provenance"})
+logger = logging.getLogger(__name__)
+
+_OWN_UNS_KEYS = frozenset({"dataset_name", "randomization"})
 _NEW_OBS_COLUMNS = ("study", "source_sample_id")
 
 
@@ -119,7 +121,7 @@ def _stack_all_views(
 
 
 def concat(
-    datasets: Sequence[Dataset],
+    datasets: Sequence[DatasetLike],
     *,
     join: Literal["exact", "inner"] = "exact",
     name: str | None = None,
@@ -145,7 +147,8 @@ def concat(
     is randomized, feature names or units differ between inputs, or one drug ID
     has two different SMILES strings.
 
-    :param datasets: At least two datasets with distinct names, none of them randomized.
+    :param datasets: At least two datasets, or the registered names or ``.h5mu`` paths of them, with distinct names,
+        none of them randomized.
     :param join: ``"exact"`` requires every input to carry the same feature names and
         units in each view they share. ``"inner"`` keeps only the feature names
         common to all inputs. A unit mismatch raises with either value.
@@ -155,7 +158,9 @@ def concat(
     """
     import mudata as md
 
-    datasets = list(datasets)
+    from ._resolve import resolve_dataset
+
+    datasets = [resolve_dataset(item) for item in datasets]
     names = _check_inputs(datasets, join, name)
     _warn_not_carried(datasets)
     modalities = {"response": stack_response([dataset.response for dataset in datasets], names)}
@@ -166,5 +171,4 @@ def concat(
         mdata = md.MuData(modalities)
     mdata.obs = _stack_obs(datasets, names).reindex(mdata.obs_names)
     mdata.uns.update(uns)
-    mdata.uns["dataset_name"] = name if name is not None else "+".join(names)
-    return Dataset(mdata, name=str(mdata.uns["dataset_name"]))
+    return Dataset(mdata, name=name if name is not None else "+".join(names))

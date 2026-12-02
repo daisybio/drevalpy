@@ -13,7 +13,7 @@ pass a name that is not in the map through unchanged, so custom matrices and
 non-omics views keep working.
 
 The constants below are the one spelling of every other storage name a reader of the
-MuData needs: the ``obs`` and ``var`` columns and the ``uns`` keys.
+MuData needs: the ``obs`` and ``var`` columns, the ``uns`` keys and the study separator of sample IDs.
 """
 
 from __future__ import annotations
@@ -38,6 +38,9 @@ SPARSEGO_KEY: Final = "sparsego"
 EXPRESSION_UNIT_KEY: Final = "expression_unit"
 #: ``mdata.uns`` key of the settings of precomputed views, a JSON object ``{side: {view: settings}}``.
 PRECOMPUTED_VIEWS_KEY: Final = "precomputed_views"
+#: Separates the study from the source sample ID in the sample IDs of a concatenated dataset;
+#: the ``"study"`` grouping of :mod:`drevalpy.evaluation._grouping` reads it back.
+STUDY_SEPARATOR: Final = "::"
 
 _STORED_NAMES: Final = MappingProxyType(
     {"copy_number_variation_gistic": "copy_number_variation", DRUG_GRAPH_VIEW: DRUG_GRAPHS_KEY}

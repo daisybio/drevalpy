@@ -118,7 +118,7 @@ class NeuralNetworkPredictor(Predictor):
         :param response: Whether the batches carry the response.
         :returns: DataLoader.
         """
-        batch_size = max(1, min(int(self._hyperparameters["batch_size"]), len(data)))
+        batch_size = max(1, min(self._hyperparameters["batch_size"], len(data)))
         samples = (data.sample.matrix,) if data.sample.matrix.size > 0 else ()
         drug = data.drug.matrix if data.drug is not None and data.drug.matrix.size > 0 else None
         return pair_loader(
@@ -132,9 +132,7 @@ class NeuralNetworkPredictor(Predictor):
         :returns: A validation loader, or ``None`` when there are no early-stopping pairs.
         """
         stopping = data.stopping
-        if stopping is None or len(stopping) == 0:
-            return None
-        return self._build_pair_loader(stopping, shuffle=False)
+        return None if stopping is None else self._build_pair_loader(stopping, shuffle=False)
 
     def _train_with_optional_early_stopping(self, data: PredictorInput, model: FeedForwardNetwork) -> None:
         """Train *model*, early-stopping on validation loss when validation pairs exist.
@@ -142,15 +140,15 @@ class NeuralNetworkPredictor(Predictor):
         :param data: Training batch.
         :param model: The freshly initialised network.
         """
-        batch_size = min(int(self._hyperparameters["batch_size"]), len(data))
+        batch_size = min(self._hyperparameters["batch_size"], len(data))
         train_loader = self._build_pair_loader(data, shuffle=True, drop_last=batch_size < len(data))
         checkpoint = run_lightning_fit(
             model,
             train_loader,
             self._validation_loader(data),
             LightningRun(
-                max_epochs=int(self._hyperparameters["max_epochs"]),
-                patience=int(self._hyperparameters["patience"]),
+                max_epochs=self._hyperparameters["max_epochs"],
+                patience=self._hyperparameters["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 devices=1,
                 logger=False,

@@ -97,12 +97,12 @@ def predictor_small_hyperparameters(predictor_name: str) -> dict[str, Any]:
     They come from the first model of :data:`TEST_SIZE_HYPERPARAMETERS` built on that predictor, without the keys
     that belong to its featurizers; a predictor no listed model builds on keeps its defaults.
     """
-    from drevalpy.models.zoo import get_zoo_config
+    from drevalpy.models import zoo
     from drevalpy.registry import predictor
 
     owned = predictor.get(predictor_name).get_hyperparameter_space()
     for model_name, values in TEST_SIZE_HYPERPARAMETERS.items():
-        if get_zoo_config(model_name).predictor.name == predictor_name:
+        if zoo.get(model_name).predictor.name == predictor_name:
             return {key: value for key, value in values.items() if key in owned}
     return {}
 

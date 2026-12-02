@@ -165,8 +165,6 @@ def test_guards_before_fit() -> None:
         SparseGOPredictor()._build_network()
     with pytest.raises(ValueError, match="requires ontology metadata"):
         SparseGOPredictor()._fit(_batch(("gene_expression",)))
-    with pytest.raises(ValueError, match="must be fitted before predict"):
-        SparseGOPredictor()._predict(_batch(("gene_expression",)))
     assert SparseGOPredictor().is_fitted() is False
 
 

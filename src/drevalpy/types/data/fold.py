@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 import numpy as np
@@ -17,15 +17,38 @@ from .selection_mask import SelectionMask
 class Fold:
     """One cross-validation fold: the pairs to train on, to validate on and to test on.
 
-    Each field is a ``SelectionMask`` with shape (n_samples, n_drugs).
+    Each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
     This format is uniform across all split modes (LPO, LSO, LDO, LTO, LStO).
+
+    The other fields record where the fold comes from. ``drevalpy.split`` and the splitter registry fill them in,
+    and a fold built by hand leaves them unset.
+
+    :ivar split_mode: The registered split mode the fold was made under; empty when unset.
+    :ivar fold_index: Position of the fold in the list of its split.
+    :ivar fold_id: The :attr:`digest` that ``split`` recorded; empty when unset.
+    :ivar n_splits: The number of folds of the split: the number of studies for ``LStO``.
+    :ivar validation_ratio: The ``validation_ratio`` the split was made with.
+    :ivar random_state: The ``seed`` of the split.
+    :ivar measure: The response measure the split was made on. A run on the fold trains and scores on it.
+    :ivar quality: The curve-quality rule of the split, as ``CurveQuality.to_metadata()`` writes it.
+    :ivar test_study: The study the fold tests on; ``LStO`` only.
+    :ivar robustness_repeat: The index of the robustness variant, or ``None`` for an ordinary fold.
     """
 
     train: SelectionMask
     test: SelectionMask
     val: SelectionMask
-    metadata: dict[str, Any] = field(default_factory=dict, hash=False)
     stopping: SelectionMask | None = None
+    split_mode: str = ""
+    fold_index: int = 0
+    fold_id: str = ""
+    n_splits: int | None = None
+    validation_ratio: float | None = None
+    random_state: int | None = None
+    measure: str | None = None
+    quality: dict[str, Any] | None = field(default=None, hash=False)
+    test_study: str | None = None
+    robustness_repeat: int | None = None
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -38,7 +61,7 @@ class Fold:
         return self.train | self.val
 
     @property
-    def fold_id(self) -> str:
+    def digest(self) -> str:
         """Deterministic 12-character SHA-256 hex digest of the train, test, and full val masks."""
         full_val = self.val if self.stopping is None else (self.val | self.stopping)
         hasher = hashlib.sha256()
@@ -48,7 +71,7 @@ class Fold:
         return hasher.hexdigest()[:12]
 
     def save(self, path: str | Path) -> None:
-        """Save to a .npz file (compressed bool arrays + JSON-encoded metadata).
+        """Save to a .npz file (compressed bool arrays, the pair-order seeds and the JSON-encoded record fields).
 
         :param path: Output file path (should end in .npz).
         """
@@ -62,8 +85,7 @@ class Fold:
             arrays["stopping"] = self.stopping.mask
             pair_seeds["stopping"] = self.stopping.pair_seed
         arrays["pair_seeds"] = np.array(json.dumps(pair_seeds))
-        if self.metadata:
-            arrays["_metadata"] = np.array(json.dumps(self.metadata))
+        arrays["_metadata"] = np.array(json.dumps({name: getattr(self, name) for name in _RECORD_FIELDS}))
         resolved = Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         with resolved.open("wb") as file:
@@ -74,18 +96,18 @@ class Fold:
         """Load from a .npz file.
 
         :param path: Path to a .npz file saved by ``save()``.
-        :returns: Reconstructed Fold with metadata.
+        :returns: Reconstructed Fold, with the record fields it was saved with.
         """
         data = np.load(Path(path), allow_pickle=False)
-        metadata = json.loads(str(data["_metadata"])) if "_metadata" in data else {}
-        seeds = json.loads(str(data["pair_seeds"])) if "pair_seeds" in data else {}
+        record = json.loads(str(data["_metadata"])) if "_metadata" in data else {}
+        seeds = json.loads(str(data["pair_seeds"]))
         stopping = SelectionMask(data["stopping"], seeds.get("stopping")) if "stopping" in data else None
         return cls(
             train=SelectionMask(data["train"], seeds.get("train")),
             test=SelectionMask(data["test"], seeds.get("test")),
             val=SelectionMask(data["val"], seeds.get("val")),
-            metadata=metadata,
             stopping=stopping,
+            **record,
         )
 
     def __repr__(self) -> str:
@@ -99,8 +121,12 @@ class Fold:
         ]
         if self.stopping is not None:
             lines.append(f"    Stopping: {len(self.stopping)} pairs")
-        if self.metadata:
-            lines.append("    Metadata:")
-            for k, v in self.metadata.items():
-                lines.append(f"        {k}: {v}")
+        for name in _RECORD_FIELDS:
+            value = getattr(self, name)
+            if value not in ("", None):
+                lines.append(f"    {name}: {value}")
         return "\n".join(lines)
+
+
+#: The fields that record where the fold comes from, which the saved file holds as JSON.
+_RECORD_FIELDS = tuple(f.name for f in fields(Fold) if f.name not in ("train", "test", "val", "stopping"))

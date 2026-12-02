@@ -109,6 +109,17 @@ def number_series(
     return viability, series
 
 
+def split_names(names: pd.Series) -> pd.DataFrame:
+    """Split CurveCurator ``Name`` values, as packed with :data:`LABEL_SEPARATOR`, into their two labels.
+
+    :param names: ``Name`` values, each ``<sample>|<drug>``.
+    :returns: Frame with the string columns ``sample`` and ``drug``, in the order of *names*.
+    """
+    labels = names.str.split(LABEL_SEPARATOR, n=1, expand=True)
+    labels.columns = pd.Index(["sample", "drug"])
+    return labels
+
+
 def _str_keys(frame: pd.DataFrame) -> pd.DataFrame:
     """Cast the experiment and series keys of a grouped frame to plain strings, for merging."""
     return frame.astype({column: str for column in _KEYS})

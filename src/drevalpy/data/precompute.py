@@ -14,17 +14,17 @@ source views the dataset holds.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import numpy as np
 
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _store_view(
@@ -73,7 +73,8 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     :raises ValueError: If the featurizer cannot be precomputed (it is not a ``PrecomputableFeaturizer``).
     """
     from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
-    from drevalpy.registry.featurizer import get_featurizer
+    from drevalpy.components.featurizers.featurizer import FitEntities
+    from drevalpy.registry.featurizer import get as get_featurizer
 
     cls = get_featurizer(featurizer_name, side)
     if not issubclass(cls, PrecomputableFeaturizer):
@@ -85,7 +86,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     if featurizer.reads_view(source):
         return None
     logger.info("Precomputing %s into view %r", featurizer_name, featurizer.view)
-    matrix = featurizer.fit(source, ids).transform(source, ids).matrix
+    matrix = featurizer.fit(source, FitEntities(ids)).transform(source, ids).matrix
     _store_view(dataset, side, featurizer.view, ids, matrix, featurizer.settings)
     return featurizer.view
 

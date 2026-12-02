@@ -92,10 +92,6 @@ class FakeResponseDataset:
         rows = {sample_id: row for row, sample_id in enumerate(self._sample_ids)}
         return self._columns[column][[rows[str(sample_id)] for sample_id in ids]]
 
-    def get_tissue(self, ids: np.ndarray) -> np.ndarray:
-        """Return the tissue label for each requested sample id."""
-        return self.sample_column("tissue", ids)
-
     def response_layer_names(self) -> list[str]:
         """Names of the available response layers."""
         return list(self._layers)

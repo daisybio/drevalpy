@@ -21,20 +21,20 @@ from drevalpy.types.data.predictor_input import PredictorInput
 _NO_CATEGORY = -1
 
 
-def pair_codes(entity_matrix: np.ndarray, pair_idx: np.ndarray | None) -> tuple[np.ndarray, int]:
-    """Turn an entity-level one-hot matrix into one category code per pair.
+def pair_codes(data: PredictorInput, side: Side, block: str | None = None) -> tuple[np.ndarray, int]:
+    """Return the category code of the sample or drug of each pair, from its one-hot rows.
 
-    :param entity_matrix: One-hot matrix with one row per entity; a 1D vector is treated as a single column.
-    :param pair_idx: For each pair, the row of ``entity_matrix`` that belongs to it.
+    Raises ``ValueError`` (from :meth:`PredictorInput.entity_matrix`) if the drug side is asked for without
+    drug features or *block* is missing.
+
+    :param data: Featurized pairs whose sample or drug matrix is one-hot.
+    :param side: The side to encode.
+    :param block: Name of the one-hot block to encode; ``None`` encodes the numeric matrix of all blocks of the
+        side.
     :returns: The category code of each pair (``-1`` for an all-zero row) and the number of categories.
-    :raises ValueError: If ``pair_idx`` is None or a row is not all zeros with at most one 1.
+    :raises ValueError: If a row is not all zeros with at most one 1.
     """
-    matrix = np.asarray(entity_matrix)
-    if matrix.ndim == 1:
-        matrix = matrix.reshape(-1, 1)
-    if pair_idx is None:
-        msg = "pair index is required to align entity features"
-        raise ValueError(msg)
+    matrix, pair_idx = data.entity_matrix(side, block)
     if not (((matrix == 0) | (matrix == 1)).all() and (matrix.sum(axis=1) <= 1).all()):
         msg = "naive mean predictors need one-hot rows: zeros and at most one 1"
         raise ValueError(msg)
@@ -43,40 +43,6 @@ def pair_codes(entity_matrix: np.ndarray, pair_idx: np.ndarray | None) -> tuple[
     else:
         codes = np.where(matrix.any(axis=1), matrix.argmax(axis=1), _NO_CATEGORY)
     return codes[np.asarray(pair_idx, dtype=np.int64)], matrix.shape[1]
-
-
-def require_pair_codes(data: PredictorInput, *, side: Side) -> tuple[np.ndarray, int]:
-    """Return the category codes of the sample or drug side, one per pair.
-
-    Raises ``ValueError`` (from :func:`pair_codes`) if the matrix of *side* is not one-hot.
-
-    :param data: Featurized pairs whose sample or drug matrix is one-hot.
-    :param side: The side to encode.
-    :returns: The category code of each pair and the number of categories.
-    :raises ValueError: If the drug side is requested but *data* has no drug features.
-    """
-    if side == Side.SAMPLE:
-        return pair_codes(data.sample.matrix, data.sample_pair_idx)
-    if data.drug is None:
-        msg = "drug features are required"
-        raise ValueError(msg)
-    return pair_codes(data.drug.matrix, data.drug_pair_idx)
-
-
-def block_pair_codes(data: PredictorInput, block_name: str) -> tuple[np.ndarray, int]:
-    """Return the category codes of a named sample block, one per pair.
-
-    Raises ``ValueError`` (from :func:`pair_codes`) if the block is not one-hot.
-
-    :param data: Featurized pairs.
-    :param block_name: Name of the one-hot sample block to encode.
-    :returns: The category code of each pair and the number of categories.
-    :raises ValueError: If the sample side has no block named ``block_name``.
-    """
-    if block_name not in data.sample.blocks:
-        msg = f"Required sample block {block_name!r} is missing"
-        raise ValueError(msg)
-    return pair_codes(data.sample.blocks[block_name].values, data.sample_pair_idx)
 
 
 def joint_codes(codes_a: np.ndarray, n_a: int, codes_b: np.ndarray, n_b: int) -> tuple[np.ndarray, int]:

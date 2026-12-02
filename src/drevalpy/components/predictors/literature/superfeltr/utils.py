@@ -40,22 +40,9 @@ class SuperFELTEncoder(LossSteps, pl.LightningModule):
         :param hpams: hyperparameters for the model
         :param omic_type: one of the keys of ``ENCODER_DIM_KEYS`` (a ``KeyError`` for any other)
         :param ranges: positive and negative ranges for the triplet loss
-
-        :raises ValueError: if the hyperparameters are not of the correct type
         """
         super().__init__()
         self.save_hyperparameters()
-        if (
-            not isinstance(hpams["dropout_rate"], float)
-            or not isinstance(hpams["margin"], float)
-            or not isinstance(hpams["learning_rate"], float)
-            or not isinstance(hpams["weight_decay"], float)
-        ):
-            raise ValueError("dropout_rate, margin, learning_rate, and weight_decay must be floats!")
-
-        if not all(isinstance(hpams[key], int) for key in ENCODER_DIM_KEYS.values()):
-            raise ValueError("out_dim_expr_encoder, out_dim_mutation_encoder, and out_dim_cnv_encoder must be ints!")
-
         self.omic_type = omic_type
         output_size = hpams[ENCODER_DIM_KEYS[omic_type]]
 
@@ -137,20 +124,11 @@ class SuperFELTRegressor(LossSteps, OmicsRegressionModule):
         :param input_size: depends on the output of the encoders
         :param hpams: hyperparameters for the model
         :param encoders: the fitted encoders for the gene expression, mutation, and copy number variation data
-
-        :raises ValueError: if the hyperparameters are not of the correct type
         """
         super().__init__()
-        if (
-            not isinstance(hpams["learning_rate"], float)
-            or not isinstance(hpams["weight_decay"], float)
-            or not isinstance(hpams["dropout_rate"], float)
-        ):
-            raise ValueError("learning_rate, weight_decay and dropout_rate must be floats!")
-
         self.regressor = nn.Sequential(nn.Linear(input_size, 1), nn.Dropout(hpams["dropout_rate"]))
-        self.lr = float(hpams["learning_rate"])
-        self.weight_decay = float(hpams["weight_decay"])
+        self.lr = hpams["learning_rate"]
+        self.weight_decay = hpams["weight_decay"]
         # Registered as a ModuleList so Lightning's device placement reaches the
         # encoders too; a plain tuple left them behind on CPU while the regressor
         # moved to the accelerator.

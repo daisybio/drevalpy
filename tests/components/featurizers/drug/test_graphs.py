@@ -21,6 +21,7 @@ from drevalpy.components.featurizers.drug._molgnet_network import (
     mol_to_graph_data_obj_complex,
 )
 from drevalpy.components.featurizers.drug.drug_graph import DrugGraphFeaturizer, _one_hot_encode, smiles_to_graph
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._import_shims import block_imports
@@ -34,14 +35,14 @@ def _graph(nodes: int = 2) -> Data:
 
 
 def _graphs(featurizer: DrugGraphFeaturizer, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-    return featurizer.fit(source, ids).transform(source, ids).blocks["drug_graph"].values
+    return featurizer.fit(source, FitEntities(ids)).transform(source, ids).blocks["drug_graph"].values
 
 
 def test_drug_graph_passes_stored_payloads_through_as_one_graph_block() -> None:
     graph, other = _graph(), Data(x=torch.zeros((1, 3)), edge_index=torch.empty((2, 0), dtype=torch.long))
     source = DrugSource({"drug_graph": {"d1": graph, "d2": other}})
 
-    result = DrugGraphFeaturizer().fit(source, _D1).transform(source, np.array(["d1", "d2"]))
+    result = DrugGraphFeaturizer().fit(source, FitEntities(_D1)).transform(source, np.array(["d1", "d2"]))
 
     block = result.blocks["drug_graph"]
     assert block.format is FeatureFormat.GRAPH
@@ -88,7 +89,7 @@ def test_drug_graph_computes_only_the_drugs_missing_from_the_stored_view() -> No
 
 def test_fitted_drug_graph_pickles_and_transforms_identically(smiles_only: DrugSource) -> None:
     ids = smiles_only.identifiers[:3]
-    fitted = DrugGraphFeaturizer(add_hydrogens=True).fit(smiles_only, ids)
+    fitted = DrugGraphFeaturizer(add_hydrogens=True).fit(smiles_only, FitEntities(ids))
 
     restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
 

@@ -8,7 +8,7 @@ a recipe whose sample featurizer does not emit them.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import numpy as np
 from sklearn.linear_model import Ridge
@@ -18,6 +18,7 @@ from drevalpy.plugin import (
     Inputs,
     Predictor,
     PredictorInput,
+    Side,
     register_predictor,
 )
 
@@ -34,13 +35,9 @@ class ToyBlockRidgePredictor(Predictor):
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec(BLOCK))
     drug_inputs: ClassVar[Inputs] = Inputs.matrix()
 
-    def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-        """Create an untrained predictor.
-
-        :param hyperparameters: Values merged onto the defaults of the space.
-        """
-        super().__init__(hyperparameters)
-        self._estimator: Ridge | None = None
+    #: Set by ``_fit``. ``predict`` raises ``NotFittedError`` before ``fit``, so ``_predict``
+    #: never runs without it.
+    _estimator: Ridge
 
     def _fit(self, data: PredictorInput) -> None:
         """Train on the named block, widened with the drug features when present."""
@@ -49,19 +46,16 @@ class ToyBlockRidgePredictor(Predictor):
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
         """Score the same design matrix ``_fit`` was trained on."""
-        if self._estimator is None:
-            msg = "ToyBlockRidgePredictor must be fitted before predicting"
-            raise RuntimeError(msg)
         return np.asarray(self._estimator.predict(self._design_matrix(data)), dtype=np.float64)
 
     @staticmethod
     def _design_matrix(data: PredictorInput) -> np.ndarray:
         """Expand the entity-level block to one row per pair.
 
-        Blocks are indexed by entity, not by pair, so they have to be expanded
+        Blocks are indexed by entity, not by pair, so ``pair_matrix`` expands them
         through ``sample_pair_idx`` before a pair-level model can use them.
         """
-        matrix = data.sample.blocks[BLOCK].values[data.sample_pair_idx]
-        if data.drug is not None and data.drug_pair_idx is not None:
-            matrix = np.hstack([matrix, data.drug.matrix[data.drug_pair_idx]])
+        matrix = data.pair_matrix(Side.SAMPLE, BLOCK)
+        if data.drug is not None:
+            matrix = np.hstack([matrix, data.pair_matrix(Side.DRUG)])
         return matrix

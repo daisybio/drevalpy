@@ -17,7 +17,7 @@ from drevalpy.types.data.predictor_input import PredictorInput
 class NaiveMeanPredictor(FeatureFreePredictor):
     """Naive mean predictor component."""
 
-    _dataset_mean: float | None = None
+    _dataset_mean: float = 0.0
 
     def _fit(self, data: PredictorInput) -> None:
         """Fit on training data.
@@ -31,9 +31,5 @@ class NaiveMeanPredictor(FeatureFreePredictor):
 
         :param data: Pairs to score.
         :returns: The dataset mean for every pair.
-        :raises RuntimeError: If the predictor has not been fitted.
         """
-        if self._dataset_mean is None:
-            msg = "Call fit before predict"
-            raise RuntimeError(msg)
         return np.full(len(data), self._dataset_mean, dtype=np.float64)

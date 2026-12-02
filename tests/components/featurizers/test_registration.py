@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig, from_recipe
 from drevalpy.models.config._constructor import requires_explicit_view
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_source import Side
 
 

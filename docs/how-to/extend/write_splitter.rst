@@ -10,20 +10,18 @@ a mode name. Once registered, the mode works anywhere a split mode is accepted: 
 Register a splitter function
 ----------------------------
 
-Decorate a function with ``register_splitter(mode, description, validation, *, replace=False,
-aliases=())``. The registry calls it as
+Decorate a function with ``register_splitter(mode, *, description, validation, replace=False)``.
+The registry calls it as
 ``fn(dataset, n_splits, validation_ratio, random_state, quality=quality)`` and expects a list
 of ``Fold``, one per fold. The ``quality`` keyword is required: registering a function
 without a ``quality`` parameter raises ``InvalidInputError`` (a ``ValueError``). Each ``Fold`` holds ``train``, ``test`` and ``val`` masks shaped like the
 response matrix.
 
-The dataset argument is typed as ``Dataset`` from ``drevalpy.plugin``, a runtime-checkable
-protocol with seven members: the ``sample_ids``, ``drug_ids`` and ``response_matrix`` properties,
-plus ``get_tissue(ids)``, ``sample_column(column, ids)``, ``response_layer_names()`` and
-``get_response_layer(name)``. A real ``Dataset`` satisfies it. If you write a test double by hand,
-implement all seven, or ``isinstance`` checks against the protocol fail. ``sample_column`` returns one
-per-sample metadata column, such as ``study``, and raises ``KeyError`` for a column the dataset
-does not have.
+The dataset argument is a ``Dataset`` from ``drevalpy.plugin``. A splitter reads its ``sample_ids``,
+``drug_ids`` and ``response_matrix`` properties and calls ``sample_column(column, ids)``,
+``response_layer_names()`` and ``get_response_layer(name)``. A test double needs those six.
+``sample_column`` returns one per-sample metadata column, such as ``tissue`` or ``study``, and raises
+``KeyError`` for a column the dataset does not have.
 
 ``drevalpy.split`` and ``drevalpy.experiment`` hand your function the unfiltered dataset and the
 curve-quality rule as ``quality``, a ``CurveQuality`` from ``drevalpy.plugin``. Call
@@ -45,26 +43,19 @@ Declare the leakage constraint
 - ``"LStO"``: no study appears in both train and test (the ``study`` sample column).
 
 The registry wraps your function, so the check also runs when someone calls the registered
-splitter directly. A violation raises ``SplitValidationError``. ``validation`` takes only these
-canonical names, not mode aliases such as ``"LCO"``.
+splitter directly. A violation raises ``SplitValidationError``. ``validation`` takes a
+``Validation`` member or its value, which are the names above.
 
-Avoid name clashes and keep old names working
----------------------------------------------
+Avoid name clashes
+------------------
 
 Registering a mode that already exists raises ``ValueError``. Pass ``replace=True`` when you
 mean to replace it, so one package cannot quietly change another package's split semantics.
 
-Pass ``aliases=("OLD_NAME",)`` to keep a renamed mode reachable under its former name. An alias
-resolves to the canonical mode wherever a mode is looked up (``drevalpy.split``,
-``drevalpy list splitters``, ``--split-mode``), while results and file names always carry the
-canonical name. An alias that collides with an existing mode or alias raises. The built-in ``LSO``
-is itself registered with an alias for its former name.
-
 Try it
 ------
 
-This compact splitter holds out the even-numbered samples. It calls the registry with the alias
-and gets the canonical mode back.
+This compact splitter holds out the even-numbered samples.
 
 .. code-block:: python
 
@@ -76,9 +67,8 @@ and gets the canonical mode back.
 
    @register_splitter(
        "EVEN_ODD_LSO",
-       "Leave-Sample-Out: even-numbered samples are the test set",
+       description="Leave-Sample-Out: even-numbered samples are the test set",
        validation="LSO",
-       aliases=("PARITY",),
    )
    def even_odd(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
        observed = observed_mask(dataset, quality)
@@ -100,12 +90,12 @@ and gets the canonical mode back.
 
 
    dataset = drevalpy.synthetic()
-   folds = drevalpy.split(dataset, mode="PARITY", n_splits=1)
-   assert folds[0].metadata["split_mode"] == "EVEN_ODD_LSO"
+   folds = drevalpy.split(dataset, mode="EVEN_ODD_LSO", n_splits=1)
+   assert folds[0].split_mode == "EVEN_ODD_LSO"
 
 For the command line, put the function in a ``.py`` file in an extension directory and pass it
-with ``-e``; :doc:`load_extensions` shows how. The mode then works with ``--split-mode`` and
-with ``drevalpy data split --mode``.
+with ``-e``; :doc:`load_extensions` shows how. The mode then works as the split mode of ``drevalpy experiment`` and
+``drevalpy split``.
 
 Filter on curve quality
 -----------------------
@@ -120,7 +110,7 @@ further code. With ``CurveQuality.off()`` the mask is plain finiteness and no qu
 A rule that needs a layer the dataset lacks raises ``UnknownNameError``, a ``KeyError``.
 
 The rule is yours to interpret. ``split`` records the rule the user asked for in each fold's
-``quality`` metadata whatever the splitter does with it, so a splitter that deliberately ignores
+``quality`` whatever the splitter does with it, so a splitter that deliberately ignores
 it, for instance to compare filtered and unfiltered pairs, should say so in its description.
 To tighten the rule, change it before the call:
 
@@ -132,7 +122,7 @@ To tighten the rule, change it before the call:
    from drevalpy.plugin import CurveQuality, observed_mask
 
    dataset = synthetic()
-   strict = observed_mask(dataset, replace(CurveQuality.default(), min_r2=0.8))
+   strict = observed_mask(dataset, replace(CurveQuality(), min_r2=0.8))
    everything = observed_mask(dataset, CurveQuality.off())
    assert strict.sum() <= everything.sum()
 
@@ -184,4 +174,4 @@ Test the splitter
 -----------------
 
 Resolve your mode through the registry rather than calling the function directly, so the
-leakage check runs, and pass ``quality=CurveQuality.default()`` (or ``CurveQuality.off()``). :doc:`test_components` shows how to use ``drevalpy.testing`` for this.
+leakage check runs, and pass ``quality=CurveQuality()`` (or ``CurveQuality.off()``). :doc:`test_components` shows how to use ``drevalpy.testing`` for this.

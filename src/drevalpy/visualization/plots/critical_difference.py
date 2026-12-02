@@ -12,12 +12,12 @@ backend-independent.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy.evaluation import Metric
-from drevalpy.log import get_logger
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot
 from drevalpy.visualization.plots._utils import placeholder_figure
@@ -30,14 +30,14 @@ if TYPE_CHECKING:
 
     from drevalpy.types.results import ExperimentResult
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
-def _build_cd_df(result: ExperimentResult, metric: str) -> pd.DataFrame:
+def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:
     """Build DataFrame for CD plot: columns algorithm, CV_split, <metric>.
 
     :param result: Experiment to rank.
-    :param metric: Metric name to rank by.
+    :param metric: Metric to rank by.
     :returns: One row per non-randomized run, with NaN rows dropped. The reference model of a
         normalized experiment takes part, as in 1.6.1, with its metrics normalized against itself.
     """
@@ -45,24 +45,30 @@ def _build_cd_df(result: ExperimentResult, metric: str) -> pd.DataFrame:
 
     runs = [run for model in result.models for run in model.select_runs()] + list(result.reference_runs)
     rows = [
-        {"algorithm": run.model_name, "CV_split": run.fold_index, metric: run.metrics.get(metric, float("nan"))}
+        {
+            "algorithm": run.identity.model_name,
+            "CV_split": run.identity.fold_index,
+            metric: run.metrics.get(metric, float("nan")),
+        }
         for run in runs
     ]
     return pd.DataFrame(rows, columns=["algorithm", "CV_split", metric]).dropna(subset=[metric])
 
 
 def _generate_discrete_palette(n_colors: int) -> list[str]:
-    import matplotlib
+    """Pick *n_colors* hex colors: the D3 palette, stretched by linear interpolation past its ten colors.
+
+    :param n_colors: Number of colors.
+    :returns: *n_colors* distinct hex colors.
+    """
     import plotly.colors as pc
+    from matplotlib.colors import LinearSegmentedColormap, to_hex
 
     base_palette = pc.qualitative.D3
-    base_n = len(base_palette)
-    if n_colors <= base_n:
+    if n_colors <= len(base_palette):
         return list(base_palette[:n_colors])
-    base_rgb = np.array([matplotlib.colors.to_rgb(c) for c in base_palette])
-    target_indices = np.linspace(0, base_n - 1, n_colors)
-    interpolated_rgb = np.array([np.interp(target_indices, np.arange(base_n), base_rgb[:, i]) for i in range(3)]).T
-    return [matplotlib.colors.to_hex(c) for c in interpolated_rgb]
+    colormap = LinearSegmentedColormap.from_list("d3", base_palette)
+    return [to_hex(color) for color in colormap(np.linspace(0, 1, n_colors))]
 
 
 #: Matplotlib properties of the diagram: the markers on the rank axis, the model labels and the crossbars.
@@ -151,13 +157,13 @@ def _critical_difference_diagram(ranks: pd.Series, sig_matrix: pd.DataFrame, col
         )
 
 
-@register("critical_difference", "Critical difference diagram with Friedman test and model rankings")
+@register("critical_difference", description="Critical difference diagram with Friedman test and model rankings")
 class CriticalDifferencePlot(Plot):
     """Critical difference rank diagram using Matplotlib."""
 
     requirements = frozenset({PlotRequirement.AT_LEAST_THREE_RANKED_MODELS, PlotRequirement.MULTIPLE_FOLDS})
 
-    def __init__(self, metric: str = "MSE") -> None:
+    def __init__(self, metric: Metric = Metric.MSE) -> None:
         """Choose the metric the models are ranked by.
 
         :param metric: Metric to rank models by.
@@ -184,7 +190,7 @@ class CriticalDifferencePlot(Plot):
             )
             return placeholder_figure("No data available", (10, 4))
 
-        if Metric(metric).direction == "min":
+        if metric.direction == "min":
             eval_df[metric] = -eval_df[metric]
 
         input_friedman = eval_df.groupby("algorithm")[metric].apply(list)

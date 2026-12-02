@@ -21,7 +21,6 @@ from drevalpy.visualization.plots.comparison_scatter import (
     _axis_layout,
     _build_figure,
     _dropdown_buttons,
-    _inline_plotly_html,
     _matrices,
 )
 from tests.synthetic import make_run_result
@@ -101,28 +100,6 @@ class TestBuildFigure:
         assert fig.layout.showlegend is False
 
 
-class TestInlinePlotlyHtml:
-    def test_emits_a_div_calling_newplot_without_bundling_plotly(self, matrix):
-        html = _inline_plotly_html(_build_figure("drug", matrix), "my_div")
-
-        assert '<div id="my_div"' in html
-        assert "Plotly.newPlot(target" in html
-        assert 'getElementById("my_div")' in html
-        assert "plotly.min.js" not in html
-        assert len(html) < 200_000
-        assert 'typeof Plotly === "undefined"' in html
-        assert "DOMContentLoaded" in html
-
-    def test_the_embedded_spec_is_valid_json(self, matrix):
-        html = _inline_plotly_html(_build_figure("drug", matrix), "my_div")
-
-        spec = json.loads(re.search(r"var spec = (\{.*\});", html, re.DOTALL).group(1))
-
-        assert set(spec) == {"data", "layout"}
-        assert len(spec["data"]) == 2
-        assert len(spec["layout"]["updatemenus"]) == 2
-
-
 class TestMatrices:
     def test_computes_a_models_by_groups_matrix_per_grouping(self, experiment):
         matrices = _matrices(experiment)
@@ -166,7 +143,7 @@ class TestFigure:
         assert ComparisonScatterPlot().figure(solo).data == ()
 
     def test_an_all_randomized_experiment_produces_nothing(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         result = ExperimentResult(
             [make_run_result(model_name=name, randomization=randomization) for name in ("A", "B")]
         )
@@ -195,8 +172,11 @@ class TestSections:
 
     def test_the_payload_is_bounded_by_models_times_groups(self, sections):
         total = sum(len(section.content) for section in sections)
+        fixed_per_section = 8_000  # the Plotly template and the code that draws the figure
 
-        assert total < 200 * DEFAULT_N_MODELS * (DEFAULT_N_DRUGS + DEFAULT_N_SAMPLES) + 10_000
+        assert total < 200 * DEFAULT_N_MODELS * (DEFAULT_N_DRUGS + DEFAULT_N_SAMPLES) + fixed_per_section * len(
+            sections
+        )
 
 
 class TestRendering:

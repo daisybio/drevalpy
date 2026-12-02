@@ -132,9 +132,9 @@ def render_rows(
 
 
 def render_frame(frame: pd.DataFrame, *, title: str, empty_hint: str) -> None:
-    """Print a registry ``table()`` DataFrame.
+    """Print a registry's ``to_dataframe()`` table.
 
-    :param frame: DataFrame as returned by any registry's ``table()``.
+    :param frame: DataFrame as returned by any registry's ``to_dataframe()``.
     :param title: Heading printed above the table.
     :param empty_hint: Printed instead of the table when the frame has no rows.
     """

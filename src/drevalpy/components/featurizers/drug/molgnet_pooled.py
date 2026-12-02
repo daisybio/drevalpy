@@ -10,7 +10,7 @@ ensemble cannot consume a variable-length node matrix. The output block is named
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar, Final, Self
+from typing import Any, ClassVar, Final
 
 import numpy as np
 
@@ -107,24 +107,6 @@ class MolGNetPooledFeaturizer(Featurizer):
         :returns: One numeric block spec.
         """
         return (BlockSpec(_BLOCK),)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Learn nothing: the node matrices are read or computed and pooled per drug at transform.
-
-        :param source: Drug feature source; unused.
-        :param train_ids: Usable training drug IDs; unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
-        :returns: This featurizer.
-        """
-        return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return the pooled vectors as one named ``molgnet_pooled`` block.

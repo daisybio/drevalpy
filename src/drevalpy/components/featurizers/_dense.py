@@ -22,7 +22,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities, all_nan_rows_mask
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import FeatureSource
@@ -146,23 +146,13 @@ class PrecomputableFeaturizer(Featurizer):
             return all_nan_rows_mask(source, self._view, ids)
         return np.ones(len(ids), dtype=bool)
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Record the view's feature names when the view is read; nothing is learned.
 
         :param source: Feature source of the featurizer's side.
-        :param train_ids: Unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer.
         """
-        _ = train_ids, train_pair_ids, es_pair_ids
         self._view_names = source.feature_names(self._view) if self.reads_view(source) else None
         return self
 

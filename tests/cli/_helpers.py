@@ -15,6 +15,8 @@ import typer
 from typer.testing import CliRunner
 from upath import UPath
 
+from tests.synthetic import make_randomization
+
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 _Worker = TypeVar("_Worker", bound=Callable[..., Any])
@@ -38,9 +40,10 @@ def patch_worker(monkeypatch: pytest.MonkeyPatch, module_name: str, attribute: s
 
 
 def patch_loader(monkeypatch: pytest.MonkeyPatch, worker: _Worker) -> _Worker:
-    """Replace ``drevalpy.data.load`` at its definition and at its re-export with *worker*; return *worker*."""
+    """Replace ``drevalpy.data.load`` at its definition, its re-export and the dataset resolver with *worker*."""
     patch_worker(monkeypatch, "drevalpy.data.datasets._load", "load", worker)
     patch_worker(monkeypatch, "drevalpy.data", "load", worker)
+    patch_worker(monkeypatch, "drevalpy.data._resolve", "load", worker)
     return worker
 
 
@@ -62,13 +65,21 @@ class FakeDataset:
         self,
         name: str = "StubDataset",
         randomization: tuple[str, str] | None = None,
+        measure: str = "pEC50",
     ) -> None:
         self.name = name
-        self.randomization = randomization
+        self.randomization = None if randomization is None else make_randomization(*randomization)
         self.mdata = FakeMuData()
+        self.measure = measure
 
     def save(self, path: str | UPath) -> None:
+        """Write like ``Dataset.save``, which creates the parent directory."""
+        UPath(path).parent.mkdir(parents=True, exist_ok=True)
         self.mdata.write(str(path))
+
+    def with_measure(self, measure: str) -> FakeDataset:
+        """Return a copy with a different measure."""
+        return FakeDataset(name=self.name, randomization=self.randomization, measure=measure)
 
 
 class Recorder:
@@ -105,9 +116,9 @@ def write_synthetic_fold(runner: CliRunner, directory: UPath) -> tuple[UPath, UP
     from drevalpy.cli.main import app
 
     dataset = directory / "synthetic.h5mu"
-    assert runner.invoke(app, ["data", "synthetic", "--output", str(dataset)]).exit_code == 0
+    assert runner.invoke(app, ["synthetic", "-o", str(dataset)]).exit_code == 0
     folds = directory / "folds"
-    assert runner.invoke(app, ["data", "split", str(dataset), str(folds), "-n", "2"]).exit_code == 0
+    assert runner.invoke(app, ["split", str(dataset), "LPO", "-o", str(folds), "-n", "2"]).exit_code == 0
     return dataset, folds / "fold_0.npz"
 
 

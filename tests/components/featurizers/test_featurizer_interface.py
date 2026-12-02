@@ -13,7 +13,7 @@ from drevalpy.components.featurizers._dense import (
     dense_result,
     view_matrix,
 )
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
@@ -23,14 +23,7 @@ from tests.conftest import MockFeatureSource
 class _PassThrough(Featurizer):
     input_views: ClassVar[tuple[str, ...]] = ("expr",)
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         self.names = source.feature_names("expr")
         return self
 
@@ -72,6 +65,34 @@ def test_valid_mask_rejects_all_nan_rows_of_the_first_input_view() -> None:
     assert _IdOnly().valid_mask(_source(), ids).all()
 
 
+def test_valid_mask_reads_the_view_the_instance_is_bound_to() -> None:
+    class _Bound(_PassThrough):
+        def __init__(self, view: str) -> None:
+            self._view = view
+
+    source = MockFeatureSource(
+        {
+            "a": {"expr": np.array([1.0]), "other": np.array([np.nan])},
+            "b": {"expr": np.array([np.nan]), "other": np.array([2.0])},
+        },
+        {"expr": ["g0"], "other": ["g0"]},
+    )
+    ids = np.array(["a", "b"])
+
+    assert _Bound("expr").valid_mask(source, ids).tolist() == [True, False]
+    assert _Bound("other").valid_mask(source, ids).tolist() == [False, True]
+
+
+def test_the_default_fit_learns_nothing() -> None:
+    class _Stateless(Featurizer):
+        def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
+            return dense_result(ids, "ones", np.ones((len(ids), 1)), None)
+
+    featurizer = _Stateless()
+
+    assert featurizer.fit(_source(), FitEntities(np.array(["a"]))) is featurizer
+
+
 def test_valid_mask_accepts_everything_when_the_view_is_unreadable() -> None:
     class _Labels(_PassThrough):
         input_views: ClassVar[tuple[str, ...]] = ("missing",)
@@ -80,7 +101,7 @@ def test_valid_mask_accepts_everything_when_the_view_is_unreadable() -> None:
 
 
 def test_fit_transform_aligns_to_fitted_names_and_emits_one_float32_block() -> None:
-    featurizer = _PassThrough().fit(_source(), np.array(["a", "c"]))
+    featurizer = _PassThrough().fit(_source(), FitEntities(np.array(["a", "c"])))
     ids = np.array(["c", "a"])
 
     result = featurizer.transform(_source(("g1", "g0")), ids)
@@ -154,7 +175,7 @@ class TestPrecomputableFeaturizer:
     @pytest.mark.parametrize("recorded", [None, {"scale": 2}], ids=["unrecorded", "same-settings"])
     def test_a_matching_view_is_read_with_its_names_and_checked_for_missing_rows(self, recorded) -> None:
         source = _RecordedSource(recorded)
-        featurizer = _Scaled().fit(source, self.IDS)
+        featurizer = _Scaled().fit(source, FitEntities(self.IDS))
 
         result = featurizer.transform(source, self.IDS[:1])
 
@@ -167,7 +188,7 @@ class TestPrecomputableFeaturizer:
     )
     def test_otherwise_it_computes_the_output_and_every_entity_is_usable(self, recorded, has_view) -> None:
         source = _RecordedSource(recorded, has_view=has_view)
-        featurizer = _Scaled().fit(source, self.IDS)
+        featurizer = _Scaled().fit(source, FitEntities(self.IDS))
 
         result = featurizer.transform(source, self.IDS)
 
@@ -181,5 +202,5 @@ class TestPrecomputableFeaturizer:
 
         source = _RecordedSource(None)
 
-        assert list(_Named().fit(source, self.IDS).transform(source, self.IDS).blocks) == ["scaled"]
+        assert list(_Named().fit(source, FitEntities(self.IDS)).transform(source, self.IDS).blocks) == ["scaled"]
         assert _Named.output_blocks({}) == (BlockSpec("scaled", FeatureFormat.NUMERIC_MATRIX),)

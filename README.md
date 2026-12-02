@@ -88,13 +88,13 @@ This runs offline. It writes a small simulated dataset, evaluates three baseline
 (LSO) splits and builds an HTML report.
 
 ```bash
-drevalpy data synthetic --output toy.h5mu
-drevalpy run NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-  --dataset toy.h5mu --split-mode LSO --no-hpo --group-by drug
-drevalpy report results --reference-model NaiveMeanEffectsPredictor --output-dir report
+drevalpy synthetic --output toy.h5mu
+drevalpy experiment NaiveTissueMeanPredictor NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+  --no-tuning --group-by drug
+drevalpy report results --reference-model NaiveMeanEffectsPredictor --output report
 ```
 
-`run` trains each model on five folds and writes the predictions to `results/`. `--group-by drug` also prints the
+`experiment` trains each model on five folds and writes the predictions to `results/`. `--group-by drug` also prints the
 metrics computed within each drug: `NaiveDrugMeanPredictor` scores a Pearson correlation of about 0.85 over all
 pairs, but its per-drug correlation is `undefined`, because it predicts one value per drug. Open
 `report/Drug-Response-Evaluation_multiqc_report.html` in your browser for the report.
@@ -110,7 +110,7 @@ models = [
     ModelSpec.from_name(name)
     for name in ("NaiveTissueMeanPredictor", "NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor")
 ]
-result = drevalpy.run(models, dataset, split_mode="LSO", hyperparameter_tuning=False)
+result = drevalpy.experiment(models, dataset, "LSO", tuning=None)
 
 print(result.summary_table(group_by="drug"))
 result.save("results")

@@ -17,9 +17,10 @@ import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from drevalpy import run
+from drevalpy import Tuning, run
 from drevalpy.data import split
 from drevalpy.evaluation import Metric
+from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.response_transformation import GroupMeanCenterer
 from drevalpy.models.tuning.hpo import hpam_tune
@@ -82,10 +83,9 @@ def _tune(dataset, fold: Fold, transformation, n_trials: int):
         ModelSpec.from_name("ElasticNet"),
         dataset,
         fold,
-        tuning=True,
-        metric=Metric.RMSE,
-        n_trials=n_trials,
-        sampler_seed=0,
+        tuning=Tuning(metric=Metric.RMSE, n_trials=n_trials, seed=0),
+        seed=0,
+        tracking=Tracking(),
         response_transformation=transformation,
     )
 
@@ -98,9 +98,9 @@ def _trial_metrics(dataset, fold: Fold, transformation) -> dict[str, float]:
 
 def test_standardizing_the_target_is_a_no_op_for_an_affine_equivariant_model(synthetic_dataset, fold) -> None:
     spec = ModelSpec.from_name("KNNRegressor")
-    raw = run(spec, synthetic_dataset, fold, hyperparameter_tuning=False)
-    raw_again = run(spec, synthetic_dataset, fold, hyperparameter_tuning=False)
-    standard = run(spec, synthetic_dataset, fold, hyperparameter_tuning=False, response_transformation=StandardScaler())
+    raw = run(spec, synthetic_dataset, fold, tuning=None)
+    raw_again = run(spec, synthetic_dataset, fold, tuning=None)
+    standard = run(spec, synthetic_dataset, fold, tuning=None, response_transformation=StandardScaler())
     pairs = fold.test.pairs
 
     np.testing.assert_array_equal(raw_again.predictions, raw.predictions)  # determinism control
@@ -170,13 +170,13 @@ class TestGroupMeanTransformations:
         out = {}
         for model in ("NaivePredictor", "KNNRegressor"):
             spec = ModelSpec.from_name(model)
-            out[model] = run(spec, synthetic_dataset, fold, hyperparameter_tuning=False)
+            out[model] = run(spec, synthetic_dataset, fold, tuning=None)
             for name, levels in (("drug_mean", ("drug",)), ("drug_tissue_mean", ("drug", "tissue"))):
                 out[f"{model}/{name}"] = run(
                     spec,
                     synthetic_dataset,
                     fold,
-                    hyperparameter_tuning=False,
+                    tuning=None,
                     response_transformation=GroupMeanCenterer(levels),
                 )
         return out
@@ -203,10 +203,8 @@ class TestGroupMeanTransformations:
 
     def test_a_single_drug_model_is_indifferent_to_the_drug_offset(self, synthetic_dataset, fold) -> None:
         spec = ModelSpec.from_name("SingleDrugElasticNet")
-        raw = run(spec, synthetic_dataset, fold, hyperparameter_tuning=False)
-        centred = run(
-            spec, synthetic_dataset, fold, hyperparameter_tuning=False, response_transformation=GroupMeanCenterer()
-        )
+        raw = run(spec, synthetic_dataset, fold, tuning=None)
+        centred = run(spec, synthetic_dataset, fold, tuning=None, response_transformation=GroupMeanCenterer())
 
         np.testing.assert_allclose(centred.predictions, raw.predictions, rtol=1e-4, atol=1e-4)
 

@@ -61,8 +61,8 @@ def test_registration_exposes_catalog_metadata() -> None:
 
     assert get_predictor("dummyPred") is DummyPred
     assert dict(predictor_registry.metadata("dummyPred")) == {"description": "pred", "tags": frozenset()}
-    meta = predictor_component_metadata("predictors", "dummyPred", DummyPred)
-    assert (meta["registry"], meta["name"], meta["input_interface"]) == ("predictors", "dummyPred", "feature_free")
+    meta = predictor_component_metadata(predictor_registry, "dummyPred")
+    assert (meta["registry"], meta["name"], meta["input_interface"]) == ("predictor", "dummyPred", "feature_free")
     assert predictor_registry.kind == "predictor"
 
 

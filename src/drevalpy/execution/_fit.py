@@ -1,7 +1,8 @@
 """Tune and train the final model of one fold, then predict its test scope.
 
 :func:`fit` prepares the fold and fits the model for ``drevalpy.experiment``, ``drevalpy.run``,
-``drevalpy.train`` and the golden recorder. For runs with tuning disabled, the tuner returns the
+``drevalpy.final_model`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
+is always fitted on the untransformed response. For runs with tuning disabled, the tuner returns the
 model recipe's values.
 
 After the final prediction, :func:`fit` checks the non-finite (NaN or infinite) predictions on the test scope, with the
@@ -11,31 +12,31 @@ trials are not checked.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from drevalpy._utils.seed import fit_seed, seed_everything
 from drevalpy.errors import NaNPredictionError
-from drevalpy.evaluation import Metric, evaluate
-from drevalpy.execution._execution import prepare_fold, result_metadata
-from drevalpy.execution._tracking import log_summary, tracking_run
-from drevalpy.log import get_logger
-from drevalpy.models.config.immutable import freeze_value, thaw_value
+from drevalpy.evaluation import evaluate
+from drevalpy.execution._execution import execution_record, prepare_fold
+from drevalpy.execution._tracking import Tracking, log_summary
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.hpo import hpam_tune
-from drevalpy.registry.splitter import canonical
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results._identity import RunIdentity
+from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
+    from drevalpy.models.tuning import Tuning
     from drevalpy.types.data.dataset import Dataset
     from drevalpy.types.data.fold import Fold
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Largest share of non-finite (NaN or infinite) test predictions, among pairs with a finite response, that a run may
 #: have and still be scored; a larger share raises :class:`~drevalpy.errors.NaNPredictionError`.
@@ -47,10 +48,7 @@ def fit(
     dataset: Dataset,
     fold: Fold,
     *,
-    hyperparameter_tuning: bool,
-    hpo_metric: str,
-    hpo_num_trials: int,
-    hpo_random_state: int | None,
+    tuning: Tuning | None,
     seed: int,
     response_transformation: ResponseTransformer | None = None,
     wandb_project: str | None = None,
@@ -63,81 +61,60 @@ def fit(
     test metrics.
 
     :param spec: Named, unfitted model recipe.
-    :param dataset: Full dataset with all features.
+    :param dataset: Full dataset with all features. It trains and scores on the response measure the fold was split
+        on, as :attr:`~drevalpy.types.data.fold.Fold.measure` records, when the fold has one.
     :param fold: Original fold before any early-stopping holdout.
-    :param hyperparameter_tuning: Whether to search the hyperparameter space.
-    :param hpo_metric: Metric to optimize during tuning.
-    :param hpo_num_trials: Number of tuning trials.
-    :param hpo_random_state: Sampler seed. Defaults to the root seed.
+    :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param seed: Root seed from which the fit seed is derived.
-    :param response_transformation: Optional unfitted response transformation, cloned for every fit.
+    :param response_transformation: Optional unfitted response transformation, cloned for every fit. The
+        normalization reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param wandb_project: W&B project to log to; ``None`` disables tracking.
     :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in.
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
-        predictions and metrics, which are empty when the fold has no test scope (``drevalpy.train``).
-    :raises TypeError: If *spec* is not a model recipe.
-    :raises ValueError: If *hpo_num_trials* is negative.
+        predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
-    if not isinstance(spec, ModelSpec):
-        raise TypeError("Experiment models must be ModelSpec values")
-    metric = Metric(hpo_metric)
-    if hpo_num_trials < 0:
-        raise ValueError(f"n_trials must be >= 0 (got {hpo_num_trials}); use 0 for default-only tuning")
-    sampler_seed = seed if hpo_random_state is None else hpo_random_state
-    mode = canonical(fold.metadata.get("split_mode", ""))
-    fold = prepare_fold(spec, dataset, fold, mode)
-    metadata = result_metadata(
-        spec,
-        dataset,
-        fold,
-        mode,
-        hpo={
-            "enabled": hyperparameter_tuning,
-            "metric": metric.value,
-            "num_trials": hpo_num_trials,
-            "random_state": sampler_seed,
+    if fold.measure is not None:
+        dataset = dataset.with_measure(fold.measure)
+    fold = prepare_fold(spec, dataset, fold)
+    if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
+        logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
+        response_transformation = None
+    execution = execution_record(spec, fold, hpo=None if tuning is None else tuning.to_metadata(seed), seed=seed)
+    identity = RunIdentity.from_fold(spec.name, dataset, fold)
+    tracking = Tracking(
+        project=wandb_project,
+        name=f"{identity.model_name}_split{identity.fold_index}",
+        tags=(identity.model_name, identity.split_mode, dataset.name),
+        config={
+            "model_name": identity.model_name,
+            "dataset": dataset.name,
+            "split_mode": identity.split_mode,
+            "fold_index": identity.fold_index,
+            "hyperparameter_tuning": tuning is not None,
         },
-        seed=seed,
     )
-    identity = RunIdentity.from_fold(spec.name, dataset.name, mode, metadata, dataset.randomization)
-    metadata = thaw_value(freeze_value(metadata))
-    base_config = {
-        "model_name": identity.model_name,
-        "dataset": dataset.name,
-        "split_mode": identity.split_mode,
-        "fold_index": identity.fold_index,
-        "hyperparameter_tuning": hyperparameter_tuning,
-    }
     rng_seed = fit_seed(seed, identity)
     seed_everything(rng_seed)
-    best, trials = hpam_tune(
+    best_spec, trials = hpam_tune(
         spec,
         dataset,
         fold,
-        tuning=hyperparameter_tuning,
-        metric=metric,
-        n_trials=hpo_num_trials,
-        sampler_seed=sampler_seed,
+        tuning=tuning,
+        seed=seed,
+        tracking=tracking,
         response_transformation=response_transformation,
-        wandb_project=wandb_project,
-        wandb_base_config=base_config,
         n_jobs=n_jobs,
     )
+    model = DRPModel(best_spec, response_transformation=response_transformation)
+    best = model.hyperparameters
     logger.info("Best hyperparameters: %s", best)
-    # best is the spec's stored values or a draw from its space: either was accepted already.
-    model = DRPModel(spec, best, check_values=False, response_transformation=response_transformation)
-    with tracking_run(
-        wandb_project,
-        name=f"{identity.model_name}_split{identity.fold_index}_final",
-        config={**base_config, **best},
-        tags=[identity.model_name, identity.split_mode, dataset.name, "final"],
-    ):
+    with tracking.final(best):
         seed_everything(rng_seed)
         training = fold.train_val
         logger.info("Training %s on %d pairs", spec.name, len(training))
         model.train(dataset, training, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
         test = ResponseTable.from_dataset(dataset, fold.test)
-        if len(test.response) == 0:  # ``drevalpy.train`` has no test set
+        if len(test.response) == 0:  # ``drevalpy.final_model`` has no test set
             predictions, metrics = np.empty(0), {}
         else:
             predictions = model.predict(dataset, fold.test)
@@ -145,20 +122,15 @@ def fit(
             metrics = evaluate(predictions, test.response)
             log_summary({f"test_{key}": value for key, value in metrics.items()})
     result = RunResult(
-        model_name=identity.model_name,
-        dataset_name=dataset.name,
-        split_mode=identity.split_mode,
-        fold_index=identity.fold_index,
-        fold_id=identity.fold_id,
+        identity=identity,
         predictions=predictions,
         ground_truth=test.response,
         sample_ids=test.sample_ids,
         drug_ids=test.drug_ids,
         best_hyperparameters=best,
         metrics=metrics,
-        fold_metadata=metadata,
+        execution=execution,
         trials=trials or None,
-        randomization=dataset.randomization,
     )
     return model, result
 

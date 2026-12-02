@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
-from types import ModuleType
 from typing import TYPE_CHECKING, Annotated
 
 import typer
@@ -37,34 +36,6 @@ _NO_PLUGINS_HINT = (
     "No packages declare a drevalpy.plugins entry point in this environment. "
     "If you expected one, check that it is installed into this interpreter."
 )
-
-
-def _registry_module() -> ModuleType:
-    """Import :mod:`drevalpy.registry`, reporting a strict-mode failure cleanly.
-
-    With ``DREVALPY_STRICT_PLUGINS`` set, plugin discovery re-raises, and that
-    happens on import of the registry package. Diagnosing a broken plugin is
-    exactly what this command is for, so the traceback is printed as output
-    instead of escaping as an unhandled crash.
-
-    :returns: The imported :mod:`drevalpy.registry` module.
-    :raises typer.Exit: With code 1 when the import failed.
-    """
-    import importlib
-
-    from ._render import console
-
-    try:
-        return importlib.import_module("drevalpy.registry")
-    except Exception as error:  # strict mode surfaces the plugin's own exception
-        import traceback
-
-        from rich.text import Text
-
-        out = console()
-        out.print(Text("Importing drevalpy.registry failed while loading plugins.", style="bold red"))
-        out.print(Text(traceback.format_exc().rstrip()))
-        raise typer.Exit(1) from error
 
 
 def failure_reason(traceback_text: str) -> str:
@@ -153,24 +124,22 @@ def list_plugins(
     load status. Failures are reported with the exception that caused them; pass
     ``--strict`` to turn any failure into a non-zero exit status for CI.
     """
+    from drevalpy.registry import get_failed_plugins, get_loaded_plugins, get_skipped_builtin_modules
     from drevalpy.registry._plugins import declared_entry_points
 
     from ._render import render_rows
 
-    registry = _registry_module()
-    failed = registry.get_failed_plugins()
+    failed = get_failed_plugins()
 
     render_rows(
-        _status_rows(
-            {name: ep.value for name, ep in declared_entry_points().items()}, registry.get_loaded_plugins(), failed
-        ),
+        _status_rows({name: ep.value for name, ep in declared_entry_points().items()}, get_loaded_plugins(), failed),
         columns=["Plugin", "Status", "Entry point"],
         title="Plugins",
         empty_hint=_NO_PLUGINS_HINT,
     )
     _report(failed, "plugin(s) failed to load", "bold red", show_traceback=show_traceback)
     # Builtins are not plugins, but a missing built-in component looks identical from the outside.
-    _report(registry.get_skipped_builtin_modules(), "built-in module(s) were skipped", "yellow")
+    _report(get_skipped_builtin_modules(), "built-in module(s) were skipped", "yellow")
 
     if strict and failed:
         raise typer.Exit(1)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from drevalpy.data.quality import CurveQuality
 
 
-@register("LDO", "Leave-Drug-Out: test folds contain unseen drugs", validation="LDO")
+@register("LDO", description="Leave-Drug-Out: test folds contain unseen drugs", validation="LDO")
 def leave_drug_out(
     dataset: Dataset,
     n_splits: int = 5,
@@ -29,7 +30,7 @@ def leave_drug_out(
     )
 
 
-@register("LSO", "Leave-Sample-Out: test folds contain unseen samples", validation="LSO", aliases=("LCO",))
+@register("LSO", description="Leave-Sample-Out: test folds contain unseen samples", validation="LSO")
 def leave_sample_out(
     dataset: Dataset,
     n_splits: int = 5,
@@ -44,7 +45,7 @@ def leave_sample_out(
     )
 
 
-@register("LPO", "Leave-Pair-Out: groups by (sample, drug) pairs", validation="LPO")
+@register("LPO", description="Leave-Pair-Out: groups by (sample, drug) pairs", validation="LPO")
 def leave_pair_out(
     dataset: Dataset,
     n_splits: int = 5,
@@ -59,7 +60,7 @@ def leave_pair_out(
     )
 
 
-@register("LStO", "Leave-Study-Out: test folds contain one unseen study", validation="LStO")
+@register("LStO", description="Leave-Study-Out: test folds contain one unseen study", validation="LStO")
 def leave_study_out(
     dataset: Dataset,
     n_splits: int = 5,
@@ -88,12 +89,10 @@ def leave_study_out(
         raise ValueError(f"LStO needs at least two studies, found {len(unique_studies)}.")
 
     folds = group_out_folds(dataset, quality, mode="LStO", validation_ratio=validation_ratio, random_state=random_state)
-    for fold, study in zip(folds, unique_studies, strict=True):
-        fold.metadata.update(n_splits=len(unique_studies), test_study=str(study))
-    return folds
+    return [replace(fold, test_study=str(study)) for fold, study in zip(folds, unique_studies, strict=True)]
 
 
-@register("LTO", "Leave-Tissue-Out: test folds contain unseen tissue types", validation="LTO")
+@register("LTO", description="Leave-Tissue-Out: test folds contain unseen tissue types", validation="LTO")
 def leave_tissue_out(
     dataset: Dataset,
     n_splits: int = 5,

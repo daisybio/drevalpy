@@ -142,16 +142,14 @@ under the name ``migratedRidge``, which must be unique.
        description="Ridge regression on concatenated dense sample and drug features.",
    )
    class MigratedRidge(MatrixPredictor):
-       def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-           super().__init__(hyperparameters)
-           self._estimator: Ridge | None = None
+       _estimator: Ridge
 
        @classmethod
        def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
            return {"alpha": {"type": "float", "low": 1e-4, "high": 10.0, "log": True, "default": 1.0}}
 
        def _fit_matrix(self, x: np.ndarray, y: np.ndarray) -> None:
-           self._estimator = Ridge(alpha=float(self._hyperparameters["alpha"]))
+           self._estimator = Ridge(alpha=self._hyperparameters["alpha"])
            self._estimator.fit(x, y)
 
        def _predict_matrix(self, x: np.ndarray) -> np.ndarray:
@@ -184,14 +182,16 @@ one-hot encodes each drug.
    spec = ModelSpec("MigratedRidge", from_recipe("tissue:oneHot:migratedRidge"))
    baseline = ModelSpec.from_name("NaiveMeanEffectsPredictor")
 
-   result = drevalpy.experiment([spec, baseline], dataset, "LSO", hyperparameter_tuning=False)
+   result = drevalpy.experiment([spec, baseline], dataset, "LSO", tuning=None)
    print(result.summary_table())
 
 Tuning now searches the space your predictor declares:
 
 .. code-block:: python
 
-   tuned = drevalpy.experiment([spec], dataset, "LSO", hpo_num_trials=3)
+   from drevalpy import Tuning
+
+   tuned = drevalpy.experiment([spec], dataset, "LSO", tuning=Tuning(n_trials=3))
    print(tuned.models[0].runs[0].best_hyperparameters)
 
 The registration lives in the process that ran it. To use the model from the

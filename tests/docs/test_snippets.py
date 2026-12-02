@@ -10,11 +10,10 @@ Blocks train real models, so the whole file is extended tier.
 
 from __future__ import annotations
 
-import dataclasses
 import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -37,8 +36,7 @@ def _page_id(page: Path) -> str:
 if TYPE_CHECKING:
     import pandas as pd
 
-    from drevalpy.curation._fit import FitOptions
-    from drevalpy.curation._plan import Chunk, Plan
+    from drevalpy.curation import Chunk, Plan
 
 
 @pytest.fixture
@@ -52,26 +50,24 @@ def isolated_drevalpy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
 
     Curve fits are cheap here. The pages curate tiny tables to show the API, not to
     publish pEC50 values, and the default ``fit_speed="exhaustive"`` costs seconds per
-    18-curve fit (``fast`` about ten times less), so ``curation._plan.plan`` and
-    ``run_chunks`` are wrapped to plan every curation with ``fit_speed="fast"`` and to
-    fit its chunks in this process. Both ``curate(...)`` and ``drevalpy curate run`` go
+    18-curve fit (``fast`` about ten times less), so ``curation.plan`` and
+    ``curation._plan.run_chunks`` are wrapped to plan every curation with ``fit_speed="fast"`` and to
+    fit its chunks in this process. Both ``curate(...)`` and ``drevalpy curation curate`` go
     through them; the chunks carry their options, so nothing else needs patching. The
     snippets assert no fitted values, only that the calls run.
     """
+    import drevalpy.curation as curation
     from drevalpy.curation import _plan
 
-    plan, run_chunks = _plan.plan, _plan.run_chunks
+    plan, run_chunks = curation.plan, _plan.run_chunks
 
-    def cheap_plan(
-        df: pd.DataFrame, *, replicate_fits: bool, min_doses: int, metadata: Sequence[str], options: FitOptions
-    ) -> Plan:
-        fast = dataclasses.replace(options, fit_speed="fast")
-        return plan(df, replicate_fits=replicate_fits, min_doses=min_doses, metadata=metadata, options=fast)
+    def cheap_plan(table: pd.DataFrame, **options: Any) -> Plan:
+        return plan(table, **{**options, "fit_speed": "fast"})
 
     def serial_run_chunks(chunks: Sequence[Chunk], max_workers: int) -> dict[str, pd.DataFrame]:
         return run_chunks(chunks, 1)
 
-    monkeypatch.setattr(_plan, "plan", cheap_plan)
+    monkeypatch.setattr(curation, "plan", cheap_plan)
     monkeypatch.setattr(_plan, "run_chunks", serial_run_chunks)
     monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.delenv("DREVALPY_EXTENSIONS_DIR", raising=False)

@@ -9,7 +9,7 @@ from typing import ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.data._msigdb import get_precily_gmt
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -49,27 +49,17 @@ class PathwaysSampleFeaturizer(Featurizer):
         self._pathway_names: tuple[str, ...] | None = None
         self._gmt_text: str | None = None
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Compute GSVA on the training samples, in the given order, and keep the scores as reference.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
-        _ = train_pair_ids, es_pair_ids
         self._pathway_names = None
         self._gmt_text = None
-        self._fit_scores = self._run_gsva(source, train_ids)
-        self._fit_ids = np.asarray(train_ids)
+        self._fit_scores = self._run_gsva(source, entities.train)
+        self._fit_ids = np.asarray(entities.train)
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:

@@ -1,8 +1,9 @@
-"""Tests for the experiment layout and the ``RunStore`` that ``run`` saves each run into."""
+"""Tests for the experiment layout and the ``RunStore`` that ``experiment`` saves each run into."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -16,28 +17,33 @@ from tests.synthetic import make_run_failure, make_run_result
 SETTINGS = {"models": [{"name": "ElasticNet"}, {"name": "pca[gene_expression]:fingerprints:ridge"}], "seed": 42}
 
 
-def _open(directory: UPath, settings: dict | None = None, *, overwrite: bool = False) -> RunStore:
+def _open(directory: UPath | None, settings: dict | None = None, *, overwrite: bool = False) -> RunStore:
     return RunStore.open(directory, SETTINGS if settings is None else settings, overwrite=overwrite)
 
 
 class TestRunFilename:
     def test_the_name_is_a_readable_label_and_a_digest_of_the_checkpoint_key(self) -> None:
         plain = make_run_result(fold_index=3)
-        stressed = make_run_result(
-            fold_index=3, fold_metadata={"robustness_repeat": 1}, randomization=("SVRC", "gene_expression")
-        )
+        stressed = make_run_result(fold_index=3, robustness_repeat=1, randomization=("SVRC", "gene_expression"))
 
         assert run_filename(plain.identity).startswith("fold-3_")
         assert run_filename(stressed.identity).startswith("fold-3_SVRC_gene_expression_repeat-1_")
         assert run_filename(plain.identity).endswith(".npz")
         assert run_filename(plain.identity) != run_filename(stressed.identity)
 
-    def test_the_provenance_does_not_change_the_name(self) -> None:
-        bare = make_run_result()
-        fitted = make_run_result(fold_metadata={"execution": {"seed": 7}})
+    def test_the_seeds_of_the_randomization_do_not_change_the_name(self) -> None:
+        identity = make_run_result(randomization=("SVRC", "gene_expression")).identity
+        reseeded = replace(identity, randomization=replace(identity.randomization, effective_seed=8))
 
-        assert bare.identity.run_key != fitted.identity.run_key
-        assert run_filename(bare.identity) == run_filename(fitted.identity)
+        assert identity != reseeded
+        assert run_filename(identity) == run_filename(reseeded)
+
+    def test_the_name_is_byte_identical_to_the_one_the_tuple_keys_gave(self) -> None:
+        identity = make_run_result(
+            fold_index=1, randomization=("SVRC", "gene_expression"), robustness_repeat=2
+        ).identity
+
+        assert run_filename(identity) == "fold-1_SVRC_gene_expression_repeat-2_af4bfc1373a44f4d.npz"
 
 
 class TestOpen:
@@ -84,7 +90,7 @@ class TestOpen:
         if metadata is not None:
             (directory / "metadata.json").write_text(metadata, encoding="utf-8")
 
-        with pytest.raises(OutputDirectoryConflictError, match="no drevalpy run wrote.*empty or new directory"):
+        with pytest.raises(OutputDirectoryConflictError, match="no drevalpy experiment wrote.*empty or new directory"):
             _open(directory, overwrite=overwrite)
         assert (directory / "notes.txt").read_text(encoding="utf-8") == "mine"
 
@@ -114,7 +120,6 @@ class TestOpen:
 
         store = _open(directory, {**SETTINGS, "seed": 1}, overwrite=True)
 
-        assert store.load(make_run_result().identity) is None
         assert sorted(entry.name for entry in directory.iterdir()) == ["metadata.json", "notes.txt", "plots"]
         assert json.loads((directory / "metadata.json").read_text(encoding="utf-8"))["settings"]["seed"] == 1
 
@@ -129,7 +134,7 @@ class TestRuns:
 
         for run in runs:
             assert store.load(run.identity) is None
-            store.save(run)
+            assert store.save(run) is run
         store.finish([failure])
 
         loaded = store.load(runs[1].identity)
@@ -138,11 +143,22 @@ class TestRuns:
         assert (directory / "ElasticNet" / run_filename(runs[0].identity)).is_file()
         assert not list(directory.rglob("*.partial"))
         experiment = ExperimentResult.load(directory)
-        assert [[r.identity.run_key for r in m.runs] for m in experiment.models] == [
-            [r.identity.run_key for r in runs[:2]],
-            [runs[2].identity.run_key],
+        assert [[r.identity for r in m.runs] for m in experiment.models] == [
+            [r.identity for r in runs[:2]],
+            [runs[2].identity],
         ]
         assert experiment.failures == (failure,)
+
+    def test_a_store_without_a_directory_loads_and_writes_nothing(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        store = _open(None)
+        run = make_run_result()
+
+        assert store.save(run) is run
+        store.finish([make_run_failure("ElasticNet", 1)])
+
+        assert store.load(run.identity) is None
+        assert list(UPath(tmp_path).iterdir()) == []
 
     def test_finish_removes_a_stale_failures_file_and_keeps_the_settings(self, tmp_path) -> None:
         directory = UPath(tmp_path) / "results"

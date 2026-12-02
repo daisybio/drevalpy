@@ -190,6 +190,11 @@ _Avoid_: benchmark (for this meaning)
 One model trained and evaluated on one fold.
 _Avoid_: fold run, execution
 
+**Final model**:
+A model trained on every usable pair of a dataset, with no test set, for use on
+new data; what `drevalpy.final_model` and `drevalpy final-model` return.
+_Avoid_: trained model, deployment model
+
 **Metric**:
 A score of predictions against observed responses, such as RMSE or the Pearson
 correlation; one of a fixed list, each computed by a scipy or scikit-learn
@@ -214,6 +219,12 @@ _Avoid_: grouped metric, group score, stratified metric
 **Trial**:
 One hyperparameter configuration tried during tuning.
 _Avoid_: sample, draw
+
+**Tuning**:
+The hyperparameter search of a run, set by a `Tuning` value: the metric to
+optimize, the number of trials and the sampler seed. `tuning=None` fits each
+model with its recipe's own values instead.
+_Avoid_: HPO settings
 
 **Stress test**:
 An extra evaluation that perturbs the data to see how a model's score depends

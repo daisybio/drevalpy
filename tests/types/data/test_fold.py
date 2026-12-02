@@ -48,11 +48,6 @@ class TestImmutability:
 
         assert SelectionMask(scope.mask).mask is scope.mask
 
-    def test_from_pairs_carries_the_pair_seed(self):
-        scope = SelectionMask.from_pairs(np.array([[0, 0], [1, 1]]), shape=(2, 2), pair_seed=4)
-
-        assert scope.pair_seed == 4
-
 
 class TestPairs:
     def test_pairs_match_the_mask_in_row_major_order(self):
@@ -117,7 +112,7 @@ def _seeds(fold: Fold) -> list:
 
 
 class TestFold:
-    def test_creation_and_metadata(self):
+    def test_creation_and_unset_record(self):
         shape = (4, 3)
         fold = Fold(
             train=_pairs_mask(shape, (0, 0), (1, 1)), test=_pairs_mask(shape, (2, 0)), val=_pairs_mask(shape, (3, 1))
@@ -125,9 +120,8 @@ class TestFold:
 
         assert fold.train.shape == fold.test.shape == fold.val.shape == shape
         assert [len(fold.train), len(fold.test), len(fold.val)] == [2, 1, 1]
-        assert fold.metadata == {}
-        fold.metadata["key"] = "value"
-        assert fold.metadata["key"] == "value"
+        assert (fold.split_mode, fold.fold_index, fold.fold_id, fold.measure) == ("", 0, "", None)
+        assert fold.robustness_repeat is None
 
     def test_save_load_roundtrip(self, tmp_path):
         shape = (6, 3)
@@ -135,7 +129,16 @@ class TestFold:
             train=_pairs_mask(shape, (0, 0), (1, 1), (2, 2)),
             test=_pairs_mask(shape, (3, 0), (4, 1)),
             val=_pairs_mask(shape, (5, 2)),
-            metadata={"split_mode": "LSO", "fold_index": 0, "custom": 42},
+            split_mode="LSO",
+            fold_index=2,
+            fold_id="abc",
+            n_splits=3,
+            validation_ratio=0.1,
+            random_state=7,
+            measure="AUC",
+            quality={"min_r2": 0.5},
+            test_study="StudyA",
+            robustness_repeat=1,
         )
         fold.save(tmp_path / "fold.npz")
 
@@ -143,7 +146,7 @@ class TestFold:
 
         for name in ("train", "test", "val"):
             np.testing.assert_array_equal(getattr(loaded, name).mask, getattr(fold, name).mask)
-        assert loaded.metadata == fold.metadata
+        assert loaded == fold
 
     def test_save_creates_the_parent_directory_and_load_releases_the_file(self, tmp_path):
         fold = Fold(train=_pairs_mask((2, 2), (0, 0)), test=_pairs_mask((2, 2), (1, 0)), val=_empty((2, 2)))
@@ -155,7 +158,7 @@ class TestFold:
 
         assert not path.exists()
 
-    def test_save_load_empty_val_and_no_metadata(self, tmp_path):
+    def test_save_load_empty_val_and_unset_record(self, tmp_path):
         fold = Fold(train=_pairs_mask((2, 2), (0, 0)), test=_pairs_mask((2, 2), (1, 0)), val=_empty((2, 2)))
         fold.save(tmp_path / "fold.npz")
 
@@ -163,9 +166,9 @@ class TestFold:
 
         assert len(loaded.val) == 0
         assert loaded.val.shape == (2, 2)
-        assert loaded.metadata == {}
+        assert loaded.split_mode == ""
 
-    def test_pair_order_seeds_round_trip_and_legacy_files_have_none(self, tmp_path):
+    def test_pair_order_seeds_round_trip(self, tmp_path):
         shape = (3, 2)
         fold = Fold(
             train=_pairs_mask(shape, (0, 0)).shuffled(1),
@@ -175,27 +178,22 @@ class TestFold:
         fold.save(tmp_path / "fold.npz")
         assert _seeds(Fold.load(tmp_path / "fold.npz")) == [1, 2, 3]
 
-        np.savez_compressed(
-            tmp_path / "legacy.npz", **{n: np.zeros((2, 2), dtype=bool) for n in ("train", "test", "val")}
-        )
-        assert _seeds(Fold.load(tmp_path / "legacy.npz")) == [None, None, None]
-
-    def test_fold_id_is_deterministic_and_sensitive_to_masks(self):
+    def test_digest_is_deterministic_and_sensitive_to_masks(self):
         shape = (3, 2)
         a = Fold(train=_pairs_mask(shape, (0, 0)), test=_pairs_mask(shape, (1, 0)), val=_pairs_mask(shape, (2, 0)))
         b = Fold(
             train=_pairs_mask(shape, (0, 0)),
             test=_pairs_mask(shape, (1, 0)),
             val=_pairs_mask(shape, (2, 0)),
-            metadata={"note": "different"},
+            split_mode="LSO",
         )
         c = Fold(train=_pairs_mask(shape, (0, 1)), test=_pairs_mask(shape, (1, 0)), val=_pairs_mask(shape, (2, 0)))
 
-        assert len(a.fold_id) == 12
-        assert a.fold_id == b.fold_id
-        assert a.fold_id != c.fold_id
+        assert len(a.digest) == 12
+        assert a.digest == b.digest
+        assert a.digest != c.digest
 
-    def test_stopping_round_trips_and_preserves_fold_id(self, tmp_path):
+    def test_stopping_round_trips_and_preserves_the_digest(self, tmp_path):
         shape = (3, 2)
         train = _pairs_mask(shape, (0, 0))
         test = _pairs_mask(shape, (1, 0))
@@ -206,7 +204,7 @@ class TestFold:
         original = Fold(train=train, test=test, val=val_full)
         with_stopping = Fold(train=train, test=test, val=val_rem, stopping=stopping)
 
-        assert with_stopping.fold_id == original.fold_id
+        assert with_stopping.digest == original.digest
         assert with_stopping.train_val == (train | val_rem)
         assert "Stopping: 1 pairs" in repr(with_stopping)
 

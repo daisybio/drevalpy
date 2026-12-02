@@ -110,7 +110,7 @@ returned ``0.0``).
 A run's final test scoring does not drop NaN or infinite predictions silently. Among the test
 pairs with a finite response, a run with any such prediction logs a warning that gives their
 number, and a run with more than 20 % (``MAX_NAN_PREDICTION_SHARE``) raises ``NaNPredictionError`` from
-``drevalpy.errors`` instead of being scored on the rest; ``run(on_error="record")`` records it
+``drevalpy.errors`` instead of being scored on the rest; ``drevalpy.experiment`` records it
 as a failure. Tuning trials are scored without this check. ``RunResult.n_scored`` is the number
 of pairs a run's scores use.
 
@@ -155,7 +155,7 @@ The study of a pair is the part of its sample ID before ``::``, as written by
 Under the ``LStO`` split mode every fold has one test study, so the per-study score equals the
 pooled score; the grouping is informative with the other split modes on a concatenated dataset,
 whose test folds mix the studies. The score of each ``LStO`` fold is in
-``run.metrics`` and the study in ``run.fold_metadata["test_study"]``; see
+``run.metrics`` and the study in ``run.identity.test_study``; see
 :doc:`/how-to/run_cross_study`.
 
 A score within a group follows the rule above. It is undefined (``NaN``) when:
@@ -205,7 +205,7 @@ model is missing, or if a fold has no reference run.
 
 ``drevalpy experiment`` never adds a reference model; put ``NaiveMeanEffectsPredictor`` in the model
 list if you want one. ``drevalpy report`` normalizes only when ``--reference-model`` /
-``-r`` is given. Its ``--dataset`` option is accepted but has no effect.
+``-r`` is given.
 
 Response transformations
 ------------------------

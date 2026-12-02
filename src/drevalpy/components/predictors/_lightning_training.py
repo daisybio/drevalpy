@@ -190,4 +190,4 @@ def _versioned_name() -> str:
 
     :returns: A ``version-<hex>`` directory name.
     """
-    return "version-" + "".join(secrets.choice("0123456789abcdef") for _ in range(20))
+    return f"version-{secrets.token_hex(10)}"

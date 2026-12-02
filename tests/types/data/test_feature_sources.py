@@ -147,7 +147,7 @@ class TestSampleViews:
         tissue = sample_source.tissue(ids)
 
         assert tissue is not None
-        assert tissue[:2].tolist() == synthetic_dataset.get_tissue(ids[:2]).tolist()
+        assert tissue[:2].tolist() == synthetic_dataset.sample_column("tissue", ids[:2]).tolist()
         assert np.isnan(tissue[2])
         assert FeatureSource(_dataset(tissue=False), "sample").tissue(SAMPLES) is None
 

@@ -13,7 +13,7 @@ Declare what the predictor reads
 
 A predictor subclasses one of four bases from ``drevalpy.plugin`` and registers with
 ``register_predictor(name, *, description, tags=None, reference=None, accelerator=Accelerator.NONE,
-license=None, artifact_license=None)``. What it reads from each
+license=None, artifact_license=None, replace=False)``. What it reads from each
 side is its ``sample_inputs`` and ``drug_inputs`` declaration, an ``Inputs``:
 
 ``Inputs.none()``
@@ -79,8 +79,7 @@ The public ``fit`` and ``predict`` are implemented on the base class. ``fit`` ra
 
       A block predictor reads named blocks from ``data.sample`` and ``data.drug`` (each a
       ``FeaturizerOutput``) instead of one flattened matrix. Blocks are indexed by entity, so
-      expand them to one row per pair with ``data.sample_pair_idx`` and
-      ``data.drug_pair_idx``, as the example does.
+      expand them to one row per pair with ``data.pair_matrix(side, block)``, as the example does.
 
       .. literalinclude:: /examples/toy_block_predictor.py
          :language: python
@@ -108,7 +107,7 @@ matrix and declares one tunable hyperparameter.
            return {"penalty": {"type": "float", "low": 1e-6, "high": 10.0, "log": True, "default": 1e-3}}
 
        def _fit_matrix(self, x, y):
-           penalty = float(self._hyperparameters["penalty"])
+           penalty = self._hyperparameters["penalty"]
            design = np.hstack([x, np.ones((len(x), 1))])
            gram = design.T @ design + penalty * np.eye(design.shape[1])
            self._weights = np.linalg.solve(gram, design.T @ y)
@@ -127,7 +126,8 @@ above. A setting that HPO must not draw is a ``{"type": "fixed", "default": valu
 ``fixed_hyperparameters = {"epochs": 10, "dropout": 0.1}`` instead of overriding the method: the
 default ``get_hyperparameter_space`` turns each item into a fixed entry. The space is the only
 place defaults are declared: ``default_hyperparameters()`` reads them from it. The values in
-effect are available as ``self._hyperparameters``. The entry types are listed in
+effect are available as ``self._hyperparameters``, an ``int`` or ``float`` entry as an ``int`` or
+``float`` even when it came from a config file as a string, so no cast is needed. The entry types are listed in
 :doc:`/reference/hyperparameters`.
 
 Keep the fitted state in attributes
@@ -135,7 +135,7 @@ Keep the fitted state in attributes
 
 A saved model pickles the fitted predictor, so whatever ``_fit`` stores on ``self`` is saved and
 restored with it; there is nothing to implement. ``is_fitted()`` is true once ``fit`` has
-completed. An attribute that cannot be pickled, such as an open file or a training loop
+completed, and ``predict`` raises ``NotFittedError`` before that, so ``_predict`` need not check. An attribute that cannot be pickled, such as an open file or a training loop
 object, has to be dropped in ``__getstate__``. :doc:`test_components` shows the check that a
 predictor predicts the same after a pickle round trip.
 
@@ -331,7 +331,7 @@ feature-free baseline defined below through the Python API.
 
 
    spec = ModelSpec.from_name("meanBaseline")
-   results = drevalpy.experiment([spec], dataset, "LSO", hyperparameter_tuning=False)
+   results = drevalpy.experiment([spec], dataset, "LSO", tuning=None)
 
 ``ModelSpec.from_name`` reads a name that is not a zoo preset as a recipe; a feature-free
 predictor is a recipe of its own name. To report the model under another name, build the spec

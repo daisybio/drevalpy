@@ -7,9 +7,9 @@ from types import MappingProxyType
 import pytest
 from pydantic import ValidationError
 
+from drevalpy.models import zoo
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig, from_recipe
 from drevalpy.models.config.immutable import freeze_value, thaw_value
-from drevalpy.models.zoo import get_zoo_config
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.enums import ModelScope, PredictionMode
 
@@ -164,7 +164,7 @@ def test_recipe_of_every_zoo_preset_reads_back_into_its_featurizer_trees() -> No
     from drevalpy.models.zoo import list_zoo_names
 
     for name in list_zoo_names():
-        config = get_zoo_config(name)
+        config = zoo.get(name)
         recipe = from_recipe(config.recipe)
         for slot in ("sample_featurizer", "drug_featurizer"):
             original, read = getattr(config, slot), getattr(recipe, slot)
@@ -302,8 +302,8 @@ def test_predictor_defaults_write_hyperparameter_space_defaults() -> None:
 
 
 def test_a_shared_zoo_config_is_deeply_frozen() -> None:
-    first = get_zoo_config("MultiViewLightGBM")
-    assert first is get_zoo_config("MultiViewLightGBM")
+    first = zoo.get("MultiViewLightGBM")
+    assert first is zoo.get("MultiViewLightGBM")
     assert first.sample_featurizer is not None
     assert first.sample_featurizer.featurizers is not None
     child = first.sample_featurizer.featurizers[1]

@@ -28,6 +28,7 @@ from drevalpy.components.predictors._lightning_training import LightningRun, run
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_source import Side
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -63,7 +64,7 @@ def aligned_pair_matrices(
     """
     expression, mutations, copy_number = (
         _realign_omic_matrix(
-            np.asarray(data.sample.blocks[name].values[data.sample_pair_idx], dtype=np.float32),
+            np.asarray(data.pair_matrix(Side.SAMPLE, name), dtype=np.float32),
             feature_names.get(name),
             data.sample.blocks[name].feature_names,
         )
@@ -90,12 +91,10 @@ def _realign_omic_matrix(
     """
     if model_features is None or current_features is None or list(model_features) == list(current_features):
         return values
-    realigned = np.zeros((values.shape[0], len(model_features)))
-    position = {feature: i for i, feature in enumerate(current_features)}
-    for column, feature in enumerate(model_features):
-        if feature in position:
-            realigned[:, column] = values[:, position[feature]]
-    return realigned
+    import pandas as pd
+
+    frame = pd.DataFrame(values, columns=list(current_features))
+    return frame.reindex(columns=list(model_features), fill_value=0.0).to_numpy(dtype=float)
 
 
 def make_omics_loaders(data: PredictorInput, batch_size: int) -> tuple[DataLoader, DataLoader | None]:

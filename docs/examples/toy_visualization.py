@@ -19,7 +19,7 @@ from drevalpy.plugin import (
 )
 
 
-@register_visualization("toyResiduals", "Histogram of prediction residuals pooled across a model's folds.")
+@register_visualization("toyResiduals", description="Histogram of prediction residuals pooled across a model's folds.")
 class ToyResidualHistogram(Plot):
     """Pool every fold's residuals and draw one histogram."""
 

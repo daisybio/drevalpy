@@ -138,19 +138,18 @@ List split modes and plots
          drevalpy list splitters
          drevalpy list visualizations
 
-      The splitters table has five rows. ``LCO`` is listed as an alias of ``LSO``, the former
-      name of that mode:
+      The splitters table has five rows:
 
       .. code-block:: text
 
          Splitters
-          Name   Description                                                Validation   Aliases
-          ──────────────────────────────────────────────────────────────────────────────────────
-          LDO    Leave-Drug-Out: test folds contain unseen drugs            LDO          -
-          LSO    Leave-Sample-Out: test folds contain unseen samples        LSO          LCO
-          LPO    Leave-Pair-Out: groups by (sample, drug) pairs             LPO          -
-          LStO   Leave-Study-Out: test folds contain one unseen study       LStO         -
-          LTO    Leave-Tissue-Out: test folds contain unseen tissue types   LTO          -
+          Name   Description                                                Validation
+          ───────────────────────────────────────────────────────────────────────────────
+          LDO    Leave-Drug-Out: test folds contain unseen drugs            LDO
+          LSO    Leave-Sample-Out: test folds contain unseen samples        LSO
+          LPO    Leave-Pair-Out: groups by (sample, drug) pairs             LPO
+          LStO   Leave-Study-Out: test folds contain one unseen study       LStO
+          LTO    Leave-Tissue-Out: test folds contain unseen tissue types   LTO
 
       The visualizations table has six rows. Its last two columns show which result a plot
       draws from and what it needs. A plot that needs several folds or several models is left
@@ -222,8 +221,8 @@ List datasets and plugins
 Look at one entry
 -----------------
 
-Pass a name to see the full metadata of one entry: the components of a zoo preset, the aliases
-of a split mode, the URL of a dataset.
+Pass a name to see the full metadata of one entry: the components of a zoo preset, the leakage
+constraint of a split mode, the URL of a dataset.
 
 .. tab-set::
    :sync-group: interface
@@ -255,7 +254,7 @@ of a split mode, the URL of a dataset.
 
       .. code-block:: python
 
-         print(zoo.get_zoo_config("ElasticNet").predictor.name)
+         print(zoo.get("ElasticNet").predictor.name)
          print(registry.predictor.predictor_registry.metadata("elasticNet")["description"])
          print(registry.splitter.splitter_registry.metadata("LSO"))
 

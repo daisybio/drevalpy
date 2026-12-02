@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar
 
 import numpy as np
 
 from drevalpy.components.featurizers.featurizer import Featurizer
-from drevalpy.log import get_logger
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
-_logger = get_logger(__name__)
+_logger = logging.getLogger(__name__)
 
 _BLOCK = "drug_graph"
 
@@ -57,24 +57,6 @@ class DrugGraphFeaturizer(Featurizer):
         :returns: One graph block spec.
         """
         return (BlockSpec(_BLOCK, FeatureFormat.GRAPH),)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Learn nothing: graphs are read or computed per drug at transform.
-
-        :param source: Drug feature source; unused.
-        :param train_ids: Usable training drug IDs; unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
-        :returns: This featurizer.
-        """
-        return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one graph per drug: the stored graph when the source has one, else computed from the SMILES.

@@ -19,9 +19,9 @@ it applies the curve-quality rule to choose the usable pairs. A model that stops
 quarter of the slice as its early-stopping set and trains on every other pair; the other models
 train on all of them. A single-drug model fits one estimator per drug, as it does in a run.
 
-Without ``--no-hpo`` (``hyperparameter_tuning=False`` in Python) the model first tunes its
-hyperparameters on the validation slice. The fitted response transformation is part of the saved
-model, so the predictions are in the units of the response.
+Without ``--no-tuning`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
+the validation slice. The fitted response transformation is part of the saved model, so the
+predictions are in the units of the response.
 
 .. tab-set::
    :sync-group: interface
@@ -29,20 +29,20 @@ model, so the predictions are in the units of the response.
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy train MODEL --dataset DATASET --output MODEL_DIR`` trains the model and writes the
+      ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains the model and writes the
       directory ``MODEL_DIR``. It holds ``model.zip``, the archive that ``DRPModel.save`` writes,
       and ``metadata.json``, which records the model, the dataset, the response measure, the seed,
       the response transformation and the version of DrEvalPy. ``drevalpy predict MODEL_DIR
-      --dataset DATASET --output PREDICTIONS`` loads the archive and predicts every pair of the
-      dataset that has an observed value of the model's measure.
+      DATASET --output PREDICTIONS`` loads the archive and predicts every sample-drug pair of the
+      dataset, measured or not. ``drevalpy.predict(model, dataset)`` does the same in Python.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy train ElasticNet --dataset toy.h5mu --output final_model --no-hpo
-         drevalpy predict final_model --dataset toy.h5mu --output predictions.npz
+         drevalpy synthetic --output toy.h5mu
+         drevalpy final-model ElasticNet toy.h5mu --output final_model --no-tuning
+         drevalpy predict final_model toy.h5mu --output predictions.npz
 
-      ``train`` takes the options ``--hpo-metric``, ``--hpo-trials``, ``--hpo-random-state``,
+      ``final-model`` takes the options ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``,
       ``--seed`` and ``--measure`` of ``experiment``, ``--response-transformation``, and the curve-quality options
       ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``. The dataset
       of ``predict`` can be another dataset than the one the model was trained on; it needs the
@@ -52,7 +52,7 @@ model, so the predictions are in the units of the response.
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.train`` takes a model (a ``ModelSpec`` or a zoo name) and a dataset (an object
+      ``drevalpy.final_model`` takes a model (a ``ModelSpec`` or a zoo name) and a dataset (an object
       or a name) and returns the fitted ``DRPModel``:
 
       .. code-block:: python
@@ -64,8 +64,8 @@ model, so the predictions are in the units of the response.
          from drevalpy.types import SelectionMask
 
          dataset = drevalpy.synthetic()
-         final_model = drevalpy.train("ElasticNet", dataset, hyperparameter_tuning=False)
-         final_model.save("final_elastic_net")
+         model = drevalpy.final_model("ElasticNet", dataset, tuning=None)
+         model.save("final_elastic_net")
 
          every_pair = SelectionMask(np.isfinite(dataset.response_matrix))
          applied = DRPModel.load("final_elastic_net.zip").predict(dataset, every_pair)
@@ -75,9 +75,9 @@ model, so the predictions are in the units of the response.
 
          (456,)
 
-      ``train`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``), ``measure``,
-      ``seed`` and the tuning options ``hpo_metric``, ``hpo_num_trials`` and ``hpo_random_state``. The
-      sections below explain ``save`` and ``load``.
+      ``final_model`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``),
+      ``seed`` and ``tuning`` (a ``Tuning`` value with the metric, number of trials and optional seed,
+      or ``None`` to turn tuning off). The sections below explain ``save`` and ``load``.
 
 Train a model on a fold
 -----------------------
@@ -100,7 +100,7 @@ is what ``experiment`` does for the final fit of a model that does not stop earl
 
       The command line has no command that trains on a fold and keeps the model.
       ``drevalpy run`` trains on one fold, but writes its predictions and metrics, not the
-      model. Use ``drevalpy train`` above for a model you keep.
+      model. Use ``drevalpy final-model`` above for a model you keep.
 
    .. tab-item:: Python
       :sync: python
@@ -128,7 +128,7 @@ component has raises ``ValueError``.
 
 Predictors that stop training early, such as the neural networks, also need an
 ``early_stopping_scope`` that does not overlap the training scope. ``spec.requires_early_stopping``
-says whether a model does. ``drevalpy.run`` and ``drevalpy.train`` cut it themselves, from
+says whether a model does. ``drevalpy.run`` and ``drevalpy.final_model`` cut it themselves, from
 whole groups of the validation set along the split mode (whole tissues under LTO, for example).
 
 Score the predictions
@@ -177,13 +177,13 @@ response. The model fits it on the training pairs and transforms the predictions
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy train`` takes ``--response-transformation`` with ``none`` (default),
+      ``drevalpy final-model`` takes ``--response-transformation`` with ``none`` (default),
       ``standard``, ``minmax`` or ``robust``. The command fits the transformation on the
       training pairs and ``drevalpy predict`` transforms the predictions back.
 
       .. code-block:: bash
 
-         drevalpy train ElasticNet --dataset toy.h5mu --output scaled_model --no-hpo --response-transformation standard
+         drevalpy final-model ElasticNet toy.h5mu --output scaled_model --no-tuning --response-transformation standard
 
    .. tab-item:: Python
       :sync: python
@@ -208,7 +208,7 @@ appends ``.zip`` to the path if it is missing. Saving a model that is not traine
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy train`` saves the model it trains as ``model.zip`` in its output directory.
+      ``drevalpy final-model`` saves the model it trains as ``model.zip`` in its output directory.
 
    .. tab-item:: Python
       :sync: python

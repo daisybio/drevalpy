@@ -1,20 +1,19 @@
-"""``drevalpy aggregate`` command."""
+"""``drevalpy aggregate`` command: :func:`drevalpy.aggregate`, written as an experiment directory."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
 import typer
-from upath import UPath
 
 from ._options import GroupByOption
 from ._summary import format_grouped_summary, resolve_group_by_dataset
 
 
 def aggregate_cmd(
-    results: Annotated[list[str], typer.Argument(help="Paths to RunResult .npz files.")],
-    output_dir: Annotated[
-        str, typer.Option("--output-dir", "-o", help="Output directory for the ExperimentResult.")
+    runs: Annotated[list[str], typer.Argument(help="Paths to RunResult .npz files.")],
+    output: Annotated[
+        str, typer.Option("--output", "-o", help="Output directory for the ExperimentResult.")
     ] = "experiment_results",
     group_by: GroupByOption = None,
     dataset: Annotated[
@@ -28,16 +27,13 @@ def aggregate_cmd(
     ] = None,
 ) -> None:
     """Aggregate parallel RunResult files into an ExperimentResult."""
-    from drevalpy.types.results import ExperimentResult, RunResult
+    from drevalpy import aggregate
+    from drevalpy.types.results import RunResult
 
     group_dataset = resolve_group_by_dataset(group_by, dataset)
-    run_results = [RunResult.load(path) for path in results]
-    experiment = ExperimentResult(run_results)
-    out = UPath(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    experiment.save(str(out))
-
-    typer.echo(f"Aggregated {len(run_results)} runs into ExperimentResult at {out}")
+    experiment = aggregate([RunResult.load(path) for path in runs])
+    experiment.save(output)
+    typer.echo(f"Aggregated {len(runs)} runs into ExperimentResult at {output}")
     typer.echo(repr(experiment))
     if group_by is not None:
         typer.echo(format_grouped_summary(experiment, group_by, group_dataset))

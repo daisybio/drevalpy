@@ -10,13 +10,15 @@ raw views it computes from when a view is absent (``source_views``) and, through
 The caller (``models/_feature_preparation.prepare_features``) owns everything around
 ``fit`` and ``transform``: which entities are usable (:meth:`Featurizer.valid_mask`),
 the NaN-threshold warning and padding unusable rows back in. So ``fit`` and
-``transform`` only ever see usable entity IDs.
+``transform`` only ever see usable entity IDs. ``fit`` receives them as one :class:`FitEntities`,
+so a featurizer reads only the IDs it needs; one that learns nothing inherits the default ``fit``.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -31,6 +33,18 @@ from drevalpy.types.enums import Accelerator
 CONCAT = "concatFeaturizers"
 
 
+@dataclass(frozen=True)
+class FitEntities:
+    """The usable entity IDs a featurizer is fitted on."""
+
+    #: Usable training entity IDs, unique, in first-seen order.
+    train: np.ndarray
+    #: Entity ID of every usable training pair, repeated per pair; ``None`` when fitting outside a model.
+    train_pairs: np.ndarray | None = None
+    #: Entity ID of every usable early-stopping pair, repeated per pair; ``None`` without a holdout.
+    es_pairs: np.ndarray | None = None
+
+
 class Featurizer(TunableComponent, ABC):
     """Fit on one entity side's training entities and transform entities into feature blocks."""
 
@@ -42,6 +56,8 @@ class Featurizer(TunableComponent, ABC):
     input_views: ClassVar[tuple[str, ...]] = ()
     #: Raw views the featurizer computes its input from when an input view is absent.
     source_views: ClassVar[tuple[str, ...]] = ()
+    #: The view an instance reads, bound in ``__init__`` by a featurizer with a ``view`` option; empty otherwise.
+    _view: str = ""
     #: Fraction of unusable entities above which ``prepare_features`` logs a warning.
     nan_threshold: ClassVar[float] = 0.2
     #: Whether ``fit`` needs at least one usable early-stopping pair; ``prepare_features`` raises otherwise.
@@ -90,35 +106,27 @@ class Featurizer(TunableComponent, ABC):
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Return which entities have usable input.
 
-        The default reads the first input view and rejects entities whose row is all
-        NaN. Every entity is usable when the featurizer reads no view, or when that
-        view cannot be read as a numeric matrix.
+        The default reads the view the instance is bound to, else the first input view, and
+        rejects entities whose row is all NaN. Every entity is usable when the featurizer reads
+        no view, or when that view cannot be read as a numeric matrix.
 
         :param source: Feature source of the featurizer's side.
         :param ids: Entity IDs to check.
         :returns: Boolean array with one entry per ID, ``True`` for usable entities.
         """
-        if not self.input_views:
+        view = self._view or (self.input_views[0] if self.input_views else None)
+        if view is None:
             return np.ones(len(ids), dtype=bool)
-        return all_nan_rows_mask(source, self.input_views[0], ids)
+        return all_nan_rows_mask(source, view, ids)
 
-    @abstractmethod
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
-        """Learn whatever ``transform`` needs from the training entities.
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
+        """Learn whatever ``transform`` needs from the usable entities; the default learns nothing.
 
         :param source: Feature source of the featurizer's side.
-        :param train_ids: Usable training entity IDs, unique, in first-seen order.
-        :param train_pair_ids: Entity ID of every usable training pair, repeated per pair.
-        :param es_pair_ids: Entity ID of every usable early-stopping pair, repeated per pair.
+        :param entities: Usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
+        return self
 
     @abstractmethod
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:

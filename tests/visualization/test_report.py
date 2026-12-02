@@ -11,7 +11,6 @@ from typing import Any, ClassVar, NamedTuple
 
 import multiqc
 import pytest
-from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from upath import UPath
 
@@ -20,10 +19,11 @@ from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.types.results.model import ModelResult
 from drevalpy.visualization.base import Plot, Section
 from drevalpy.visualization.report import (
-    _add_module,
+    Report,
+    ReportModule,
     _applicable_results,
     _ensure_experiment,
-    create_report,
+    report,
     save_all_png,
 )
 from tests.synthetic import (
@@ -61,11 +61,9 @@ def _isolate_multiqc_config() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _reset_multiqc() -> Iterator[None]:
-    """Isolate MultiQC report state and the leaderboard's rcParams edits."""
+    """Isolate MultiQC report state between tests."""
     multiqc.report.reset()
-    with plt.rc_context():
-        yield
-    plt.close("all")
+    yield
     multiqc.report.reset()
 
 
@@ -92,7 +90,7 @@ class _BuiltReport(NamedTuple):
 
 
 def _build_report(out: UPath, result, **kwargs) -> _BuiltReport:
-    """Run ``create_report`` once, capturing MultiQC modules and the module logger's records."""
+    """Build and save a report once, capturing its modules and the module logger's records."""
     records: list[logging.LogRecord] = []
     handler = logging.Handler()
     handler.emit = records.append  # type: ignore[method-assign]
@@ -100,15 +98,13 @@ def _build_report(out: UPath, result, **kwargs) -> _BuiltReport:
     logger.addHandler(handler)
     previous_level = logger.level
     logger.setLevel(logging.INFO)
-    multiqc.reset()
     try:
-        with plt.rc_context():
-            create_report(result, out, **kwargs)
-            modules = list(multiqc.report.modules)
+        built = report(result, **kwargs)
+        built.save(out)
+        modules = list(built.modules)
     finally:
         logger.setLevel(previous_level)
         logger.removeHandler(handler)
-        plt.close("all")
     return _BuiltReport(out, modules, records)
 
 
@@ -141,13 +137,26 @@ class TestEnsureExperiment:
         assert _ensure_experiment(experiment) is experiment
 
 
-class TestAddModule:
-    def test_appends_one_module_and_empty_content_becomes_a_string(self):
-        _add_module([Section(name="S", anchor="s", content="x"), Section(name="T", anchor="t")], "My module", "my")
+class TestReportSave:
+    pytestmark = pytest.mark.slow
+
+    def test_adds_one_multiqc_module_per_module_and_empty_content_becomes_a_string(self, tmp_path):
+        sections = (Section(name="S", anchor="s", content="x"), Section(name="T", anchor="t"))
+
+        Report("Saved", (ReportModule("My module", "my", sections),)).save(tmp_path)
 
         assert [m.name for m in multiqc.report.modules] == ["My module"]
         assert [s.name for s in multiqc.report.modules[0].sections] == ["S", "T"]
         assert multiqc.report.modules[0].sections[1].content == ""
+
+    def test_replaces_the_modules_of_an_earlier_save(self, tmp_path):
+        first = ReportModule("First", "first", (Section(name="S", anchor="s", content="x"),))
+        second = ReportModule("Second", "second", (Section(name="S", anchor="s", content="x"),))
+
+        Report("One", (first,)).save(tmp_path / "one")
+        Report("Two", (second,)).save(tmp_path / "two")
+
+        assert [m.name for m in multiqc.report.modules] == ["Second"]
 
 
 class TestApplicableResults:
@@ -213,11 +222,20 @@ class TestApplicableResults:
         assert "critical_difference" in {cls.name for cls, _ in _applicable_results(two_models_and_reference)}
 
 
-class TestCreateReport:
+class TestBuildReport:
     pytestmark = pytest.mark.slow
 
+    def test_returns_the_title_and_one_module_per_applicable_plot_without_touching_multiqc(
+        self, experiment, only_stub_is_applicable
+    ):
+        built = report(experiment, title="W4 Report")
+
+        assert built.title == "W4 Report"
+        assert [(m.name, m.anchor) for m in built.modules] == [("stub_viz", "stub_viz")]
+        assert multiqc.report.modules == []
+
     def test_writes_a_multiqc_html_report_for_every_applicable_plot(self, experiment, tmp_path):
-        create_report(experiment, tmp_path / "report", title="W4 Report")
+        report(experiment, title="W4 Report").save(tmp_path / "report")
 
         assert [p.name for p in (tmp_path / "report").glob("*.html")] == ["W4-Report_multiqc_report.html"]
 
@@ -228,26 +246,26 @@ class TestCreateReport:
         assert "leaderboard" in anchors
         assert "critical_difference" not in anchors
 
-    def test_creates_directories_and_accepts_a_string_path(self, experiment, tmp_path, only_stub_is_applicable):
+    def test_save_creates_directories_and_accepts_a_string_path(self, experiment, tmp_path, only_stub_is_applicable):
         out = tmp_path / "deep" / "nested"
 
-        create_report(experiment, str(out))
+        report(experiment).save(str(out))
 
         assert any(out.glob("*.html"))
 
-    def test_wraps_a_bare_run_result(self, tmp_path, only_stub_is_applicable):
-        create_report(make_run_result(model_name="ElasticNet"), tmp_path / "run_report")
+    def test_wraps_a_bare_run_result(self, only_stub_is_applicable):
+        report(make_run_result(model_name="ElasticNet"))
 
         assert only_stub_is_applicable.drawn[0].model_names == ["ElasticNet"]
 
-    def test_normalizes_against_the_reference_model_when_asked(self, experiment, tmp_path, only_stub_is_applicable):
-        create_report(experiment, tmp_path / "normalized", reference_model=REFERENCE_MODEL)
+    def test_normalizes_against_the_reference_model_when_asked(self, experiment, only_stub_is_applicable):
+        report(experiment, reference_model=REFERENCE_MODEL)
 
         normalized = only_stub_is_applicable.drawn[0]
         assert normalized.normalized_by == REFERENCE_MODEL
         assert REFERENCE_MODEL not in normalized.model_names
 
-    def test_releases_the_unnormalized_experiment(self, tmp_path, only_stub_is_applicable):
+    def test_releases_the_unnormalized_experiment(self, only_stub_is_applicable):
         sentinel: list[weakref.ref] = []
 
         def built_inline() -> ExperimentResult:
@@ -255,7 +273,7 @@ class TestCreateReport:
             sentinel.append(weakref.ref(experiment))
             return experiment
 
-        create_report(built_inline(), tmp_path / "released", reference_model=REFERENCE_MODEL)
+        report(built_inline(), reference_model=REFERENCE_MODEL)
         gc.collect()
 
         assert sentinel[0]() is None
@@ -278,33 +296,33 @@ class TestLogging:
         assert any("report: writing 1 modules / 1 sections" in m for m in messages)
         assert messages[-1].startswith("report: written | rss=")
 
-    def test_logs_the_reference_model_before_normalizing(self, experiment, tmp_path, only_stub_is_applicable, caplog):
+    def test_logs_the_reference_model_before_normalizing(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.INFO, logger="drevalpy.visualization.report"):
-            create_report(experiment, tmp_path / "logged_ref", reference_model=REFERENCE_MODEL)
+            report(experiment, reference_model=REFERENCE_MODEL)
 
         assert any(f"Normalizing against reference model '{REFERENCE_MODEL}'" in r.getMessage() for r in caplog.records)
 
-    def test_experiment_plot_logs_one_summary_at_info(self, experiment, tmp_path, only_stub_is_applicable, caplog):
+    def test_experiment_plot_logs_one_summary_at_info(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.INFO, logger="drevalpy.visualization.report"):
-            create_report(experiment, tmp_path / "info")
+            report(experiment)
 
         messages = [r.getMessage() for r in caplog.records]
         assert sum(m.startswith("plot stub_viz: done in") for m in messages) == 1
         assert not any("computing" in m for m in messages)
 
-    def test_experiment_plot_logs_computing_at_debug(self, experiment, tmp_path, only_stub_is_applicable, caplog):
+    def test_experiment_plot_logs_computing_at_debug(self, experiment, only_stub_is_applicable, caplog):
         with caplog.at_level(logging.DEBUG, logger="drevalpy.visualization.report"):
-            create_report(experiment, tmp_path / "debug")
+            report(experiment)
 
         assert any(r.getMessage().startswith("plot stub_viz: computing | rss=") for r in caplog.records)
 
     @pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
     def test_model_plot_logs_one_summary_at_info_and_per_model_timing_at_debug(
-        self, experiment, tmp_path, monkeypatch, caplog, level
+        self, experiment, monkeypatch, caplog, level
     ):
         _make_applicable(monkeypatch, _StubPlot, ModelResult)
         with caplog.at_level(level, logger="drevalpy.visualization.report"):
-            create_report(experiment, tmp_path / "models")
+            report(experiment)
 
         messages = [r.getMessage() for r in caplog.records]
         per_model = [m for m in messages if m.startswith("plot stub_viz (")]
@@ -333,7 +351,7 @@ class TestFailedRuns:
         built = _build_report(tmp_path / "failed", ExperimentResult(list(experiment.models[0].runs), failures))
 
         content = next(m for m in built.modules if m.name == "Failed runs").sections[0].content
-        assert content.count("<tr>") == 3
+        assert content.count("<tr") == 3
         assert "SVRC (gene_expression)" in content
         assert "RuntimeError" in content
         assert "bad &lt;b&gt;input&lt;/b&gt;" in content

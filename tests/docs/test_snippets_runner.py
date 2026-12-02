@@ -271,7 +271,7 @@ def test_a_non_drevalpy_bash_line_is_rejected_before_anything_runs(tmp_path: Pat
         "drevalpy list splitters > out.txt",
         "drevalpy list splitters && drevalpy list predictors",
         "drevalpy list splitters; ls",
-        "drevalpy run --dataset $DATASET",
+        "drevalpy run NaiveDrugMeanPredictor $DATASET",
         "$ drevalpy list splitters",
     ],
 )

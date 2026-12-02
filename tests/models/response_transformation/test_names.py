@@ -36,8 +36,14 @@ def test_every_enum_member_is_a_known_option() -> None:
 def test_unknown_option_is_rejected_with_the_valid_options() -> None:
     with pytest.raises(UnknownNameError, match="Unknown response transformation quantile"):
         get_response_transformation("quantile")
-    with pytest.raises(ValueError, match="'None', 'standard', 'minmax', 'robust', 'drug_mean', 'drug_tissue_mean'"):
-        get_response_transformation("Standard")
+    with pytest.raises(ValueError, match="'none', 'standard', 'minmax', 'robust', 'drug_mean', 'drug_tissue_mean'"):
+        get_response_transformation("quantile")
+
+
+@pytest.mark.parametrize("member", list(ResponseTransformation))
+def test_every_option_ignores_the_letter_case(member: ResponseTransformation) -> None:
+    lower, upper = get_response_transformation(member.value), get_response_transformation(member.value.upper())
+    assert type(lower) is type(upper)
 
 
 @pytest.mark.parametrize(("option", "levels"), [("drug_mean", ("drug",)), ("drug_tissue_mean", ("drug", "tissue"))])

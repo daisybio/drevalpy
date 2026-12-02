@@ -12,16 +12,15 @@ meaning on the overwritten columns. It is computed here, carried under
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from drevalpy.log import get_logger
-
 if TYPE_CHECKING:
     import pandas as pd
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 #: Column holding ``Signal Quality`` as computed from the pre-normalization raw
 #: controls. Prefixed so it cannot collide with a curve_curator output column.

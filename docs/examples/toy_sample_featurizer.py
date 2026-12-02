@@ -16,6 +16,7 @@ from drevalpy.plugin import (
     FeatureSource,
     Featurizer,
     FeaturizerOutput,
+    FitEntities,
     Side,
     dense_result,
     register_featurizer,
@@ -41,23 +42,15 @@ class ToySampleFeaturizer(Featurizer):
         self._mean: np.ndarray | None = None
         self._scale: np.ndarray | None = None
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn one mean and one standard deviation per column from the training samples.
 
         The feature names are recorded too, so ``transform`` reads the columns in the
         same order even from a source that stores them differently.
         """
-        _ = train_pair_ids, es_pair_ids
         names = source.feature_names(VIEW)
         self._names = None if names is None else tuple(names)
-        matrix = view_matrix(source, VIEW, train_ids, self._names)
+        matrix = view_matrix(source, VIEW, entities.train, self._names)
         self._mean = matrix.mean(axis=0)
         scale = matrix.std(axis=0)
         self._scale = np.where(scale > 0.0, scale, 1.0)

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from drevalpy.models.config import from_dict, from_recipe, from_yaml, validate
+from drevalpy.models.config import from_dict, from_recipe, from_yaml
 from drevalpy.models.config.io import _reject_unknown_token
 from drevalpy.models.spec import ModelSpec
 from drevalpy.registry._extensions import load_extensions
@@ -88,9 +88,6 @@ class ResolverSampleFeaturizer(Featurizer):
     def output_blocks(cls, config):
         return (BlockSpec("ext", FeatureFormat.NUMERIC_MATRIX),)
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        return self
-
     def transform(self, source, ids):
         values = np.ones((len(ids), 1), dtype=np.float32)
         return FeaturizerOutput(ids, {"ext": FeatureBlock(values)})
@@ -123,7 +120,6 @@ resolverEntry:
     config = ModelSpec.from_name("resolverEntry").config
     assert config.sample_featurizer is None
     assert config.predictor.name == "resolverPredictor"
-    validate(config)
 
 
 def test_from_recipe_forms() -> None:

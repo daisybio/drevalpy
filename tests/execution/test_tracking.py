@@ -88,3 +88,24 @@ def test_logging_goes_to_the_active_run_and_is_a_no_op_without_one(fake_wandb: F
         _tracking.log_metrics({"epoch": 2, "val_loss": 0.4})
     assert fake_wandb.runs[0].summary == {"test_RMSE": 1.5}
     assert fake_wandb.runs[0].logged == [{"epoch": 1, "val_loss": 0.5}, {"epoch": 2, "val_loss": 0.4}]
+
+
+def test_a_tracking_names_and_tags_its_trial_and_final_runs_alike(fake_wandb: FakeWandb) -> None:
+    tracking = _tracking.Tracking("proj", "M_split2", ("M", "LSO", "data"), {"fold_index": 2, "lr": 0.0})
+
+    with tracking.trial(3, {"lr": 0.1}):
+        pass
+    with tracking.final({"lr": 0.2}):
+        pass
+
+    trial, final = fake_wandb.runs
+    assert (trial.name, final.name) == ("M_split2_trial3", "M_split2_final")
+    assert (trial.tags, final.tags) == (["M", "LSO", "data", "trial"], ["M", "LSO", "data", "final"])
+    assert (trial.config, final.config) == ({"fold_index": 2, "lr": 0.1}, {"fold_index": 2, "lr": 0.2})
+
+
+def test_a_tracking_without_a_project_starts_no_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_wandb(monkeypatch)
+    with _tracking.Tracking().trial(0, {}), _tracking.Tracking().final({}):
+        pass
+    assert "wandb" not in sys.modules

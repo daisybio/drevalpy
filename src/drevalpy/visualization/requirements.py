@@ -14,15 +14,15 @@ is what a model-against-model plot such as ``comparison_scatter`` compares.
 
 from __future__ import annotations
 
-from enum import Enum, auto
+from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from drevalpy.types.results import ExperimentResult
 
 
-class PlotRequirement(Enum):
-    """Requirements that a plot class may declare."""
+class PlotRequirement(StrEnum):
+    """Requirements that a plot class may declare; each member is its lowercase name, such as ``"multiple_models"``."""
 
     #: Two or more trained models, without the reference model of a normalized experiment.
     MULTIPLE_MODELS = auto()

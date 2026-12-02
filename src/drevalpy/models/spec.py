@@ -79,11 +79,11 @@ class ModelSpec:
         :raises UnknownModelError: If *name* is neither a zoo name nor a valid recipe; ``detail``
             on the error says why the recipe reading failed.
         """
+        from drevalpy.models import zoo
         from drevalpy.models.config.io import from_recipe
-        from drevalpy.models.zoo import get_zoo_config
 
         try:
-            return cls(name, get_zoo_config(name))
+            return cls(name, zoo.get(name))
         except UnknownNameError:
             pass
         try:
@@ -144,7 +144,7 @@ class ModelSpec:
         """Whether this recipe uses optional or required early stopping."""
         from drevalpy.registry.predictor import get as get_predictor
 
-        return bool(get_predictor(self.config.predictor.name).supports_early_stopping) or self.requires_early_stopping
+        return get_predictor(self.config.predictor.name).supports_early_stopping or self.requires_early_stopping
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""
@@ -173,3 +173,19 @@ class ModelSpec:
         values = [component_license(cls) for cls in classes]
         values += [cls.artifact_license for cls in classes if cls.artifact_license]
         return tuple(dict.fromkeys(values))
+
+
+def resolve_model(model: ModelSpec | str) -> ModelSpec:
+    """Return the model recipe an entry point was given: *model* itself, or the recipe a name or recipe string names.
+
+    ``ModelSpec.from_name`` raises for a string that is neither a zoo name nor a valid recipe.
+
+    :param model: A model recipe, or a zoo name or recipe string.
+    :returns: The model recipe.
+    :raises TypeError: If *model* is neither a ``ModelSpec`` nor a string.
+    """
+    if isinstance(model, ModelSpec):
+        return model
+    if isinstance(model, str):
+        return ModelSpec.from_name(model)
+    raise TypeError(f"model must be a ModelSpec or a string, not {type(model).__name__}")

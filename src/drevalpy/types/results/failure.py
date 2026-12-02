@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from upath import UPath as Path
 
 from drevalpy.errors import DrEvalError
-from drevalpy.types.enums import randomization_label
 from drevalpy.types.results._identity import RunIdentity
 
 if TYPE_CHECKING:
@@ -23,8 +22,7 @@ FAILURES_FILE = "failures.json"
 class RunFailure:
     """One run of an experiment that failed, kept so the other runs can finish.
 
-    :ivar identity: Identity of the run that failed. Its provenance is empty, since the run never got as far as
-        recording any.
+    :ivar identity: Identity of the run that failed.
     :ivar error_type: Class name of the exception.
     :ivar message: The exception's message.
     """
@@ -46,7 +44,7 @@ class RunFailure:
     def __str__(self) -> str:
         """One-line description for logs and tables."""
         identity = self.identity
-        extras = [f"randomization {randomization_label(identity.randomization)}"] if identity.randomization else []
+        extras = [f"randomization {identity.randomization.label}"] if identity.randomization else []
         if identity.robustness_repeat is not None:
             extras.append(f"robustness repeat {identity.robustness_repeat}")
         suffix = f" ({', '.join(extras)})" if extras else ""
@@ -80,7 +78,7 @@ def read_failures(directory: Path) -> list[RunFailure]:
 
 
 class ExperimentFailedError(DrEvalError, RuntimeError):
-    """Raised by ``run`` when every run of an experiment failed."""
+    """Raised by ``experiment`` when every run of an experiment failed."""
 
     def __init__(self, failures: tuple[RunFailure, ...] | list[RunFailure]) -> None:
         """Create the error from the failures that left no result.

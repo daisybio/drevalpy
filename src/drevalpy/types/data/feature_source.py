@@ -146,7 +146,7 @@ class FeatureSource:
                     "store such a view; remove the key so the featurizer computes it from the SMILES instead."
                 )
                 raise InvalidInputError(msg) from err
-        return aligned_fetch(pd.Index(index), np.asarray(ids, dtype=str), data, strict=False, entity_label=self.side)
+        return aligned_fetch(pd.Index(index), np.asarray(ids, dtype=str), data, entity_label=self.side)
 
     def feature_names(self, name: str) -> tuple[str, ...] | None:
         """Return the ordered feature names of dense view *name*.
@@ -225,7 +225,7 @@ class FeatureSource:
         self._require_side(Side.SAMPLE)
         if TISSUE_IDENTIFIER not in self._dataset.sample_meta.columns:
             return None
-        return self._dataset.get_tissue(ids)
+        return self._dataset.sample_column(TISSUE_IDENTIFIER, ids)
 
     def uns(self, key: str) -> Any:
         """Return the dataset-level auxiliary value stored under *key* in ``mdata.uns``.

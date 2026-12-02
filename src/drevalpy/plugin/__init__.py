@@ -22,7 +22,7 @@ from drevalpy.components.featurizers._dense import (
     dense_result,
     view_matrix,
 )
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities, all_nan_rows_mask
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.abstract.feature_free import FeatureFreePredictor
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
@@ -64,6 +64,7 @@ __all__ = [
     "FeatureSource",
     "Featurizer",
     "FeaturizerOutput",
+    "FitEntities",
     "Fold",
     "Inputs",
     "InvalidInputError",

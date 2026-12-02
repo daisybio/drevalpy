@@ -38,20 +38,15 @@ def test_unknown_name_raises_rather_than_returning_none() -> None:
         getattr(data, "definitely_not_a_real_symbol")  # noqa: B009
 
 
-def test_split_accepts_the_lco_alias_and_reports_lso_and_rejects_an_unknown_mode(
+def test_split_records_its_mode_and_rejects_an_unknown_mode_including_the_old_lco(
     synthetic_dataset: data.Dataset,
 ) -> None:
-    via_alias = data.split(synthetic_dataset, "LCO", n_splits=2)
-    via_mode = data.split(synthetic_dataset, "LSO", n_splits=2)
+    folds = data.split(synthetic_dataset, "LSO", n_splits=2)
 
-    assert len(via_alias) == len(via_mode) == 2
-    for old, new in zip(via_alias, via_mode, strict=True):
-        assert old.metadata["split_mode"] == new.metadata["split_mode"] == "LSO"
-        assert old.metadata["split_mode"] == "LSO"
-        assert old.metadata["fold_id"] == new.metadata["fold_id"]
-        assert (old.test.mask == new.test.mask).all()
-    with pytest.raises(ValueError, match="Unknown split mode 'LXO'"):
-        data.split(synthetic_dataset, "LXO")
+    assert {fold.split_mode for fold in folds} == {"LSO"}
+    for mode in ("LXO", "LCO"):
+        with pytest.raises(ValueError, match=f"Unknown split mode '{mode}'"):
+            data.split(synthetic_dataset, mode)
 
 
 @pytest.fixture(scope="module")
@@ -62,15 +57,15 @@ def low_quality_dataset() -> data.Dataset:
 class TestSplitQuality:
     def test_the_default_rule_is_the_one_used_without_an_argument(self, low_quality_dataset: data.Dataset) -> None:
         implicit = data.split(low_quality_dataset, "LPO", n_splits=2)
-        explicit = data.split(low_quality_dataset, "LPO", n_splits=2, quality=data.CurveQuality.default())
+        explicit = data.split(low_quality_dataset, "LPO", n_splits=2, quality=data.CurveQuality())
         before = low_quality_dataset.response_matrix.copy()
 
-        assert [f.metadata["fold_id"] for f in implicit] == [f.metadata["fold_id"] for f in explicit]
+        assert [f.fold_id for f in implicit] == [f.fold_id for f in explicit]
         np.testing.assert_array_equal(low_quality_dataset.response_matrix, before)
 
     @pytest.mark.parametrize("mode", ["LPO", "LSO", "LDO", "LTO"])
     def test_failed_pairs_are_in_no_fold(self, low_quality_dataset: data.Dataset, mode: str) -> None:
-        passes = data.CurveQuality.default().mask(low_quality_dataset)
+        passes = data.CurveQuality().mask(low_quality_dataset)
         measured = np.isfinite(low_quality_dataset.response_matrix)
         assert (measured & ~passes).any()
 
@@ -106,22 +101,22 @@ class TestSplitQuality:
     @pytest.mark.parametrize(
         "rule",
         [
-            pytest.param(None, id="default"),
+            pytest.param(data.CurveQuality(), id="default"),
             pytest.param(data.CurveQuality.off(), id="off"),
             pytest.param(data.CurveQuality(min_relevance_score=5.0, min_r2=0.9), id="custom"),
         ],
     )
     def test_the_rule_is_recorded_and_round_trips_through_save(
-        self, low_quality_dataset: data.Dataset, rule: data.CurveQuality | None, tmp_path: UPath
+        self, low_quality_dataset: data.Dataset, rule: data.CurveQuality, tmp_path: UPath
     ) -> None:
         folds = data.split(low_quality_dataset, "LSO", n_splits=2, quality=rule)
-        expected = (rule or data.CurveQuality.default()).to_metadata()
+        expected = rule.to_metadata()
 
         folds[0].save(str(tmp_path / "fold.npz"))
         loaded = Fold.load(str(tmp_path / "fold.npz"))
 
-        assert [f.metadata["quality"] for f in folds] == [expected, expected]
-        assert loaded.metadata["quality"] == expected
+        assert [f.quality for f in folds] == [expected, expected]
+        assert loaded.quality == expected
 
     def test_the_splitter_gets_the_unfiltered_dataset_and_the_rule(self, low_quality_dataset: data.Dataset) -> None:
         seen: list[tuple[data.Dataset, data.CurveQuality]] = []
@@ -130,21 +125,21 @@ class TestSplitQuality:
             seen.append((dataset, quality))
             return leave_pair_out(dataset, n_splits, validation_ratio, random_state, quality=quality)
 
-        register_splitter("P3_PLUGIN", "Records what it is given", validation="LPO")(plugin)
+        register_splitter("P3_PLUGIN", description="Records what it is given", validation="LPO")(plugin)
         data.split(low_quality_dataset, "P3_PLUGIN", n_splits=2)
         data.split(low_quality_dataset, "P3_PLUGIN", n_splits=2, quality=data.CurveQuality.off())
 
         assert seen[0][0] is low_quality_dataset
-        assert seen[0][1] == data.CurveQuality.default()
+        assert seen[0][1] == data.CurveQuality()
         assert seen[1][1] == data.CurveQuality.off()
 
     def test_a_splitter_that_ignores_the_rule_still_records_it(self, low_quality_dataset: data.Dataset) -> None:
         def plugin(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
             return leave_pair_out(dataset, n_splits, validation_ratio, random_state, quality=data.CurveQuality.off())
 
-        register_splitter("P3_IGNORES", "Ignores the rule", validation="LPO")(plugin)
+        register_splitter("P3_IGNORES", description="Ignores the rule", validation="LPO")(plugin)
         folds = data.split(low_quality_dataset, "P3_IGNORES", n_splits=2)
 
-        failed = ~data.CurveQuality.default().mask(low_quality_dataset)
+        failed = ~data.CurveQuality().mask(low_quality_dataset)
         assert covered_pairs(folds)[failed].any()
-        assert folds[0].metadata["quality"] == data.CurveQuality.default().to_metadata()
+        assert folds[0].quality == data.CurveQuality().to_metadata()

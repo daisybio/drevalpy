@@ -172,10 +172,10 @@ are not all `NaN`) and drops pairs whose sample or drug is unusable.
 `prepare_features` then drives each featurizer on **unique entity IDs** rather than repeated
 pairs:
 
-1. During training, `featurizer.fit` receives the unique training entity IDs (plus
-   `train_pair_ids` and `es_pair_ids` for featurizers that need pair counts or an
-   early-stopping holdout), and `featurizer.transform` runs once on the union of unique
-   training and early-stopping entity IDs.
+1. During training, `featurizer.fit` receives one `FitEntities`: the unique training entity IDs
+   (`train`) plus the entity ID of every training and early-stopping pair (`train_pairs` and
+   `es_pairs`) for featurizers that need pair counts or an early-stopping holdout, and
+   `featurizer.transform` runs once on the union of unique training and early-stopping entity IDs.
 2. During prediction, `valid_mask` filters out unusable entities before `transform`, and
    `prepare_features` pads `NaN` (or `None` for object blocks) back in for them afterwards.
    Featurizers therefore never have to handle all-`NaN` entities themselves.
@@ -197,6 +197,7 @@ matrix predictors receive the horizontal concatenation through `.matrix`.
 
 ```{code-cell} ipython3
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.shared.concat import ConcatFeaturizer
@@ -212,10 +213,10 @@ drug_featurizer = FingerprintsFeaturizer()
 all_sample_ids = np.union1d(train_table.sample_ids, val_table.sample_ids)
 all_drug_ids = np.union1d(train_table.drug_ids, val_table.drug_ids)
 
-sample_featurizer.fit(sample_source, sample_ids)
+sample_featurizer.fit(sample_source, FitEntities(train=sample_ids))
 sample_output = sample_featurizer.transform(sample_source, all_sample_ids)
 
-drug_featurizer.fit(drug_source, drug_ids)
+drug_featurizer.fit(drug_source, FitEntities(train=drug_ids))
 drug_output = drug_featurizer.transform(drug_source, all_drug_ids)
 
 print("Unique samples featurized:", len(sample_output.entity_ids), "(vs", len(train_table), "training pairs)")
@@ -239,10 +240,10 @@ tables into a {py:class}`~drevalpy.types.data.predictor_input.PredictorInput`:
 - **Pair index arrays** (int64, length `n_pairs`): `sample_pair_idx` and `drug_pair_idx`,
   mapping each pair to its row in `sample` and `drug` (derived on construction via
   `FeaturizerOutput.rows_for`).
-- **Training context**: optional `early_stopping` (`ResponseTable` whose entities are already
-  present in `sample` and `drug`) and `training_context` (checkpoint directory and `n_jobs`).
+- **Training context**: optional `stopping` (a `PredictorInput` of the early-stopping pairs, over
+  the same `sample` and `drug` tables) and `training_context` (checkpoint directory and `n_jobs`).
 
-Note: This example passes the full `val_table` as `early_stopping` for simplicity. In a real
+Note: This example passes the full `val_table` as the early-stopping pairs for simplicity. In a real
 `drevalpy.experiment`, the early-stopping scope `E` is a seeded 25% of the validation set, cut by
 {func}`~drevalpy.data.splitters._folds.early_stopping_split` as described in {doc}`training_lifecycle`.
 
@@ -259,7 +260,7 @@ train_input = PredictorInput(
     train_table,
     sample=sample_output,
     drug=drug_output,
-    early_stopping=val_table,
+    stopping=PredictorInput(val_table, sample=sample_output, drug=drug_output),
 )
 
 print("pairs:", len(train_input))
@@ -277,8 +278,9 @@ assert np.array_equal(
 The base {py:class}`~drevalpy.components.predictors.abstract.base.Predictor` wraps every
 subclass's `_fit(data)` and `_predict(data)`. In `fit`, it validates that `data.response` is
 present, drops pairs with `NaN` features or targets (via `data[mask]`), and filters
-`data.early_stopping` the same way. In `predict`, it runs `_predict` only on valid pairs and
-returns `NaN` for the rest.
+`data.stopping` the same way, setting it to `None` when no early-stopping pair is left. In
+`predict`, it raises `NotFittedError` before the first `fit`, runs `_predict` only on valid pairs
+and returns `NaN` for the rest.
 
 Subclasses then consume `data` in one of three patterns:
 
@@ -293,7 +295,8 @@ Subclasses then consume `data` in one of three patterns:
 - **Block and neural predictors** (`NeuralNetwork`, `DIPK`, `PaccMann`, `PharmaFormer`,
   `DrugGNN`, `SparseGO`, `Precily`, `EnsembleMF`, `SRMF`). Read `data.sample.matrix` or named
   blocks `data.sample.blocks[name].values` / `data.drug.blocks[name].values` together with
-  `data.sample_pair_idx` and `data.drug_pair_idx`. PyTorch predictors wrap these arrays in a
+  `data.sample_pair_idx` and `data.drug_pair_idx`; `data.pair_matrix(side, block)` expands one
+  side's matrix or named block to one row per pair. PyTorch predictors wrap these arrays in a
   lazy pair `DataLoader` so full pair-level feature matrices are never materialized in memory;
   `data.stopping` holds the early-stopping pairs as a `PredictorInput` over the same entity
   tables, so a predictor builds its validation loader from it as it builds the training one

@@ -10,9 +10,8 @@ import pytest
 
 from drevalpy._utils.seed import seed_everything
 from drevalpy.data.splitters._folds import early_stopping_split
-from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.models import DRPModel, ModelSpec, zoo
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, from_recipe
-from drevalpy.models.zoo import get_zoo_config
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
@@ -29,7 +28,7 @@ pytestmark = pytest.mark.slow
 
 def _zoo_config_variant(name: str, **updates: Any) -> ModelConfig:
     """Build a variant of a zoo preset by re-validating an updated dump."""
-    payload = get_zoo_config(name).model_dump(mode="python")
+    payload = zoo.get(name).model_dump(mode="python")
     payload.update(updates)
     return ModelConfig.model_validate(payload)
 

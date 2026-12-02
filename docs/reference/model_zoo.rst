@@ -28,7 +28,11 @@ How zoo presets are named and added
 - An external zoo file holds either one zoo preset, named by its ``name`` key or by the
   file stem, or a mapping from zoo name to configuration. The formats are in
   :doc:`extension_files`.
-- An external zoo preset may not reuse a built-in zoo name; that raises ``ValueError``.
+- An external zoo preset may not reuse a built-in zoo name; that raises ``ValueError``. It may not
+  reuse the name of another external preset with a different configuration either, unless the file is
+  loaded with ``load_external_zoo_file(path, replace=True)``; loading the same file again changes nothing.
+- ``drevalpy.models.zoo.get(name)`` returns a preset; an unknown name raises ``UnknownNameError``,
+  which suggests the closest names, as every registry does.
 - ``drevalpy.models.zoo.list_zoo_names()`` returns the names, including external zoo presets.
 
 Reading the table

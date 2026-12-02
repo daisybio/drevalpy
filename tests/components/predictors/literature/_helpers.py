@@ -13,7 +13,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from tests.components.predictors._helpers import pickle_round_trip
+from tests.components.predictors._helpers import pickle_round_trip, with_stopping
 from tests.models.synthetic_fixtures import multi_drug_response
 
 SAMPLE_IDS = np.array(["cl1", "cl2"])
@@ -99,13 +99,13 @@ def train_validation_batch(
     validation = ResponseTable(
         response=np.array([0.25, 2.25], dtype=np.float32), sample_ids=np.array(["val-1", "val-2"]), drug_ids=drug_ids
     )
-    return PredictorInput(
+    batch = PredictorInput(
         training,
         sample=FeaturizerOutput(np.array(["train-1", "train-2", "val-1", "val-2"]), sample_blocks),
         drug=FeaturizerOutput(drug_ids, drug_blocks),
-        early_stopping=validation,
         training_context=TrainingContext(checkpoint_dir=checkpoint_dir),
     )
+    return with_stopping(batch, validation)
 
 
 def entity_pair_batch(
@@ -124,7 +124,7 @@ def entity_pair_batch(
         sample_ids=np.array(["v0", "v1"]),
         drug_ids=np.array(["d0", "d1"]),
     )
-    return PredictorInput(
+    batch = PredictorInput(
         ResponseTable(
             response=np.zeros(len(sample_ids), dtype=np.float32) if response is None else response,
             sample_ids=np.asarray(sample_ids),
@@ -132,11 +132,11 @@ def entity_pair_batch(
         ),
         sample=sample,
         drug=drug,
-        early_stopping=stopping if early_stopping else None,
         training_context=TrainingContext()
         if checkpoint_dir is None
         else TrainingContext(checkpoint_dir=checkpoint_dir),
     )
+    return with_stopping(batch, stopping if early_stopping else None)
 
 
 def finite_predictions(predictor: Any, batch: PredictorInput) -> np.ndarray:
@@ -170,7 +170,7 @@ def single_drug_omics_batch(checkpoint_dir: Any) -> PredictorInput:
     )
     widths = {"gene_expression": 6, "mutations": 5, "copy_number_variation_gistic": 4}
     blocks = {name: FeatureBlock(rng.normal(size=(8, width)).astype(np.float32)) for name, width in widths.items()}
-    return PredictorInput(
+    batch = PredictorInput(
         training,
         sample=FeaturizerOutput(sample_ids, blocks),
         drug=FeaturizerOutput(
@@ -180,9 +180,9 @@ def single_drug_omics_batch(checkpoint_dir: Any) -> PredictorInput:
                 "oneHot_categories": FeatureBlock(np.array([["d1"]], dtype=object)),
             },
         ),
-        early_stopping=validation,
         training_context=TrainingContext(checkpoint_dir=checkpoint_dir),
     )
+    return with_stopping(batch, validation)
 
 
 @contextmanager
@@ -356,7 +356,7 @@ def two_by_two_batch(
     checkpoint_dir: Any = ".",
 ) -> PredictorInput:
     response = multi_drug_response() if response is None else response
-    return PredictorInput(
+    batch = PredictorInput(
         response,
         FeaturizerOutput(SAMPLE_IDS, sample_blocks),
         FeaturizerOutput(
@@ -372,9 +372,9 @@ def two_by_two_batch(
                 for name, block in drug_blocks.items()
             },
         ),
-        early_stopping,
-        TrainingContext(checkpoint_dir=checkpoint_dir),
+        training_context=TrainingContext(checkpoint_dir=checkpoint_dir),
     )
+    return with_stopping(batch, early_stopping)
 
 
 def early_stopping() -> ResponseTable:

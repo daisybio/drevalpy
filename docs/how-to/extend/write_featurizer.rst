@@ -31,14 +31,15 @@ Implement ``fit`` and ``transform``
 
 Subclass ``Featurizer`` and register the class with ``register_featurizer(name, *, side,
 description, tags=None, reference=None, accelerator=Accelerator.NONE, license=None,
-artifact_license=None)``. ``reference``, ``accelerator``, ``license`` and
+artifact_license=None, replace=False)``. ``reference``, ``accelerator``, ``license`` and
 ``artifact_license`` work as for a predictor; see
 :ref:`how-to/extend/write_predictor:Declare accelerator use and licenses`. Declare
 ``artifact_license`` when the featurizer downloads files such as pretrained embeddings. ``side`` is ``Side.SAMPLE`` or ``Side.DRUG``: a
 featurizer works on exactly one side, and each side has a registry of its own, so the name
 only has to be unique within that side. The decorator sets ``name`` and ``side`` on the class.
 A model that uses the featurizer on the other side is rejected, because that side's registry
-does not know the name. The featurizer implements two methods:
+does not know the name. The featurizer implements ``transform`` and, when it learns from the
+training entities, ``fit``:
 
 .. list-table::
    :header-rows: 1
@@ -46,11 +47,12 @@ does not know the name. The featurizer implements two methods:
 
    * - Method
      - Responsibility
-   * - ``fit(source, train_ids, *, train_pair_ids=None, es_pair_ids=None)``
-     - Learn whatever ``transform`` needs from the training entities. ``train_ids`` are unique;
-       ``train_pair_ids`` and ``es_pair_ids`` repeat an entity once per training or
-       early-stopping pair, for a featurizer that weights entities by their pairs. Return
-       ``self``.
+   * - ``fit(source, entities)``
+     - Learn whatever ``transform`` needs from the training entities, and return ``self``.
+       The default learns nothing. ``entities`` is a ``FitEntities``: ``entities.train`` holds
+       the unique training entity IDs; ``entities.train_pairs`` and ``entities.es_pairs`` repeat
+       an entity once per training or early-stopping pair, for a featurizer that weights entities
+       by their pairs, and are ``None`` when there are none.
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
        ``FeatureBlock``. Keep the order of ``ids``, which may be empty. ``result.matrix``
@@ -150,9 +152,6 @@ side, as a subclass each. The two registrations may share the name. The built-in
        @classmethod
        def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
            return (BlockSpec("ones"),)
-
-       def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-           return self
 
        def transform(self, source, ids):
            return dense_result(ids, "ones", np.ones((len(ids), 1)), None)

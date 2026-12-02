@@ -1,9 +1,19 @@
-"""Closed sets of choices shared across the package: accelerator need, model scope, prediction mode, randomization."""
+"""Closed sets of choices shared across the package: error handling, accelerator, scope, prediction, randomization."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import StrEnum
+
+
+class OnError(StrEnum):
+    """What to do when a run raises an exception."""
+
+    RECORD = "record"
+    """Log a warning and store a ``RunFailure`` on the result, then continue with other runs."""
+
+    RAISE = "raise"
+    """Stop at the first error and re-raise it."""
 
 
 class Accelerator(StrEnum):
@@ -59,13 +69,3 @@ class RandomizationMode(StrEnum):
     SVCC = "SVCC"
     SVRD = "SVRD"
     SVCD = "SVCD"
-
-
-def randomization_label(randomization: tuple[str, str]) -> str:
-    """Name a randomization for logs, reports and tables.
-
-    :param randomization: The ``(mode, view)`` pair of a randomized run.
-    :returns: ``"<mode> (<view>)"``.
-    """
-    mode, view = randomization
-    return f"{mode} ({view})"

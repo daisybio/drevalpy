@@ -22,9 +22,9 @@ result it works on, so one instance can draw any number of results.
    * - ``figure(result)``
      - Draw the result and return a Matplotlib or Plotly figure. You implement this.
    * - ``sections(result)``
-     - Return the ``Section`` objects of the report. The default embeds ``figure(result)``,
-       which must then be a Matplotlib figure, as one PNG section named after the plot.
-       Override it for a Plotly plot or for several sections.
+     - Return the ``Section`` objects of the report. The default embeds ``figure(result)`` as one
+       section named after the plot: a Matplotlib figure as a PNG, a Plotly figure as interactive
+       HTML. Override it for several sections.
    * - ``result_type``
      - ``ExperimentResult`` (the default) for a plot across all models, or ``ModelResult`` for
        a plot of one model. The report draws a ``ModelResult`` plot once per model.
@@ -62,7 +62,7 @@ result it works on, so one instance can draw any number of results.
 Register the plot
 -----------------
 
-``register_visualization(name, description="", *, replace=False)`` registers the class and sets
+``register_visualization(name, *, description, replace=False)`` registers the class and sets
 its ``name``. A class that is not a ``Plot`` raises ``TypeError``, and a name that is already
 registered raises ``ValueError`` unless you pass ``replace=True``.
 
@@ -78,10 +78,10 @@ This plot draws predicted against observed response for one model. It runs on a 
    import numpy as np
 
    from drevalpy.plugin import ModelResult, Plot, register_visualization, save_png
-   from drevalpy.types.results import RunResult
+   from drevalpy.types.results import RunIdentity, RunResult
 
 
-   @register_visualization("predictionScatter", "Predicted against observed response for one model.")
+   @register_visualization("predictionScatter", description="Predicted against observed response for one model.")
    class PredictionScatter(Plot):
        """Scatter the pooled predictions of every fold."""
 
@@ -100,15 +100,13 @@ This plot draws predicted against observed response for one model. It runs on a 
 
    rng = np.random.default_rng(0)
    run = RunResult(
-       model_name="demo",
-       dataset_name="SYNTHETIC",
-       fold_index=0,
+       identity=RunIdentity("demo", "SYNTHETIC", "LPO", 0),
        predictions=rng.normal(size=32),
        ground_truth=rng.normal(size=32),
        sample_ids=np.array([f"S{index:03d}" for index in range(32)]),
        drug_ids=np.array(["1"] * 32),
    )
-   result = ModelResult(model_name="demo", dataset_name="SYNTHETIC", runs=[run])
+   result = ModelResult([run])
    plot = PredictionScatter()
    save_png(plot, result, "scatter.png")
    assert plot.sections(result)
@@ -118,7 +116,7 @@ Use the plot in a report
 
 ``applicable(experiment)`` from ``drevalpy.registry.visualization`` returns the registered
 classes whose requirements an experiment satisfies. The report generator
-(``drevalpy.visualization.report.create_report``, which needs the ``multiqc`` extra) runs every
+(``drevalpy.report``, which needs the ``multiqc`` extra) runs every
 applicable plot. The plot has to be registered in the process that builds the report, so to see
 yours from the command line, load it with ``-e`` before the subcommand, as in
 ``drevalpy -e my_extensions report ...``. :doc:`load_extensions` explains the flag, and

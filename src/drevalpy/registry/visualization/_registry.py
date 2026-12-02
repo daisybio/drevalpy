@@ -18,7 +18,7 @@ P = TypeVar("P", bound="Plot")
 visualization_registry: Registry[type[Plot]] = Registry("visualization")
 
 
-def register(name: str, description: str = "", *, replace: bool = False) -> Callable[[type[P]], type[P]]:
+def register(name: str, *, description: str, replace: bool = False) -> Callable[[type[P]], type[P]]:
     """Return a class decorator that registers a plot class under *name* and sets its ``name``.
 
     The registry metadata (``description``, ``result_type``, ``requirements``) is read from the
@@ -26,7 +26,7 @@ def register(name: str, description: str = "", *, replace: bool = False) -> Call
     if *name* is already registered and *replace* is false.
 
     :param name: Unique name for this plot.
-    :param description: Human-readable description.
+    :param description: Short human-readable summary for catalog listings.
     :param replace: Replace an already-registered name instead of raising.
     :returns: Class decorator that registers the decorated class under *name*.
     """

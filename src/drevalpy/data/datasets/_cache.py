@@ -6,19 +6,19 @@ invalid registered datasets into the cache directory.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from upath import UPath as Path
 
 from drevalpy.data._paths import get_default_data_dir
 from drevalpy.data._transfer import cached_file_matches, download_file
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset import Dataset
 
 if TYPE_CHECKING:
     from drevalpy.registry.dataset._models import DatasetEntry, SourceEntry
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _is_corruption_error(exc: Exception) -> bool:

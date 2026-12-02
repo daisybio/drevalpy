@@ -9,7 +9,7 @@ of every CLI invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
 
@@ -19,6 +19,7 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import (
     DevicePicklingMixin,
     EarlyStoppingRun,
+    Epoch,
     run_epoch,
     train_with_early_stopping,
 )
@@ -178,7 +179,7 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         """
         gene_entity = data.sample.blocks["gene_expression"].values
         tokens, variants = _drug_blocks(data)
-        batch_size = int(self._hyperparameters["batch_size"])
+        batch_size = self._hyperparameters["batch_size"]
         n_pairs = len(data)
         # The batch norm layers cannot process a batch of one sample. Drop a trailing batch of one, and
         # only then, so that training sets smaller than a batch stay usable.
@@ -187,7 +188,7 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
             data, gene_entity, drug=variants.values, batch_size=batch_size, shuffle=True, drop_last=drop_last
         )
         stopping = data.stopping
-        if stopping is None or len(stopping) == 0:
+        if stopping is None:
             return train_loader, None
         val_loader = pair_loader(stopping, gene_entity, drug=tokens.values, batch_size=batch_size, shuffle=False)
         return train_loader, val_loader
@@ -208,23 +209,23 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         self._model = model
         train_loader, val_loader = self._loaders(data)
         optimizer = optim.Adam(model.parameters(), lr=hp["learning_rate"], weight_decay=hp["weight_decay"])
-        train_epoch = self._batch_loss(model, self._architecture["n_variants"])
+        train_loss = self._batch_loss(model, self._architecture["n_variants"])
         if val_loader is None:
-            for _ in range(int(hp["epochs"])):
-                run_epoch(model, train_loader, train_epoch, optimizer)
+            for _ in range(hp["epochs"]):
+                run_epoch(model, train_loader, train_loss, optimizer)
             return
-        val_epoch = self._batch_loss(model, None)
         train_with_early_stopping(
             model,
             EarlyStoppingRun(
-                epochs=int(hp["epochs"]),
-                patience=int(hp["patience"]),
+                epochs=hp["epochs"],
+                patience=hp["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 model_name="PaccMann",
             ),
-            train_epoch=lambda: run_epoch(model, train_loader, train_epoch, optimizer),
-            val_epoch=lambda: run_epoch(model, val_loader, val_epoch, None),
-            device=self._device,
+            Epoch(train_loader, train_loss),
+            Epoch(val_loader, self._batch_loss(model, None)),
+            optimizer,
+            self._device,
         )
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
@@ -232,19 +233,15 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If the model has not been trained yet.
         """
-        if self._model is None:
-            msg = "PaccMann model not initialized."
-            raise ValueError(msg)
-        model = self._model
+        model = cast("PaccMannNetwork", self._model)
         tokens = _drug_blocks(data)[0]
         return predict_pairs(
             model,
             data,
             data.sample.blocks["gene_expression"].values,
             tokens.values,
-            batch_size=int(self._hyperparameters["batch_size"]),
+            batch_size=self._hyperparameters["batch_size"],
             device=self._device,
             forward=lambda gene_inputs, drug_inputs: model(drug_inputs.long(), gene_inputs),
         )

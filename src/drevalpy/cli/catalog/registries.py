@@ -1,9 +1,11 @@
 """``drevalpy list`` commands over the registries and the zoo.
 
 The five component registries are :class:`~drevalpy.registry._registry.Registry` instances,
-so each command over them is a short wrapper around :func:`_show`. Zoo presets and datasets
-have commands of their own that build rows from :mod:`drevalpy.models.zoo` and the dataset
-registry and render them through the same helpers.
+so each command over them is a short wrapper around :func:`_show`, and so is the dataset
+registry, which answers the same reads. Zoo presets have a table of their own, built from
+:mod:`drevalpy.models.zoo` and rendered through the same helpers. Every lookup of a single
+entry goes through the registry, so an unknown name fails with the registry's own message,
+with its "Did you mean" suggestion.
 """
 
 from __future__ import annotations
@@ -13,10 +15,9 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from drevalpy.errors import UnknownNameError
-
 if TYPE_CHECKING:
     from drevalpy.registry._registry import Registry
+    from drevalpy.registry.dataset._registry import DatasetRegistry
 
 #: Optional entry name. Given, the command prints that entry's metadata instead
 #: of the whole registry table.
@@ -30,10 +31,10 @@ EntryName = Annotated[
 
 
 def _show(
-    registry: Registry[Any],
+    registry: Registry[Any] | DatasetRegistry,
     title: str,
     name: str | None,
-    details: Callable[[str], Mapping[str, Any]] | None = None,
+    details: Callable[[Any, str], Mapping[str, Any]] | None = None,
 ) -> None:
     """Render one registry, or the metadata of a single entry in it.
 
@@ -41,7 +42,8 @@ def _show(
     :param title: Plural heading for the table, e.g. ``"Predictors"``.
     :param name: Entry to describe, or ``None`` to render the whole table. An unregistered name fails with the
         registry's own unknown-name exception, whose message lists the registered names.
-    :param details: Builds the facts shown for one entry; defaults to the entry's registry metadata.
+    :param details: Builds the facts shown for one entry from the registry and its name; defaults to the
+        entry's registry metadata.
     """
     from ._render import render_frame, render_mapping
 
@@ -52,20 +54,8 @@ def _show(
             empty_hint=f"No {title.lower()} are registered.",
         )
         return
-    render_mapping(dict((details or registry.metadata)(name)), title=name)
-
-
-def _component_details(
-    build: Callable[[str, str, type[Any]], dict[str, Any]], display_name: str, registry: Registry[type[Any]]
-) -> Callable[[str], Mapping[str, Any]]:
-    """Return the catalog facts of a predictor or featurizer, including its class and reference.
-
-    :param build: ``predictor_component_metadata`` or ``featurizer_component_metadata``.
-    :param display_name: Catalog name of the registry, e.g. ``"predictors"``.
-    :param registry: Registry holding the component classes.
-    :returns: Function from an entry name to its catalog facts.
-    """
-    return lambda name: build(display_name, name, registry.get(name))
+    facts = registry.metadata(name) if details is None else details(registry, name)
+    render_mapping(dict(facts), title=name)
 
 
 def list_predictors(name: EntryName = None) -> None:
@@ -73,47 +63,32 @@ def list_predictors(name: EntryName = None) -> None:
     from drevalpy.registry._component import predictor_component_metadata
     from drevalpy.registry.predictor import predictor_registry
 
-    details = _component_details(predictor_component_metadata, "predictors", predictor_registry)
-    _show(predictor_registry, "Predictors", name, details)
+    _show(predictor_registry, "Predictors", name, predictor_component_metadata)
 
 
 def list_sample_featurizers(name: EntryName = None) -> None:
     """List registered featurizers usable on the sample side."""
     from drevalpy.registry._component import featurizer_component_metadata
     from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.types.data.feature_source import Side
 
-    registry = featurizer_registry("sample")
-    _show(
-        registry,
-        "Sample featurizers",
-        name,
-        _component_details(featurizer_component_metadata, "sample_featurizers", registry),
-    )
+    _show(featurizer_registry(Side.SAMPLE), "Sample featurizers", name, featurizer_component_metadata)
 
 
 def list_drug_featurizers(name: EntryName = None) -> None:
     """List registered featurizers usable on the drug side."""
     from drevalpy.registry._component import featurizer_component_metadata
     from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.types.data.feature_source import Side
 
-    registry = featurizer_registry("drug")
-    _show(
-        registry,
-        "Drug featurizers",
-        name,
-        _component_details(featurizer_component_metadata, "drug_featurizers", registry),
-    )
+    _show(featurizer_registry(Side.DRUG), "Drug featurizers", name, featurizer_component_metadata)
 
 
 def list_splitters(name: EntryName = None) -> None:
-    """List registered split modes; an alias shows the mode it resolves to."""
-    from drevalpy.registry.splitter import canonical, splitter_registry
+    """List registered split modes."""
+    from drevalpy.registry.splitter import splitter_registry
 
-    def details(entry: str) -> dict[str, Any]:
-        mode = canonical(entry)
-        return {"Mode": mode, **splitter_registry.metadata(mode)}
-
-    _show(splitter_registry, "Splitters", name, details)
+    _show(splitter_registry, "Splitters", name)
 
 
 def list_visualizations(name: EntryName = None) -> None:
@@ -123,37 +98,25 @@ def list_visualizations(name: EntryName = None) -> None:
     _show(visualization_registry, "Visualizations", name)
 
 
-def _unknown_entry(kind: str, name: str, valid: list[str]) -> UnknownNameError:
-    """Build the error for an unregistered name, mirroring the registries' own message.
-
-    :param kind: Singular noun for the entry, e.g. ``"zoo preset"``.
-    :param name: The name the user asked for.
-    :param valid: Every name that is registered.
-    :returns: The exception for the caller to raise.
-    """
-    return UnknownNameError(f"Unknown {kind} {name!r}. Available: {', '.join(valid)}")
-
-
 def list_zoo_presets(name: EntryName = None) -> None:
     """List zoo presets, the named model configurations accepted by ``run``."""
     from drevalpy.models.config._parse import format_featurizer_recipe
-    from drevalpy.models.zoo import get_zoo_config, list_zoo_names
+    from drevalpy.models.zoo import list_zoo_names, zoo_registry
 
     from ._render import format_value, render_mapping, render_rows
 
-    names = list_zoo_names()
+    registry = zoo_registry()
     if name is None:
-        builtin = set(list_zoo_names(include_external=False))
         rows = []
-        for preset in names:
-            config = get_zoo_config(preset)
+        for preset in list_zoo_names():
+            config = registry.get(preset)
             rows.append(
                 [
                     preset,
                     format_value(config.recipe),
                     config.scope.value,
                     config.prediction_mode.value,
-                    "built-in" if preset in builtin else "external",
+                    "built-in" if registry.metadata(preset).get("builtin") else "external",
                 ]
             )
         render_rows(
@@ -163,9 +126,7 @@ def list_zoo_presets(name: EntryName = None) -> None:
             empty_hint="No zoo presets are registered.",
         )
         return
-    if name not in names:
-        raise _unknown_entry("zoo preset", name, names)
-    config = get_zoo_config(name)
+    config = registry.get(name)
     render_mapping(
         {
             "Recipe": config.recipe,
@@ -181,21 +142,23 @@ def list_zoo_presets(name: EntryName = None) -> None:
     )
 
 
+def _dataset_details(registry: DatasetRegistry, name: str) -> dict[str, Any]:
+    """Return the facts of one dataset: its metadata under capitalized keys and the URL of its source.
+
+    :param registry: The dataset registry.
+    :param name: Registered dataset name.
+    :returns: ``Source``, ``File``, ``Origin`` and, when the source is registered, ``URL``.
+    """
+    metadata = registry.metadata(name)
+    facts: dict[str, Any] = {key.capitalize(): value for key, value in metadata.items()}
+    source = registry.sources.get(metadata["source"])
+    if source is not None:
+        facts["URL"] = source.url
+    return facts
+
+
 def list_datasets(name: EntryName = None) -> None:
     """List registered datasets, built-in and user-registered."""
     from drevalpy.registry.dataset import dataset_registry
 
-    from ._render import render_frame, render_mapping
-
-    frame = dataset_registry.to_dataframe()
-    if name is None:
-        render_frame(frame, title="Datasets", empty_hint="No datasets are registered.")
-        return
-    rows = frame[frame["Name"] == name]
-    if rows.empty:
-        raise _unknown_entry("dataset", name, [str(value) for value in frame["Name"]])
-    row = rows.iloc[0].to_dict()
-    source = dataset_registry.sources.get(str(row["Source"]))
-    if source is not None:
-        row["URL"] = source.url
-    render_mapping(row, title=name)
+    _show(dataset_registry, "Datasets", name, _dataset_details)

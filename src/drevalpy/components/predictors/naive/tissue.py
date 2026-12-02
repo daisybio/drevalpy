@@ -8,12 +8,7 @@ import numpy as np
 
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._category_means import (
-    additive_effects,
-    effects_of,
-    joint_codes,
-    require_pair_codes,
-)
+from drevalpy.components.predictors.naive._category_means import additive_effects, effects_of, joint_codes, pair_codes
 from drevalpy.components.predictors.naive._single_entity import SingleEntityNaivePredictor
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
@@ -56,8 +51,8 @@ class NaiveTissueDrugMeanPredictor(Predictor):
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
 
-    _dataset_mean: float | None = None
-    _effects: np.ndarray | None = None
+    _dataset_mean: float = 0.0
+    _effects: np.ndarray = np.empty(0)
 
     def _combination_codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
         """Return the tissue-drug combination code of each pair.
@@ -66,8 +61,8 @@ class NaiveTissueDrugMeanPredictor(Predictor):
         :returns: One code per pair (``-1`` if its tissue or drug has no category) and the number of combinations.
         :raises ValueError: If the tissue or drug featurizer produced no columns.
         """
-        tissue, n_tissues = require_pair_codes(data, side=Side.SAMPLE)
-        drugs, n_drugs = require_pair_codes(data, side=Side.DRUG)
+        tissue, n_tissues = pair_codes(data, Side.SAMPLE)
+        drugs, n_drugs = pair_codes(data, Side.DRUG)
         if n_tissues == 0 or n_drugs == 0:
             msg = "NaiveTissueDrugMeanPredictor requires tissue featurizer output"
             raise ValueError(msg)
@@ -88,10 +83,6 @@ class NaiveTissueDrugMeanPredictor(Predictor):
         :param data: Pairs to score.
         :returns: Dataset mean plus the effect of each pair's tissue-drug combination; the dataset mean for a
             combination without training pairs.
-        :raises RuntimeError: If the predictor has not been fitted.
         """
-        if self._dataset_mean is None or self._effects is None:
-            msg = "Call fit before predict"
-            raise RuntimeError(msg)
         codes, _ = self._combination_codes(data)
         return self._dataset_mean + effects_of(codes, self._effects)

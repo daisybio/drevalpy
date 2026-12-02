@@ -23,7 +23,7 @@ from drevalpy.plugin import CurveQuality, Dataset, Fold, SelectionMask, observed
 
 @register_splitter(
     "TOY_LSO",
-    "Leave-Sample-Out with a fixed 80/20 train/validation carve-out",
+    description="Leave-Sample-Out with a fixed 80/20 train/validation carve-out",
     validation="LSO",
 )
 def toy_leave_sample_out(

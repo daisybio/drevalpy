@@ -7,6 +7,7 @@ __all__ = [
     "InputNotFoundError",
     "InvalidInputError",
     "NaNPredictionError",
+    "NotFittedError",
     "OriginalRunFailedError",
     "OutputDirectoryConflictError",
     "UnknownNameError",
@@ -40,6 +41,10 @@ class InvalidInputError(DrEvalError, ValueError):
 
 class NaNPredictionError(DrEvalError, ValueError):
     """A model predicted NaN for too many test pairs for its scores to describe the test set."""
+
+
+class NotFittedError(DrEvalError, RuntimeError):
+    """A model or predictor was asked to predict or be saved before it was trained or loaded."""
 
 
 class OutputDirectoryConflictError(DrEvalError, FileExistsError):

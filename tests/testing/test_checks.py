@@ -21,8 +21,10 @@ from drevalpy.data import synthetic
 from drevalpy.models.config._constructor import requires_explicit_view
 from drevalpy.plugin import Predictor
 from drevalpy.registry import predictor
+from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, get_featurizer, register
+from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, register
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.testing import plugins as plugins_module
 from drevalpy.testing.conformance import (
     FEATURIZER_CHECKS,
@@ -50,6 +52,7 @@ from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import ModelScope
+from tests.components.predictors._helpers import with_stopping
 from tests.synthetic.variants import predictor_small_hyperparameters
 
 BLOCK = "probe"
@@ -69,8 +72,8 @@ class GoodFeaturizer(Featurizer):
     def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
         return (BlockSpec(BLOCK, FeatureFormat.NUMERIC_MATRIX),)
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        self._offset = float(len(train_ids))
+    def fit(self, source, entities):
+        self._offset = float(len(entities.train))
         return self
 
     def transform(self, source, ids):
@@ -131,9 +134,9 @@ class ForgetfulStateFeaturizer(GoodFeaturizer):
 class UnpicklableFeaturizer(GoodFeaturizer):
     """Defect: holds a lambda, which pickle cannot serialize."""
 
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
+    def fit(self, source, entities):
         self._hook = lambda: None
-        return super().fit(source, train_ids)
+        return super().fit(source, entities)
 
 
 class GoodPredictor(MatrixPredictor):
@@ -432,7 +435,7 @@ def _predictor_input(cls: type[Predictor], name: str) -> PredictorInput:
     )
     if name in _ONE_HOT_PREDICTORS:
         data = _one_hot_input(data)
-    return replace(data, early_stopping=data.pairs[::4]) if cls.requires_early_stopping else data
+    return with_stopping(data, data.pairs[::4]) if cls.requires_early_stopping else data
 
 
 def _one_hot_input(data: PredictorInput) -> PredictorInput:
@@ -512,9 +515,6 @@ def fake_plugin_package(monkeypatch):
         @classmethod
         def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
             return (BlockSpec("fake", FeatureFormat.NUMERIC_MATRIX),)
-
-        def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-            return self
 
         def transform(self, source, ids):
             values = np.zeros((len(ids), 1), dtype=np.float32)
@@ -600,15 +600,16 @@ def test_plugin_check_error_is_an_assertion_error():
     ],
 )
 def test_builtins_are_attributed_to_the_drevalpy_package(registry_name, component_name):
-    resolved = plugins_module._REGISTRIES[registry_name].get(component_name)
+    resolved = all_registries()[registry_name].get(component_name)
     assert resolved.__module__.split(".")[0] == "drevalpy"
 
 
 def test_every_component_registry_is_inspected():
-    assert set(plugins_module._REGISTRIES) == {
+    assert set(all_registries()) == {
         "sample_featurizer",
         "drug_featurizer",
         "predictor",
         "splitter",
         "visualization",
+        "zoo",
     }

@@ -28,9 +28,9 @@ Breaking changes from 1.6.0
 - **Nothing that 1.x wrote loads in v2.** Re-run experiments and retrain models. Result files,
   splits and saved models are in new formats; a saved model is a ``.zip`` archive of format version 3.
   :ref:`how-to/migrate/index:Which 1.x files still load` lists what each loader says.
-- **The command line is one script.** ``drevalpy`` has the subcommands ``experiment``, ``run``,
-  ``aggregate``, ``curate``, ``report``, ``data``, ``experiments`` and ``list``, and the 17
-  ``drevalpy-*`` scripts are removed. Options are renamed; see :doc:`/how-to/migrate/cli`.
+- **The command line is one script.** ``drevalpy`` has one subcommand for each task of the Python API, with
+  the same name (``drevalpy split`` is ``drevalpy.split``), and the groups ``curation`` and ``list``. The
+  17 ``drevalpy-*`` scripts are removed. Options are renamed; see :doc:`/how-to/migrate/cli`.
 - **The report takes no dataset.** ``drevalpy report --dataset`` is removed, because the report never
   read the file. A pipeline that still passes it, such as nf-core/drugresponseeval, must drop the flag.
 - **The Python API is new.** ``MODEL_FACTORY``, ``drug_response_experiment`` and
@@ -73,6 +73,15 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``get_drug_features``, ``get_sample_feature_names``, ``get_drug_feature_names``,
   ``get_drug_graphs``, ``get_uns``, ``subset_samples`` and ``subset_drugs`` are removed.
 - ``drevalpy.testing.build_synthetic_dataset`` is removed; use ``drevalpy.synthetic``.
+- **The curation steps take and return objects, like every other function.** ``drevalpy.curation.plan``,
+  ``fit_chunk`` and ``collect`` took file paths and returned nothing; the commands of ``drevalpy curation``
+  read and write the files now. ``plan(table, ...)`` takes the well table and the options of ``curate`` and returns
+  a ``Plan``, ``fit_chunk(chunk)`` takes a ``Chunk`` and returns its fit as a DataFrame, and ``collect(plan,
+  fitted)`` takes the plan and the fits by chunk name and returns the AnnData. ``Plan.save``, ``Plan.load``,
+  ``Chunk.save`` and ``Chunk.load`` read and write the plan directory, whose format is unchanged. The ``df``
+  parameter of ``curate`` is ``table``, and ``drevalpy curation curate`` and ``plan`` name their argument ``TABLE``
+  (``fit-chunk`` ``CHUNK``, ``collect`` ``PLAN_DIR`` and ``FITTED_DIR``). A path to an unsupported table format
+  is a usage error of the command, no longer an ``InvalidInputError`` of ``plan``.
 - ``LiteratureReference`` requires an ``http(s)`` ``repo_url``, a citation (``citation_text`` or
   ``citation_doi``) and ``deviations``. Registered classes no longer carry ``description``,
   ``tags`` or ``registry_name`` attributes; read them with ``registry.metadata(name)``.
@@ -85,8 +94,18 @@ These affect only code, configurations and datasets written for an unreleased 2.
   are ``DatasetRegistry.builtin_sources``, ``builtin_datasets``, ``custom_sources``,
   ``source_names``, ``unregister_dataset`` and ``unregister_source``. The built-in splitters
   live in ``drevalpy.data.splitters.builtins``, and the built-in split modes are listed as LDO, LSO,
-  LPO, LStO, LTO. ``register_splitter(validation=...)`` takes only canonical names, not ``"LCO"``.
+  LPO, LStO, LTO. ``register_splitter(validation=...)`` takes the names of ``Validation``, not ``"LCO"``.
   ``curve_quality_mask`` is removed in favour of ``CurveQuality(...).mask(dataset)``.
+- **Registration is spelled the same in every registry.** ``register_featurizer``,
+  ``register_predictor``, ``register_splitter`` and ``register_visualization`` take ``description=``
+  as a keyword and ``replace=``. Split modes have no aliases, so ``aliases=`` of ``register_splitter``
+  and ``drevalpy.registry.splitter.canonical`` are removed. ``get_featurizer`` is
+  ``drevalpy.registry.featurizer.get``, a zoo preset is ``drevalpy.models.zoo.get``
+  (not ``get_zoo_config``), ``drevalpy.models.zoo.load_external_zoo_file`` raises for a name that is
+  taken by a different preset unless it is called with ``replace=True``, and the dataset functions ``register_source`` and
+  ``register_dataset`` of ``drevalpy.registry.dataset`` are the methods ``register_source`` and
+  ``register`` of ``dataset_registry``. ``Validation`` is an enum, and ``drevalpy.cli`` no longer
+  writes ``final-model/metadata.json``.
 - ``ModelInputBatch`` is now ``PredictorInput``, ``ResponseBatch`` is ``ResponseTable``,
   ``FeaturizerResult`` is ``FeaturizerOutput``, and ``build_synthetic_batch`` in
   ``drevalpy.testing`` is ``build_synthetic_input``. The three data modules moved out of
@@ -95,7 +114,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``FeatureFormat`` in ``drevalpy.types.data.feature_format`` with
   ``FeatureFormat.NUMERIC_MATRIX`` as its default format. ``FeaturizerOutput`` no longer takes a
   ``projection`` argument (``matrix`` concatenates entity-aligned numeric blocks in order),
-  ``PredictorInput.early_stopping_response`` is ``early_stopping``, and ``graph_feature_block``,
+  ``PredictorInput.early_stopping_response`` is ``stopping``, a ``PredictorInput`` of its own over the same entity tables, and ``graph_feature_block``,
   ``numeric_feature_block``, ``ragged_feature_block``, ``global_feature_block`` and
   ``merge_feature_blocks`` are removed in favour of ``FeatureBlock(values, ...)``.
   ``drevalpy.evaluation.GroupBy``, ``SelectionMask.__and__``, ``__invert__`` and ``sum()``, and
@@ -103,15 +122,30 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - **``SplitMasks`` is now ``Fold`` and ``SplitMask`` is ``SelectionMask``**, in
   ``drevalpy.types.data.fold`` and ``drevalpy.types.data.selection_mask``. Parameters that take a fold
   are called ``fold``: ``drevalpy.run(..., fold, ...)``, ``drevalpy.robustness(fold, n_repeats)``
-  and the ``FOLD`` argument of ``drevalpy run``. Fold files keep their format.
+  and the ``FOLD`` argument of ``drevalpy run``.
+- **A fold, a run and a randomization are typed.** ``Fold.metadata`` is replaced by the fields
+  ``split_mode``, ``fold_index``, ``fold_id``, ``n_splits``, ``validation_ratio``, ``random_state``,
+  ``measure``, ``quality``, ``test_study`` and ``robustness_repeat``, which the fold file stores as
+  before, without ``dataset``; the digest of the masks is ``Fold.digest``, and ``fold_id`` is the one
+  ``split`` recorded. ``RunResult`` holds one ``identity`` (a ``RunIdentity``) instead of ``model_name``,
+  ``dataset_name``, ``split_mode``, ``fold_index``, ``fold_id``, ``randomization`` and ``fold_metadata``,
+  and an ``execution`` record; the identity is stored once in the run file and ``run_id``, ``run_key`` and
+  ``RunIdentity.provenance`` are removed. ``ModelResult(runs)`` takes its model and dataset name from the
+  runs. A randomization is a ``Randomization`` (mode, view, type, replaced views and seeds) set when
+  ``Dataset.with_randomization`` makes the dataset, and ``Dataset.randomization_provenance`` is removed;
+  ``select_runs(randomization=...)`` still takes ``(mode, view)``. Run files, fold files and
+  ``failures.json`` written by an earlier 2.0 build do not load.
+- **A run trains on the measure of its fold.** ``drevalpy run`` has no ``--measure`` option, since the
+  fold records the measure it was split on.
 - **Hyperparameter values are checked against the search space.** A ``default``, and every value
   given to ``with_hyperparameters`` or ``DRPModel``, must lie in the entry's range or choices;
   ``fixed`` entries take any value. Before, any value was accepted. Pass ``check_values=False`` to
   use a value outside the space on purpose. The EnsembleMF preset declares its own fingerprint
   space, with ``n_bits`` from 256 to 2048, so its 256-bit default lies inside it.
 - ``evaluate`` returns ``{}`` when no pair can be scored, instead of a ``NaN`` per metric.
-- ``HPOConfig`` is removed; the tuning settings are the ``hpo_*`` arguments of ``experiment``,
-  ``run`` and ``train``.
+- ``HPOConfig`` is removed; the tuning settings are the ``tuning=Tuning(...)`` argument of ``experiment``,
+  ``run`` and ``final_model``, and the ``--tuning``, ``--tuning-metric``, ``--tuning-trials`` and
+  ``--tuning-seed`` options.
 - The ``SRMF`` hyperparameter ``n_features`` and the ``Precily`` hyperparameter ``seed`` are
   removed; neither was used.
 - **Curation reads the replicate hierarchy.** In ``curate``, the ``replicate`` column of the
@@ -126,8 +160,8 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - **Curation runs in local processes.** ``curate(executor=...)`` is removed: the chunks are
   fitted in ``max_workers`` local processes. Large screens run on a cluster through the
   Nextflow pipeline ``drevalpy/curate``; see :doc:`/how-to/curate_at_scale`.
-- **drevalpy curate is a command group.** ``drevalpy curate INPUT OUTPUT`` is now
-  ``drevalpy curate run INPUT OUTPUT``.
+- **Curation is a command group.** ``drevalpy curate INPUT OUTPUT`` is now
+  ``drevalpy curation curate INPUT --output OUTPUT``.
 - **A saved model records its response measure.** The model archive is format version 3, so
   models saved by an earlier 2.0 build must be retrained. The fold key of a run's identity includes the
   measure.
@@ -164,7 +198,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   the untransformed response in ``drevalpy.run`` and ``drevalpy run`` too, as it already did
   in ``experiment``, so split + ``run`` + ``aggregate`` gives the same normalized metrics as ``experiment``.
 - **A run saves each result as it finishes and resumes from its output directory.** With
-  ``output_dir`` (``--output-dir``), ``experiment`` writes each run as soon as it is fitted, and a later
+  ``output_dir`` (``--output``), ``experiment`` writes each run as soon as it is fitted, and a later
   ``experiment`` with the same settings loads the runs on disk instead of fitting them again; failed runs
   are retried. The dataset is identified by its name and measure, so pass ``--overwrite`` after
   changing its content under the same name. A directory holding runs of other settings raises
@@ -172,6 +206,24 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``overwrite`` deletes only the files drevalpy wrote, and a directory of other files is refused.
   Run files are named after their fold and stress test instead of ``fold_<i>.npz``. See
   :ref:`how-to/run_experiment:Resume a killed run`.
+- **A function takes loaded objects; its command reads the files.** Every command is its function with the
+  files read for you, and a function writes nothing but the one directory of ``experiment``.
+  ``drevalpy.report(experiment, *, title, reference_model)`` returns a ``Report`` and takes no
+  ``output_dir`` or path: write it with ``report.save(directory)``, and load a saved experiment with
+  ``ExperimentResult.load`` first. ``drevalpy.visualization.report.create_report`` is gone; ``drevalpy.report``
+  leaves MultiQC's global state alone until ``Report.save``. ``drevalpy.aggregate(runs, *, failures)`` takes ``RunResult``
+  objects, not paths; read the files with ``RunResult.load``. ``drevalpy.concat`` takes datasets, names or
+  ``.h5mu`` paths.
+- **``drevalpy.split`` takes keywords and no ``measure``.** ``split(dataset, mode, *, n_splits, validation_ratio,
+  seed, quality)``: ``n_splits``, ``validation_ratio`` and ``seed`` are no longer positional, and the
+  ``measure`` parameter is removed. Write ``split(dataset.with_measure("AUC"), mode)``; the command keeps
+  ``--measure``.
+- **``drevalpy experiment`` takes the models as arguments.** ``drevalpy experiment MODEL... DATASET SPLIT_MODE``
+  replaces the repeatable ``--model`` (``-m``) option, and the ``-S/-D/-P`` grid needs no model. The new
+  ``--on-error record|raise`` is ``experiment(on_error=...)``.
+- **``drevalpy describe`` prints either the table or the TSV.** With ``--output FILE`` it writes only the
+  TSV, and ``--output -`` puts only the TSV on stdout; it no longer prints the table to stderr or a
+  ``Wrote`` line.
 
 Samples instead of cell lines
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -184,8 +236,8 @@ that said "cell line" now says "sample".
   ``drevalpy list cell-line-featurizers`` is ``drevalpy list sample-featurizers``, and
   ``n_cell_lines=`` of the synthetic dataset builder is ``n_samples=``.
   ``NaiveCellLineMeanPredictor`` is ``NaiveSampleMeanPredictor``.
-- The split mode leave-cell-line-out (LCO) is leave-sample-out (LSO). ``LCO`` is still accepted
-  as an alias, for example in ``--split-mode LCO``, and results always record ``LSO``.
+- The split mode leave-cell-line-out (LCO) is renamed leave-sample-out (LSO). ``LCO`` is not
+  accepted any more; write ``LSO``, for example in ``drevalpy experiment DATASET LSO``.
 - A dataset needs a unique observation index and a ``tissue`` column. The columns
   ``cellosaurus_id`` and ``cell_line_name`` are optional and only make sense for datasets whose
   samples are cell lines. See :doc:`/reference/datasets`.
@@ -195,11 +247,12 @@ Defaults and results that changed
 
 - **The response measure is a choice again, with LN_IC50 as the default, as in 1.x**
   (``LN_IC50_curvecurator`` there). A dataset without an ``LN_IC50`` layer trains on the pEC50
-  in ``X``. ``--measure`` on ``drevalpy experiment``, ``train``, ``run``
-  and ``data split``, and ``measure=`` on ``drevalpy.experiment``, ``train``, ``run`` and ``split``,
-  pick ``pEC50``, ``AUC`` or any other response layer. ``Dataset.measure``,
-  ``Dataset.measures()`` and ``Dataset.with_measure(name)`` read and set it. The curve-quality
-  rule does not change with the measure. Folds, results (``RunResult.measure``,
+  in ``X``. ``--measure`` on ``drevalpy experiment``, ``final-model``
+  and ``split``
+  pick ``pEC50``, ``AUC`` or any other response layer. Call ``Dataset.with_measure(name)`` and
+  pass the result to ``drevalpy.experiment``, ``train`` or ``run``. ``Dataset.measure`` and
+  ``Dataset.measures()`` read it. The curve-quality
+  rule does not change with the measure. Folds, results (``RunIdentity.measure``,
   ``ExperimentResult.measure``) and fitted models (``DRPModel.measure``) record it, and the
   leaderboard subtitle shows it. ``drevalpy predict`` scores against the model's measure. See
   :ref:`how-to/run_experiment:Choose the response measure`.
@@ -228,8 +281,8 @@ Defaults and results that changed
   sample or drug annotation column such as ``tissue`` and print that table. ``experiment`` reads the annotation
   from its dataset; ``aggregate`` needs ``--dataset``. The report has a second summary table, "Model Summary Table per Drug".
 - One ``--seed`` (``seed=`` in Python, default 42) drives the splits, the hyperparameter search,
-  the randomization tests and the seeding of every model fit. ``drevalpy data split`` and
-  ``drevalpy experiments randomization`` take ``--seed`` as well.
+  the randomization tests and the seeding of every model fit. ``drevalpy split`` and
+  ``drevalpy randomization`` take ``--seed`` as well.
 - Leaderboard titles state the real number of folds, for example "5-Fold Leave-Sample-Out".
 - The standard deviation of a metric across folds is the sample standard deviation (``ddof=1``), and
   ``0`` for a single fold.
@@ -272,7 +325,7 @@ Defaults and results that changed
   ``evaluate_per_group(predictions, response, metrics, labels=...)`` per-group scores. ``AVAILABLE_METRICS``,
   ``MINIMIZATION_METRICS``, ``MAXIMIZATION_METRICS``, ``get_mode``, ``pearson``, ``spearman``, ``kendall``,
   ``is_constant``, ``ranges_are_constant`` and ``CONSTANT_ATOL`` are removed, and ``evaluate`` no longer takes a
-  dataset. ``--hpo-metric`` lists the metric names and rejects an unknown one before any data is loaded, and
+  dataset. ``--tuning-metric`` lists the metric names and rejects an unknown one before any data is loaded, and
   the tuning derives the Optuna direction from the metric instead of storing a ``mode``;
   ``drevalpy.models.tuning.validate_hpo_metric`` is removed.
 - **The mean-effects baseline works without tissue labels.** ``NaiveMeanEffectsPredictor`` on a dataset with no
@@ -295,23 +348,30 @@ model has a preset of the same name, except ``NaiveCellLineMeanPredictor``, whic
 New commands and functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- ``drevalpy train MODEL --dataset DATASET --output MODEL_DIR`` trains a final model on all pairs of a
-  dataset, and ``drevalpy predict MODEL_DIR --dataset DATASET --output FILE`` applies it. In Python they are
-  ``drevalpy.train`` and the saved ``DRPModel``. See :doc:`/how-to/train_save_load`.
+- ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains a final model on all pairs of a
+  dataset, and ``drevalpy predict MODEL_DIR DATASET --output FILE`` applies it. In Python they are
+  ``drevalpy.final_model`` and the saved ``DRPModel``. See :doc:`/how-to/train_save_load`.
 - ``drevalpy --version`` prints the installed version.
+- Every task is a Python function and a command of the same name: ``split``, ``robustness``,
+  ``randomization``, ``run``, ``aggregate``, ``report``, ``experiment``, ``final-model``, ``predict``,
+  ``describe``, ``load``, ``synthetic`` and ``concat``. The command reads its file arguments, calls the function
+  with the same parameters and writes what it returns to ``--output`` (``-o``). ``drevalpy robustness FOLD
+  N_REPEATS`` writes the shuffled copies of a fold, and ``drevalpy run --original RUN`` makes a run a stress test
+  of an original run, which reuses its best hyperparameters and is not tuned, as in ``experiment``.
 - ``drevalpy describe MODEL...`` prints the components of each model, whether it uses an
   accelerator, whether it uses early stopping and the licenses of its code and downloaded files.
-  ``--tsv FILE`` writes the same rows as TSV, so a workflow can send the models that use a GPU to
+  ``--output FILE`` writes the same rows as TSV, so a workflow can send the models that use a GPU to
   GPU nodes; see :ref:`how-to/run_folds_in_parallel:Route models to GPU nodes`.
-- ``curate(..., replicate_fits=True)`` and ``drevalpy curate run --replicate-fits`` also fit every
+- ``curate(..., replicate_fits=True)`` and ``drevalpy curation curate --replicate-fits`` also fit every
   dose series on its own, into ``uns["replicate_fits"]``, to measure how well replicates agree
   and to compare biological with technical variability. ``metadata=`` (``--metadata COL``,
   repeatable) keeps further columns per series, and ``min_doses=`` (``--min-doses``) sets the
   shortest series that is fitted. See :ref:`how-to/bring_your_own_data:Fit each replicate on its
   own`.
-- ``drevalpy curate plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps:
-  ``plan`` writes one self-contained file per chunk, ``fit-chunk`` fits one chunk on one core,
-  and ``collect`` assembles the same ``.h5ad`` as ``curate run``. Equal chunks are equal files,
+- ``drevalpy curation plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps, and
+  ``drevalpy.curation.plan``, ``fit_chunk`` and ``collect`` are the same steps in Python:
+  ``plan`` returns a ``Plan`` of ``Chunk`` objects, whose ``save`` writes one self-contained file per chunk,
+  ``fit-chunk`` fits one chunk on one core, and ``collect`` assembles the same ``.h5ad`` as ``curate``. Equal chunks are equal files,
   so a workflow manager that caches by content refits only the chunks that changed. The Nextflow
   pipeline `drevalpy/curate <https://github.com/drevalpy/curate>`__ runs these steps on SLURM,
   AWS Batch and other schedulers. ``--max-chunk-size`` sets the number of curves per chunk. See
@@ -321,12 +381,11 @@ New commands and functions
 - The response transformations ``drug_mean`` and ``drug_tissue_mean`` subtract the mean of each drug, or of
   each drug and tissue, from the response. ``NaiveMeanEffectsPredictor`` is always fitted on the
   untransformed response.
-- ``drevalpy.synthetic()`` and ``drevalpy data synthetic --output toy.h5mu`` build a small
+- ``drevalpy.synthetic()`` and ``drevalpy synthetic --output toy.h5mu`` build a small
   simulated dataset, by default 60 samples, 8 drugs and 6 tissues with a gene expression view.
   It needs no download, and its drugs differ so much in average potency that pooled scores
   look good for models that rank samples poorly.
-- ``drevalpy data split``, ``drevalpy experiments randomization`` and ``drevalpy run`` accept a
-  registered dataset name as well as a file, like ``drevalpy experiment --dataset``.
+- Every command that takes a dataset accepts a registered dataset name as well as a file.
 - ``drevalpy experiment --n-splits`` (``-n``) and ``drevalpy.experiment(..., n_splits=)`` set the number of
   folds, 5 by default; before, ``experiment`` always made 5. ``drevalpy experiment --validation-ratio`` and
   ``drevalpy.experiment(..., validation_ratio=)`` set the share of validation data, 0.1 by default as
@@ -335,7 +394,7 @@ New commands and functions
   pass to ``experiment`` and the datasets you can load by name.
 - ``DREVALPY_EXTENSIONS_DIR`` is read by ``load_extensions()`` in Python, not only by the
   command line. It can name several directories, separated by ``:`` on Linux and macOS.
-- ``register_source`` and ``register_dataset`` raise ``ValueError`` when the name is already
+- ``register_source`` and ``register`` of the dataset registry raise ``ValueError`` when the name is already
   registered with a different entry, including a built-in one. Pass ``replace=True`` to
   replace it. Registering an identical entry again does nothing.
 
@@ -358,21 +417,21 @@ Errors and logging
   mapping lists the keys it accepts and says that featurizer arguments go under ``options`` and predictor
   hyperparameters under ``defaults`` or ``hyperparameter_space``. See :doc:`/reference/recipes`.
 - The randomization tests write their datasets to files named ``<mode>__<view>.h5mu``.
-- ``drevalpy experiment`` has no short ``-r`` for ``--randomization-mode``; repeat the long flag. A
+- ``drevalpy experiment`` has no short flag for ``--randomization-modes``; repeat the long flag. A
   mode, ``--fit-speed`` or ``--join`` value that does not exist is rejected with the list of valid
-  choices (``drevalpy curate run`` no longer takes ``--fit-type``, since OLS was its only value).
-  ``drevalpy data synthetic`` prints an error when ``--n-drugs`` is over the number of drugs it
+  choices (``drevalpy curation curate`` no longer takes ``--fit-type``, since OLS was its only value).
+  ``drevalpy synthetic`` prints an error when ``--n-drugs`` is over the number of drugs it
   can simulate.
 
 Cross-study evaluation, component grids and recorded failures
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- **Cross-study evaluation.** ``drevalpy.data.concat`` and ``drevalpy data concat`` join the
+- **Cross-study evaluation.** ``drevalpy.concat`` and ``drevalpy concat`` join the
   datasets of several studies into one dataset. Sample IDs become ``<study>::<sample_id>``,
   ``obs`` gains ``study`` and ``source_sample_id``, and ``join="inner"`` (``--join inner``) keeps
   only the features that all studies share. The new split mode ``LStO`` (leave-study-out) holds
-  out one study per fold. ``drevalpy experiment`` takes several ``--dataset`` options, and
-  ``drevalpy.experiment`` a list of datasets, and concatenates them. ``--group-by study`` and
+  out one study per fold. ``drevalpy.experiment`` takes a list of datasets and concatenates them, and ``drevalpy experiment``
+  takes the file ``drevalpy concat`` writes. ``--group-by study`` and
   ``summary_table(group_by="study")`` score each study separately, and the report adds a per-study
   section to the comparison scatter plot. See :doc:`/how-to/run_cross_study`.
 - **Component grids and recipe names.** ``drevalpy experiment -S/-D/-P`` and
@@ -392,7 +451,7 @@ Cross-study evaluation, component grids and recorded failures
   1.x called it ``--n_trials_robustness``. Randomizing a graph view keeps the degree of every node.
   See :doc:`/how-to/run_stress_tests`.
 - **Curve-quality rule.** ``drevalpy.data.CurveQuality`` describes the rule that ``split`` hands
-  to the splitter, with the default unchanged. ``drevalpy experiment`` and ``drevalpy data split`` take
+  to the splitter, with the default unchanged. ``drevalpy experiment`` and ``drevalpy split`` take
   ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``, and
   ``CurveQuality.off()`` splits a dataset that has only a pEC50 matrix. Each fold records the rule
   under ``quality``. A splitter takes a required ``quality`` keyword and calls

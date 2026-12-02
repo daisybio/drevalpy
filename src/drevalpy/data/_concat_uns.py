@@ -9,15 +9,15 @@ otherwise.
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _MISSING = object()
 _REPR_WIDTH = 60

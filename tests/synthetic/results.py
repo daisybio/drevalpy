@@ -11,6 +11,9 @@ from typing import Any, Final
 import numpy as np
 
 from drevalpy.evaluation import Metric
+from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
+from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.randomization import Randomization
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.types.results.failure import RunFailure
@@ -35,6 +38,11 @@ DEFAULT_N_SAMPLES: Final = 5
 DEFAULT_N_DRUGS: Final = 4
 
 
+def make_randomization(mode: str = "SVRC", view: str = "gene_expression") -> Randomization:
+    """Build the randomization test of *mode* and *view*, with fixed seeds."""
+    return Randomization(RandomizationMode(mode), view, RandomizationType.PERMUTATION, (view,), 42, 7)
+
+
 def make_metrics(*, seed: int = 0) -> dict[str, float]:
     """A metrics dict holding every metric name, deterministic per *seed*."""
     rng = np.random.default_rng(seed)
@@ -53,15 +61,18 @@ def make_run_result(
     n_drugs: int = DEFAULT_N_DRUGS,
     metrics: dict[str, float] | None = None,
     best_hyperparameters: dict[str, Any] | None = None,
-    fold_metadata: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
     randomization: tuple[str, str] | None = None,
+    robustness_repeat: int | None = None,
+    test_study: str | None = None,
+    measure: str = DEFAULT_MEASURE,
     seed: int | None = None,
 ) -> RunResult:
     """Build one fold of predictions for a model.
 
     Sample and drug ids cycle independently, so pairs are unique when ``n_pairs <= n_samples * n_drugs`` and the
     counts are coprime. ``fold_id`` defaults to ``fold_{fold_index}``, which ``normalize()`` matches on; ``seed``
-    defaults to ``fold_index``. Add ``"robustness_repeat"`` to *fold_metadata* or set *randomization* to make an
+    defaults to ``fold_index``. Set *robustness_repeat* or *randomization*, a ``(mode, view)`` pair, to make an
     experiment report ``has_robustness`` / ``has_randomization``.
     """
     effective_seed = fold_index if seed is None else seed
@@ -69,20 +80,26 @@ def make_run_result(
     ground_truth = rng.normal(size=n_pairs)
     predictions = ground_truth + rng.normal(scale=0.3, size=n_pairs)
 
+    identity = RunIdentity(
+        model_name,
+        dataset_name,
+        split_mode,
+        fold_index,
+        f"fold_{fold_index}" if fold_id is None else fold_id,
+        None if randomization is None else make_randomization(*randomization),
+        robustness_repeat,
+        measure,
+        test_study,
+    )
     return RunResult(
-        model_name=model_name,
-        dataset_name=dataset_name,
-        fold_index=fold_index,
+        identity=identity,
         predictions=predictions,
         ground_truth=ground_truth,
         sample_ids=np.array([f"CL_{i % n_samples}" for i in range(n_pairs)]),
         drug_ids=np.array([f"D_{i % n_drugs}" for i in range(n_pairs)]),
-        split_mode=split_mode,
-        fold_id=f"fold_{fold_index}" if fold_id is None else fold_id,
-        best_hyperparameters=dict(best_hyperparameters or {"alpha": 0.1}),
+        best_hyperparameters=dict(best_hyperparameters if best_hyperparameters is not None else {"alpha": 0.1}),
         metrics=make_metrics(seed=effective_seed) if metrics is None else dict(metrics),
-        fold_metadata=dict(fold_metadata or {"fold_index": fold_index}),
-        randomization=randomization,
+        execution=dict(execution or {}),
     )
 
 
@@ -110,7 +127,7 @@ def make_run_failure(
         DEFAULT_DATASET_NAME,
         DEFAULT_SPLIT_MODE,
         fold_index,
-        randomization=randomization,
+        randomization=None if randomization is None else make_randomization(*randomization),
         robustness_repeat=robustness_repeat,
     )
     return RunFailure(identity, error_type, message)
@@ -126,9 +143,7 @@ def make_model_result(
 ) -> ModelResult:
     """Build one model's ``n_folds`` runs."""
     return ModelResult(
-        model_name=model_name,
-        dataset_name=dataset_name,
-        runs=[
+        [
             make_run_result(
                 model_name=model_name,
                 dataset_name=dataset_name,
@@ -137,7 +152,7 @@ def make_model_result(
                 n_pairs=n_pairs,
             )
             for fold_index in range(n_folds)
-        ],
+        ]
     )
 
 
@@ -167,8 +182,8 @@ def make_experiment_result(
             split_mode=split_mode,
             n_pairs=n_pairs,
             seed=model_index * 100 + fold_index,
-            fold_metadata=({"fold_index": fold_index, "robustness_repeat": fold_index} if with_robustness else None),
-            randomization=("gene_expression", "permutation") if with_randomization else None,
+            robustness_repeat=fold_index if with_robustness else None,
+            randomization=("SVRC", "gene_expression") if with_randomization else None,
         )
         for model_index, name in enumerate(names)
         for fold_index in range(n_folds)

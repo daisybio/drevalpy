@@ -1,144 +1,78 @@
-"""Single model + single fold execution unit.
+"""Train one model on one fold: ``drevalpy.run`` and the ``drevalpy run`` command.
 
-:func:`_fit_fold` is the one path from a model, a dataset and a fold to a ``RunResult``:
-``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy run`` all go through it. It fits and
-predicts, and trains the normalization reference ``NaiveMeanEffectsPredictor``
-without the response transformation, so a fold and the same settings give the same ``RunResult``
-whichever entry point ran them.
+:func:`run` resolves its inputs and calls :func:`~drevalpy.execution._fit.fit`, the fit every entry point shares, so a
+fold and the same settings give the same ``RunResult`` from ``run`` as from ``drevalpy.experiment``, which calls
+:func:`run` for each of its runs.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
-from drevalpy.log import get_logger
-from drevalpy.models.spec import ModelSpec
+from drevalpy.execution._stress import stress_spec
+from drevalpy.models.spec import ModelSpec, resolve_model
+from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold
-from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
 
-logger = get_logger(__name__)
-
 
 def run(
-    model_spec: ModelSpec,
-    dataset: Dataset,
+    model: ModelSpec | str,
+    dataset: DatasetLike,
     fold: Fold,
     *,
-    hyperparameter_tuning: bool = True,
+    tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
-    hpo_metric: str = "RMSE",
-    hpo_num_trials: int = 16,
-    hpo_random_state: int | None = None,
     seed: int = 42,
-    measure: str | None = None,
     wandb_project: str | None = None,
     n_jobs: int = 1,
+    original: RunResult | None = None,
 ) -> RunResult:
     """Train a single model on a single fold and predict on the test set.
 
-    :param model_spec: Named, unfitted model recipe.
-    :param dataset: Full dataset with all features.
+    :param model: Model recipe, or the zoo name or recipe string of one.
+    :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
+        response measure trains and scores on that measure, whichever the dataset is set to.
     :param fold: The fold to train, tune and test on.
-    :param hyperparameter_tuning: Whether to run HPO.
+    :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation prototype (any sklearn-compatible
         transformer); a clone is fitted per scope and the caller's instance is left untouched. The normalization
-        reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response, as in
-        :func:`drevalpy.experiment`.
-    :param hpo_metric: Metric to optimize during HPO.
-    :param hpo_num_trials: Number of HPO trials.
-    :param hpo_random_state: Random seed for the HPO sampler; defaults to ``seed``.
+        reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param seed: Root seed; every HPO run and final fit is seeded from it and the execution identity.
-    :param measure: Response measure to train and score on, as for :func:`drevalpy.experiment`. ``None`` takes the
-        measure the fold was split on (its ``measure`` metadata), else the dataset's. A fold split on another
-        measure is rejected.
     :param wandb_project: Weights & Biases project to log the trials and the final fit to; ``None`` disables
         tracking.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
         final fit; ``-1`` uses all CPUs. The result does not depend on it, and other models ignore it.
+    :param original: The original run of *model* on the original fold, which makes this a stress-test run: *dataset* is
+        a randomized copy and *fold* may be a robustness copy. The run is fitted with the best hyperparameters of
+        *original* and not tuned, as :func:`drevalpy.experiment` does it. Pass ``tuning=None`` with it.
     :returns: RunResult with predictions, ground truth, and metrics.
+    :raises InvalidInputError: If *original* comes with a *tuning*, or is not the original run of *model* on *fold*.
     """
     check_n_jobs(n_jobs)
-    measure = measure or fold.metadata.get("measure")
-    return _fit_fold(
-        model_spec,
-        dataset if measure is None else dataset.with_measure(measure),
-        fold,
-        hyperparameter_tuning=hyperparameter_tuning,
-        response_transformation=response_transformation,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
-        seed=seed,
-        wandb_project=wandb_project,
-        n_jobs=n_jobs,
-    )
-
-
-def _fit_fold(
-    model_spec: ModelSpec,
-    dataset: Dataset,
-    fold: Fold,
-    *,
-    hyperparameter_tuning: bool,
-    response_transformation: ResponseTransformer | None,
-    hpo_metric: str,
-    hpo_num_trials: int,
-    hpo_random_state: int | None,
-    seed: int,
-    wandb_project: str | None,
-    n_jobs: int,
-    hyperparameters: Mapping[str, Any] | None = None,
-) -> RunResult:
-    """Fit and predict one fold; the callers have already checked *n_jobs*.
-
-    :param model_spec: Named, unfitted model recipe.
-    :param dataset: Dataset on the measure to train and score on.
-    :param fold: The fold to train, tune and test on.
-    :param hyperparameter_tuning: Whether to run HPO; ignored when *hyperparameters* is given.
-    :param response_transformation: Optional unfitted response transformation prototype; the normalization
-        reference trains without it.
-    :param hpo_metric: Metric to optimize during HPO.
-    :param hpo_num_trials: Number of HPO trials.
-    :param hpo_random_state: Random seed for the HPO sampler; defaults to ``seed``.
-    :param seed: Root seed of the HPO runs and the final fit.
-    :param wandb_project: Weights & Biases project; ``None`` disables tracking.
-    :param n_jobs: Worker processes a single-drug model fits its per-drug models in.
-    :param hyperparameters: Values to fit with instead of tuning, such as the ``best_hyperparameters`` of an
-        earlier run on the same fold; they are not checked against the search space.
-    :returns: RunResult with predictions, ground truth, and metrics.
-    """
-    if hyperparameters is not None:
-        model_spec = model_spec.with_hyperparameters(hyperparameters, check_values=False)
-        hyperparameter_tuning = False
+    if original is not None and tuning is not None:
+        raise InvalidInputError(
+            "A stress-test run reuses the hyperparameters of its original run and is not tuned: "
+            "pass tuning=None together with original"
+        )
+    model_spec = resolve_model(model)
+    if original is not None:
+        model_spec = stress_spec(model_spec, original, fold)
     _, result = fit(
         model_spec,
-        dataset,
+        resolve_dataset(dataset),
         fold,
-        hyperparameter_tuning=hyperparameter_tuning,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+        tuning=tuning,
         seed=seed,
-        response_transformation=_transformation_for(model_spec, response_transformation),
+        response_transformation=response_transformation,
         wandb_project=wandb_project,
         n_jobs=n_jobs,
     )
     return result
-
-
-def _transformation_for(
-    model: ModelSpec, response_transformation: ResponseTransformer | None
-) -> ResponseTransformer | None:
-    """Return the transformation *model* trains with: none for the normalization reference."""
-    if response_transformation is not None and isinstance(model, ModelSpec) and model.name == NORMALIZATION_REFERENCE:
-        logger.info("%s trains on the untransformed response: it is the normalization reference", model.name)
-        return None
-    return response_transformation

@@ -43,7 +43,7 @@ because it uses the synthetic dataset instead of ``GDSC1``:
        drevalpy.ModelSpec.from_name(name)
        for name in ["NaiveTissueMeanPredictor", "NaiveMeanEffectsPredictor"]
    ]
-   result = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False)
+   result = drevalpy.experiment(models, dataset, "LSO", tuning=None)
    print(result.model_names)
 
 With real data, replace the first line after the import with
@@ -72,7 +72,7 @@ Map imports and objects
        ``CTRPv1``, ``CTRPv2``, ``GDSC1``, ``GDSC2``, ``PDX_Bruna`` and
        ``TOYv1``; ``CCLE``, ``TOYv2`` and the ``CTRPv2_clean*`` datasets are gone.
        The ``measure`` of ``load_dataset`` is the ``measure`` of ``drevalpy.experiment``,
-       ``drevalpy.split`` and ``drevalpy.train``; the default ``LN_IC50`` is the
+       ``drevalpy.split`` and ``drevalpy.final_model``; the default ``LN_IC50`` is the
        curve refit 1.x called ``LN_IC50_curvecurator``.
    * - ``DrugResponseDataset`` (``response``, ``cell_line_ids``, ``drug_ids``:
        one row per pair)
@@ -90,10 +90,10 @@ Map imports and objects
    * - ``dataset.split_dataset(split_method=..., n_cv_splits=...)`` and
        ``dataset.cv_splits``
      - ``drevalpy.split(dataset, mode, n_splits=5, validation_ratio=0.1,
-       random_state=42)``. It returns a list of ``Fold``, each with the
+       seed=42)``, with the options as keywords. It returns a list of ``Fold``, each with the
        boolean masks ``train``, ``val`` and ``test`` over the response matrix.
    * - ``dataset.save_splits(path)``, ``dataset.load_splits(path)``
-     - ``drevalpy data split`` writes ``fold_N.npz`` files (:doc:`cli`).
+     - ``drevalpy split`` writes ``fold_N.npz`` files (:doc:`cli`).
        Old split files do not load.
    * - ``drevalpy.utils.get_response_transformation``
      - ``drevalpy.models.get_response_transformation``. It accepts ``"None"``,
@@ -116,7 +116,7 @@ Map imports and objects
      - ``evaluate(dataset.predictions, dataset.response, metric)`` takes the two arrays.
    * - ``drevalpy.visualization.*`` classes such as ``Violin`` and
        ``Heatmap``, and ``drevalpy.pipeline_function``
-     - ``drevalpy.visualization.create_report(result, output_dir)``, or the
+     - ``drevalpy.report(experiment).save(output_dir)``, or the
        ``drevalpy report`` command. Plots are visualization components; see
        :doc:`/how-to/make_report`.
    * - ``--version`` on the command line
@@ -142,17 +142,17 @@ Map the ``drug_response_experiment`` parameters
    * - ``response_data``
      - ``dataset``
    * - ``test_mode``
-     - ``split_mode``, one mode per call. ``"LCO"`` is accepted as an alias of
-       ``"LSO"``. The default ``"LPO"`` is gone: the Python function requires
+     - ``split_mode``, one mode per call. ``"LCO"`` was renamed ``"LSO"``. The default ``"LPO"`` is gone: the Python function requires
        ``split_mode``.
    * - ``response_transformation``
      - ``response_transformation``. An unfitted sklearn transformer, or
        ``None``, as before.
    * - ``hpam_optimization_metric``
-     - ``hpo_metric``
+     - ``tuning=Tuning(metric=...)``. Pass a ``Tuning`` value with the metric, number of
+       trials and optional seed, or ``tuning=None`` to turn tuning off.
    * - ``hyperparameter_tuning``
-     - ``hyperparameter_tuning``. Unchanged name. Tuning is an Optuna search of
-       ``hpo_num_trials`` trials (16 by default), not a grid.
+     - ``tuning``. Pass a ``Tuning`` value or ``None``. Tuning is an Optuna search of
+       ``n_trials`` trials (16 by default), not a grid.
    * - ``randomization_mode``
      - ``randomization_modes``
    * - ``randomization_type``
@@ -175,13 +175,13 @@ Map the ``drug_response_experiment`` parameters
      - Pass a list of datasets to ``dataset`` and use the split mode ``"LStO"``, or build the
        dataset with ``drevalpy.data.concat``. See :doc:`/how-to/run_cross_study`.
    * - ``n_jobs``
-     - ``n_jobs`` of ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.train``. It fits
+     - ``n_jobs`` of ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.final_model``. It fits
        the per-drug models of single-drug models in parallel and does not change the
        results. See :doc:`/how-to/run_experiment`.
    * - ``model_checkpoint_dir``
      - Removed from ``experiment``. Save a model with ``DRPModel.save``.
    * - ``final_model_on_full_data``
-     - ``drevalpy.train(model, dataset)`` trains on all pairs and returns the fitted
+     - ``drevalpy.final_model(model, dataset)`` trains on all pairs and returns the fitted
        ``DRPModel``. See :doc:`/how-to/train_save_load`.
    * - ``wandb_project``
      - ``wandb_project`` of ``drevalpy.experiment`` and ``drevalpy.run``. See
@@ -191,14 +191,14 @@ Map the ``drug_response_experiment`` parameters
        (:doc:`/how-to/extend/write_splitter`).
 
 New parameters that 1.x did not have: ``seed`` (default ``42``),
-``hpo_num_trials``, ``hpo_random_state``, ``randomization_random_state`` and
+``tuning`` (a ``Tuning`` value or ``None``) and
 ``validation_ratio`` (default ``0.1``, the share 1.x held out for validation).
 
 Save and read the results
 -------------------------
 
 1.x wrote a tree of CSV files under ``path_out/run_id``. In v2 the object that
-``experiment`` returns is the result, and ``run(..., output_dir=...)`` saves it as it goes. Save it to a
+``experiment`` returns is the result, and ``experiment(..., output_dir=...)`` saves it as it goes. Save it to a
 directory yourself and load it later with ``ExperimentResult.load``:
 
 .. code-block:: python
@@ -250,9 +250,9 @@ The report that 1.x wrote as ``index.html`` is built from the saved result:
 
 .. code-block:: python
 
-   from drevalpy.visualization import create_report
+   import drevalpy
 
-   create_report(reloaded, "report", reference_model="NaiveMeanEffectsPredictor")
+   drevalpy.report(reloaded, reference_model="NaiveMeanEffectsPredictor").save("report")
 
 Run one model on one fold
 -------------------------
@@ -264,7 +264,7 @@ returns a ``RunResult``:
 .. code-block:: python
 
    folds = drevalpy.split(dataset, "LSO", n_splits=3)
-   run = drevalpy.run(models[0], dataset, folds[0], hyperparameter_tuning=False)
+   run = drevalpy.run(models[0], dataset, folds[0], tuning=None)
    run.save("fold_0.npz")
    print(run.metrics["RMSE"])
 

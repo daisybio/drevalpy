@@ -12,7 +12,8 @@ kernelspec:
 # How a run becomes results: from a fold to the report
 
 Once a model is ready to train on a fold (see {doc}`data_flow` and {doc}`training_lifecycle`), a lot
-still happens before numbers appear in a report. This page follows that second half of an
+still happens before numbers appear in a report. {doc}`experiment_pipeline` explains how
+`drevalpy.experiment` lays out its runs; this page follows one run through the second half of an
 experiment: preparing the fold, running tuning and final training through one shared function,
 saving each run safely to disk, aggregating scores, normalizing against a naive baseline, and
 selecting plots for the MultiQC report.
@@ -23,17 +24,17 @@ derived, see {doc}`reproducibility`.
 ## The trajectory at a glance
 
 ```text
-drevalpy.experiment / drevalpy.run / drevalpy.train
+drevalpy.experiment / drevalpy.run / drevalpy.final_model
   │  RunStore.open writes <out>/metadata.json (experiment)
   │  split → robustness() / randomization() variants (experiment)
   ▼
-Per model, fold, and dataset variant (_run._fit_fold)
+Per model, fold, and dataset variant (experiment calls drevalpy.run for each)
   │  original Fold: train, val, test
   ▼
-execution._fit.fit  ← shared by every entry point
+drevalpy.run → execution._fit.fit  ← shared by every entry point
   │  prepare Fold: train (A), optional stopping (E), val (V), test
   │    train_val (A ∪ V) is derived from train and val
-  │  capture run provenance and derive RunIdentity
+  │  capture the execution record and derive RunIdentity from the dataset and fold
   │  seed_everything(fit_seed(...))
   │  hpam_tune → best hyperparameters + TrialResult list
   │  DRPModel.train(dataset, fold.train_val, early_stopping_scope=fold.stopping)
@@ -50,7 +51,7 @@ ExperimentResult (runs, failures)
   └── normalize(reference) → residuals, raw_metrics, reference_runs
        │
        ▼
-visualization.report.create_report
+drevalpy.report (visualization/report.py)
   │  registry.visualization.applicable(experiment) → PlotRequirement → MultiQC
 ```
 
@@ -58,7 +59,8 @@ visualization.report.create_report
 
 Before tuning starts, `fit` validates the original split and prepares the fold for the model.
 It resolves the sampler seed and records the tuning settings, mask checksums, and pair-order
-seeds as run provenance. Tuning and final training then use the same prepared fold.
+seeds in the run's `execution` record. A fold split on a response measure makes the run train and
+score on that measure. Tuning and final training then use the same prepared fold.
 
 Each scope in the {py:class}`~drevalpy.types.data.fold.Fold` uses a
 {py:class}`~drevalpy.types.data.selection_mask.SelectionMask`, a boolean mask of shape
@@ -101,14 +103,14 @@ print(f"  test:      {len(fold.test)} pairs")
 
 # A model that supports early stopping gets a stopping holdout cut from val.
 early_stopping_model = ModelSpec.from_name("SimpleNeuralNetwork")
-prepared_with_stopping = prepare_fold(early_stopping_model, dataset, fold, fold.metadata["split_mode"])
+prepared_with_stopping = prepare_fold(early_stopping_model, dataset, fold)
 print(f"Early-stopping holdout: {len(prepared_with_stopping.stopping)} pairs")
 print(f"Remaining validation:  {len(prepared_with_stopping.val)} pairs")
 ```
 
 ## Step 2: One shared training path (`fit`)
 
-Every entry point that trains a model — `drevalpy.experiment`, `drevalpy.run`, `drevalpy.train`, and
+Every entry point that trains a model — `drevalpy.experiment`, `drevalpy.run`, `drevalpy.final_model`, and
 even the golden-test recorder — funnels through {func}`~drevalpy.execution._fit.fit`. Keeping one
 shared path guarantees that a run produces the exact same `RunResult` no matter which command
 launched it.
@@ -134,11 +136,8 @@ result = run(
     model_spec,
     dataset,
     fold,
-    hyperparameter_tuning=False,
+    tuning=None,
     response_transformation=None,
-    hpo_metric="RMSE",
-    hpo_num_trials=0,
-    hpo_random_state=None,
     seed=42,
     wandb_project=None,
     n_jobs=1,
@@ -148,20 +147,20 @@ print(f"Run predictions: {len(result.predictions)} pairs")
 print(f"Metrics: {', '.join(f'{k}={v:.3f}' for k, v in list(result.metrics.items())[:3])}")
 ```
 
-## Step 3: Identifying runs with three keys
+## Step 3: Identifying runs with two keys
 
-Every run carries a {py:class}`~drevalpy.types.results._identity.RunIdentity` recording the model
-name, dataset name, split mode, fold index or fold ID, and any stress-test settings (randomization
-or robustness repeat). From those fields, it derives three keys, each serving a different job:
+Every run carries a {py:class}`~drevalpy.types.results._identity.RunIdentity`, stored once in the run
+file, recording the model name, dataset name, split mode, fold index or fold ID, the response measure
+and any stress-test settings (randomization or robustness repeat).
+`RunIdentity.from_fold` builds it from the dataset and the fold. From those fields, it derives two keys,
+each serving a different job:
 
 - **`fold_key`**: identifies one fold across ordinary and stress-test runs
   (`(dataset_name, measure, split_mode, "id" or "index", fold_id or fold_index)`). Used to group
   runs that belong to the same fold.
-- **`checkpoint_key`**: adds the model name, randomization, and robustness repeat to `fold_key`.
-  Because every field is known _before_ training starts, `RunStore` can check whether a run is
-  already saved on disk.
-- **`run_key`**: adds execution provenance (a JSON digest of settings including seeds) to
-  `checkpoint_key`, so two runs with different seeds or settings never collide in reports.
+- **`checkpoint_key`**: adds the model name, the `(mode, view)` of the randomization, and the
+  robustness repeat to `fold_key`. Because every field is known _before_ training starts, `RunStore`
+  can check whether a run is already saved on disk.
 
 When a run is saved, `run_filename` combines a human-readable prefix with a 16-character SHA-256
 digest of `checkpoint_key` — for example `fold-0_SVRC_gene_expression_repeat-1_<digest>.npz`.
@@ -173,8 +172,6 @@ print(f"model_name:     {result.identity.model_name}")
 print(f"fold_index:     {result.identity.fold_index}")
 print(f"fold_id:        {result.identity.fold_id!r}")
 print(f"checkpoint_key: {result.identity.checkpoint_key}")
-print(f"run_key length: {len(result.identity.run_key)} items")
-print(f"run_id (JSON):  {result.run_id[:60]}...")
 ```
 
 ## Step 4: Atomic saves and resuming interrupted experiments
@@ -186,12 +183,9 @@ leaves a corrupt run file behind. Inside the `.npz` are the prediction and groun
 `sample_ids`, `drug_ids`, optional `trial_<i>_predictions`, and a JSON `_metadata` payload.
 
 Saving one file per run is what makes resuming work: if you re-run `drevalpy.experiment` with the same
-settings and output directory, any run already on disk is loaded instead of refitted.
-
-Stress-test runs (randomization and robustness repeats) skip hyperparameter tuning altogether.
-Because ordinary folds run first, each stress-test run simply reuses the best hyperparameters found
-by the ordinary run on the same fold. If the ordinary run failed, its stress-test runs are recorded
-as failures as well.
+settings and output directory, any run already on disk is loaded instead of refitted. Which settings
+count, and how stress-test runs take the hyperparameters of their original run, is explained in
+{doc}`experiment_pipeline`.
 
 ```{code-cell} ipython3
 import tempfile
@@ -272,7 +266,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
         split_mode="LSO",
         n_splits=2,
         validation_ratio=0.3,
-        hyperparameter_tuning=False,
+        tuning=None,
         output_dir=str(out_dir),
         seed=42,
     )
@@ -300,8 +294,8 @@ with tempfile.TemporaryDirectory() as tmpdir:
 
 ## Step 7: How the report picks its plots
 
-Finally, {func}`~drevalpy.visualization.report.create_report` turns an `ExperimentResult` into a
-MultiQC HTML report. Rather than hard-coding a fixed list of plots, it asks
+Finally, {func}`drevalpy.report` turns an `ExperimentResult` into a
+{class}`~drevalpy.visualization.report.Report`, which `save` writes as a MultiQC HTML report. Rather than hard-coding a fixed list of plots, it asks
 {func}`~drevalpy.registry.visualization.applicable` which registered plot classes match the
 experiment.
 

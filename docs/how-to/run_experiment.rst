@@ -13,12 +13,13 @@ The examples use the simulated dataset and naive baselines, so they run offline 
 Run models on a dataset
 -----------------------
 
-Give ``experiment`` the models, a dataset and a split mode. The models are zoo names or recipes (see
+Give ``experiment`` the models, a dataset and a split mode. On the command line the models come first,
+then the dataset and the split mode: ``drevalpy experiment MODEL... DATASET SPLIT_MODE``. The models are zoo names or recipes (see
 :doc:`/how-to/choose_models`), or a grid of components (see
 :doc:`/how-to/evaluate_component_grids`). The dataset is a registered name or the path to an
-``.h5mu`` file (see :doc:`/how-to/load_and_split`); several datasets are combined for a
+``.h5mu`` file (see :doc:`/how-to/load_and_split`); the datasets of several studies are combined for a
 cross-study evaluation (see :doc:`/how-to/run_cross_study`). The split mode is ``LPO``, ``LSO``,
-``LDO``, ``LTO`` or ``LStO``; the default on the command line is ``LPO``. ``experiment`` splits into 5
+``LDO``, ``LTO`` or ``LStO``. ``experiment`` splits into 5
 folds by default, except ``LStO`` which makes one fold per study, and trains every model on every
 fold. ``--n-splits`` (``-n``, ``n_splits=`` in Python) sets the number of folds, and
 ``--validation-ratio`` (``validation_ratio=``, 0.1 by default) the share of each fold's training
@@ -33,9 +34,9 @@ that stops early needs at least two validation groups, so raise it when a small 
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --output-dir results_lpo
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
+             --output results_lpo --no-tuning
 
       The command writes the results to ``results_lpo`` and ends with the summary of the
       experiment:
@@ -61,7 +62,7 @@ that stops early needs at least two validation groups, so raise it when a small 
 
          dataset = drevalpy.synthetic()
          models = [ModelSpec.from_name(name) for name in ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor"]]
-         results = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
          print(results)
 
       ``experiment`` returns an ``ExperimentResult``, and writes nothing to disk unless you pass
@@ -80,9 +81,9 @@ that stops early needs at least two validation groups, so raise it when a small 
 Each metric in the summary is computed once per fold on the pooled test pairs and averaged over
 the folds. Read it together with the within-drug scores; see :doc:`/explanation/metrics`.
 
-``--no-hpo`` and ``hyperparameter_tuning=False`` switch tuning off, which suits the naive
-baselines because they have no hyperparameters. Leave tuning on for models that have
-them, and see :doc:`/how-to/tune_hyperparameters`.
+``--no-tuning`` and ``tuning=None`` switch tuning off, which suits the naive baselines because
+they have no hyperparameters. Leave tuning on for models that have them, and see
+:doc:`/how-to/tune_hyperparameters`.
 
 Use a built-in dataset
 ----------------------
@@ -100,8 +101,8 @@ directory.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset TOYv1 --split-mode LPO --no-hpo --output-dir results_toyv1
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor TOYv1 LPO \
+             --output results_toyv1 --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -110,7 +111,7 @@ directory.
 
       .. code-block:: python
 
-         results_toyv1 = drevalpy.experiment(models, "TOYv1", "LPO", hyperparameter_tuning=False)
+         results_toyv1 = drevalpy.experiment(models, "TOYv1", "LPO", tuning=None)
 
 ``experiment`` also accepts a path string in place of a name or a ``Dataset``.
 
@@ -129,8 +130,8 @@ mode, so run the experiment once per mode and keep the results apart.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_lso
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+             --output results_lso --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -138,7 +139,7 @@ mode, so run the experiment once per mode and keep the results apart.
       .. code-block:: python
 
          by_mode = {
-             mode: drevalpy.experiment(models, dataset, mode, hyperparameter_tuning=False)
+             mode: drevalpy.experiment(models, dataset, mode, tuning=None)
              for mode in ["LPO", "LSO"]
          }
          print({mode: result.split_mode for mode, result in by_mode.items()})
@@ -152,7 +153,7 @@ Control the randomness
 
 ``--seed`` (default 42) is the root seed of the splits, the tuning and every model fit. Runs with
 the same seed, data and models use the same folds. Use a different seed to see how much the
-scores depend on the particular folds. ``--hpo-random-state`` overrides the seed of the tuning
+scores depend on the particular folds. ``--tuning-seed`` overrides the seed of the tuning
 sampler alone.
 
 .. tab-set::
@@ -163,15 +164,15 @@ sampler alone.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --seed 7 --output-dir results_seed7
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
+             --output results_seed7 --no-tuning --seed 7
 
    .. tab-item:: Python
       :sync: python
 
       .. code-block:: python
 
-         reseeded = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, seed=7)
+         reseeded = drevalpy.experiment(models, dataset, "LPO", tuning=None, seed=7)
 
 Choose the response measure
 ---------------------------
@@ -179,7 +180,7 @@ Choose the response measure
 The models train on one response measure and are scored on it. The default is ``LN_IC50``, as
 in 1.x; a dataset without an ``LN_IC50`` layer trains on the pEC50 it holds in ``X``. Any other
 measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a layer of your own dataset. ``--measure`` on the command line and
-``measure=`` in Python choose it.
+``dataset.with_measure(...)`` in Python choose it.
 
 .. tab-set::
    :sync-group: interface
@@ -187,25 +188,27 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment``, ``drevalpy train``, ``drevalpy run`` and ``drevalpy data split`` take
-      ``--measure``.
+      ``drevalpy experiment``, ``drevalpy final-model`` and ``drevalpy split`` take
+      ``--measure``; ``drevalpy run`` uses the measure of its fold.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --measure LN_IC50 --output-dir results_ln_ic50
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LPO \
+             --output results_ln_ic50 --no-tuning --measure LN_IC50
 
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.experiment``, ``drevalpy.train``, ``drevalpy.run`` and ``drevalpy.split`` take
-      ``measure``. ``dataset.measures()`` lists the names a dataset accepts: the measure in ``X``
-      first, then every response layer.
+      ``dataset.measures()`` lists the names a dataset accepts: the measure in ``X``
+      first, then every response layer. Call ``dataset.with_measure("LN_IC50")`` to get the same
+      data with that measure as its ``response_matrix``, then pass it to ``drevalpy.experiment``,
+      ``drevalpy.final_model`` or ``drevalpy.run``. An unknown name raises ``UnknownNameError``, which
+      lists the available ones. Split on a measure with ``drevalpy.split(dataset.with_measure(...), mode)``.
 
       .. code-block:: python
 
          print(dataset.measures()[:2])
-         ln_ic50 = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, measure="LN_IC50")
+         ln_ic50 = drevalpy.experiment(models, dataset.with_measure("LN_IC50"), "LPO", tuning=None)
          print(ln_ic50.measure)
 
       .. code-block:: text
@@ -213,17 +216,14 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
          ['pEC50', 'LN_IC50']
          LN_IC50
 
-      ``dataset.with_measure("LN_IC50")`` returns the same data with that measure as its
-      ``response_matrix``. An unknown name raises ``UnknownNameError``, which lists the available
-      ones.
-
 The measure changes the target, not the pairs the quality rule keeps. The curve-quality rule
 still reads its own layers, and its pEC50 thresholds read the pEC50 in ``X``; see
 :doc:`/reference/datasets`. Pairs without a value of the measure are left out.
 
 The folds depend on the measure, because only the pairs that have it are split. A fold records
-its measure in ``fold.metadata["measure"]``. Split with the same measure you train on:
-``drevalpy run`` takes the measure from the fold and rejects a different one. The results
+its measure in ``fold.measure``. Split with the measure you want to train on:
+``drevalpy run`` and ``drevalpy.run`` train and score on the measure of the fold, whichever measure the
+dataset is set to, so ``drevalpy run`` has no ``--measure`` option. The results
 record the measure too, and runs of different measures cannot be combined into one experiment. A
 fitted model remembers its measure: ``drevalpy predict`` compares the predictions with it, and
 a dataset set to another measure is an error.
@@ -261,9 +261,8 @@ different transformations stay on the same normalization scale.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --response-transformation standard \
-             --output-dir results_scaled
+         drevalpy experiment NaiveMeanEffectsPredictor toy.h5mu LPO --output results_scaled \
+             --no-tuning --response-transformation standard
 
    .. tab-item:: Python
       :sync: python
@@ -273,7 +272,7 @@ different transformations stay on the same normalization scale.
          from sklearn.preprocessing import StandardScaler
 
          scaled = drevalpy.experiment(
-             models[1:], dataset, "LPO", hyperparameter_tuning=False, response_transformation=StandardScaler()
+             models[1:], dataset, "LPO", tuning=None, response_transformation=StandardScaler()
          )
 
 Train single-drug models in parallel
@@ -299,25 +298,24 @@ tests because they need a dataset with several drugs and omics data.
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment``, ``drevalpy run`` and ``drevalpy train`` take ``--n-jobs``.
+      ``drevalpy experiment``, ``drevalpy run`` and ``drevalpy final-model`` take ``--n-jobs``.
 
       .. snippet: skip
 
       .. code-block:: bash
 
-         drevalpy experiment SingleDrugElasticNet \
-             --dataset gdsc.h5mu --split-mode LPO --no-hpo --n-jobs 4
+         drevalpy experiment SingleDrugElasticNet gdsc.h5mu LPO --no-tuning --n-jobs 4
 
    .. tab-item:: Python
       :sync: python
 
-      ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.train`` take ``n_jobs``.
+      ``drevalpy.experiment``, ``drevalpy.run`` and ``drevalpy.final_model`` take ``n_jobs``.
 
       .. snippet: skip
 
       .. code-block:: python
 
-         drevalpy.experiment(["SingleDrugElasticNet"], dataset, "LPO", hyperparameter_tuning=False, n_jobs=4)
+         drevalpy.experiment(["SingleDrugElasticNet"], dataset, "LPO", tuning=None, n_jobs=4)
 
 Log to Weights & Biases
 -----------------------
@@ -343,8 +341,7 @@ an account.
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor \
-             --dataset toy.h5mu --split-mode LPO --no-hpo --wandb-project drevalpy-demo
+         drevalpy experiment NaiveDrugMeanPredictor toy.h5mu LPO --no-tuning --wandb-project drevalpy-demo
 
    .. tab-item:: Python
       :sync: python
@@ -355,7 +352,7 @@ an account.
 
       .. code-block:: python
 
-         drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False, wandb_project="drevalpy-demo")
+         drevalpy.experiment(models, dataset, "LPO", tuning=None, wandb_project="drevalpy-demo")
 
 See progress and warnings
 -------------------------
@@ -416,12 +413,12 @@ run finished holds no runs, so the next run starts it again with its own setting
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_resumed
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_resumed
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --seed 7 --output-dir results_resumed --overwrite
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+             --output results_resumed --no-tuning
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+             --output results_resumed --no-tuning
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO \
+             --output results_resumed --no-tuning --seed 7 --overwrite
 
       The second command loads all ten runs and fits nothing. The third has another seed, so it
       needs ``--overwrite``.
@@ -431,11 +428,11 @@ run finished holds no runs, so the next run starts it again with its own setting
 
       .. code-block:: python
 
-         resumed = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, output_dir="results_resumed_py")
-         again = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, output_dir="results_resumed_py")
+         resumed = drevalpy.experiment(models, dataset, "LSO", tuning=None, output_dir="results_resumed_py")
+         again = drevalpy.experiment(models, dataset, "LSO", tuning=None, output_dir="results_resumed_py")
          print(again.summary_table().equals(resumed.summary_table()))
          reseeded = drevalpy.experiment(
-             models, dataset, "LSO", hyperparameter_tuning=False, seed=7, output_dir="results_resumed_py", overwrite=True
+             models, dataset, "LSO", tuning=None, seed=7, output_dir="results_resumed_py", overwrite=True
          )
 
       .. code-block:: text

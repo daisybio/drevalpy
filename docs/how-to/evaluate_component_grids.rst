@@ -31,8 +31,8 @@ and runs the rest. A featurizer that needs a view takes it in brackets, as in
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_grid \
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment toy.h5mu LSO --output results_grid --no-tuning \
              -S "view[gene_expression]" -S tissue -D fingerprints -P ridge -P naiveTissueMean
 
       The command names each skipped combination and the reason, then runs the others and prints
@@ -81,7 +81,7 @@ and runs the rest. A featurizer that needs a view takes it in brackets, as in
       .. code-block:: python
 
          dataset = drevalpy.synthetic()
-         results = drevalpy.experiment(grid.specs, dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(grid.specs, dataset, "LSO", tuning=None)
          print(results)
 
       .. code-block:: text
@@ -128,8 +128,8 @@ for several; both can be mixed on one command line, and a model that appears twi
 
       .. code-block:: bash
 
-         drevalpy experiment "view[gene_expression]:fingerprints:ridge" NaiveDrugMeanPredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_recipe
+         drevalpy experiment "view[gene_expression]:fingerprints:ridge" NaiveDrugMeanPredictor toy.h5mu LSO \
+             --output results_recipe --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -171,8 +171,8 @@ The model below asks for a methylation view that the simulated dataset does not 
 
       .. code-block:: bash
 
-         drevalpy experiment "view[methylation]:fingerprints:ridge" NaivePredictor \
-             --dataset toy.h5mu --split-mode LSO --no-hpo --output-dir results_failed
+         drevalpy experiment "view[methylation]:fingerprints:ridge" NaivePredictor toy.h5mu LSO \
+             --output results_failed --no-tuning
 
       ``NaivePredictor`` is scored and saved. The failures are listed on standard error after the
       summary:
@@ -188,7 +188,7 @@ The model below asks for a methylation view that the simulated dataset does not 
 
       The output directory also holds ``failures.json``; see `The failures file`_. If every run
       fails, nothing is saved but the failures are printed and the exit code is 1. There is no
-      command-line switch for ``on_error="raise"``.
+      command-line switch for ``on_error=OnError.RAISE``.
 
    .. tab-item:: Python
       :sync: python
@@ -199,7 +199,7 @@ The model below asks for a methylation view that the simulated dataset does not 
       .. code-block:: python
 
          models = [ModelSpec.from_name(name) for name in ["view[methylation]:fingerprints:ridge", "NaivePredictor"]]
-         results = drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LSO", tuning=None)
          print(results.model_names)
          print(len(results.failures))
          print(results.failures[0])
@@ -215,13 +215,15 @@ The model below asks for a methylation view that the simulated dataset does not 
       the exception type and its message. If every run fails there is no result to return, and ``experiment`` raises
       ``ExperimentFailedError``, which carries the same records in its ``failures``.
 
-      Pass ``on_error="raise"`` to stop at the first error and see the traceback, which is
+      Pass ``on_error=OnError.RAISE`` to stop at the first error and see the traceback, which is
       useful while debugging a new model:
 
       .. code-block:: python
 
+         from drevalpy.types.enums import OnError
+
          try:
-             drevalpy.experiment(models, dataset, "LSO", hyperparameter_tuning=False, on_error="raise")
+             drevalpy.experiment(models, dataset, "LSO", tuning=None, on_error=OnError.RAISE)
          except KeyError as error:
              print("raised:", error)
 
@@ -254,7 +256,8 @@ read it without DrEvalPy:
          "fold_id": "3f9a1c5e7b20",
          "randomization": null,
          "robustness_repeat": null,
-         "provenance": "{}"
+         "measure": "LN_IC50",
+         "test_study": null
        },
        "error_type": "KeyError",
        "message": "\"Modality 'methylation' not found. Available: ['gene_expression', 'response']\""

@@ -1,42 +1,51 @@
-"""Top-level pipeline orchestrating models x folds x randomization.
+"""Top-level pipeline: :func:`experiment` runs, in one process, the steps a pipeline runs as separate jobs.
 
-Stress tests do not tune: every randomized dataset and every robustness fold is fitted with the
-best hyperparameters of the original dataset on the original fold of the same index, so a stress
-run differs from its original run only in the data. A robustness fold follows its original fold
-in the fold list, and the original dataset comes first among the datasets, so that run has always
-finished before its variants start; when it failed, the variants are recorded as failures.
+Its body is those steps in order, each the public function of the same name as a ``drevalpy`` command: ``split``,
+``robustness``, per model ``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test
+and ``aggregate``. ``describe`` is no step of an experiment, because a pipeline uses it only to route its jobs to CPU
+or GPU nodes.
 
-With an ``output_dir``, every run is saved through a :class:`~drevalpy.types.results._store.RunStore` as soon as
-it finishes, and a run that is already saved is loaded instead of fitted, so a killed run resumes where it
-stopped. A loaded original run hands its best hyperparameters to its variants as a fitted one does. The store
-compares the :func:`_settings` of the run with those the directory was started with; the dataset is identified
-by its name and measure only, not by its content.
+What a workflow manager does for separate jobs, ``experiment`` does itself, each in one place:
+
+- **Resume** (Nextflow's ``-resume``): each run is ``store.load(identity) or store.save(run(...))``. With an
+  ``output_dir``, the :class:`~drevalpy.types.results._store.RunStore` saves every run as soon as it finishes and
+  loads a saved run instead of fitting it, so a killed experiment resumes where it stopped. A loaded original run
+  hands its best hyperparameters to its stress tests as a fitted one does. The store compares the :func:`_settings`
+  of the experiment with those the directory was started with; the dataset is identified by its name and measure
+  only, not by its content.
+- **Error strategy** (``errorStrategy``): :func:`_recorded` logs a failure under ``OnError.RECORD``, records it as a
+  :class:`~drevalpy.types.results.failure.RunFailure` and goes on; under ``OnError.RAISE`` the first error is
+  re-raised. Failures are saved only at the end, so a resumed experiment retries them. When ``randomization`` fails,
+  one failure is recorded for each fold of the model and the original dataset still runs.
+- **Dataflow** (a job starts once its inputs exist): the original run of a fold is made before its stress tests, and
+  when it failed, :func:`_succeeded` fails each of them with ``OriginalRunFailedError`` instead of fitting it.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
-from functools import partial
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+import logging
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from itertools import islice, product
+from typing import TYPE_CHECKING, Any
 
 from rich.markup import escape
 
-from drevalpy._run import _fit_fold
+from drevalpy._aggregate import aggregate
+from drevalpy._run import run
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality, split
-from drevalpy.data._resolve import resolve_dataset
+from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
-from drevalpy.log import get_logger
 from drevalpy.models.config.immutable import thaw_value
-from drevalpy.models.spec import ModelSpec
-from drevalpy.registry.splitter import canonical
+from drevalpy.models.spec import ModelSpec, resolve_model
+from drevalpy.models.tuning import Tuning
 from drevalpy.types import Dataset, Fold
-from drevalpy.types.enums import RandomizationType
+from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 from drevalpy.types.results import ExperimentResult, RunResult
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results._store import RunStore
@@ -45,137 +54,58 @@ from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
 
-logger = get_logger(__name__)
-
-_T = TypeVar("_T")
+logger = logging.getLogger(__name__)
 
 
-def _validate_models(models: list[ModelSpec]) -> None:
-    if any(not isinstance(model, ModelSpec) for model in models):
-        raise TypeError("experiment() expects ModelSpec values")
+@contextmanager
+def _recorded(on_error: OnError, failures: list[RunFailure], identities: Sequence[RunIdentity]) -> Iterator[None]:
+    """If the block raises, record the error as a failure of *identities* and carry on.
+
+    :param on_error: ``RECORD`` records and carries on; ``RAISE`` re-raises.
+    :param failures: List the failures are added to.
+    :param identities: The runs that fail with the error.
+    :yields: Once.
+    :raises Exception: The error, under ``RAISE``.
+    """
+    try:
+        yield
+    except Exception as error:
+        if on_error is OnError.RAISE:
+            raise
+        for identity in identities:
+            failure = RunFailure.from_exception(error, identity)
+            logger.warning("Run failed, continuing: %s", escape(str(failure)))
+            failures.append(failure)
+
+
+def _succeeded(original: RunResult | None, fold: Fold) -> RunResult:
+    """Return the original run a stress test takes its hyperparameters from.
+
+    :param original: The original run, or ``None`` if it failed.
+    :param fold: The stress test's fold, named in the error.
+    :returns: *original*.
+    :raises OriginalRunFailedError: If the original run failed.
+    """
+    if original is None:
+        raise OriginalRunFailedError(
+            f"the original run of fold {fold.fold_index} failed, so this stress-test run was skipped"
+        )
+    return original
+
+
+def _check_arguments(models: list[ModelSpec], split_mode: str, n_jobs: int) -> None:
+    """Reject arguments ``experiment`` cannot run with, before any data is loaded.
+
+    :param models: The models; ``ModelSpec`` values with unique names that *split_mode* can score.
+    :param split_mode: The split mode.
+    :param n_jobs: Checked by ``check_n_jobs``.
+    :raises InvalidInputError: If two models share a name.
+    """
+    check_n_jobs(n_jobs)
     if len({model.name for model in models}) != len(models):
         raise InvalidInputError("Model names must be unique within an experiment")
-
-
-@dataclass
-class _Outcomes:
-    """The runs that finished and the failures that were recorded, under one error policy.
-
-    With a *store*, every run is looked up in it before it is fitted and saved to it when it finishes.
-    """
-
-    on_error: str
-    dataset_name: str
-    store: RunStore | None = None
-    runs: list[RunResult] = field(default_factory=list)
-    failures: list[RunFailure] = field(default_factory=list)
-    #: Best hyperparameters of each original run, by model name and fold index, for its stress-test runs.
-    best_hyperparameters: dict[tuple[str, int], Mapping[str, Any]] = field(default_factory=dict)
-
-    def attempt(
-        self,
-        call: Callable[[], _T],
-        *,
-        model_name: str,
-        folds: Sequence[Fold],
-        randomized: tuple[str, str] | None = None,
-    ) -> _T | None:
-        """Return the result of *call*; on failure record one failure per fold unless ``on_error`` is ``"raise"``."""
-        try:
-            return call()
-        except Exception as error:
-            if self.on_error == "raise":
-                raise
-            for fold in folds:
-                self.record(error, model_name=model_name, fold=fold, randomized=randomized)
-            return None
-
-    def fit_folds(
-        self, fit: Callable[..., RunResult], model_name: str, datasets: Sequence[Dataset], folds: Sequence[Fold]
-    ) -> None:
-        """Fit *model_name* on every fold of every dataset (original first, then its randomizations).
-
-        :param fit: The fit of the model.
-        :param model_name: Name of the model, for the failure records.
-        :param datasets: The original dataset, then its randomized copies.
-        :param folds: Original folds, each followed by its robustness copies.
-        """
-        for fold in folds:
-            for run_ds in datasets:
-                self.fit_run(fit, model_name, run_ds, fold)
-
-    def fit_run(self, fit: Callable[..., RunResult], model_name: str, run_ds: Dataset, fold: Fold) -> None:
-        """Load or fit one run: tune an original run and keep its values, or reuse them for a stress-test run.
-
-        The original dataset on an original fold is tuned; every other run (a randomized dataset, or a robustness
-        copy of a fold) reuses the best hyperparameters of the original run of its fold.
-        """
-        identity = self.identity(model_name, fold, run_ds.randomization)
-        original = run_ds.randomization is None and "robustness_repeat" not in fold.metadata
-        key = (model_name, identity.fold_index)
-        result = self.store.load(identity) if self.store is not None else None
-        if result is None and not original and key not in self.best_hyperparameters:
-            error = OriginalRunFailedError(
-                f"the original run of fold {identity.fold_index} failed, so this stress-test run was skipped"
-            )
-            self.record(error, model_name=model_name, fold=fold, randomized=run_ds.randomization)
-        elif result is None:
-            hyperparameters = None if original else self.best_hyperparameters[key]
-            result = self._fit_new(fit, model_name, run_ds, fold, hyperparameters)
-        if result is not None:
-            self.runs.append(result)
-            if original:
-                self.best_hyperparameters[key] = result.best_hyperparameters
-
-    def _fit_new(
-        self,
-        fit: Callable[..., RunResult],
-        model_name: str,
-        run_ds: Dataset,
-        fold: Fold,
-        hyperparameters: Mapping[str, Any] | None,
-    ) -> RunResult | None:
-        """Fit a run that is not saved yet, and save it when it finishes."""
-        result = self.attempt(
-            partial(fit, run_ds, fold, hyperparameters=hyperparameters),
-            model_name=model_name,
-            folds=[fold],
-            randomized=run_ds.randomization,
-        )
-        if result is not None and self.store is not None:
-            self.store.save(result)
-        return result
-
-    def result(self) -> ExperimentResult:
-        """Return the experiment of the finished runs, after recording the failures in the store.
-
-        :returns: The runs and failures as one experiment.
-        :raises ExperimentFailedError: If there are failures and no run finished.
-        """
-        if self.store is not None:
-            self.store.finish(self.failures)
-        if self.failures and not self.runs:
-            raise ExperimentFailedError(self.failures)
-        return ExperimentResult(self.runs, self.failures)
-
-    def identity(self, model_name: str, fold: Fold, randomized: tuple[str, str] | None) -> RunIdentity:
-        """Return the identity of *model_name*'s run on *fold*, before it is fitted (so without provenance)."""
-        return RunIdentity.from_fold(
-            model_name, self.dataset_name, canonical(fold.metadata.get("split_mode", "")), fold.metadata, randomized
-        )
-
-    def record(
-        self,
-        error: Exception,
-        *,
-        model_name: str,
-        fold: Fold,
-        randomized: tuple[str, str] | None = None,
-    ) -> None:
-        """Store and log a failure of the run on *fold*."""
-        failure = RunFailure.from_exception(error, self.identity(model_name, fold, randomized))
-        logger.warning("Run failed, continuing: %s", escape(str(failure)))
-        self.failures.append(failure)
+    for model in models:
+        check_mode_supported(model, split_mode)
 
 
 def _settings(
@@ -183,15 +113,17 @@ def _settings(
     dataset: Dataset,
     response_transformation: ResponseTransformer | None,
     quality: CurveQuality,
+    tuning: Tuning | None,
     **arguments: Any,
 ) -> dict[str, Any]:
-    r"""Return the arguments of ``run`` that decide its results, as the JSON that ``metadata.json`` records.
+    r"""Return the arguments of ``experiment`` that decide its results, as the JSON that ``metadata.json`` records.
 
     :param models: The models, recorded by name, configuration and hyperparameters.
     :param dataset: The dataset, recorded by its name and measure only.
     :param response_transformation: Recorded by its class name and ``get_params``.
     :param quality: Recorded by ``to_metadata``.
-    :param \**arguments: The other result-deciding arguments of ``run``, with their defaults resolved.
+    :param tuning: Recorded by ``to_metadata`` with the root seed ``arguments["seed"]``, or as ``None``.
+    :param \**arguments: The other result-deciding arguments of ``experiment``, with their defaults resolved.
     :returns: Plain JSON values; a value without a JSON form is recorded as its ``str``.
     """
     transformation = None
@@ -212,29 +144,27 @@ def _settings(
         "dataset": {"name": dataset.name, "measure": dataset.measure},
         "response_transformation": transformation,
         "quality": quality.to_metadata(),
+        "tuning": None if tuning is None else tuning.to_metadata(arguments["seed"]),
         **arguments,
     }
     return json.loads(json.dumps(settings, default=str))
 
 
-def experiment(
-    models: list[ModelSpec],
-    dataset: Dataset | str | Sequence[Dataset | str],
+# Exempt from the complexity check, so the steps stay readable in one place.
+def experiment(  # complexipy: ignore
+    models: Sequence[ModelSpec | str],
+    dataset: DatasetLike,
     split_mode: str,
-    randomization_modes: list[str] | None = None,
+    *,
+    randomization_modes: Sequence[RandomizationMode | str] = (),
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-    hyperparameter_tuning: bool = True,
-    hpo_metric: str = "RMSE",
-    hpo_num_trials: int = 16,
-    hpo_random_state: int | None = None,
+    tuning: Tuning | None = Tuning(),
     robustness_repeats: int = 0,
-    randomization_random_state: int | None = None,
     seed: int = 42,
     response_transformation: ResponseTransformer | None = None,
-    quality: CurveQuality | None = None,
-    measure: str | None = None,
+    quality: CurveQuality = CurveQuality(),
     wandb_project: str | None = None,
-    on_error: Literal["record", "raise"] = "record",
+    on_error: OnError | str = OnError.RECORD,
     n_jobs: int = 1,
     n_splits: int = 5,
     validation_ratio: float = 0.1,
@@ -243,30 +173,29 @@ def experiment(
 ) -> ExperimentResult:
     """Run the full experiment pipeline.
 
-    :param models: Named model specifications to evaluate.
+    Raises ``InvalidInputError`` before the dataset is loaded if ``n_jobs`` is neither positive nor ``-1``, two models
+    share a name, or *split_mode* cannot score a model (such as a single-drug model under LDO). An unknown *on_error*
+    or *randomization_modes* value raises ``ValueError`` before the dataset is loaded.
+
+    :param models: The models to evaluate: model recipes, or zoo names or recipe strings of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
-    :param randomization_modes: Optional randomization modes (SVRC, SVCC, SVRD, SVCD).
+    :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
+        ``RandomizationMode``.
     :param randomization_type: How to replace the view.
-    :param hyperparameter_tuning: Whether to run HPO. Only the original dataset on each original fold is tuned; its
-        randomized datasets and robustness folds reuse the best hyperparameters found there.
-    :param hpo_metric: Metric to optimize during HPO.
-    :param hpo_num_trials: Number of HPO trials.
-    :param hpo_random_state: Random seed for the HPO sampler; defaults to ``seed``.
+    :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
+        dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
+        hyperparameters found there.
     :param robustness_repeats: Robustness repeats per fold (0 = none).
-    :param randomization_random_state: Root seed for reproducible feature randomization; defaults to ``seed``.
-    :param seed: Root seed driving the splits, the HPO and randomization defaults, and every model fit.
+    :param seed: Root seed driving the splits, the HPO, feature randomization, and every model fit.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
-    :param quality: Curve-quality rule passed to the splitter; ``None`` means ``CurveQuality.default()``.
-    :param measure: Response measure to train and score on: ``pEC50`` or any response layer of the dataset, such
-        as ``AUC`` (see :meth:`~drevalpy.types.data.dataset.Dataset.with_measure`). ``None``
-        keeps the dataset's measure, which is ``LN_IC50`` unless it was set (``pEC50`` for a dataset without an
-        ``LN_IC50`` layer).
+    :param quality: Curve-quality rule passed to the splitter; the default is ``CurveQuality()``.
     :param wandb_project: Weights & Biases project to log to; ``None`` disables tracking.
-    :param on_error: ``"record"`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
-        the result; ``"raise"`` re-raises the first error. ``KeyboardInterrupt`` always propagates.
+    :param on_error: ``OnError.RECORD`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
+        the result; ``OnError.RAISE`` re-raises the first error. A string is looked up as an ``OnError``.
+        ``KeyboardInterrupt`` always propagates.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in
         every final fit; ``-1`` uses all CPUs. Results are identical for every value, and other models ignore it.
     :param n_splits: Number of CV folds the splitter makes; the k-fold splitters reject fewer than 2. LStO
@@ -274,85 +203,77 @@ def experiment(
     :param validation_ratio: Fraction of each fold's training groups the splitter holds out for validation, which
         tuning scores on and models that stop early watch; such a model needs at least two validation groups.
     :param output_dir: Directory to save the results in, laid out as :doc:`/reference/results` describes. Each run
-        is saved as soon as it finishes, and a run that is already saved there by a run with the same settings (every
-        argument that can change a result; the dataset by its name and measure) is loaded instead of fitted, so a
-        killed run resumes. Failures are saved only at the end, and a resumed run retries them. ``None`` saves
-        nothing. A directory that holds files but no drevalpy experiment raises ``OutputDirectoryConflictError``.
+        is saved as soon as it finishes, and a run that an experiment with the same settings (every argument that can
+        change a result; the dataset by its name and measure) already saved there is loaded instead of fitted, so a
+        killed experiment resumes. Failures are saved only at the end, and a resumed experiment retries them. ``None``
+        saves nothing. A directory that holds files but no drevalpy experiment raises ``OutputDirectoryConflictError``.
     :param overwrite: Delete the experiment in *output_dir* first (its ``metadata.json``, ``failures.json`` and model
         directories; other files stay) and start again. Without it, an *output_dir* that holds runs made with other
         settings raises ``OutputDirectoryConflictError``.
-    :returns: ExperimentResult grouping all model results, with the recorded failures. If ``on_error="record"``
-        and no run produced a result, ``ExperimentFailedError`` is raised instead.
-    :raises InvalidInputError: If ``on_error`` is neither ``"record"`` nor ``"raise"``, or ``n_jobs`` is neither
-        positive nor ``-1``. A model that *split_mode* cannot score, such as a single-drug model under LDO, raises
-        ``InvalidInputError`` from ``check_mode_supported`` before the dataset is loaded.
+    :returns: ExperimentResult grouping all model results, with the recorded failures.
+    :raises ExperimentFailedError: If ``on_error=OnError.RECORD`` and no run produced a result.
     """
-    check_n_jobs(n_jobs)
-    if on_error not in ("record", "raise"):
-        raise InvalidInputError(f"on_error must be 'record' or 'raise', got {on_error!r}")
-    _validate_models(models)
-    for model in models:
-        check_mode_supported(model, split_mode)
+    on_error = OnError(on_error)
+    randomization_modes = [RandomizationMode(mode) for mode in randomization_modes]
+    model_specs = [resolve_model(model) for model in models]
+    _check_arguments(model_specs, split_mode, n_jobs)
     ds = resolve_dataset(dataset)
-    if measure is not None:
-        ds = ds.with_measure(measure)
-    split_mode = canonical(split_mode)
-    quality = quality or CurveQuality.default()
-    randomization_modes = randomization_modes or []
-    hpo_random_state = seed if hpo_random_state is None else hpo_random_state
-    randomization_random_state = seed if randomization_random_state is None else randomization_random_state
-    store = None
-    if output_dir is not None:
-        settings = _settings(
-            models,
-            ds,
-            response_transformation,
-            quality,
-            split_mode=split_mode,
-            n_splits=n_splits,
-            validation_ratio=validation_ratio,
-            randomization_modes=randomization_modes,
-            randomization_type=randomization_type,
-            randomization_random_state=randomization_random_state,
-            robustness_repeats=robustness_repeats,
-            hyperparameter_tuning=hyperparameter_tuning,
-            hpo_metric=hpo_metric,
-            hpo_num_trials=hpo_num_trials,
-            hpo_random_state=hpo_random_state,
-            seed=seed,
-        )
-        store = RunStore.open(output_dir, settings, overwrite=overwrite)
-    folds = split(
-        ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality
-    )
 
-    if robustness_repeats > 0:
-        folds = [s for fold in folds for s in [fold, *robustness(fold, robustness_repeats)]]
-
-    outcomes = _Outcomes(on_error, ds.name, store)
-
-    fit = partial(
-        _fit_fold,
-        hyperparameter_tuning=hyperparameter_tuning,
-        hpo_metric=hpo_metric,
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+    settings = _settings(
+        model_specs,
+        ds,
+        response_transformation,
+        quality,
+        tuning,
+        split_mode=split_mode,
+        n_splits=n_splits,
+        validation_ratio=validation_ratio,
+        randomization_modes=randomization_modes,
+        randomization_type=randomization_type,
+        robustness_repeats=robustness_repeats,
         seed=seed,
-        wandb_project=wandb_project,
-        n_jobs=n_jobs,
     )
+    # Saves each run; a rerun loads the saved ones.
+    store = RunStore.open(output_dir, settings, overwrite=overwrite)
+    shared = {
+        "seed": seed,
+        "response_transformation": response_transformation,
+        "wandb_project": wandb_project,
+        "n_jobs": n_jobs,
+    }
+    runs: list[RunResult] = []
+    failures: list[RunFailure] = []
 
-    for model in models:
-        build = partial(
-            randomization,
-            model,
-            ds,
-            randomization_modes,
-            randomization_type=randomization_type,
-            random_state=randomization_random_state,
-        )
-        randomized = outcomes.attempt(build, model_name=model.name, folds=folds) or []
-        fit_model = partial(fit, model, response_transformation=response_transformation)
-        outcomes.fit_folds(fit_model, model.name, [ds, *randomized], folds)
+    # 1. Split into folds (`drevalpy split`).
+    folds = split(ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, seed=seed, quality=quality)
+    # 2. Add reordered copies of each fold (`drevalpy robustness`).
+    groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
+    for model in model_specs:
+        # 3. Make datasets with randomized features (`drevalpy randomization`).
+        randomized: list[Dataset] = []
+        with _recorded(
+            on_error, failures, [RunIdentity.from_fold(model.name, ds, fold) for group in groups for fold in group]
+        ):
+            randomized = randomization(model, ds, randomization_modes, randomization_type=randomization_type, seed=seed)
+        for group in groups:
+            # 4. Original run: real data, tuned (`drevalpy run`).
+            original = None
+            identity = RunIdentity.from_fold(model.name, ds, group[0])
+            with _recorded(on_error, failures, [identity]):
+                original = store.load(identity) or store.save(run(model, ds, group[0], tuning=tuning, **shared))
+                runs.append(original)
+            # 5. Stress tests: the other fold/dataset pairs, untuned (`drevalpy run --original`).
+            for fold, variant in islice(product(group, [ds, *randomized]), 1, None):
+                identity = RunIdentity.from_fold(model.name, variant, fold)
+                with _recorded(on_error, failures, [identity]):
+                    original_run = _succeeded(original, fold)
+                    runs.append(
+                        store.load(identity)
+                        or store.save(run(model, variant, fold, tuning=None, original=original_run, **shared))
+                    )
 
-    return outcomes.result()
+    store.finish(failures)
+    if failures and not runs:
+        raise ExperimentFailedError(failures)
+    # 6. Collect the runs (`drevalpy aggregate`).
+    return aggregate(runs, failures=failures)

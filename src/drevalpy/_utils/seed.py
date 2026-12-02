@@ -30,7 +30,7 @@ def seed_everything(seed: int = 42) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def _digest32(parts: list) -> int:
+def digest32(parts: list) -> int:
     """Hash JSON-serialisable *parts* to a 32-bit unsigned integer, stable across processes and platforms.
 
     :param parts: Values that identify what is seeded.
@@ -43,14 +43,14 @@ def _digest32(parts: list) -> int:
 def fit_seed(root_seed: int, identity: RunIdentity) -> int:
     """Derive the stable RNG seed of one fit from a root seed and its run identity.
 
-    The identity's provenance blob is excluded, so the seed depends only on the
-    model, dataset, split, fold, randomization and robustness repeat.
+    The seed depends only on the model, dataset, split, fold, randomization test and robustness repeat. The seeds
+    of the randomization test are not part of it.
 
     :param root_seed: User-facing seed of the experiment.
     :param identity: Identity of the run about to be fitted.
     :returns: Deterministic 32-bit unsigned integer, usable with every RNG backend.
     """
-    return _digest32(
+    return digest32(
         [
             root_seed,
             identity.model_name,
@@ -58,7 +58,7 @@ def fit_seed(root_seed: int, identity: RunIdentity) -> int:
             identity.split_mode,
             identity.fold_index,
             identity.fold_id,
-            list(identity.randomization) if identity.randomization else None,
+            identity.randomization_key,
             identity.robustness_repeat,
         ]
     )
@@ -75,4 +75,4 @@ def drug_seed(root_seed: int, drug_id: str) -> int:
     :param drug_id: Identifier of the drug.
     :returns: Deterministic 32-bit unsigned integer, usable with every RNG backend.
     """
-    return _digest32([root_seed, drug_id])
+    return digest32([root_seed, drug_id])

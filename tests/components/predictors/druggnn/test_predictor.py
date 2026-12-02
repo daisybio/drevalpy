@@ -12,12 +12,13 @@ from torch.optim import Adam
 from torch.utils.data import DataLoader
 from torch_geometric.data import Data
 
-from drevalpy.cli.describe import describe_row
+from drevalpy import describe
 from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule, DrugGraphNet
 from drevalpy.components.predictors.druggnn.predictor import DrugGNNPredictor
 from drevalpy.models import ModelSpec
 from drevalpy.registry._component import predictor_component_metadata
 from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -74,8 +75,8 @@ def test_registry_name_contract_and_defaults() -> None:
 @pytest.mark.slow
 def test_registry_zoo_and_describe_cite_no_literature_reference() -> None:
     cls = get_predictor("drugGNN")
-    meta = predictor_component_metadata("predictor", "drugGNN", cls)
-    row = describe_row(ModelSpec.from_name("DrugGNN"))
+    meta = predictor_component_metadata(predictor_registry, "drugGNN")
+    row = describe([ModelSpec.from_name("DrugGNN")])[0]
 
     assert cls.reference is None
     assert "GCN baseline" in meta["description"]

@@ -19,6 +19,7 @@ from drevalpy.components.featurizers.drug.chemberta import ChemBertaFeaturizer, 
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturizer
 from drevalpy.components.featurizers.drug.view import ViewDrugFeaturizer
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.data import artifacts
 from drevalpy.registry.featurizer import featurizer_registry
 from drevalpy.types.data.feature_source import FeatureSource
@@ -33,7 +34,7 @@ _EMBEDDERS = [
 
 
 def _fit_transform(featurizer, source: FeatureSource, ids: np.ndarray):
-    return featurizer.fit(source, ids).transform(source, ids)
+    return featurizer.fit(source, FitEntities(ids)).transform(source, ids)
 
 
 @pytest.mark.parametrize(
@@ -72,7 +73,7 @@ def test_a_stored_view_is_read_and_named_after_the_featurizer(featurizer_cls, vi
 @pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
 def test_a_stored_view_is_read_in_fitted_column_order(featurizer_cls, view, block, names) -> None:
     ids = np.array(["d1"], dtype=str)
-    fitted = featurizer_cls().fit(DrugSource({view: {"d1": [0.1, 0.2]}}, names={view: names}), ids)
+    fitted = featurizer_cls().fit(DrugSource({view: {"d1": [0.1, 0.2]}}, names={view: names}), FitEntities(ids))
 
     reordered = DrugSource({view: {"d1": [0.2, 0.1]}}, names={view: names[::-1]})
 
@@ -146,7 +147,7 @@ def test_fingerprints_are_computed_from_the_smiles_in_one_rdkit_pass_per_fit_and
     monkeypatch.setattr(rdFingerprintGenerator, "GetMorganGenerator", counting_generator)
     ids = smiles_only.identifiers[:3]
 
-    featurizer = FingerprintsFeaturizer(n_bits=32, use_counts=True).fit(smiles_only, ids)
+    featurizer = FingerprintsFeaturizer(n_bits=32, use_counts=True).fit(smiles_only, FitEntities(ids))
     assert passes == []
     matrix = featurizer.transform(smiles_only, ids).matrix
 
@@ -167,7 +168,7 @@ def test_fingerprints_read_the_stored_view_without_rdkit(
 
 def test_fitted_fingerprints_pickle_and_transform_identically(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     ids = drug_ids
-    fitted = FingerprintsFeaturizer().fit(drug_source, ids)
+    fitted = FingerprintsFeaturizer().fit(drug_source, FitEntities(ids))
 
     restored = pickle.loads(pickle.dumps(fitted))  # noqa: S301 -- pickled on this line
 

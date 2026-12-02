@@ -17,13 +17,13 @@ random derives from it:
   so the same dataset, split mode and seed give the same folds.
 - Hyperparameter search. The sampler for the search (a tree-structured Parzen
   estimator) is seeded, and trials run one after another rather than in
-  parallel. Its seed, ``hpo_random_state``, defaults to the root seed.
-- Randomization tests. Their seed, ``randomization_random_state``, defaults to
-  the root seed too.
+  parallel. Its seed, ``tuning=Tuning(seed=...)`` (``--tuning-seed``), defaults to
+  the root seed.
+- Randomization tests. They are seeded from the root seed, the mode and the view.
 - The training of each model, as described next.
 
-You can set the three seeds separately, for example to keep the folds fixed while
-you vary the search, but a single value is enough for a repeatable experiment.
+You can set the seed of the search separately, to keep the folds fixed while you
+vary the search, but a single value is enough for a repeatable experiment.
 
 Every fit gets its own seed
 ---------------------------
@@ -60,8 +60,8 @@ Randomization tests record how the data were altered
 
 A randomization test scrambles an input view (see :doc:`evaluation_design`). Each
 combination of randomization mode and view gets its own effective seed, derived
-from the randomization seed. The record of what was done is stored in the
-fold's metadata, with the root seed, the effective seed, the type of scrambling and the views
+from the randomization seed. The record of what was done is the ``randomization`` of the randomized dataset
+and of every run on it, with the root seed, the effective seed, the type of scrambling and the views
 involved. If a randomization result looks surprising, you can tell exactly which
 scramble produced it.
 

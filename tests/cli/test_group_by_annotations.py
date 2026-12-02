@@ -132,9 +132,9 @@ class TestRun:
             [
                 "experiment",
                 "NaiveMeanEffectsPredictor",
-                "-d",
                 dataset_file,
-                "--no-hpo",
+                "LPO",
+                "--no-tuning",
                 "-o",
                 str(tmp_path / "results"),
                 "--group-by",
@@ -156,11 +156,11 @@ class TestRun:
         patch_worker(monkeypatch, "drevalpy._experiment", "experiment", worker)
         out = ["-o", str(tmp_path / "results")]
 
-        builtin = runner.invoke(app, ["experiment", "ElasticNet", "-d", dataset_file, *out, "--group-by", "drug"])
-        annotated = runner.invoke(app, ["experiment", "ElasticNet", "-d", dataset_file, *out, "--group-by", "tissue"])
+        builtin = runner.invoke(app, ["experiment", "ElasticNet", dataset_file, "LPO", *out, "--group-by", "drug"])
+        annotated = runner.invoke(app, ["experiment", "ElasticNet", dataset_file, "LPO", *out, "--group-by", "tissue"])
 
         assert builtin.exit_code == annotated.exit_code == 0, annotated.output
-        assert worker.calls[0][1]["dataset"] == [dataset_file]
+        assert worker.calls[0][1]["dataset"] == dataset_file
         assert isinstance(worker.calls[1][1]["dataset"], Dataset)
 
     def test_a_bad_annotation_fails_before_anything_runs(
@@ -171,7 +171,17 @@ class TestRun:
         patch_worker(monkeypatch, "drevalpy._experiment", "experiment", worker)
 
         result = runner.invoke(
-            app, ["experiment", "ElasticNet", "-d", dataset_file, "-o", str(tmp_path / "results"), "--group-by", "nope"]
+            app,
+            [
+                "experiment",
+                "ElasticNet",
+                dataset_file,
+                "LPO",
+                "-o",
+                str(tmp_path / "results"),
+                "--group-by",
+                "nope",
+            ],
         )
 
         assert result.exit_code == 2

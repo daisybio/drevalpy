@@ -7,14 +7,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from drevalpy.components.featurizers.featurizer import FitEntities
+from drevalpy.components.featurizers.sample._gene_expression_encoder import (
+    GeneExpressionEncoder,
+    encode_gene_expression,
+)
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
 from drevalpy.components.featurizers.sample.dipk_gene_expression import (
     DIPKGeneExpressionFeaturizer,
     dipk_preprocess,
-)
-from drevalpy.components.predictors.literature.dipk.gene_expression_encoder import (
-    GeneExpressionEncoder,
-    encode_gene_expression,
 )
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.feature_source import FeatureSource
@@ -22,7 +23,7 @@ from tests.components.featurizers.sample._helpers import pickled, use_gene_lists
 from tests.conftest import MockFeatureSource
 from tests.models.synthetic_fixtures import synthetic_model_dataset
 
-_ENCODER_MODULE = "drevalpy.components.predictors.literature.dipk.gene_expression_encoder"
+_ENCODER_MODULE = "drevalpy.components.featurizers.sample._gene_expression_encoder"
 _GENES = ["a", "b", "c", "d"]
 
 
@@ -53,7 +54,7 @@ def _zscore(matrix: np.ndarray) -> np.ndarray:
 
 
 def _fit(featurizer, source: MockFeatureSource, train=("cl0", "cl1"), es=("cl2",)):
-    return featurizer.fit(source, np.array(train), es_pair_ids=np.array(es))
+    return featurizer.fit(source, FitEntities(np.array(train), es_pairs=np.array(es)))
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ def recording_trainer(monkeypatch: pytest.MonkeyPatch) -> dict:
         seen["calls"] += 1
         return GeneExpressionEncoder(train.shape[1])
 
-    monkeypatch.setattr(f"{_ENCODER_MODULE}.train_gene_expession_autoencoder", _train)
+    monkeypatch.setattr(f"{_ENCODER_MODULE}.train_gene_expression_autoencoder", _train)
     return seen
 
 
@@ -122,9 +123,11 @@ def test_fits_on_unique_training_samples_and_forwards_the_settings(recording_tra
 
     make(epochs_autoencoder=7, lr_autoencoder=5e-3, patience_autoencoder=11, batch_size_autoencoder=2).fit(
         source,
-        np.array(["cl1", "cl0"]),
-        train_pair_ids=np.array(["cl1", "cl0", "cl1", "cl1", "cl0"]),
-        es_pair_ids=np.array(["cl3", "cl3", "cl2"]),
+        FitEntities(
+            np.array(["cl1", "cl0"]),
+            train_pairs=np.array(["cl1", "cl0", "cl1", "cl1", "cl0"]),
+            es_pairs=np.array(["cl3", "cl3", "cl2"]),
+        ),
     )
 
     seen = recording_trainer
@@ -161,7 +164,7 @@ def test_dipk_reads_the_expression_unit_from_a_real_dataset(recording_trainer) -
     ids = np.array(["cl1", "cl2"])
     source = FeatureSource(dataset, "sample")
 
-    DIPKGeneExpressionFeaturizer().fit(source, ids, es_pair_ids=ids)
+    DIPKGeneExpressionFeaturizer().fit(source, FitEntities(ids, es_pairs=ids))
 
     raw = source.view("gene_expression", ids)
     np.testing.assert_allclose(recording_trainer["train"], _zscore(np.log2(raw + 1)), rtol=1e-5)
@@ -225,11 +228,11 @@ def test_unfitted_transform_and_missing_holdout_raise(make) -> None:
     with pytest.raises(RuntimeError, match="must be fit before transform"):
         make().transform(_source(), np.array(["cl0"]))
     with pytest.raises(InvalidInputError, match="requires a usable early-stopping holdout"):
-        make().fit(_source(), np.array(["cl0"]))
+        make().fit(_source(), FitEntities(np.array(["cl0"])))
     with pytest.raises(InvalidInputError, match="requires a usable early-stopping holdout"):
-        make().fit(_source(), np.array(["cl0"]), es_pair_ids=np.array([], dtype=str))
+        make().fit(_source(), FitEntities(np.array(["cl0"]), es_pairs=np.array([], dtype=str)))
     with pytest.raises(InvalidInputError, match="requires a usable early-stopping holdout"):
-        make().fit(_source(), np.array([], dtype=str), es_pair_ids=np.array(["cl2"]))
+        make().fit(_source(), FitEntities(np.array([], dtype=str), es_pairs=np.array(["cl2"])))
 
 
 def test_ae_gene_list_selects_genes_in_list_order_and_raises_when_genes_are_missing(

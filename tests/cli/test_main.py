@@ -21,15 +21,20 @@ runner = make_runner()
 
 
 COMMANDS = (
-    "experiment",
-    "run",
+    "load",
+    "synthetic",
+    "concat",
     "describe",
-    "train",
-    "predict",
+    "split",
+    "robustness",
+    "randomization",
+    "run",
     "aggregate",
-    "curate",
     "report",
-    "data",
+    "experiment",
+    "final-model",
+    "predict",
+    "curation",
     "list",
 )
 
@@ -56,31 +61,59 @@ class TestHelp:
         assert result.exit_code == 0
         assert "Usage" in plain(result.output)
 
+    @pytest.mark.parametrize("command", [*COMMANDS, "curation plan", "list plugins"])
+    def test_help_renders_literals_instead_of_showing_rst_markup(self, command: str) -> None:
+        result = runner.invoke(app, [*command.split(), "-h"], env=HELP_ENV)
+
+        assert "``" not in plain(result.output)
+
+    def test_a_literal_in_the_help_is_shown_without_its_backticks(self) -> None:
+        printed = plain(runner.invoke(app, ["split", "-h"], env=HELP_ENV).output)
+
+        assert "fold_<i>.npz" in printed
+
     def test_unknown_command_is_a_usage_error(self) -> None:
         assert runner.invoke(app, ["not-a-command"], env=HELP_ENV).exit_code == 2
 
 
 MISSING_ARGUMENTS = [
-    ["train"],
-    ["train", "ElasticNet"],
-    ["train", "ElasticNet", "-d", "toy.h5mu"],
-    ["train", "ElasticNet", "-o", "model"],
+    ["final-model"],
+    ["final-model", "ElasticNet"],
+    ["final-model", "ElasticNet", "toy.h5mu"],
+    ["final-model", "ElasticNet", "-o", "model"],
     ["run"],
     ["run", "ElasticNet"],
     ["run", "ElasticNet", "ds.h5mu", "fold.npz"],
     ["predict"],
     ["predict", "model"],
-    ["predict", "model", "-d", "toy.h5mu"],
+    ["predict", "model", "toy.h5mu"],
     ["predict", "model", "-o", "out.npz"],
-    ["curate", "run"],
-    ["curate", "run", "in.csv"],
-    ["data", "load"],
-    ["data", "load", "TOYv1"],
-    ["data", "split"],
-    ["data", "split", "TOYv1"],
-    ["data", "randomization"],
-    ["data", "randomization", "ElasticNet"],
-    ["data", "randomization", "ElasticNet", "TOYv1"],
+    ["run", "ElasticNet", "ds.h5mu", "fold.npz", "--tuning"],
+    ["curation", "curate"],
+    ["curation", "curate", "in.csv"],
+    ["curation", "plan", "in.csv"],
+    ["curation", "fit-chunk", "chunk.parquet"],
+    ["curation", "collect", "plan", "fitted"],
+    ["load"],
+    ["load", "TOYv1"],
+    ["synthetic"],
+    ["concat", "-o", "out.h5mu"],
+    ["concat", "a.h5mu"],
+    ["split"],
+    ["split", "TOYv1"],
+    ["split", "TOYv1", "LPO"],
+    ["robustness"],
+    ["robustness", "fold.npz"],
+    ["robustness", "fold.npz", "2"],
+    ["randomization"],
+    ["randomization", "ElasticNet"],
+    ["randomization", "ElasticNet", "TOYv1"],
+    ["randomization", "ElasticNet", "TOYv1", "SVRC"],
+    ["experiment"],
+    ["experiment", "TOYv1"],
+    ["experiment", "TOYv1", "LPO"],
+    ["aggregate", "-o", "out"],
+    ["report"],
 ]
 
 
@@ -237,7 +270,7 @@ class TestErrorHandling:
         assert isinstance(result.exception, RuntimeError)
 
     def test_an_unknown_model_is_reported_by_the_real_app(self) -> None:
-        result = runner.invoke(app, ["experiment", "NoSuchModel", "-d", "x"], env=HELP_ENV)
+        result = runner.invoke(app, ["experiment", "NoSuchModel", "x", "LPO"], env=HELP_ENV)
 
         assert result.exit_code == 1
         assert plain(result.output).startswith("Error: 'NoSuchModel' is not a zoo name")

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+
 from upath import UPath as Path
 
 from drevalpy.data._paths import get_default_data_dir
 from drevalpy.data._transfer import cached_file_matches, download_file
 from drevalpy.errors import InputNotFoundError
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 GMT_FILENAME = "c2.cp.v6.1.symbols.gmt"
 GMT_URL = f"https://data.broadinstitute.org/gsea-msigdb/msigdb/release/6.1/{GMT_FILENAME}"

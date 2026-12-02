@@ -1,8 +1,8 @@
 """Training scaffolding shared by the literature predictors that run their own torch code.
 
 * :func:`run_epoch` runs one training or evaluation epoch over a loader;
-* :func:`train_with_early_stopping` is the checkpointed early-stopping loop around two epoch
-  functions: track the best validation loss, write the best weights to a freshly randomised
+* :func:`train_with_early_stopping` is the checkpointed early-stopping loop around a training and a
+  validation :class:`Epoch`: track the best validation loss, write the best weights to a freshly randomised
   checkpoint file, stop after *patience* epochs without improvement, then reload the best weights;
 * :class:`DevicePicklingMixin` selects the predictor's torch device and keeps it out of the pickle
   (see :func:`drevalpy._utils.accelerator.select_device`).
@@ -39,6 +39,15 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class Epoch:
+    """What one epoch loops over: a loader and the loss of one of its batches."""
+
+    loader: Iterable[Any]
+    #: Computes the loss tensor of one batch, moving the batch to the device itself.
+    batch_loss: Callable[[Any], torch.Tensor]
+
+
+@dataclass(frozen=True)
 class EarlyStoppingRun:
     """How long to train, how long to wait, and where the best weights go."""
 
@@ -53,16 +62,18 @@ class EarlyStoppingRun:
 def train_with_early_stopping(
     model: Any,
     run: EarlyStoppingRun,
-    train_epoch: Callable[[], float],
-    val_epoch: Callable[[], float],
+    train: Epoch,
+    validation: Epoch,
+    optimizer: Optimizer,
     device: torch.device,
 ) -> None:
-    """Run *train_epoch*/*val_epoch* until patience runs out, then reload the best weights.
+    """Train on *train* and score on *validation* each epoch until patience runs out, then reload the best weights.
 
     :param model: Torch module being trained; its ``state_dict`` is checkpointed.
     :param run: Epoch budget, patience, checkpoint location and logging.
-    :param train_epoch: Runs one training epoch and returns its mean loss.
-    :param val_epoch: Runs one validation epoch and returns its mean loss.
+    :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
+    :param validation: Loader and batch loss of a validation epoch.
+    :param optimizer: Optimizer of *model*.
     :param device: Device the reloaded weights are mapped onto.
     """
     checkpoint_path = _prepare_checkpoint_path(run)
@@ -71,9 +82,9 @@ def train_with_early_stopping(
 
     _log(run, f"Training {run.model_name} model")
     for epoch in range(run.epochs):
-        train_loss = train_epoch()
+        train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
         _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Training Loss: {train_loss:.4f}")
-        val_loss = val_epoch()
+        val_loss = run_epoch(model, validation.loader, validation.batch_loss, None)
         _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Validation Loss: {val_loss:.4f}")
         log_metrics({"epoch": epoch + 1, "train_loss": train_loss, "val_loss": val_loss})
 

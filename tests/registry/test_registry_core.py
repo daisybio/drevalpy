@@ -83,16 +83,14 @@ def test_restore_all_undoes_registrations_in_every_registry() -> None:
 def test_builtin_featurizers_report_their_side_and_default_blocks() -> None:
     for side, registry in featurizer_registries.items():
         for name, cls in registry.items():
-            meta = featurizer_component_metadata("featurizer", name, cls)
+            meta = featurizer_component_metadata(registry, name)
             assert meta["side"] == cls.side == side, name
             if not requires_explicit_view(cls):
                 assert all(isinstance(block.format, FeatureFormat) for block in cls.output_blocks({})), name
 
 
 def test_bpe_pharmaformer_has_literature_reference() -> None:
-    meta = featurizer_component_metadata(
-        "featurizer", "bpePharmaformer", featurizer_registries["drug"].get("bpePharmaformer")
-    )
+    meta = featurizer_component_metadata(featurizer_registries["drug"], "bpePharmaformer")
 
     assert meta["repo_url"] == "https://github.com/zhouyuru1205/PharmaFormer"
     assert meta["citation_doi"] == "10.1038/s41698-025-01082-6"

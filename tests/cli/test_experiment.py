@@ -10,10 +10,12 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
+from drevalpy import Tuning
 from drevalpy.cli.main import app
-from drevalpy.data import CurveQuality
+from drevalpy.data import CurveQuality, synthetic
 from drevalpy.errors import InvalidInputError
 from drevalpy.models import Combinations, SkippedCombination
+from drevalpy.types.enums import OnError, RandomizationType
 from drevalpy.types.results.failure import ExperimentFailedError, RunFailure
 from tests.cli._helpers import HELP_ENV, Recorder, make_runner, patch_worker, plain
 from tests.synthetic import make_run_failure
@@ -48,9 +50,10 @@ def worker(monkeypatch: pytest.MonkeyPatch, constructed: list[str]) -> Recorder:
     return recorder
 
 
-def _invoke(tmp_path: UPath, *extra: str) -> Any:
+def _invoke(tmp_path: UPath, *extra: str, split_mode: str = "LPO") -> Any:
     return runner.invoke(
-        app, ["experiment", "ElasticNet", "--dataset", "TOYv1", "--output-dir", str(tmp_path / "results"), *extra]
+        app,
+        ["experiment", "ElasticNet", "TOYv1", split_mode, "--output", str(tmp_path / "results"), *extra],
     )
 
 
@@ -60,61 +63,62 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Recorder,
 
     assert result.exit_code == 0, result.output
     assert [spec.name for spec in worker.kwargs["models"]] == ["ElasticNet"]
-    assert {key: value for key, value in worker.kwargs.items() if key != "models"} == {
-        "dataset": ["TOYv1"],
+    forwarded = {key: value for key, value in worker.kwargs.items() if key != "models"}
+    assert forwarded.pop("tuning") == Tuning()
+    assert forwarded == {
+        "dataset": "TOYv1",
         "split_mode": "LPO",
         "n_splits": 5,
         "validation_ratio": 0.1,
-        "hyperparameter_tuning": True,
-        "hpo_metric": "RMSE",
-        "hpo_num_trials": 16,
-        "hpo_random_state": None,
-        "randomization_modes": None,
-        "randomization_type": "permutation",
-        "randomization_random_state": None,
+        "randomization_modes": (),
+        "randomization_type": RandomizationType.PERMUTATION,
         "robustness_repeats": 0,
         "seed": 42,
         "n_jobs": 1,
         "response_transformation": None,
-        "quality": CurveQuality.default(),
-        "measure": None,
+        "quality": CurveQuality(),
         "wandb_project": None,
+        "on_error": OnError.RECORD,
         "output_dir": output_dir,
         "overwrite": False,
     }
 
 
+def test_the_split_mode_is_a_positional_argument(worker: Recorder, tmp_path: UPath) -> None:
+    _invoke(tmp_path, split_mode="LSO")
+
+    assert worker.kwargs["split_mode"] == "LSO"
+
+
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        pytest.param(["--no-hpo"], {"hyperparameter_tuning": False}, id="no-hpo"),
-        pytest.param(["-s", "LSO"], {"split_mode": "LSO"}, id="split-mode"),
+        pytest.param(["--no-tuning"], {"tuning": None}, id="no-tuning"),
         pytest.param(["--n-splits", "2"], {"n_splits": 2}, id="n-splits"),
         pytest.param(["-n", "3"], {"n_splits": 3}, id="short-n-splits"),
         pytest.param(["--validation-ratio", "0.25"], {"validation_ratio": 0.25}, id="validation-ratio"),
         pytest.param(
-            ["--randomization-mode", "SVRC", "--randomization-mode", "svcd"],
+            ["--randomization-modes", "SVRC", "--randomization-modes", "svcd"],
             {"randomization_modes": ["SVRC", "SVCD"]},
             id="repeated-randomization-modes",
         ),
         pytest.param(["--randomization-type", "invariant"], {"randomization_type": "invariant"}, id="rand-type"),
-        pytest.param(["--randomization-random-state", "17"], {"randomization_random_state": 17}, id="rand-state"),
         pytest.param(
-            ["--hpo-metric", "Pearson", "--hpo-trials", "3", "--hpo-random-state", "7"],
-            {"hpo_metric": "Pearson", "hpo_num_trials": 3, "hpo_random_state": 7},
-            id="hpo",
+            ["--tuning-metric", "Pearson", "--tuning-trials", "3", "--tuning-seed", "7"],
+            {"tuning": Tuning(metric="Pearson", n_trials=3, seed=7)},
+            id="tuning",
         ),
         pytest.param(["--n-jobs", "3"], {"n_jobs": 3}, id="n-jobs"),
         pytest.param(["--robustness-repeats", "4"], {"robustness_repeats": 4}, id="robustness"),
         pytest.param(
             ["--seed", "5"],
-            {"seed": 5, "hpo_random_state": None, "randomization_random_state": None},
+            {"seed": 5},
             id="seed",
         ),
         pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),
         pytest.param(["--no-quality-filter"], {"quality": CurveQuality.off()}, id="no-quality-filter"),
-        pytest.param(["--measure", "LN_IC50"], {"measure": "LN_IC50"}, id="measure"),
         pytest.param(["--overwrite"], {"overwrite": True}, id="overwrite"),
+        pytest.param(["--on-error", "raise"], {"on_error": OnError.RAISE}, id="on-error"),
     ],
 )
 def test_option_forwarding(worker: Recorder, tmp_path: UPath, args: list[str], expected: dict[str, Any]) -> None:
@@ -123,13 +127,27 @@ def test_option_forwarding(worker: Recorder, tmp_path: UPath, args: list[str], e
     assert {key: worker.kwargs[key] for key in expected} == expected
 
 
+def test_the_measure_option_sets_the_measure_of_the_dataset(
+    worker: Recorder, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("drevalpy.data._resolve.load", lambda name: synthetic())
+
+    _invoke(tmp_path, "--measure", "pEC50")
+
+    assert worker.kwargs["dataset"].measure == "pEC50"
+
+
 @pytest.mark.parametrize(
     "args",
     [
-        pytest.param(["--randomization-mode", "SVXX"], id="unknown-randomization-mode"),
+        pytest.param(["--randomization-modes", "SVXX"], id="unknown-randomization-mode"),
+        pytest.param(["--randomization-mode", "SVRC"], id="renamed-randomization-modes"),
+        pytest.param(["--no-hpo"], id="renamed-tuning-flag"),
+        pytest.param(["--hpo-trials", "3"], id="renamed-tuning-option"),
+        pytest.param(["--output-dir", "x"], id="renamed-output"),
         pytest.param(["-r", "SVRC"], id="removed-short-randomization-flag"),
         pytest.param(["--precomputed-only"], id="removed-precompute-flag"),
-        pytest.param(["--hpo-trials", "many"], id="non-integer-trials"),
+        pytest.param(["--tuning-trials", "many"], id="non-integer-trials"),
         pytest.param(["--response-transformation", "logarithmic"], id="unknown-transformation"),
         pytest.param(["--no-quality-filter", "--min-abs-fold-change", "0.7"], id="threshold-without-filter"),
     ],
@@ -141,29 +159,15 @@ def test_bad_options_are_usage_errors_and_nothing_runs(worker: Recorder, tmp_pat
     assert worker.call_count == 0
 
 
-def test_models_are_variadic_and_the_dataset_is_required(worker: Recorder, tmp_path: UPath, constructed) -> None:
-    runner.invoke(
-        app,
-        [
-            "experiment",
-            "ElasticNet",
-            "RandomForest",
-            "-d",
-            "GDSC2",
-            "-d",
-            "CTRPv2",
-            "-s",
-            "LStO",
-            "-o",
-            str(tmp_path / "r"),
-        ],
-    )
+def test_models_come_first_and_at_least_one_is_required(worker: Recorder, tmp_path: UPath, constructed) -> None:
+    runner.invoke(app, ["experiment", "ElasticNet", "RandomForest", "GDSC2", "LStO", "-o", str(tmp_path / "r")])
 
     assert constructed == ["ElasticNet", "RandomForest"]
-    assert worker.kwargs["dataset"] == ["GDSC2", "CTRPv2"]
+    assert worker.kwargs["dataset"] == "GDSC2"
     assert worker.kwargs["split_mode"] == "LStO"
     worker.calls.clear()
-    assert runner.invoke(app, ["experiment", "--dataset", "TOYv1"], env=HELP_ENV).exit_code == 2
+    assert runner.invoke(app, ["experiment", "TOYv1", "LPO"], env=HELP_ENV).exit_code == 2
+    assert runner.invoke(app, ["experiment", "TOYv1"], env=HELP_ENV).exit_code == 2
     assert runner.invoke(app, ["experiment", "ElasticNet"], env=HELP_ENV).exit_code == 2
     assert worker.call_count == 0
 
@@ -171,7 +175,7 @@ def test_models_are_variadic_and_the_dataset_is_required(worker: Recorder, tmp_p
 def test_a_recipe_string_is_handed_to_from_name(worker: Recorder, tmp_path: UPath, constructed) -> None:
     recipe = "pca[gene_expression]:fingerprints:elasticNet"
 
-    runner.invoke(app, ["experiment", recipe, "-d", "TOYv1", "--output-dir", str(tmp_path / "results")])
+    runner.invoke(app, ["experiment", recipe, "TOYv1", "LPO", "-o", str(tmp_path / "results")])
 
     assert constructed == [recipe]
     assert [spec.name for spec in worker.kwargs["models"]] == [recipe]
@@ -220,7 +224,7 @@ class TestOutput:
     ) -> None:
         out_dir = tmp_path / "nested" / "results"
 
-        result = runner.invoke(app, ["experiment", "ElasticNet", "--dataset", "TOYv1", "--output-dir", str(out_dir)])
+        result = runner.invoke(app, ["experiment", "ElasticNet", "TOYv1", "LPO", "-o", str(out_dir)])
 
         assert worker.kwargs["output_dir"] == str(out_dir)
         assert f"Wrote experiment results to {out_dir}" in plain(result.output)
@@ -229,15 +233,15 @@ class TestOutput:
     @pytest.mark.slow
     def test_end_to_end_a_rerun_resumes_and_other_settings_need_overwrite(self, tmp_path: UPath) -> None:
         dataset, out_dir = tmp_path / "toy.h5mu", tmp_path / "results"
-        assert runner.invoke(app, ["data", "synthetic", "--output", str(dataset)]).exit_code == 0
+        assert runner.invoke(app, ["synthetic", "-o", str(dataset)]).exit_code == 0
         command = [
             "experiment",
             "NaiveMeanEffectsPredictor",
-            "-d",
             str(dataset),
+            "LPO",
             "-n",
             "2",
-            "--no-hpo",
+            "--no-tuning",
             "-o",
             str(out_dir),
         ]
@@ -288,7 +292,7 @@ class TestGrid:
         return recorder
 
     def _invoke_grid(self, tmp_path: UPath, *args: str) -> Any:
-        return runner.invoke(app, ["experiment", "-d", "TOYv1", "--output-dir", str(tmp_path / "results"), *args])
+        return runner.invoke(app, ["experiment", "TOYv1", "LPO", "-o", str(tmp_path / "results"), *args])
 
     def test_the_flags_reach_combinations_and_skipped_ones_are_printed(
         self, worker: Recorder, grid: Recorder, tmp_path: UPath
@@ -322,7 +326,17 @@ class TestGrid:
     ) -> None:
         runner.invoke(
             app,
-            ["experiment", "ElasticNet", "RandomForest", "-d", "TOYv1", "-P", "ridge", "-o", str(tmp_path / "results")],
+            [
+                "experiment",
+                "ElasticNet",
+                "RandomForest",
+                "TOYv1",
+                "LPO",
+                "-P",
+                "ridge",
+                "-o",
+                str(tmp_path / "results"),
+            ],
         )
 
         assert [spec.name for spec in worker.kwargs["models"]] == [
@@ -400,7 +414,7 @@ def test_a_view_the_featurizer_cannot_read_stops_the_run_before_it_starts(
     recorder = Recorder(return_value=StubExperiment())
     patch_worker(monkeypatch, "drevalpy._experiment", "experiment", recorder)
 
-    result = runner.invoke(app, ["experiment", model, "--dataset", "TOYv1", "--output-dir", str(tmp_path / "results")])
+    result = runner.invoke(app, ["experiment", model, "TOYv1", "LPO", "--output", str(tmp_path / "results")])
 
     assert result.exit_code == 1
     assert message in plain(result.output).replace("\n", " ")

@@ -79,11 +79,6 @@ class CurveQuality:
             object.__setattr__(self, "regulation", tuple(sorted(labels)))
 
     @classmethod
-    def default(cls) -> CurveQuality:
-        """Return the default CurveCurator-derived rule."""
-        return cls()
-
-    @classmethod
     def off(cls) -> CurveQuality:
         """Disable all quality checks; keep every finite response in the dataset's measure."""
         return cls(**{name: None for name in _THRESHOLD_NAMES})

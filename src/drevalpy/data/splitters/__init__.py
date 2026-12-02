@@ -11,7 +11,7 @@ Built-in modes (LPO, LSO, LDO, LTO, LStO) are registered via decorator on import
 modules. Register custom splitters with :func:`drevalpy.registry.splitter.register` and look one
 up with :func:`drevalpy.registry.splitter.get`::
 
-    @register("MY_MODE", "Description", validation="LSO")
+    @register("MY_MODE", description="Description", validation="LSO")
     def my_splitter(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
         observed = observed_mask(dataset, quality)
         ...

@@ -9,7 +9,7 @@ invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
 
@@ -19,7 +19,7 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import (
     DevicePicklingMixin,
     EarlyStoppingRun,
-    run_epoch,
+    Epoch,
     train_with_early_stopping,
 )
 from drevalpy.registry._component import LiteratureReference
@@ -61,7 +61,6 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
         BlockSpec("bionic_features"),
     )
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("molgnet_features", FeatureFormat.RAGGED_SEQUENCE))
-    supports_early_stopping: ClassVar[bool] = True
     requires_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {
@@ -133,20 +132,11 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
     def _build_loaders(self, data: PredictorInput) -> tuple[DataLoader, DataLoader]:
         """Build the training and early-stopping loaders.
 
-        :param data: Featurized training batch.
+        :param data: Featurized training batch; ``fit`` guarantees it early-stopping pairs.
         :returns: Tuple of ``(train_loader, es_loader)``.
-        :raises ValueError: If drug features or early stopping data is missing.
         """
-        if data.drug_pair_idx is None:
-            msg = "DIPK requires drug features"
-            raise ValueError(msg)
-        stopping = data.stopping
-        if stopping is None:
-            msg = "DIPK requires early stopping data"
-            raise ValueError(msg)
-
         train_pairs = self._build_pairs(data, response=True)
-        es_pairs = self._build_pairs(stopping, response=True)
+        es_pairs = self._build_pairs(cast("PredictorInput", data.stopping), response=True)
 
         return (
             self._loader(train_pairs, shuffle=True),
@@ -198,9 +188,10 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 model_name="DIPK",
             ),
-            train_epoch=lambda: run_epoch(model, train_loader, batch_loss, optimizer),
-            val_epoch=lambda: run_epoch(model, es_loader, batch_loss, None),
-            device=self._device,
+            Epoch(train_loader, batch_loss),
+            Epoch(es_loader, batch_loss),
+            optimizer,
+            self._device,
         )
 
     def _forward(self, model: DIPKNetwork, dl_batch: dict[str, torch.Tensor]) -> torch.Tensor:
@@ -222,14 +213,7 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If drug pair indices are missing.
         """
-        if self._model is None:
-            return np.full(len(data), np.nan, dtype=np.float64)
-        if data.drug_pair_idx is None:
-            msg = "DIPK requires drug features for prediction"
-            raise ValueError(msg)
-
         pairs = self._build_pairs(data)
         test_loader = self._loader(pairs, shuffle=False)
 

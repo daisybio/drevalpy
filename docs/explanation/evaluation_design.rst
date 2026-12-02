@@ -42,8 +42,7 @@ about what the model has already seen.
    Whole samples are held out; the drugs still appear in training. The question
    is whether the model can predict the response of a sample it has never seen
    from that sample's features. This is the relevant mode for personalized
-   medicine. The 1.x name is still accepted as an alias; see
-   :doc:`/reference/split_modes`.
+   medicine. It was called LCO in 1.x; see :doc:`/reference/split_modes`.
 
 **Leave-tissue-out (LTO).**
    Whole tissues are held out. Every sample from the test tissue is absent from

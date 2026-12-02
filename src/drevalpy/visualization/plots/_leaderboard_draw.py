@@ -47,6 +47,28 @@ class Panel:
     title_color: str
 
 
+def rc_theme(font_adder: int) -> dict[str, Any]:
+    """Return the Matplotlib ``rcParams`` of the dark theme, for :func:`matplotlib.rc_context`.
+
+    :param font_adder: Points added to the base font size of 11.
+    :returns: The ``rcParams`` overrides.
+    """
+    return {
+        "figure.facecolor": DARK_THEME["background"],
+        "axes.facecolor": DARK_THEME["background"],
+        "axes.edgecolor": DARK_THEME["grid"],
+        "axes.labelcolor": DARK_THEME["text"],
+        "text.color": DARK_THEME["text"],
+        "xtick.color": DARK_THEME["text"],
+        "ytick.color": DARK_THEME["text"],
+        "grid.color": DARK_THEME["grid"],
+        "font.family": "sans-serif",
+        "font.size": 11 + font_adder,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    }
+
+
 def get_bar_color(rank: int, is_baseline: bool) -> dict[str, Any]:
     """Return the bar color and opacity: grey for baselines, medals for the top three, purple otherwise."""
     if is_baseline:
@@ -162,28 +184,16 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
     ax.set_xlabel(panel.xlabel, fontsize=12 + font_adder, fontweight="bold", labelpad=10)
     ax.xaxis.grid(True, linestyle="--", alpha=0.3, color=colors["grid"])
     ax.set_axisbelow(True)
-    ax.tick_params(axis="x", colors=colors["text_secondary"])
+    ax.tick_params(axis="x", colors=colors["text_secondary"], labelsize=11 + font_adder)
     ax.set_title(panel.title, fontsize=14 + font_adder, fontweight="bold", color=panel.title_color, pad=15)
 
 
 def gradient_char_colors(title_text: str) -> list[str]:
     """Return one hex color per character, running from teal through blue to purple."""
-    n_chars = len(title_text)
-    colors_list = []
-    for j in range(n_chars):
-        t = j / max(n_chars - 1, 1)
-        if t < 0.5:
-            t2 = t * 2
-            r = int(0x14 + (0x29 - 0x14) * t2)
-            g = int(0xB8 + (0xAB - 0xB8) * t2)
-            b = int(0xA6 + (0xCA - 0xA6) * t2)
-        else:
-            t2 = (t - 0.5) * 2
-            r = int(0x29 + (0x9D - 0x29) * t2)
-            g = int(0xAB + (0x4E - 0xAB) * t2)
-            b = int(0xCA + (0xDD - 0xCA) * t2)
-        colors_list.append(f"#{r:02x}{g:02x}{b:02x}")
-    return colors_list
+    from matplotlib.colors import LinearSegmentedColormap, to_hex
+
+    colormap = LinearSegmentedColormap.from_list("title", ["#14B8A6", "#29ABCA", "#9D4EDD"])
+    return [to_hex(color) for color in colormap(np.linspace(0, 1, len(title_text)))]
 
 
 def draw_gradient_title(fig: Figure, title_text: str, font_adder: int, y: float = 0.97) -> None:

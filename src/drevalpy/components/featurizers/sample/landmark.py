@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import select_genes
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -75,35 +75,16 @@ class LandmarkGenesFeaturizer(Featurizer):
             "minmax_scale": {"type": "categorical", "choices": [True, False], "default": False},
         }
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the bound view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Bind the transform to the genes of the list and fit the optional scalers.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs; the scalers' rows unless ``fit_on_pairs`` is set.
-        :param train_pair_ids: Sample ID of every training pair; the scalers' rows when ``fit_on_pairs``
-            is set and they are given.
-        :param es_pair_ids: Unused.
+        :param entities: The usable sample IDs to fit on: the scalers' rows are the unique training samples,
+            or, when ``fit_on_pairs`` is set and the pairs are given, the training pairs.
         :returns: This featurizer, fitted.
         """
-        _ = es_pair_ids
         self._names = select_genes(source, self._view, self._gene_list_stem)
-        ids = train_pair_ids if self._fit_on_pairs and train_pair_ids is not None else train_ids
+        ids = entities.train_pairs if self._fit_on_pairs and entities.train_pairs is not None else entities.train
         self._fit_scalers(self._transform_genes(view_matrix(source, self._view, ids, self._names)))
         return self
 

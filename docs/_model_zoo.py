@@ -6,7 +6,8 @@ from pathlib import Path
 
 from _generated_io import list_table, registry_description, write_text_if_changed
 
-from drevalpy.models.zoo import get_zoo_config, list_zoo_names
+from drevalpy.models import zoo
+from drevalpy.models.zoo import list_zoo_names
 from drevalpy.registry._builtins import register_builtins
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.enums import ModelScope
@@ -18,7 +19,7 @@ GENERATED_MODEL_ZOO = DOCS_DIR / "reference" / "_generated_model_zoo.rst"
 def _render_scope_table(scope: ModelScope) -> list[str]:
     rows = []
     for name in list_zoo_names(include_external=False, scope=scope):
-        config = get_zoo_config(name)
+        config = zoo.get(name)
         if config.recipe is None:
             raise RuntimeError(f"Zoo preset {name!r} has no recipe")
         rows.append((name, registry_description(predictor_registry, config.predictor.name), f"``{config.recipe}``"))

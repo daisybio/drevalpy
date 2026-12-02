@@ -16,16 +16,16 @@ so only the handful of runtime uses need a function-local import. See
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 from upath import UPath as Path
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.types.data.views import TISSUE_IDENTIFIER
-from drevalpy.types.enums import RandomizationType, randomization_label
+from drevalpy.types.enums import RandomizationType
+from drevalpy.types.randomization import Randomization
 
-from ._anndata import layer_names, plain_value, stored_randomization, to_dense
+from ._anndata import layer_names, to_dense
 from ._randomization import randomized_mdata
 
 if TYPE_CHECKING:
@@ -99,10 +99,7 @@ class Dataset:
         stored_name = mdata.uns.get("dataset_name")
         name = stored_name if isinstance(stored_name, str) else resolved.stem
 
-        dataset = cls(mdata, name=name)
-        if dataset.randomization_provenance is not None:
-            dataset.randomization_provenance = plain_value(dataset.randomization_provenance)
-        return dataset
+        return cls(mdata, name=name)
 
     def save(self, path: str | Path) -> None:
         """Write this Dataset to an .h5mu file.
@@ -123,25 +120,10 @@ class Dataset:
         return str(self._mdata.uns["dataset_name"])
 
     @property
-    def randomization(self) -> tuple[str, str] | None:
-        """The ``(mode, view)`` pair of a randomized dataset, or ``None``."""
-        return stored_randomization(self._mdata.uns)
-
-    @randomization.setter
-    def randomization(self, value: tuple[str, str] | None) -> None:
-        if value is None:
-            self._mdata.uns.pop("randomization", None)
-        else:
-            self._mdata.uns["randomization"] = list(value)
-
-    @property
-    def randomization_provenance(self) -> dict[str, Any] | None:
-        """Seeds, type and views of the randomization test that built this dataset, or ``None``."""
-        return self._mdata.uns.get("randomization_provenance")
-
-    @randomization_provenance.setter
-    def randomization_provenance(self, value: dict[str, Any]) -> None:
-        self._mdata.uns["randomization_provenance"] = value
+    def randomization(self) -> Randomization | None:
+        """The randomization test that made this dataset, or ``None`` for a dataset that is not randomized."""
+        stored = self._mdata.uns.get("randomization")
+        return None if stored is None else Randomization.from_json(str(stored))
 
     @property
     def mdata(self) -> md.MuData:
@@ -251,14 +233,6 @@ class Dataset:
         """
         return self._mdata.obs
 
-    def get_tissue(self, ids: np.ndarray) -> np.ndarray:
-        """Get tissue labels for the given sample IDs.
-
-        :param ids: 1-D array of sample IDs.
-        :returns: 1-D array of tissue labels (NaN for unknown IDs).
-        """
-        return self.sample_column(TISSUE_IDENTIFIER, ids)
-
     def sample_column(self, column: str, ids: np.ndarray) -> np.ndarray:
         """Return one ``obs`` column for the given sample IDs.
 
@@ -283,10 +257,8 @@ class Dataset:
         views: list[str],
         randomization_type: RandomizationType = RandomizationType.PERMUTATION,
         random_state: int | None = None,
-        *,
-        randomization: tuple[str, str] | None = None,
     ) -> Dataset:
-        """Return a copy of this Dataset with specified views randomized.
+        """Return a copy of this Dataset with specified views randomized, and no randomization label.
 
         For sample views (modalities or obsm keys), rows are permuted across
         samples. For drug views (varm keys), rows are permuted across drugs.
@@ -299,12 +271,24 @@ class Dataset:
             each row with a random draw matching its mean and std. A value that is
             not a :class:`RandomizationType` is rejected.
         :param random_state: Seed for reproducibility.
-        :param randomization: Optional (mode, view) tuple to attach to the new dataset.
-        :returns: A new Dataset with the specified views randomized.
+        :returns: A new Dataset with the specified views randomized, whose :attr:`randomization` is ``None``.
         """
         new_mdata = randomized_mdata(self._mdata, views, RandomizationType(randomization_type), random_state)
-        dataset = Dataset(new_mdata, name=self.name, measure=self._measure)
-        dataset.randomization = randomization
+        new_mdata.uns.pop("randomization", None)
+        return Dataset(new_mdata, name=self.name, measure=self._measure)
+
+    def with_randomization(self, randomization: Randomization) -> Dataset:
+        """Return a copy of this Dataset made for a randomization test, which it records as its :attr:`randomization`.
+
+        The copy is :meth:`with_randomized_views` of the test's views, type and effective seed.
+
+        :param randomization: The test, with the views, type and seed to randomize by.
+        :returns: A new Dataset with the views of *randomization* randomized.
+        """
+        dataset = self.with_randomized_views(
+            list(randomization.views), randomization.type, randomization.effective_seed
+        )
+        dataset._mdata.uns["randomization"] = randomization.to_json()
         return dataset
 
     # ------------------------------------------------------------------
@@ -326,7 +310,7 @@ class Dataset:
             f"    Drugs: {n_dr}",
             f"    Measure: {self.measure}",
             f"    Measured pairs: {n_measured}",
-            f"    Randomization: {randomization_label(self.randomization) if self.randomization else None}",
+            f"    Randomization: {randomization.label if (randomization := self.randomization) else None}",
             "    Modalities:",
         ]
         for mod in mods:

@@ -131,7 +131,7 @@ def test_stopping_targets_are_transformed_using_training_statistics(monkeypatch)
     stopping = SelectionMask.from_pairs(np.array([[1, 1]]), (2, 2))
     model.train(synthetic_model_dataset_identity(), training, early_stopping_scope=stopping)
     np.testing.assert_allclose(observed[0].response, [-1.0, 1.0])
-    np.testing.assert_allclose(observed[0].early_stopping.response, [2.0])
+    np.testing.assert_allclose(observed[0].stopping.response, [2.0])
     assert model._fitted_response_transformation.mean_[0] == pytest.approx(2.0)
 
 
@@ -285,4 +285,4 @@ class TestGroupMeansInThePipeline:
         model.train(synthetic_model_dataset_identity(), training, early_stopping_scope=stopping)
 
         np.testing.assert_allclose(seen[0].response, [-1.0, 0.0, 1.0])
-        np.testing.assert_allclose(seen[0].early_stopping.response, [2.0])
+        np.testing.assert_allclose(seen[0].stopping.response, [2.0])

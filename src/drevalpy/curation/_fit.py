@@ -1,14 +1,16 @@
 """Fit dose-response curves chunk by chunk, so the chunks can run anywhere.
 
-A fit has three steps, which :mod:`drevalpy.curation._plan` runs in one process or hands
-to a workflow manager one by one:
+A fit has three steps, which :func:`drevalpy.curation.curate` runs in one process and
+``drevalpy curation`` hands to a workflow manager one by one (:mod:`drevalpy.curation._plan`):
 
 1. :func:`split` preprocesses a viability table into dose-range groups and splits each group
-   into chunks of at most ``max_chunk_size`` curves (normalizing each group first, once over
-   all of its curves, when asked to).
+   into :class:`Chunk` of at most ``max_chunk_size`` curves (normalizing each group first, once
+   over all of its curves, when asked to).
 2. :func:`fit_chunk` fits one chunk with CurveCurator, single-core. A chunk carries only its
-   curves and its group's description, so it can be fitted on another machine.
-3. :func:`collect` puts the fitted chunks of each group back together, applies the group's
+   curves, its group's description and the fit options, so it can be fitted on another machine;
+   :meth:`Chunk.save` and :meth:`Chunk.load` are its file, one Parquet file whose schema metadata
+   holds the description.
+3. :func:`combine_fits` puts the fitted chunks of each group back together, applies the group's
    significance thresholds and returns one row per attempted curve.
 
 Every way CurveCurator can fail to fit is turned into a row rather than a crash or a silent
@@ -28,22 +30,31 @@ depend on the chunk size or on where the chunks ran.
 
 from __future__ import annotations
 
-import copy
+import json
+import logging
 import math
 import time
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 
 import numpy as np
 import pandas as pd
+from upath import UPath
 
-from drevalpy.curation._series import LABEL_SEPARATOR
+from drevalpy.curation._series import split_names
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
-#: Column of :func:`collect`'s result telling whether a curve was fitted.
+#: Version of the files :meth:`Chunk.save` and :meth:`Plan.save <drevalpy.curation.Plan.save>` write; their ``load``
+#: rejects others.
+FORMAT_VERSION = 2
+
+#: Parquet schema metadata key holding a chunk's description.
+_CHUNK_KEY = b"drevalpy.curation.chunk"
+
+#: Column of :func:`combine_fits`'s result telling whether a curve was fitted.
 STATUS_COLUMN = "status"
 
 #: Columns curve_curator's SAM thresholding writes; NaN when a group is too small for it.
@@ -65,65 +76,147 @@ class Source(StrEnum):
     REPLICATE = "replicate"
 
 
-#: Only OLS is usable today. The pinned curve_curator fork raises
-#: ``TypeError: _Model.fit_mle() got an unexpected keyword argument 'weights'``
-#: partway through the fit, so MLE is rejected up front instead of failing
-#: after preprocessing. Re-enable by adding "MLE" back once the fork is fixed.
-SUPPORTED_FIT_TYPES = ("OLS",)
+class FitSpeed(StrEnum):
+    """Fitting thoroughness levels curve_curator accepts.
 
-#: Fitting thoroughness levels curve_curator accepts. ``exhaustive`` is the
-#: default and the only one the curation pipeline should use: ``fast`` takes a
-#: single shot from one initial guess, which is what made published pEC50 values
-#: depend on the starting point. The cheaper levels stay reachable because the
-#: test suite fits hundreds of curves whose exact parameters it does not assert.
-FIT_SPEEDS = ("fast", "standard", "exhaustive", "basinhopping")
+    ``EXHAUSTIVE`` is the default and the only one the curation pipeline should use: ``FAST``
+    takes a single shot from one initial guess, which is what made published pEC50 values
+    depend on the starting point. The cheaper levels stay reachable because the test suite
+    fits hundreds of curves whose exact parameters it does not assert.
+    """
 
-DEFAULT_FIT_SPEED = "exhaustive"
+    FAST = "fast"
+    STANDARD = "standard"
+    EXHAUSTIVE = "exhaustive"
+    BASINHOPPING = "basinhopping"
 
 
 @dataclass(frozen=True)
 class FitOptions:
     """How every curve is fitted; the same for the pooled and the replicate fits.
 
-    Unsupported options are rejected on construction, so plans and chunks read from disk are checked too.
+    Curves are fitted by ordinary least squares: the pinned curve_curator fork fails partway
+    through an MLE fit (``_Model.fit_mle() got an unexpected keyword argument 'weights'``), so
+    there is no fit type to choose. An unsupported *fit_speed* is rejected on construction, so
+    plans and chunks read from disk are checked too.
 
     :param normalize: Whether to median-normalize each dose-range group before fitting.
-    :param fit_type: Fitting method, one of :data:`SUPPORTED_FIT_TYPES`.
-    :param fit_speed: Fitting thoroughness, one of :data:`FIT_SPEEDS`.
+    :param fit_speed: Fitting thoroughness; a string is converted to its :class:`FitSpeed`.
     :param max_chunk_size: Maximum number of curves per chunk.
     """
 
     normalize: bool = False
-    fit_type: str = "OLS"
-    fit_speed: str = DEFAULT_FIT_SPEED
+    fit_speed: FitSpeed = FitSpeed.EXHAUSTIVE
     max_chunk_size: int = 2000
 
     def __post_init__(self) -> None:
-        """Reject unusable fit options before any preprocessing happens.
+        """Reject an unusable *fit_speed* before any preprocessing happens.
 
-        :raises InvalidInputError: If *fit_type* or *fit_speed* is not supported.
+        :raises InvalidInputError: If *fit_speed* is not a :class:`FitSpeed`.
         """
-        if self.fit_type not in SUPPORTED_FIT_TYPES:
+        try:
+            object.__setattr__(self, "fit_speed", FitSpeed(self.fit_speed))
+        except ValueError as exc:
             raise InvalidInputError(
-                f"fit_type={self.fit_type!r} is not supported; expected one of {list(SUPPORTED_FIT_TYPES)}. "
-                "MLE fitting is unavailable because the pinned curve_curator release rejects the "
-                "'weights' argument that curve fitting passes to _Model.fit_mle()."
-            )
-        if self.fit_speed not in FIT_SPEEDS:
-            raise InvalidInputError(
-                f"fit_speed={self.fit_speed!r} is not supported; expected one of {list(FIT_SPEEDS)}."
-            )
+                f"fit_speed={self.fit_speed!r} is not supported; expected one of {[speed.value for speed in FitSpeed]}."
+            ) from exc
 
 
-def fit_chunk(frame: pd.DataFrame, config: dict) -> pd.DataFrame:
-    """Fit one chunk of curves with CurveCurator, single-core.
+#: What a group is: ``n_experiments``, ``doses`` and ``n_replicates``, as :func:`preprocess` reports.
+GroupInfo = dict
 
-    Stays a picklable module-level function, so :meth:`drevalpy.curation._plan.Chunk.run` can send
-    it to worker processes. CurveCurator ends a run with a bare ``exit()`` (``SystemExit(None)``)
-    when missing values leave no curve to fit; that is a legitimate empty result.
 
-    :param frame: The chunk's curves, in CurveCurator's wide format.
-    :param config: The chunk's :func:`fit_config`.
+@dataclass(frozen=True)
+class Chunk:
+    """One unit of fitting work: up to ``max_chunk_size`` curves of one dose-range group.
+
+    :param name: Unique name within its plan, such as ``pooled-00003``.
+    :param fit: The fit the chunk belongs to.
+    :param group: Index of its dose-range group within that fit.
+    :param info: Its group's description.
+    :param options: How its curves are fitted.
+    :param frame: Its curves, in CurveCurator's wide format.
+    """
+
+    name: str
+    fit: Source
+    group: int
+    info: GroupInfo
+    options: FitOptions
+    frame: pd.DataFrame
+
+    def save(self, path: str | UPath) -> None:
+        """Write the chunk as one Parquet file, its description in the schema metadata.
+
+        Equal chunks give equal files.
+
+        :param path: The file.
+        """
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        table = pa.Table.from_pandas(self.frame, preserve_index=False)
+        description = {
+            "format": FORMAT_VERSION,
+            "name": self.name,
+            "fit": self.fit.value,
+            "group": self.group,
+            "info": self.info,
+            "options": asdict(self.options),
+        }
+        metadata = {**(table.schema.metadata or {}), _CHUNK_KEY: json.dumps(description, sort_keys=True).encode()}
+        with UPath(path).open("wb") as handle:
+            pq.write_table(table.replace_schema_metadata(metadata), handle)
+
+    @classmethod
+    def load(cls, path: str | UPath) -> Chunk:
+        """Read a chunk written by :meth:`save`.
+
+        :param path: The file.
+        :returns: The chunk.
+        :raises ValueError: If the file is not a chunk of this format.
+        """
+        import pyarrow.parquet as pq
+
+        path = UPath(path)
+        with path.open("rb") as handle:
+            table = pq.read_table(handle)
+        raw = (table.schema.metadata or {}).get(_CHUNK_KEY)
+        if raw is None:
+            raise ValueError(f"{path} is not a curation chunk: its Parquet metadata has no {_CHUNK_KEY.decode()!r}")
+        description = json.loads(raw)
+        check_format(description, path)
+        return cls(
+            name=description["name"],
+            fit=Source(description["fit"]),
+            group=int(description["group"]),
+            info=description["info"],
+            options=FitOptions(**description["options"]),
+            frame=table.to_pandas(),
+        )
+
+
+def check_format(description: dict, path: UPath) -> None:
+    """Reject a plan or chunk file written in another format version.
+
+    :param description: The description the file carries.
+    :param path: The file, named in the error.
+    :raises ValueError: If the description is of another :data:`FORMAT_VERSION`.
+    """
+    if description.get("format") != FORMAT_VERSION:
+        raise ValueError(
+            f"{path} has format {description.get('format')!r}, but this drevalpy reads format {FORMAT_VERSION}; "
+            "plan and fit it with the same drevalpy version."
+        )
+
+
+def fit_chunk(chunk: Chunk) -> pd.DataFrame:
+    """Fit the curves of one chunk with CurveCurator, on one core.
+
+    CurveCurator ends a run with a bare ``exit()`` (``SystemExit(None)``) when missing values
+    leave no curve to fit; that is a legitimate empty result.
+
+    :param chunk: A chunk of a :func:`~drevalpy.curation.plan`.
     :returns: The fitted curves, or an empty frame if CurveCurator dropped every curve.
     :raises RuntimeError: If CurveCurator exits with a code other than ``None``.
     """
@@ -131,22 +224,16 @@ def fit_chunk(frame: pd.DataFrame, config: dict) -> pd.DataFrame:
 
     from drevalpy.curation._normalize import restore_signal_quality
 
-    cfg = copy.deepcopy(config)
-    cfg["Processing"]["available_cores"] = 1
     start = time.time()
     try:
-        result = quantification.run_pipeline(frame, cfg)
+        result = quantification.run_pipeline(chunk.frame, fit_config(chunk.info, chunk.options, normalize=False))
     except SystemExit as exc:
         if exc.code is None:
-            logger.warning("CurveCurator dropped all %d curves of a chunk (missing values)", len(frame))
+            logger.warning("CurveCurator dropped all %d curves of a chunk (missing values)", len(chunk.frame))
             return pd.DataFrame()
         raise RuntimeError(f"CurveCurator exited with code {exc.code!r}") from exc
-    logger.debug("Fitted %d curves in %.1fs", len(frame), time.time() - start)
+    logger.debug("Fitted %d curves in %.1fs", len(chunk.frame), time.time() - start)
     return restore_signal_quality(result)
-
-
-#: What a group is: ``n_experiments``, ``doses`` and ``n_replicates``, as :func:`preprocess` reports.
-GroupInfo = dict
 
 
 def fit_config(info: GroupInfo, options: FitOptions, normalize: bool) -> dict:
@@ -198,8 +285,8 @@ def fit_config(info: GroupInfo, options: FitOptions, normalize: bool) -> dict:
                 "normalization": normalize,
             },
             "Curve Fit": {
-                "type": options.fit_type,
-                "speed": options.fit_speed,
+                "type": "OLS",
+                "speed": options.fit_speed.value,
                 "max_iterations": 1000,
                 "interpolation": False,
                 "control_fold_change": True,
@@ -213,7 +300,7 @@ def fit_config(info: GroupInfo, options: FitOptions, normalize: bool) -> dict:
     )
 
 
-def split(viability: pd.DataFrame, options: FitOptions) -> tuple[list[tuple[pd.DataFrame, int]], list[GroupInfo]]:
+def split(viability: pd.DataFrame, options: FitOptions, fit: Source) -> list[Chunk]:
     """Split a viability table into the chunks that are fitted independently.
 
     Each dose-range group becomes chunks of at most ``options.max_chunk_size`` curves. With
@@ -222,36 +309,31 @@ def split(viability: pd.DataFrame, options: FitOptions) -> tuple[list[tuple[pd.D
     :param viability: Long table with ``sample``, ``drug``, ``concentration``, ``intensity`` and
         optionally an integer ``replicate`` per pair, one measurement per dose and replicate.
     :param options: How the curves are fitted.
-    :returns: The chunks as ``(chunk_df, group index)`` and one description per group; nothing
-        for an empty table.
+    :param fit: The fit the table is for; it names the chunks, such as ``pooled-00003``.
+    :returns: The chunks, none for an empty table.
     """
     from drevalpy.curation._normalize import normalize_group
     from drevalpy.curation._preprocess import preprocess
 
     if viability.empty:
-        return [], []
-    groups = preprocess(viability)
-    chunks: list[tuple[pd.DataFrame, int]] = []
-    for group, (frame, info) in enumerate(groups):
+        return []
+    chunks: list[Chunk] = []
+    for group, (frame, info) in enumerate(preprocess(viability)):
         if options.normalize:
             frame = normalize_group(frame, fit_config(info, options, normalize=True))
         n_chunks = max(1, math.ceil(len(frame) / options.max_chunk_size))
-        chunks.extend((chunk.reset_index(drop=True), group) for chunk in np.array_split(frame, n_chunks))
-    return chunks, [info for _, info in groups]
+        for part in np.array_split(frame, n_chunks):
+            chunks.append(
+                Chunk(f"{fit.value}-{len(chunks):05d}", fit, group, info, options, part.reset_index(drop=True))
+            )
+    return chunks
 
 
-def collect(
-    chunks: list[tuple[pd.DataFrame, int]],
-    fitted: list[pd.DataFrame],
-    infos: list[GroupInfo],
-    options: FitOptions,
-) -> pd.DataFrame:
-    """Combine the fitted chunks into one row per attempted curve.
+def combine_fits(chunks: Sequence[Chunk], fitted: Sequence[pd.DataFrame]) -> pd.DataFrame:
+    """Combine the fitted chunks of one fit into one row per attempted curve.
 
     :param chunks: :func:`split`'s chunks.
     :param fitted: :func:`fit_chunk`'s result for each chunk, in the same order.
-    :param infos: :func:`split`'s group descriptions.
-    :param options: How the curves were fitted.
     :returns: ``sample``, ``drug``, :data:`STATUS_COLUMN` and the metric columns of
         :func:`drevalpy.curation._postprocess.postprocess` (``regulation`` as text), NaN where
         the fit failed; only the first three columns when there were no chunks.
@@ -260,23 +342,24 @@ def collect(
 
     if not chunks:
         return pd.DataFrame(columns=pd.Index(["sample", "drug", STATUS_COLUMN]))
-    configs = [fit_config(info, options, options.normalize) for info in infos]
-    frames = _assemble_groups(chunks, fitted, configs)
+    frames = _assemble_groups(chunks, fitted)
     metrics = postprocess(frames) if frames else None
     return _with_status(metrics, chunks)
 
 
-def _assemble_groups(
-    chunks: list[tuple[pd.DataFrame, int]], fitted: list[pd.DataFrame], configs: list[dict]
-) -> list[pd.DataFrame]:
+def _assemble_groups(chunks: Sequence[Chunk], fitted: Sequence[pd.DataFrame]) -> list[pd.DataFrame]:
     """Put the chunks of each group back together and apply its significance thresholds."""
-    group_results: list[list[pd.DataFrame]] = [[] for _ in configs]
-    for (_, group), fitted_df in zip(chunks, fitted, strict=True):
+    configs = {
+        chunk.group: fit_config(chunk.info, chunk.options, chunk.options.normalize)
+        for chunk in {chunk.group: chunk for chunk in chunks}.values()
+    }
+    group_results: dict[int, list[pd.DataFrame]] = {group: [] for group in configs}
+    for chunk, fitted_df in zip(chunks, fitted, strict=True):
         if not fitted_df.empty:
-            group_results[group].append(fitted_df)
+            group_results[chunk.group].append(fitted_df)
 
     frames: list[pd.DataFrame] = []
-    for group, config in enumerate(configs):
+    for group, config in configs.items():
         if not group_results[group]:
             logger.warning("Group %d: CurveCurator dropped every curve (missing values), skipping", group)
             continue
@@ -299,11 +382,10 @@ def _thresholded(assembled: pd.DataFrame, config: dict, group: int) -> pd.DataFr
     return assembled
 
 
-def _with_status(metrics: pd.DataFrame | None, chunks: list[tuple[pd.DataFrame, int]]) -> pd.DataFrame:
+def _with_status(metrics: pd.DataFrame | None, chunks: Sequence[Chunk]) -> pd.DataFrame:
     """Add a ``fit_failed`` row for every attempted curve missing from *metrics*."""
-    attempted = pd.Index(pd.concat([frame["Name"] for frame, _ in chunks], ignore_index=True)).unique()
-    labels = attempted.to_series().str.split(LABEL_SEPARATOR, n=1, expand=True)
-    frame = pd.DataFrame({"sample": labels[0].to_numpy(), "drug": labels[1].to_numpy()})
+    attempted = pd.Index(pd.concat([chunk.frame["Name"] for chunk in chunks], ignore_index=True)).unique()
+    frame = split_names(attempted.to_series()).reset_index(drop=True)
     if metrics is None or metrics.empty:
         frame[STATUS_COLUMN] = Status.FIT_FAILED.value
         return frame

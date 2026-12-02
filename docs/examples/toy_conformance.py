@@ -14,7 +14,7 @@ from drevalpy import synthetic
 from drevalpy.plugin import CurveQuality, ModelResult
 from drevalpy.registry import splitter
 from drevalpy.testing import FEATURIZER_CHECKS, PREDICTOR_CHECKS, build_synthetic_input
-from drevalpy.types.results import RunResult
+from drevalpy.types.results import RunIdentity, RunResult
 
 from .toy_block_predictor import BLOCK, ToyBlockRidgePredictor
 from .toy_drug_featurizer import ToyDrugHashFeaturizer
@@ -54,7 +54,7 @@ def check_splitter() -> None:
     check, so a splitter that leaked would raise here.
     """
     dataset = synthetic()
-    folds = splitter.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality.default())
+    folds = splitter.get("TOY_LSO")(dataset, n_splits=3, quality=CurveQuality())
     if len(folds) != 3:
         msg = f"TOY_LSO produced {len(folds)} folds, expected 3"
         raise AssertionError(msg)
@@ -68,15 +68,13 @@ def check_visualization() -> None:
     """
     rng = np.random.default_rng(0)
     run = RunResult(
-        model_name="toyRidge",
-        dataset_name="SYNTHETIC",
-        fold_index=0,
+        identity=RunIdentity("toyRidge", "SYNTHETIC", "LPO", 0),
         predictions=rng.normal(size=32),
         ground_truth=rng.normal(size=32),
         sample_ids=np.array([f"CVCL_S{index:03d}" for index in range(32)]),
         drug_ids=np.array(["100000"] * 32),
     )
-    result = ModelResult(model_name="toyRidge", dataset_name="SYNTHETIC", runs=[run])
+    result = ModelResult([run])
     if not ToyResidualHistogram().sections(result):
         msg = "ToyResidualHistogram.sections returned no sections"
         raise AssertionError(msg)

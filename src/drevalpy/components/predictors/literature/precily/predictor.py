@@ -8,6 +8,7 @@ path of every CLI invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -22,7 +23,6 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin, run_epoch
 from drevalpy.execution._tracking import log_metrics
-from drevalpy.log import get_logger
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_format import BlockSpec
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
     from .model_utils import PrecilyNetwork
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _REFERENCE = LiteratureReference(
     repo_url="https://github.com/SmritiChawla/Precily",
@@ -60,7 +60,6 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
     sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("pathways"))
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("smilesvec"))
-    supports_early_stopping: ClassVar[bool] = False
 
     fixed_hyperparameters = {
         "learning_rate": 1.0e-3,
@@ -126,12 +125,7 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If the model has not been trained yet.
         """
-        if self._model is None:
-            msg = "Precily model not initialized."
-            raise ValueError(msg)
-
         pathway_entity, drug_entity = declared_blocks(self, data)
         return predict_pairs(
             self._model,

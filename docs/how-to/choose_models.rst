@@ -52,9 +52,9 @@ same holds for ``NaiveSampleMeanPredictor`` in ``LSO`` and ``NaiveTissueMeanPred
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy experiment NaivePredictor NaiveDrugMeanPredictor \
-             --dataset toy.h5mu --split-mode LDO --no-hpo --output-dir results_baselines
+         drevalpy synthetic --output toy.h5mu
+         drevalpy experiment NaivePredictor NaiveDrugMeanPredictor toy.h5mu LDO \
+             --output results_baselines --no-tuning
 
       The summary at the end shows identical scores:
 
@@ -80,7 +80,7 @@ same holds for ``NaiveSampleMeanPredictor`` in ``LSO`` and ``NaiveTissueMeanPred
 
          dataset = drevalpy.synthetic()
          baselines = [ModelSpec.from_name(name) for name in ["NaivePredictor", "NaiveDrugMeanPredictor"]]
-         results = drevalpy.experiment(baselines, dataset, "LDO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(baselines, dataset, "LDO", tuning=None)
          print(results)
 
       The ``print`` shows the same scores for both models:
@@ -153,7 +153,7 @@ featurizers and predictors behind them. Look up one preset to see its parts:
 
          from drevalpy.models import zoo
 
-         config = zoo.get_zoo_config("RandomForest")
+         config = zoo.get("RandomForest")
          print(config.scope.value, config.sample_featurizer.name, config.predictor.name)
 
       .. code-block:: text
@@ -181,8 +181,8 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
 
       .. code-block:: bash
 
-         drevalpy experiment NaivePredictor "pca[gene_expression]:fingerprints:ridge" \
-             --dataset toy.h5mu --split-mode LDO --no-hpo --output-dir results_recipe
+         drevalpy experiment NaivePredictor "pca[gene_expression]:fingerprints:ridge" toy.h5mu LDO \
+             --output results_recipe --no-tuning
 
       .. code-block:: text
 
@@ -210,8 +210,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
 
       .. code-block:: bash
 
-         drevalpy -e my_models experiment NaivePredictor PcaRidge \
-             --dataset toy.h5mu --split-mode LDO --no-hpo
+         drevalpy -e my_models experiment NaivePredictor PcaRidge toy.h5mu LDO --no-tuning
 
       See :doc:`/how-to/extend/load_extensions` for extension directories and
       :doc:`/reference/extension_files` for the file format. A zoo name may not reuse a built-in
@@ -229,7 +228,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
          from drevalpy.models.config import from_recipe
 
          ridge = ModelSpec("PcaRidge", from_recipe("pca[gene_expression]:fingerprints:ridge"))
-         results = drevalpy.experiment([baselines[0], ridge], dataset, "LDO", hyperparameter_tuning=False)
+         results = drevalpy.experiment([baselines[0], ridge], dataset, "LDO", tuning=None)
          print(results)
 
       The ``print`` shows that the model beats the baseline, which is the point of including

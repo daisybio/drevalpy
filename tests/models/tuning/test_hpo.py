@@ -10,8 +10,10 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from drevalpy import Tuning
 from drevalpy.errors import DrEvalError
 from drevalpy.evaluation import Metric
+from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.config import from_recipe
 from drevalpy.models.tuning import hpo
@@ -24,32 +26,31 @@ from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_express
 SRC = Path(__file__).resolve().parents[3] / "src" / "drevalpy"
 
 
-def _tune(spec: ModelSpec, n_trials: int, *, tuning: bool = True, metric: str = "RMSE", fold_index: int = 0, **kwargs):
+def _tune(spec: ModelSpec, *, tuning: Tuning | None = Tuning(), tracking: Tracking | None = None, **kwargs):
     scope = SelectionMask.from_pairs(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]), shape=(2, 2))
     return hpam_tune(
         spec,
         synthetic_model_dataset_gene_expression_fingerprints(),
-        Fold(scope, scope, scope, metadata={"fold_index": fold_index}),
+        Fold(scope, scope, scope),
         tuning=tuning,
-        metric=Metric(metric),
-        n_trials=n_trials,
-        sampler_seed=42,
+        seed=42,
+        tracking=tracking or Tracking(),
         **kwargs,
     )
 
 
 @pytest.mark.parametrize(
-    ("name", "n_trials", "tuning"),
-    [("ElasticNet", 0, True), ("ElasticNet", 2, False), ("NaivePredictor", 2, True)],
-    ids=["zero-trials", "untuned", "empty-space"],
+    ("name", "tuning"),
+    [("ElasticNet", None), ("NaivePredictor", Tuning(n_trials=2))],
+    ids=["untuned", "empty-space"],
 )
-def test_nothing_to_tune_returns_the_spec_values(name: str, n_trials: int, tuning: bool) -> None:
+def test_nothing_to_tune_returns_the_spec_values(name: str, tuning: Tuning | None) -> None:
     spec = ModelSpec.from_name(name).with_hyperparameters({"alpha": 0.3} if name == "ElasticNet" else {})
 
     with patch.object(DRPModel, "train", side_effect=AssertionError("no trial may train")):
-        best, trials = _tune(spec, n_trials, tuning=tuning)
+        best, trials = _tune(spec, tuning=tuning)
 
-    assert best == dict(spec.hyperparameters)
+    assert best is spec
     assert trials == []
 
 
@@ -62,9 +63,9 @@ def _scores(*rmse: float):
 @patch.object(DRPModel, "train")
 def test_each_trial_trains_on_the_training_scope_with_n_jobs(train, predict) -> None:
     with _scores(0.2, 0.1):
-        best, trials = _tune(ModelSpec.from_name("ElasticNet"), 2, n_jobs=4)
+        best, trials = _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=2), n_jobs=4)
 
-    assert set(best) == set(ModelSpec.from_name("ElasticNet").hyperparameters)
+    assert set(best.hyperparameters) == set(ModelSpec.from_name("ElasticNet").hyperparameters)
     assert train.call_count == predict.call_count == 2
     assert [call.kwargs["n_jobs"] for call in train.call_args_list] == [4, 4]
     assert all(call.kwargs["early_stopping_scope"] is None for call in train.call_args_list)
@@ -83,7 +84,7 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
 
     with patch.object(hpo, "evaluate", return_value={metric.value: 0.5}):
         with patch.object(DRPModel, "train"), patch.object(DRPModel, "predict", return_value=np.zeros(4)):
-            _tune(ModelSpec.from_name("ElasticNet"), 1, metric=metric.value)
+            _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(metric=metric, n_trials=1))
 
     assert created[0]["direction"] == ("minimize" if metric.direction == "min" else "maximize")
 
@@ -91,7 +92,7 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
 @patch.object(DRPModel, "train", side_effect=RuntimeError("boom"))
 def test_all_failed_trials_raise_without_default_fallback(train) -> None:
     with pytest.raises(HPOTrialsFailedError, match="All 2 hyperparameter trials failed"):
-        _tune(ModelSpec.from_name("ElasticNet"), 2)
+        _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=2))
     assert issubclass(HPOTrialsFailedError, DrEvalError)
     assert issubclass(HPOTrialsFailedError, RuntimeError)
 
@@ -102,11 +103,11 @@ def test_tuning_goes_on_when_only_some_trials_fail(train, predict, caplog) -> No
     spec = ModelSpec.from_name("ElasticNet")
 
     with _scores(0.4), caplog.at_level("WARNING", logger="drevalpy"):
-        best, trials = _tune(spec, 2)
+        best, trials = _tune(spec, tuning=Tuning(n_trials=2))
 
     assert "1 of 2 hyperparameter trials failed; tuning used the 1 that survived" in caplog.text
     assert [trial.metrics for trial in trials] == [{"RMSE": 0.4}]
-    assert best == {**spec.hyperparameters, **trials[0].hyperparameters}
+    assert dict(best.hyperparameters) == {**spec.hyperparameters, **trials[0].hyperparameters}
 
 
 @pytest.mark.parametrize("metrics", [{"RMSE": float("nan")}, {}], ids=["nan-metric", "no-metrics"])
@@ -117,9 +118,9 @@ def test_tuning_falls_back_to_the_spec_values_when_no_trial_scored(train, predic
 
     with patch.object(hpo, "evaluate", return_value=metrics):
         with pytest.warns(UserWarning, match="did not find a valid configuration; using defaults"):
-            best, trials = _tune(spec, 2)
+            best, trials = _tune(spec, tuning=Tuning(n_trials=2))
 
-    assert best == dict(spec.hyperparameters)
+    assert best is spec
     assert len(trials) == (2 if metrics else 0)
     assert all(np.isnan(trial.metrics["RMSE"]) for trial in trials)
 
@@ -130,17 +131,17 @@ def test_best_hyperparameters_carry_the_decoded_pow2_value_the_trials_trained_wi
     spec = ModelSpec("FingerprintElasticNet", from_recipe("pca[gene_expression]:fingerprints:elasticNet"))
 
     with _scores(1.0, 0.9, 0.8, 0.7):
-        best, trials = _tune(spec, 4)
+        best, trials = _tune(spec, tuning=Tuning(n_trials=4))
 
     best_trial_params = trials[-1].hyperparameters
-    assert best == {**spec.hyperparameters, **best_trial_params}
-    assert best["drug_featurizer.fingerprints.n_bits"] in {512, 1024, 2048}
+    assert dict(best.hyperparameters) == {**spec.hyperparameters, **best_trial_params}
+    assert best.hyperparameters["drug_featurizer.fingerprints.n_bits"] in {512, 1024, 2048}
     assert all(key in spec.hyperparameter_space for key in best_trial_params)
 
 
 def test_a_trial_keeps_nan_predictions_aligned_with_the_validation_scope() -> None:
     with patch.object(DRPModel, "train"), patch.object(DRPModel, "predict", return_value=np.array([np.nan, 5, 5, 5])):
-        _, trials = _tune(ModelSpec.from_name("ElasticNet"), 1)
+        _, trials = _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=1))
 
     np.testing.assert_array_equal(trials[0].predictions, [np.nan, 5, 5, 5])
     assert set(trials[0].metrics) >= {"RMSE", "MSE"}
@@ -157,9 +158,9 @@ def test_removed_legacy_hpo_artifacts_stay_removed() -> None:
     assert not list(SRC.rglob("hyperparameters.yaml"))
 
 
-def _tune_wandb(split_index: int, **kwargs):
+def _tune_wandb(project: str | None = None, **tracking):
     spec = ModelSpec("ElasticNet", from_recipe("scaledGeneExpression:fingerprints:elasticNet"))
-    return _tune(spec, 2, fold_index=split_index, **kwargs)
+    return _tune(spec, tuning=Tuning(n_trials=2), tracking=Tracking(project=project, **tracking))
 
 
 @pytest.fixture
@@ -169,11 +170,14 @@ def fake_wandb(monkeypatch: pytest.MonkeyPatch) -> FakeWandb:
 
 @pytest.mark.slow
 def test_each_trial_is_one_named_run_with_its_metrics_in_the_summary(fake_wandb: FakeWandb) -> None:
-    _tune_wandb(split_index=3, wandb_project="proj", wandb_base_config={"dataset": "synthetic"})
+    _tune_wandb(
+        "proj", name="ElasticNet_split3", tags=("ElasticNet", "LSO", "synthetic"), config={"dataset": "synthetic"}
+    )
 
     assert fake_wandb.run_names() == ["ElasticNet_split3_trial0", "ElasticNet_split3_trial1"]
     for run in fake_wandb.runs:
         assert run.project == "proj"
+        assert run.tags == ["ElasticNet", "LSO", "synthetic", "trial"]
         assert run.finished
         assert run.exit_code is None
         assert run.config["dataset"] == "synthetic"
@@ -184,7 +188,7 @@ def test_each_trial_is_one_named_run_with_its_metrics_in_the_summary(fake_wandb:
 
 @pytest.mark.slow
 def test_without_a_project_no_run_is_started(fake_wandb: FakeWandb) -> None:
-    _tune_wandb(split_index=0)
+    _tune_wandb()
 
     assert fake_wandb.runs == []
 
@@ -197,7 +201,7 @@ def test_a_failing_trial_leaves_a_failed_run(fake_wandb: FakeWandb, monkeypatch:
     monkeypatch.setattr(DRPModel, "train", explode)
 
     with pytest.raises(HPOTrialsFailedError):
-        _tune_wandb(split_index=0, wandb_project="proj")
+        _tune_wandb("proj")
 
     assert [run.exit_code for run in fake_wandb.runs] == [1, 1]
 
@@ -208,4 +212,4 @@ def test_a_missing_wandb_fails_before_the_first_trial(monkeypatch: pytest.Monkey
     block_imports(monkeypatch, "wandb")
 
     with pytest.raises(ImportError, match="pip install wandb"):
-        _tune_wandb(split_index=0, wandb_project="proj")
+        _tune_wandb("proj")

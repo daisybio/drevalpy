@@ -56,7 +56,7 @@ def _score_label(name: str, score: float) -> str:
     return f"{name} = {score:.3f}" if np.isfinite(score) else f"{name} = n/a"
 
 
-@register("regression_scatter", "Density of predicted vs. observed drug response values")
+@register("regression_scatter", description="Density of predicted vs. observed drug response values")
 class RegressionScatterPlot(Plot):
     """Predicted vs. ground-truth hexbin density for a single model."""
 

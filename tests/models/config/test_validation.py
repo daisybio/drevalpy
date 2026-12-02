@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig, validate
+from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig
 from drevalpy.registry.featurizer import featurizer_registry
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
@@ -43,7 +43,7 @@ def _numeric(name: str) -> tuple[BlockSpec, ...]:
 
 def test_valid_dense_config_passes() -> None:
     register_dense_trio()
-    validate(_dense_model_config())
+    assert _dense_model_config() is not None
 
     config = ModelConfig.model_validate(
         {
@@ -52,7 +52,7 @@ def test_valid_dense_config_passes() -> None:
             "predictor": {"name": "densePred"},
         }
     )
-    validate(config)
+    assert config.predictor.name == "densePred"
 
 
 def test_featurizer_in_a_slot_of_a_side_it_does_not_support_fails() -> None:
@@ -84,13 +84,13 @@ def test_graph_format_match_passes_for_block_predictor() -> None:
     register_featurizer_stub("graphDrug", side="drug", output_format=FeatureFormat.GRAPH)
     register_block_predictor_stub("graphPred")
 
-    validate(
+    assert (
         ModelConfig(
             sample_featurizer=FeaturizerConfig(name="graphSample", side="sample"),
             drug_featurizer=FeaturizerConfig(name="graphDrug", side="drug"),
             predictor=PredictorConfig(name="graphPred"),
         )
-    )
+    ) is not None
 
 
 def test_block_schema_reports_missing_named_block() -> None:
@@ -118,7 +118,7 @@ def test_matrix_inputs_accept_any_numeric_blocks() -> None:
     register_featurizer_stub("denseDrug", side="drug")
     register_matrix_predictor_stub("densePred")
 
-    validate(_dense_model_config(sample_featurizer=FeaturizerConfig(name="cellBlocks", side="sample")))
+    assert _dense_model_config(sample_featurizer=FeaturizerConfig(name="cellBlocks", side="sample")) is not None
 
 
 def test_block_inputs_accept_a_featurizer_emitting_them() -> None:
@@ -126,12 +126,12 @@ def test_block_inputs_accept_a_featurizer_emitting_them() -> None:
     register_featurizer_stub("denseDrug", side="drug")
     register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(*_numeric("gene_expression"))
 
-    validate(
+    assert (
         _dense_model_config(
             sample_featurizer=FeaturizerConfig(name="cellBlocks", side="sample"),
             predictor=PredictorConfig(name="blockPred"),
         )
-    )
+    ) is not None
 
 
 def test_block_inputs_name_the_missing_block_and_what_is_emitted() -> None:
@@ -158,12 +158,12 @@ def test_block_alternatives_need_one_of_them() -> None:
     alternatives = (*_numeric("gene_expression"), *_numeric("tissue"))
     register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(alternatives)
 
-    validate(
+    assert (
         _dense_model_config(
             sample_featurizer=FeaturizerConfig(name="cellBlocks", side="sample"),
             predictor=PredictorConfig(name="blockPred"),
         )
-    )
+    ) is not None
 
 
 def test_block_alternatives_fail_when_none_of_them_is_emitted() -> None:
@@ -211,7 +211,7 @@ def test_a_single_drug_predictor_may_read_drug_features_but_need_not_be_given_a_
     stub.scope = ModelScope.SINGLE_DRUG
     sample_only = {"sample_featurizer": FeaturizerConfig(name="denseSample", side="sample", view="gene_expression")}
 
-    validate(ModelConfig(drug_featurizer=None, predictor=PredictorConfig(name="perDrug"), **sample_only))
+    assert ModelConfig(drug_featurizer=None, predictor=PredictorConfig(name="perDrug"), **sample_only) is not None
 
     stub.scope = ModelScope.MULTI_DRUG
     with pytest.raises((ValueError, ValidationError), match="Predictor 'perDrug' requires a drug_featurizer"):
@@ -239,7 +239,10 @@ def test_builtin_featurizer_declares_output_block_specs() -> None:
 def test_feature_free_predictor_without_featurizers_passes() -> None:
     register_feature_free_predictor_stub("naiveMean")
 
-    validate(ModelConfig(sample_featurizer=None, drug_featurizer=None, predictor=PredictorConfig(name="naiveMean")))
+    assert (
+        ModelConfig(sample_featurizer=None, drug_featurizer=None, predictor=PredictorConfig(name="naiveMean"))
+        is not None
+    )
 
 
 def test_feature_using_predictors_need_featurizers() -> None:
@@ -256,13 +259,13 @@ def test_baseline_tag_does_not_allow_missing_featurizers() -> None:
 
 def test_single_drug_scope_needs_no_drug_featurizer() -> None:
     restore_builtin_components()
-    validate(
+    assert (
         ModelConfig(
             sample_featurizer=FeaturizerConfig(name="scaledGeneExpression", side="sample"),
             drug_featurizer=None,
             predictor=PredictorConfig(name="singleDrugElasticNet"),
         )
-    )
+    ) is not None
 
 
 def test_view_fallback_emits_named_block() -> None:

@@ -22,7 +22,7 @@ Create a dataset
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
+         drevalpy synthetic --output toy.h5mu
 
    .. tab-item:: Python
       :sync: python
@@ -40,11 +40,11 @@ Run with tuning and stress tests
 
 Three options turn a plain experiment into a tuned, stress-tested one:
 
-``--hpo-trials 4`` (``hpo_num_trials=4``)
+``--tuning-trials 4`` (``tuning=drevalpy.Tuning(n_trials=4)``)
    Tries 4 hyperparameter configurations, called trials, on a validation part of each training
    set, and trains the final model with the best one. Tuning is on by default, with 16 trials.
 
-``--randomization-mode SVRC`` (``randomization_modes=["SVRC"]``)
+``--randomization-modes SVRC`` (``randomization_modes=["SVRC"]``)
    A randomization test. For each sample view of a model, ``SVRC`` permutes that view across the
    samples and trains the model again on the damaged data. ``ElasticNet`` has one sample view,
    ``gene_expression``, so it gets one extra run per fold. A model without views, such as
@@ -66,9 +66,8 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveMeanEffectsPredictor ElasticNet \
-             --dataset toy.h5mu --split-mode LPO --n-splits 2 --hpo-trials 4 \
-             --randomization-mode SVRC --robustness-repeats 2
+         drevalpy experiment NaiveMeanEffectsPredictor ElasticNet toy.h5mu LPO --n-splits 2 \
+             --tuning-trials 4 --randomization-modes SVRC --robustness-repeats 2
 
       The command ends with:
 
@@ -88,7 +87,7 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
 
       .. code-block:: python
 
-         from drevalpy import ModelSpec
+         from drevalpy import ModelSpec, Tuning
 
          names = ["NaiveMeanEffectsPredictor", "ElasticNet"]
          models = [ModelSpec.from_name(name) for name in names]
@@ -97,7 +96,7 @@ original and two repeats) × 2 datasets (the original and the permuted one) = 12
              dataset,
              "LPO",
              n_splits=2,
-             hpo_num_trials=4,
+             tuning=Tuning(n_trials=4),
              randomization_modes=["SVRC"],
              robustness_repeats=2,
          )
@@ -284,7 +283,7 @@ modes. :doc:`/explanation/reproducibility` explains how the seeds are derived.
 What you learned
 ----------------
 
-- ``--hpo-trials`` sets the number of tuning trials. Every tuned run keeps its trials, so you can
+- ``--tuning-trials`` sets the number of tuning trials. Every tuned run keeps its trials, so you can
   see what the search tried.
 - A randomization test retrains on a permuted view and shows how much a model relies on it. Read
   it within drugs.

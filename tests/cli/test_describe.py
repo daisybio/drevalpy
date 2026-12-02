@@ -31,7 +31,7 @@ def _parse(text: str) -> list[dict[str, str]]:
 def test_help_lists_the_options() -> None:
     output = plain(runner.invoke(app, ["describe", "-h"], env=HELP_ENV).output)
 
-    for option in ("--sample-featurizer", "--drug-featurizer", "--predictor", "--tsv", "Nextflow"):
+    for option in ("--sample-featurizer", "--drug-featurizer", "--predictor", "--output", "Nextflow"):
         assert option in output
 
 
@@ -43,12 +43,13 @@ def test_the_table_lists_each_model() -> None:
     assert "DIPK" in result.stdout
 
 
-def test_tsv_file_holds_a_header_and_one_row_per_model(tmp_path: UPath) -> None:
+def test_output_file_holds_a_header_and_one_row_per_model(tmp_path: UPath) -> None:
     out = tmp_path / "out.tsv"
 
-    result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--tsv", str(out)], env=HELP_ENV)
+    result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--output", str(out)], env=HELP_ENV)
 
     assert result.exit_code == 0, result.output
+    assert result.output == ""
     text = out.read_text(encoding="utf-8")
     assert text.splitlines()[0].split("\t") == HEADER == list(COLUMNS)
     rows = {row["model"]: row for row in _parse(text)}
@@ -76,7 +77,7 @@ def test_single_drug_models_report_the_cpu_and_global_torch_models_an_accelerato
             "SingleDrugMorgoth",
             "SingleDrugElasticNet",
             "SimpleNeuralNetwork",
-            "--tsv",
+            "--output",
             "-",
         ],
         env=HELP_ENV,
@@ -93,23 +94,36 @@ def test_single_drug_models_report_the_cpu_and_global_torch_models_an_accelerato
     }
 
 
-def test_tsv_to_stdout_is_clean_and_the_table_goes_to_stderr() -> None:
-    result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--tsv", "-"], env=HELP_ENV)
+def test_output_to_stdout_is_the_tsv_only() -> None:
+    result = runner.invoke(app, ["describe", "Ridge", "DIPK", "--output", "-"], env=HELP_ENV)
 
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines()[0].split("\t") == HEADER
     assert [row["model"] for row in _parse(result.stdout)] == ["Ridge", "DIPK"]
-    assert "Models" in result.stderr
+    assert "Models" not in result.output
+    assert result.stderr == ""
 
 
-def test_tsv_into_a_missing_directory_fails(tmp_path: UPath) -> None:
-    result = runner.invoke(app, ["describe", "Ridge", "--tsv", str(tmp_path / "missing" / "out.tsv")])
+def test_output_into_a_missing_directory_fails(tmp_path: UPath) -> None:
+    result = runner.invoke(app, ["describe", "Ridge", "--output", str(tmp_path / "missing" / "out.tsv")])
 
     assert result.exit_code != 0
 
 
 def test_a_grid_expands_and_skipped_notes_go_to_stderr() -> None:
-    argv = ["describe", "-S", "pca[gene_expression]", "-D", "fingerprints", "-P", "ridge", "-P", "dipk", "--tsv", "-"]
+    argv = [
+        "describe",
+        "-S",
+        "pca[gene_expression]",
+        "-D",
+        "fingerprints",
+        "-P",
+        "ridge",
+        "-P",
+        "dipk",
+        "--output",
+        "-",
+    ]
 
     result = runner.invoke(app, argv, env=HELP_ENV)
 

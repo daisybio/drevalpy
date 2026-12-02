@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 from upath import UPath
 
+from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.run import RunResult, TrialResult, _intern_ids
-from tests.synthetic import make_metrics, make_run_result
+from tests.synthetic import make_metrics, make_randomization, make_run_result
 
 
 def _trial(seed: int) -> TrialResult:
@@ -27,28 +28,33 @@ def _roundtrip(run: RunResult, tmp_path, **load_kwargs) -> RunResult:
     return RunResult.load(path, **load_kwargs)
 
 
+def test_save_creates_the_parent_directory(tmp_path) -> None:
+    path = UPath(tmp_path) / "new" / "dir" / "fold.npz"
+
+    make_run_result().save(path)
+
+    assert RunResult.load(path).identity == make_run_result().identity
+
+
 class TestDefaults:
     def test_optional_metadata_defaults_to_empty(self) -> None:
         run = RunResult(
-            model_name="ElasticNet",
-            dataset_name="SyntheticDataset",
-            fold_index=0,
+            identity=RunIdentity("ElasticNet", "SyntheticDataset", "", 0),
             predictions=np.zeros(3),
             ground_truth=np.zeros(3),
             sample_ids=np.array(["CL_0", "CL_1", "CL_2"]),
             drug_ids=np.array(["D_0", "D_1", "D_2"]),
         )
 
-        assert (run.split_mode, run.fold_id, run.best_hyperparameters, run.metrics) == ("", "", {}, {})
-        assert run.fold_metadata == {}
+        assert (run.best_hyperparameters, run.metrics, run.execution) == ({}, {}, {})
         assert run.trials is None
-        assert run.randomization is None
+        assert run.identity.randomization is None
         text = repr(run)
         assert "Hyperparameters:" not in text
         assert "Metrics:" not in text
 
     def test_builder_derives_fold_id_and_metrics(self) -> None:
-        assert make_run_result(fold_index=2).fold_id == "fold_2"
+        assert make_run_result(fold_index=2).identity.fold_id == "fold_2"
         assert make_run_result().metrics.keys() == make_metrics().keys()
 
 
@@ -58,7 +64,7 @@ class TestRepr:
             model_name="RandomForest",
             n_pairs=5,
             fold_index=1,
-            fold_metadata={"fold_index": 1, "robustness_repeat": 3},
+            robustness_repeat=3,
             best_hyperparameters={"alpha": 0.25},
             metrics={"MSE": 0.5},
         )
@@ -73,14 +79,14 @@ class TestRepr:
             "Model: RandomForest",
             "Dataset: SyntheticDataset",
             "Randomization: None",
+            "Fold: 1",
+            "Measure: LN_IC50",
             "Predictions: 5 pairs",
             "Ground truth: 3 non-NaN values",
             "Scored: 3 pairs",
             "HPO Trials: 2",
         ):
             assert expected in text
-        assert "        robustness_repeat: 3" in lines
-        assert "        fold_index: 1" not in lines
         assert "    Hyperparameters:" in lines
         assert "        alpha: 0.25" in lines
         assert "        MSE: 0.5000" in lines
@@ -108,8 +114,10 @@ class TestPersistence:
             fold_index=2,
             split_mode="LSO",
             best_hyperparameters={"alpha": 0.25},
-            fold_metadata={"note": "kept"},
+            execution={"seed": 3},
             randomization=("SVRC", "gene_expression"),
+            robustness_repeat=1,
+            test_study="StudyA",
         )
         run.raw_metrics = {"RMSE": 1.5, "Pearson": 0.75}
         run.raw_per_drug_pearson = 0.25
@@ -120,21 +128,21 @@ class TestPersistence:
         np.testing.assert_allclose(loaded.ground_truth, run.ground_truth)
         np.testing.assert_array_equal(loaded.sample_ids, run.sample_ids)
         np.testing.assert_array_equal(loaded.drug_ids, run.drug_ids)
-        assert (loaded.model_name, loaded.dataset_name) == ("RandomForest", run.dataset_name)
-        assert (loaded.split_mode, loaded.fold_index, loaded.fold_id) == ("LSO", 2, "fold_2")
+        assert loaded.identity == run.identity
+        assert (loaded.identity.model_name, loaded.identity.fold_index) == ("RandomForest", 2)
         assert loaded.metrics == pytest.approx(run.metrics)
         assert loaded.best_hyperparameters == {"alpha": 0.25}
-        assert loaded.fold_metadata == {"note": "kept"}
+        assert loaded.execution == {"seed": 3}
         assert loaded.raw_metrics == {"RMSE": 1.5, "Pearson": 0.75}
         assert loaded.raw_per_drug_pearson == 0.25
-        assert loaded.randomization == ("SVRC", "gene_expression")
+        assert loaded.identity.randomization == make_randomization()
 
     def test_optional_fields_default_when_absent(self, tmp_path) -> None:
         loaded = _roundtrip(make_run_result(), tmp_path)
 
         assert loaded.raw_metrics == {}
         assert loaded.raw_per_drug_pearson is None
-        assert loaded.randomization is None
+        assert loaded.identity.randomization is None
         assert loaded.trials is None
 
     def test_trials_round_trip_and_can_be_skipped(self, tmp_path) -> None:
@@ -163,14 +171,14 @@ class TestPersistence:
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["_metadata"]))
         assert meta["trials"] is None
-        assert meta["split_mode"] == "LDO"
-        assert meta["fold_id"] == "fold_0"
+        assert meta["identity"]["split_mode"] == "LDO"
+        assert meta["identity"]["fold_id"] == "fold_0"
 
     def test_accepts_a_plain_string_path(self, tmp_path) -> None:
         path = str(UPath(tmp_path) / "fold.npz")
         make_run_result(fold_index=1).save(path)
 
-        assert RunResult.load(path).fold_index == 1
+        assert RunResult.load(path).identity.fold_index == 1
 
     def test_entity_ids_are_stored_as_strings(self, tmp_path) -> None:
         run = make_run_result(n_pairs=3)
@@ -178,35 +186,37 @@ class TestPersistence:
 
         np.testing.assert_array_equal(_roundtrip(run, tmp_path).sample_ids, np.array(["1", "2", "3"]))
 
-    def test_the_fold_fields_are_stored_once_not_again_in_fold_metadata(self, tmp_path) -> None:
-        run = make_run_result(
-            fold_index=3,
-            split_mode="LSO",
-            fold_metadata={"fold_index": 3, "fold_id": "fold_3", "split_mode": "LSO", "dataset": "d", "note": "kept"},
-        )
+    def test_the_identity_is_stored_once_with_its_randomization_nested(self, tmp_path) -> None:
+        run = make_run_result(fold_index=3, split_mode="LSO", randomization=("SVRC", "gene_expression"))
         path = UPath(tmp_path) / "fold.npz"
 
         run.save(path)
 
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["_metadata"]))
-        assert meta["fold_metadata"] == {"note": "kept"}
-        assert (meta["fold_index"], meta["fold_id"], meta["split_mode"], meta["dataset_name"]) == (
-            3,
-            "fold_3",
-            "LSO",
-            "SyntheticDataset",
-        )
+        assert meta["identity"] == {
+            "model_name": "ElasticNet",
+            "dataset_name": "SyntheticDataset",
+            "split_mode": "LSO",
+            "fold_index": 3,
+            "fold_id": "fold_3",
+            "randomization": {
+                "mode": "SVRC",
+                "view": "gene_expression",
+                "type": "permutation",
+                "views": ["gene_expression"],
+                "root_seed": 42,
+                "effective_seed": 7,
+            },
+            "robustness_repeat": None,
+            "measure": "LN_IC50",
+            "test_study": None,
+        }
         assert set(meta) == {
-            "model_name",
-            "dataset_name",
-            "split_mode",
-            "fold_index",
-            "fold_id",
+            "identity",
             "best_hyperparameters",
             "metrics",
-            "fold_metadata",
-            "randomization",
+            "execution",
             "trials",
             "raw_metrics",
             "raw_per_drug_pearson",

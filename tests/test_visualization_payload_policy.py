@@ -15,7 +15,7 @@ from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.types.results.model import ModelResult
 from drevalpy.visualization.plots.comparison_scatter import ComparisonScatterPlot, _matrices
 from drevalpy.visualization.plots.regression_scatter import RegressionScatterPlot, _pooled_predictions
-from tests.synthetic import DEFAULT_DATASET_NAME, make_run_result
+from tests.synthetic import make_run_result
 
 N_MODELS, N_DRUGS, N_SAMPLES = 4, 5, 4
 SMALL_ROWS, LARGE_ROWS = 100, 800
@@ -37,7 +37,7 @@ def _experiment(n_rows: int) -> ExperimentResult:
 
 
 def _model_result(n_rows: int) -> ModelResult:
-    return ModelResult(model_name="Model_0", dataset_name=DEFAULT_DATASET_NAME, runs=_runs("Model_0", n_rows))
+    return ModelResult(_runs("Model_0", n_rows))
 
 
 def _payload_bytes(plot, result) -> int:

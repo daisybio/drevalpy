@@ -42,14 +42,14 @@ How to set up your development environment
 
    .. code:: console
 
-      $ uv run drevalpy data synthetic --output toy.h5mu
-      $ uv run drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor --dataset toy.h5mu --split-mode LSO --no-hpo
+      $ uv run drevalpy synthetic --output toy.h5mu
+      $ uv run drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor toy.h5mu LSO --no-tuning
 
 5. Visualize the results by running the following command:
 
    .. code:: console
 
-      $ uv run drevalpy report results/ --output-dir report
+      $ uv run drevalpy report results/ --output report
 
    Then open ``report/Drug-Response-Evaluation_multiqc_report.html`` in your browser.
 

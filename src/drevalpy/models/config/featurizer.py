@@ -13,7 +13,7 @@ from drevalpy.errors import UnknownNameError
 from drevalpy.models.config._constructor import check_settings
 from drevalpy.models.config._parse import normalize_featurizer
 from drevalpy.models.config.immutable import FrozenMapping, thaw_value
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_source import Side
 
 if TYPE_CHECKING:

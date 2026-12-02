@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, Self
 import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result, view_matrix
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -35,27 +35,17 @@ class PharmaFormerGeneExpressionFeaturizer(Featurizer):
         self._names: tuple[str, ...] | None = None
         self._scalers: tuple[StandardScaler, MinMaxScaler] | None = None
 
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit both scalers on the sorted unique training samples, so a sample with many pairs counts once.
 
         :param source: Feature source of the sample side.
-        :param train_ids: Training sample IDs.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
         from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
-        _ = train_pair_ids, es_pair_ids
         self._names = view_genes(source, _VIEW, self._gene_list)
-        matrix = view_matrix(source, _VIEW, np.unique(train_ids), self._names)
+        matrix = view_matrix(source, _VIEW, np.unique(entities.train), self._names)
         scaler = StandardScaler()
         minmax = MinMaxScaler().fit(scaler.fit_transform(matrix))
         self._scalers = (scaler, minmax)

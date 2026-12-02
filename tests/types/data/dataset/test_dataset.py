@@ -11,6 +11,7 @@ from drevalpy.data import split, synthetic
 from drevalpy.data._replicate_fits import KEY
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.randomization import Randomization
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import (
     BUILTIN_MEASURE,
@@ -18,6 +19,7 @@ from tests.synthetic import (
     N_DRUGS,
     N_SAMPLES,
     OMICS_MODALITIES,
+    make_randomization,
 )
 
 
@@ -49,42 +51,31 @@ class TestRoundTrip:
 
     def test_an_unrandomized_dataset_reads_back_without_a_label(self, dataset: Dataset):
         assert dataset.randomization is None
-        assert dataset.randomization_provenance is None
 
 
 class TestRandomizationRoundTrip:
     pytestmark = pytest.mark.slow
 
-    def test_label_and_provenance_survive(self, synthetic_dataset: Dataset, tmp_path):
-        provenance = {"root_seed": 42, "effective_seed": 3, "type": "permutation", "views": ["gene_expression"]}
-        randomized = synthetic_dataset.with_randomized_views(
-            ["gene_expression"], random_state=3, randomization=("SVRC", "gene_expression")
-        )
-        randomized.randomization_provenance = dict(provenance)
+    def test_the_randomization_survives(self, synthetic_dataset: Dataset, tmp_path):
+        test = make_randomization()
+        randomized = synthetic_dataset.with_randomization(test)
         randomized.save(UPath(tmp_path) / "randomized.h5mu")
 
         reloaded = Dataset.load(UPath(tmp_path) / "randomized.h5mu")
 
-        assert reloaded.randomization == ("SVRC", "gene_expression")
-        reloaded_provenance = reloaded.randomization_provenance
-        assert reloaded_provenance == provenance
-        assert reloaded_provenance is not None
-        assert isinstance(reloaded_provenance["views"], list)
+        assert reloaded.randomization == test
 
 
 class TestIdentity:
     pytestmark = pytest.mark.slow
 
-    def test_name_and_randomization_are_read_from_uns(self, mutable_dataset: Dataset):
-        mutable_dataset.randomization = ("SVRC", "gene_expression")
+    def test_name_and_randomization_are_read_from_uns(self, dataset: Dataset):
+        randomized = dataset.with_randomization(make_randomization())
 
-        assert mutable_dataset.name == mutable_dataset.mdata.uns["dataset_name"]
-        assert list(mutable_dataset.mdata.uns["randomization"]) == ["SVRC", "gene_expression"]
-        assert "SVRC (gene_expression)" in repr(mutable_dataset)
-
-        mutable_dataset.randomization = None
-
-        assert "randomization" not in mutable_dataset.mdata.uns
+        assert randomized.name == randomized.mdata.uns["dataset_name"]
+        assert Randomization.from_json(randomized.mdata.uns["randomization"]) == make_randomization()
+        assert "SVRC (gene_expression)" in repr(randomized)
+        assert "randomization" not in dataset.mdata.uns
 
     def test_save_creates_the_parent_directory_and_leaves_the_dataset_untouched(self, dataset: Dataset, tmp_path):
         keys_before = set(dataset.mdata.uns)
@@ -117,9 +108,9 @@ class TestMetadata:
         meta = dataset.sample_meta
         assert "tissue" in meta.columns
         assert "cell_line_name" not in meta.columns  # a dataset without the optional cell-line columns
-        assert len(dataset.get_tissue(dataset.sample_ids[:5])) == 5
-        assert len(dataset.get_tissue(np.array(["FAKE_ID"]))) == 1
-        assert len(np.unique(dataset.get_tissue(dataset.sample_ids))) >= 3
+        assert len(dataset.sample_column("tissue", dataset.sample_ids[:5])) == 5
+        assert len(dataset.sample_column("tissue", np.array(["FAKE_ID"]))) == 1
+        assert len(np.unique(dataset.sample_column("tissue", dataset.sample_ids))) >= 3
 
 
 class TestReplicateFitsRoundTrip:
@@ -192,12 +183,3 @@ class TestSampleColumn:
     def test_missing_column_names_the_available_ones(self, annotated: Dataset) -> None:
         with pytest.raises(KeyError, match=r"'nope'.*Available:.*tissue.*study"):
             annotated.sample_column("nope", annotated.sample_ids)
-
-    def test_get_tissue_delegates_to_the_tissue_column(self, annotated: Dataset) -> None:
-        ids = np.array([*annotated.sample_ids, "NOPE"])
-
-        expected = annotated.sample_column("tissue", ids)
-        actual = annotated.get_tissue(ids)
-
-        assert actual[:-1].tolist() == expected[:-1].tolist()
-        assert np.isnan(actual[-1])

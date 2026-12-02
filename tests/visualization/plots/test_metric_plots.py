@@ -10,12 +10,12 @@ import pandas as pd
 import pytest
 from plotly.basedatatypes import BaseFigure
 
+from drevalpy.evaluation import Metric
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.visualization.base import show
 from drevalpy.visualization.plots._utils import placeholder_figure, runs_frame
 from drevalpy.visualization.plots.heatmap import (
     HeatmapPlot,
-    _columns_for_setting,
     _ssmd_matrix,
     compute_ssmd,
 )
@@ -34,10 +34,10 @@ def heatmap(experiment) -> BaseFigure:
 
 class TestSsmdMatrix:
     def test_returns_an_empty_frame_when_the_metric_is_absent(self):
-        assert _ssmd_matrix(_ssmd_frame(), "Pearson").empty
+        assert _ssmd_matrix(_ssmd_frame(), Metric.PEARSON).empty
 
     def test_is_a_square_antisymmetric_matrix_with_a_zero_diagonal(self):
-        matrix = _ssmd_matrix(_ssmd_frame(), "MSE")
+        matrix = _ssmd_matrix(_ssmd_frame(), Metric.MSE)
 
         assert list(matrix.index) == list(matrix.columns) == ["A", "B"]
         assert matrix.loc["A", "A"] == matrix.loc["B", "B"] == 0.0
@@ -47,28 +47,13 @@ class TestSsmdMatrix:
     def test_ignores_nan_folds(self):
         df = pd.DataFrame({"algorithm": list("AAABBB"), "MSE": [np.nan, 2.0, 4.0, 5.0, 6.0, 7.0]})
 
-        assert _ssmd_matrix(df, "MSE").loc["A", "B"] == pytest.approx(compute_ssmd([2.0, 4.0], [5.0, 6.0, 7.0]))
+        assert _ssmd_matrix(df, Metric.MSE).loc["A", "B"] == pytest.approx(compute_ssmd([2.0, 4.0], [5.0, 6.0, 7.0]))
 
     def test_is_nan_when_both_models_have_zero_variance(self):
         df = _ssmd_frame()
         df["MSE"] = [1.0, 1.0, 2.0, 2.0]
 
-        assert math.isnan(_ssmd_matrix(df, "MSE").loc["A", "B"])
-
-
-@pytest.mark.parametrize(
-    ("setting", "expected"),
-    [
-        ("r2", ["R^2"]),
-        ("correlations", ["Pearson", "Spearman", "Kendall"]),
-        ("errors", ["MSE", "RMSE", "MAE"]),
-        ("unknown", []),
-    ],
-)
-def test_columns_for_setting_selects_the_metrics_belonging_to_the_panel(setting, expected):
-    metric_cols = ["R^2", "Pearson", "Spearman", "Kendall", "MSE", "RMSE", "MAE"]
-
-    assert _columns_for_setting(setting, metric_cols) == expected
+        assert math.isnan(_ssmd_matrix(df, Metric.MSE).loc["A", "B"])
 
 
 class TestHeatmapFigure:
@@ -77,7 +62,11 @@ class TestHeatmapFigure:
 
         assert [trace.type for trace in fig.data] == ["heatmap"] * 5
         assert set(fig.data[0].y) == set(experiment.model_names)
-        assert list(fig.data[0].x) == ["R^2"]
+        assert [list(trace.x) for trace in fig.data[:3]] == [
+            ["R^2"],
+            ["Pearson", "Spearman", "Kendall"],
+            ["MSE", "RMSE", "MAE"],
+        ]
         assert set(fig.data[3].x) == set(fig.data[3].y) == set(experiment.model_names)
         assert "±" in fig.data[0].text[0][0]
         assert fig.layout.height == 500 + len(experiment.models) * 35
@@ -125,12 +114,14 @@ class TestHeatmapFigure:
 
 
 class TestHeatmapOutputs:
-    def test_sections_are_a_single_native_heatmap_section(self, experiment):
+    def test_the_report_section_embeds_the_figure_with_the_ssmd_panels(self, experiment):
         (section,) = HeatmapPlot().sections(experiment)
 
-        assert (section.name, section.anchor) == ("Performance Heatmap", "dreval_heatmap")
-        assert section.plot is not None
-        assert "Mean metric values per model" in section.description
+        assert (section.name, section.anchor) == ("heatmap", "heatmap")
+        assert section.plot is None
+        assert section.content is not None
+        assert "SSMD for R^2" in section.content
+        assert "SSMD for MSE" in section.content
 
     def test_show_delegates_to_the_plotly_figure(self, experiment, monkeypatch):
         calls: list = []
@@ -164,14 +155,15 @@ class TestViolinFigure:
         assert fig.layout.title.text == "All Metrics"
         assert (fig.layout.height, fig.layout.width) == (600, 1100)
 
-    def test_violins_are_keyed_by_model_and_metric_and_hold_one_value_per_run(self, experiment):
-        run = experiment.models[0].runs[0]
+    def test_violins_are_keyed_by_model_and_metric_and_hold_one_value_per_fold(self, experiment):
+        model = experiment.models[0]
+        run = model.runs[0]
 
         violins = _violins(experiment)
 
         assert len(violins) == len(experiment.models) * N_PLOTTED_METRICS
-        assert violins[(run.model_name, "MSE")][run.run_id] == run.metrics["MSE"]
-        assert all(len(values) == experiment.models[0].n_folds for values in violins.values())
+        assert violins[(model.model_name, "MSE")][0] == run.metrics["MSE"]
+        assert all(len(values) == model.n_folds for values in violins.values())
 
     def test_model_names_with_underscores_stay_whole(self):
         result = ExperimentResult(
@@ -210,14 +202,14 @@ class TestViolinFigure:
 
 
 class TestViolinOutputs:
-    def test_sections_are_a_single_native_violin_section(self, experiment):
+    def test_the_report_section_embeds_the_figure(self, experiment):
         (section,) = ViolinPlot().sections(experiment)
 
-        assert (section.name, section.anchor) == ("Metric Distributions", "dreval_violin")
-        assert section.plot is not None
-        assert "Distribution of evaluation metrics" in section.description
+        assert (section.name, section.anchor, section.plot) == ("violin", "violin", None)
+        assert section.content is not None
+        assert f"{experiment.model_names[0]}: MSE" in section.content
 
-    def test_section_draws_one_violin_per_model_and_metric_like_the_figure(self):
+    def test_the_violins_are_the_traces_of_the_figure(self):
         result = ExperimentResult(
             [
                 make_run_result(
@@ -228,20 +220,15 @@ class TestViolinOutputs:
             ]
         )
 
-        (section,) = ViolinPlot().sections(result)
+        violins = _violins(result)
 
-        dataset = section.plot.datasets[0]
-        distributions = {
-            (header.namespace, header.title): sorted(dataset.violin_value_by_sample_by_metric[anchor].values())
-            for anchor, header in dataset.header_by_metric.items()
-        }
-        assert distributions == {
+        assert violins == {
             ("ModelA", "MSE"): [1.0, 2.0, 3.0],
             ("ModelB", "MSE"): [10.0, 20.0, 30.0],
             ("ModelA", "Pearson"): [0.5, 0.6, 0.7],
             ("ModelB", "Pearson"): [0.5, 0.6, 0.7],
         }
-        assert sorted(f"{model}: {metric}" for model, metric in distributions) == sorted(
+        assert sorted(f"{model}: {metric}" for model, metric in violins) == sorted(
             trace.name for trace in ViolinPlot().figure(result).data
         )
 
@@ -314,18 +301,18 @@ class TestRunsFrame:
         assert list(df.index) == list(range(len(df)))
 
     def test_randomized_runs_get_a_composite_setting_label(self):
-        result = ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
+        result = ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
 
         df = runs_frame(result, randomization="all")
 
-        assert df["rand_setting"].tolist() == ["gene_expression_permutation"]
+        assert df["rand_setting"].tolist() == ["SVRC_gene_expression"]
 
     def test_default_selection_excludes_randomized_and_robustness_variants(self):
         result = ExperimentResult(
             [
                 make_run_result(),
-                make_run_result(randomization=("gene_expression", "permutation")),
-                make_run_result(fold_metadata={"robustness_repeat": 0}),
+                make_run_result(randomization=("SVRC", "gene_expression")),
+                make_run_result(robustness_repeat=0),
             ]
         )
 

@@ -68,7 +68,7 @@ the original masks, and again on A, E, V and the test set once E is cut. Under
 leave-study-out only the test study must stay apart, and E is cut by (sample,
 drug) pairs, the units the validation set was drawn in.
 
-The scopes, their counts and checksums are recorded with every fold's metadata,
+The scopes, their counts and checksums are recorded in the ``execution`` of every run,
 so a result file records which pairs were used for fitting, stopping, validation
 and testing.
 

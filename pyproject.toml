@@ -155,6 +155,15 @@ select = [
 "tests/*" = ["S101", "D101", "D102", "D103", "D401", "ANN001", "ANN201", "ANN202", "ANN204"]
 "docs/*" = ["ANN001", "ANN201", "ANN202", "ANN204"]
 
+[tool.ruff.lint.flake8-bugbear]
+# Frozen values, safe as argument defaults.
+extend-immutable-calls = [
+    "drevalpy.Tuning",
+    "drevalpy.models.tuning.Tuning",
+    "drevalpy.data.CurveQuality",
+    "drevalpy.data.quality.CurveQuality",
+]
+
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
 

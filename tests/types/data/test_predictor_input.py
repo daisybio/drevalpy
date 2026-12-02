@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 
@@ -36,7 +37,7 @@ def _model_input(*, drug=True, stopping=None) -> PredictorInput:
         ResponseTable(np.array([1.0, 2.0]), np.array(["cl1", "cl2"]), np.array(["d1", "d2"])),
         sample_result,
         drug_result,
-        stopping,
+        None if stopping is None else PredictorInput(stopping, sample_result, drug_result),
     )
 
 
@@ -90,7 +91,7 @@ class TestConstruction:
     def test_is_immutable(self) -> None:
         data = _model_input()
         with pytest.raises(FrozenInstanceError):
-            data.early_stopping = None  # type: ignore[misc]
+            data.stopping = None  # type: ignore[misc]
 
 
 class TestStopping:
@@ -102,7 +103,6 @@ class TestStopping:
         assert data.stopping.pairs is stopping and data.stopping.stopping is None
         assert data.stopping.sample_pair_idx.tolist() == [1, 0]
         assert data.stopping.drug_pair_idx is not None and data.stopping.drug_pair_idx.tolist() == [2, 0]
-        assert data.stopping.training_context is data.training_context
 
     def test_there_are_no_stopping_rows_without_stopping_pairs_or_drug_features(self) -> None:
         assert _model_input().stopping is None
@@ -114,6 +114,34 @@ class TestStopping:
         stopping = ResponseTable(np.array([0.5]), np.array(["cl1"]), np.array(["missing"]))
         with pytest.raises(ValueError, match="Missing identifiers"):
             _model_input(stopping=stopping)
+
+
+class TestPairMatrix:
+    def test_reads_one_sides_rows_in_pair_order(self) -> None:
+        data = PredictorInput(
+            _response(("cl2", "cl1", "cl2"), ("d3", "d1", "d3")),
+            sample=_entity_result(values=np.array([[1.0], [2.0]])),
+            drug=_entity_result(("d1", "d2", "d3"), values=np.array([[10.0], [20.0], [30.0]])),
+        )
+
+        np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE), [[2.0], [1.0], [2.0]])
+        np.testing.assert_allclose(data.pair_matrix(Side.DRUG), [[30.0], [10.0], [30.0]])
+
+    def test_reads_a_named_block_and_a_vector_block_as_one_column(self) -> None:
+        blocks = {"matrix": FeatureBlock(np.eye(2)), "vector": FeatureBlock(np.array([5.0, 6.0]))}
+        sample = FeaturizerOutput(np.array(["cl1", "cl2"]), blocks)
+        data = PredictorInput(_response(("cl2", "cl1"), ("d1", "d1")), sample=sample)
+
+        np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE, "matrix"), [[0.0, 1.0], [1.0, 0.0]])
+        np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE, "vector"), [[6.0], [5.0]])
+
+    def test_rejects_a_missing_drug_side_and_an_unknown_block(self) -> None:
+        data = _model_input(drug=False)
+
+        with pytest.raises(ValueError, match="no drug features"):
+            data.pair_matrix(Side.DRUG)
+        with pytest.raises(ValueError, match="no block 'tissue'"):
+            data.pair_matrix(Side.SAMPLE, "tissue")
 
 
 class TestToFeatureMatrix:
@@ -151,7 +179,7 @@ class TestIndexing:
         )
         data = _model_input(stopping=stopping)
         for selector in (np.array([True, False]), np.array([False, False]), slice(0, 1)):
-            assert data[selector].early_stopping is stopping
+            assert data[selector].stopping is data.stopping
 
     def test_supports_slices_and_integer_indices(self) -> None:
         data = _model_input()

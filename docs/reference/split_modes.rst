@@ -5,7 +5,7 @@ Split modes
 -----------
 
 A split mode decides what is held out of training. ``drevalpy.split(dataset, mode)`` and
-``drevalpy data split`` produce one set of masks per fold. ``drevalpy data split`` takes a
+``drevalpy split`` produce one set of masks per fold. ``drevalpy split`` takes a
 registered dataset name or the path of a ``.h5mu`` file.
 
 .. list-table::
@@ -52,8 +52,7 @@ registered dataset name or the path of a ``.h5mu`` file.
 see :doc:`/how-to/run_cross_study`. It raises ``KeyError`` without the column and ``ValueError``
 with fewer than two studies.
 
-``LCO`` is accepted as an alias of ``LSO``, the former name of that split mode. A split made
-with ``LCO`` is recorded as ``LSO``.
+``LCO`` was renamed ``LSO``; the name ``LCO`` is no longer accepted.
 
 Folds
 ~~~~~
@@ -65,7 +64,7 @@ Folds
    * - Property
      - Value
    * - Signature
-     - ``split(dataset, mode, n_splits=5, validation_ratio=0.1, random_state=42, *, quality=None, measure=None)``
+     - ``split(dataset, mode, *, n_splits=5, validation_ratio=0.1, seed=42, quality=CurveQuality())``
    * - Fold assignment
      - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
        or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
@@ -77,62 +76,63 @@ Folds
      - Pairs with a finite value of the response measure that pass the curve-quality rule in
        :doc:`datasets`
    * - Response measure
-     - ``measure``, ``pEC50`` or a response layer; ``None`` keeps the dataset's measure, ``LN_IC50``
-       unless it was set
+     - The measure of the dataset: ``LN_IC50`` unless it was set, ``pEC50`` or a response layer with
+       ``dataset.with_measure(...)`` (``--measure`` on the command line)
    * - Curve-quality rule
-     - ``quality``, a ``CurveQuality``; ``None`` means ``CurveQuality.default()``. ``split``
+     - ``quality``, a ``CurveQuality``, by default ``CurveQuality()``. ``split``
        passes it to the splitter, and the built-in modes leave out the pairs that fail it
    * - Leakage check
      - Each fold is validated; a violation raises ``SplitValidationError``
    * - Returned value
      - A list of ``Fold``, each holding ``train``, ``test`` and ``val`` masks
    * - ``drevalpy experiment`` and ``drevalpy.experiment``
-     - Always ``n_splits=5``, ``random_state=seed``
+     - Always ``n_splits=5``, ``seed=seed``
 
-Each fold carries this metadata:
+Each fold records where it comes from, in these fields:
 
 .. list-table::
    :header-rows: 1
    :widths: 26 74
 
-   * - Key
+   * - Field
      - Content
    * - ``split_mode``
-     - The canonical split mode
+     - The split mode
    * - ``fold_index``
      - Position of the fold in the list
    * - ``n_splits``, ``validation_ratio``, ``random_state``
-     - The arguments of ``split``
-   * - ``dataset``
-     - The dataset name
+     - The number of folds of the split and the ``validation_ratio`` of ``split``; ``seed`` is recorded as
+       ``random_state``
    * - ``fold_id``
-     - First 12 characters of the SHA-256 of the train, test and validation masks
+     - First 12 characters of the SHA-256 of the train, test and validation masks, which ``split`` records
+       (``Fold.digest`` computes it); empty on a fold made by hand
    * - ``quality``
      - The curve-quality rule of the split, as written by ``CurveQuality.to_metadata()``: a
        mapping from each threshold that is set to its value, such as ``min_abs_fold_change``
        ``0.45``; empty for ``CurveQuality.off()``
    * - ``measure``
-     - The response measure of the split, such as ``LN_IC50``. A run on the fold must use the
-       same measure
+     - The response measure of the split, such as ``LN_IC50``. A run on the fold trains and scores on
+       this measure, whichever measure the dataset is set to
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
 
-In ``LStO`` folds ``n_splits`` is the number of studies. Folds are ordered by study name. The
+In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
+``robustness_repeat``. Folds are ordered by study name. The
 sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell line measured in
 two studies is two samples, one per study, and the test study's cell lines may appear in training
 under the other studies' prefixes.
 
-``drevalpy data split DATASET OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
+``drevalpy split DATASET MODE -o OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
 boolean arrays ``train``, ``test`` and ``val``, and two JSON entries: ``pair_seeds``, the pair-order seed of each mask, and
-``_metadata``.
+``_metadata``, the JSON of the fields above.
 
 Randomization tests
 -------------------
 
 A randomization test trains a model on a copy of the dataset in which some of the model's
 views are shuffled, to show how much the model depends on them.
-``drevalpy.randomization(model_spec, dataset, randomization_mode, *, randomization_type="permutation",
-random_state=42)`` returns the randomized datasets; ``drevalpy experiment -r MODE`` runs them.
+``drevalpy.randomization(model, dataset, modes, *, randomization_type="permutation",
+seed=42)`` returns the randomized datasets; ``drevalpy experiment --randomization-modes MODE`` runs them.
 
 .. list-table::
    :header-rows: 1
@@ -188,16 +188,14 @@ applies the tests to every model it is given.
        least ``1e-8``). The edges of drug graphs are also rewired, keeping the degree of every
        node
 
-Each randomized dataset has ``randomization = (mode, view)`` and
-``uns["randomization_provenance"]``, which records ``root_seed``, ``effective_seed``, ``type``
-and ``views``. The effective seed is derived from the SHA-256 of
-``[random_state, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
-``random_state`` is ``--randomization-random-state``, which defaults to ``--seed``.
+Each randomized dataset has a ``Randomization`` as its ``randomization``, which holds the ``mode``, the ``view``,
+the ``type``, the ``views``, the ``root_seed`` and the ``effective_seed``. The effective seed is derived from the SHA-256 of
+``[seed, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
+``seed`` is ``--seed``.
 
-``drevalpy data randomization MODEL DATASET OUTPUT_DIR`` takes a registered dataset
+``drevalpy randomization MODEL DATASET MODES... -o OUTPUT_DIR`` takes a registered dataset
 name or the path of a ``.h5mu`` file. It writes one file per randomized dataset with
-``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. Its default
-mode is ``SVRC``. When every test is skipped it writes 0 files and exits with status 0.
+``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. When every test is skipped it writes 0 files and exits with status 0.
 ``Dataset.load`` restores the ``randomization`` label of such a file, so ``drevalpy run``
 records it in the run and ``drevalpy aggregate`` keeps those runs apart from the ordinary
 ones.
@@ -211,19 +209,19 @@ show how much the result depends on it.
 ``drevalpy.robustness(fold, n_repeats)`` returns ``n_repeats`` copies of a
 fold. Copy ``repeat`` has its ``train``, ``test`` and ``val`` pairs shuffled with
 ``shuffled(seed=repeat)``, for ``repeat`` in ``range(n_repeats)``. The masks stay the same
-and the metadata gets ``robustness_repeat``.
+and its ``robustness_repeat`` is set.
 
 ``drevalpy experiment --robustness-repeats N`` runs, for each fold, the original and then the ``N``
-variants. ``drevalpy data split --robustness-repeats N`` writes ``fold_<i>_repeat_<r>.npz``
-alongside each ``fold_<i>.npz``.
+variants. ``drevalpy robustness FOLD N -o DIR`` writes the copies of one fold file as ``fold_<i>_repeat_<r>.npz``.
 
 Seeds of a run
 ~~~~~~~~~~~~~~
 
 The root ``seed`` (``--seed``, default 42) is the same for every run of an experiment, and so
-is the seed of the hyperparameter sampler unless ``hpo_random_state`` is given. The random
-number generators are seeded again before tuning and before the final fit with a value derived
-from the root seed and the identity of the run. That value is the first four bytes of the
+is the seed of the hyperparameter sampler unless ``tuning=Tuning(seed=...)``
+(``--tuning-seed``) is given. The random number generators are seeded again before tuning
+and before the final fit with a value derived from the root seed and the identity of the run.
+That value is the first four bytes of the
 SHA-256 of the JSON list ``[seed, model name, dataset name, split mode, fold index, fold id,
 randomization, robustness repeat]``. It differs between robustness variants and between
 randomization settings of the same fold.

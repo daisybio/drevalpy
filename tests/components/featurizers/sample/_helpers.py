@@ -13,7 +13,7 @@ import pytest
 from upath import UPath
 
 from drevalpy.components.featurizers import FeatureMismatchError
-from drevalpy.components.featurizers.featurizer import Featurizer
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample import gene_lists
 from drevalpy.types.data.feature_source import FeatureSource
 from tests.components.featurizers._helpers import Views, mock_source
@@ -49,7 +49,7 @@ def assert_reads_by_name(make_featurizer: Callable[[], Featurizer], views: Views
     """
     source = mock_source(views)
     ids = source.identifiers
-    fitted = make_featurizer().fit(source, ids, train_pair_ids=ids, es_pair_ids=ids)
+    fitted = make_featurizer().fit(source, FitEntities(ids, train_pairs=ids, es_pairs=ids))
 
     def read(featurizer: Featurizer, other: FeatureSource) -> dict[str, Any]:
         return {name: block.values for name, block in featurizer.transform(other, ids).blocks.items()}

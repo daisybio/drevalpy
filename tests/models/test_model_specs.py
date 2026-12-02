@@ -10,11 +10,10 @@ import pytest
 
 from drevalpy import models
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.models import ModelSpec
+from drevalpy.models import ModelSpec, zoo
 from drevalpy.models._combinations import Combinations, SkippedCombination, combinations
-from drevalpy.models.spec import UnknownModelError
-from drevalpy.models.zoo import get_zoo_config
-from drevalpy.registry.featurizer import get_featurizer
+from drevalpy.models.spec import UnknownModelError, resolve_model
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import register as register_predictor
@@ -54,7 +53,7 @@ def test_with_hyperparameters_accepts_short_and_qualified_keys() -> None:
 
 
 def test_hyperparameters_must_be_qualified_keys_of_the_config() -> None:
-    config = get_zoo_config("ElasticNet")
+    config = zoo.get("ElasticNet")
 
     assert (
         ModelSpec("custom", config, {"predictor.elasticNet.alpha": 0.3}).hyperparameters["predictor.elasticNet.alpha"]
@@ -95,7 +94,7 @@ def test_config_recipe_names_the_components() -> None:
 
 
 def test_spec_shares_its_deep_frozen_model_config() -> None:
-    config = get_zoo_config("ElasticNet")
+    config = zoo.get("ElasticNet")
     spec = ModelSpec("custom", config)
 
     assert spec.config is config
@@ -115,7 +114,7 @@ def test_with_hyperparameters_keeps_the_config_and_the_computed_space() -> None:
 def test_invalid_constructor_arguments_are_rejected() -> None:
     for name in ("", "  "):
         with pytest.raises(ValueError, match="non-empty"):
-            ModelSpec(name, get_zoo_config("ElasticNet"))
+            ModelSpec(name, zoo.get("ElasticNet"))
     with pytest.raises(TypeError, match="ModelConfig"):
         ModelSpec("bad", object())  # type: ignore[arg-type]
 
@@ -304,3 +303,22 @@ def test_licenses_list_the_code_then_the_artifacts_without_repeats() -> None:
     # ccPca is defined outside an installed package, so it inherits NOASSERTION; fingerprints has drevalpy's MIT.
     assert spec.licenses == ("Apache-2.0", "NOASSERTION", "MIT", "CC-BY-4.0")
     assert ModelSpec.from_name("pca[gene_expression]:fingerprints:ridge").licenses == ("MIT",)
+
+
+def test_resolve_model_returns_a_spec_as_is() -> None:
+    spec = ModelSpec.from_name("ElasticNet")
+
+    assert resolve_model(spec) is spec
+
+
+def test_resolve_model_resolves_a_string_with_from_name() -> None:
+    resolved = resolve_model("ElasticNet")
+
+    assert isinstance(resolved, ModelSpec)
+    assert resolved.name == "ElasticNet"
+    assert resolved.config.predictor.name == "elasticNet"
+
+
+def test_resolve_model_raises_for_other_types() -> None:
+    with pytest.raises(TypeError, match="model must be a ModelSpec or a string, not int"):
+        resolve_model(42)  # type: ignore[arg-type]

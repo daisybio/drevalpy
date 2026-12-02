@@ -15,11 +15,16 @@ else is imported from the subpackages in the next section.
    :nosignatures:
 
    drevalpy.experiment
-   drevalpy.experiment
-   drevalpy.train
+   drevalpy.final_model
+   drevalpy.predict
+   drevalpy.run
+   drevalpy.aggregate
+   drevalpy.report
+   drevalpy.describe
    drevalpy.load
-   drevalpy.split
    drevalpy.synthetic
+   drevalpy.concat
+   drevalpy.split
    drevalpy.randomization
    drevalpy.robustness
 
@@ -50,7 +55,7 @@ Subpackages
    * - ``drevalpy.testing``
      - Synthetic fixtures and conformance checks for plugin test suites
    * - ``drevalpy.visualization``
-     - Plots and ``create_report``
+     - Plots, ``save_png`` and ``save_all_png``; the report is ``drevalpy.report``
    * - ``drevalpy.plugin``
      - The import surface for third-party plugins
 
@@ -107,9 +112,8 @@ serves both sides; each featurizer declares the sides it supports.
 Model zoo
 ---------
 
-``drevalpy.models.zoo`` looks up zoo presets and registers external ones:
-``list_zoo_names``, ``get_zoo_config``, ``load_external_zoo_file``,
-``register_external_zoo_entry`` and ``clear_external_zoo``. It is generated with
+``drevalpy.models.zoo`` looks up zoo presets and loads external ones:
+``list_zoo_names``, ``get`` and ``load_external_zoo_file``. It is generated with
 ``drevalpy.models``.
 
 Plugin facade

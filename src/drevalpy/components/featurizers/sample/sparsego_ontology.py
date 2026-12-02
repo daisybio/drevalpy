@@ -7,7 +7,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers.featurizer import Featurizer, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample._sparsego_metadata import (
     SparseGOOntologyMetadata,
     read_sparsego_ontology_metadata,
@@ -81,32 +81,13 @@ class SparseGOOntologyFeaturizer(Featurizer):
         self._view = _view_for_input_type(input_type)
         self._metadata: SparseGOOntologyMetadata | None = None
 
-    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
-        """Return which samples have a row of the active view that is not all NaN.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs to check.
-        :returns: Boolean array with one entry per ID.
-        """
-        return all_nan_rows_mask(source, self._view, ids)
-
-    def fit(
-        self,
-        source: FeatureSource,
-        train_ids: np.ndarray,
-        *,
-        train_pair_ids: np.ndarray | None = None,
-        es_pair_ids: np.ndarray | None = None,
-    ) -> Self:
+    def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Copy the ontology metadata produced by ``load_features`` into fitted state.
 
         :param source: Feature source with ``sparsego_ontology`` metadata.
-        :param train_ids: Unused.
-        :param train_pair_ids: Unused.
-        :param es_pair_ids: Unused.
+        :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
         """
-        _ = train_ids, train_pair_ids, es_pair_ids
         self._metadata = _required_metadata(source)
         return self
 

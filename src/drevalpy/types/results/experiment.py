@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
@@ -10,7 +11,6 @@ from upath import UPath as Path
 
 from drevalpy._utils.filenames import unique_safe_filenames
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE, normalize_run, reference_summary
 from drevalpy.types.results._store import load_runs, read_metadata, write_metadata
 from drevalpy.types.results.failure import RunFailure, read_failures
@@ -23,31 +23,40 @@ if TYPE_CHECKING:
     from drevalpy.evaluation._grouping import GroupBy
     from drevalpy.types.data.dataset import Dataset
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class ExperimentResult:
     """Groups all model results for a complete experiment."""
 
-    def __init__(self, run_results: list[RunResult], failures: Sequence[RunFailure] = ()) -> None:
+    def __init__(
+        self,
+        run_results: list[RunResult],
+        failures: Sequence[RunFailure] = (),
+        *,
+        normalized_by: str | None = None,
+        reference_runs: Sequence[RunResult] = (),
+    ) -> None:
         """Create an ExperimentResult from a flat list of RunResults.
 
         :param run_results: Non-empty list of RunResult objects sharing the same dataset and response measure.
         :param failures: Runs that raised instead of producing a result; kept as the :attr:`failures` tuple.
+        :param normalized_by: Reference model name when this is a normalized result, else ``None``.
+        :param reference_runs: Array-free summaries of the reference model's runs for a normalized result.
         :raises InvalidInputError: If the list is empty or contains inconsistent metadata.
         """
         if not run_results:
             raise InvalidInputError("run_results must not be empty")
 
-        dataset_names = {r.dataset_name for r in run_results}
+        dataset_names = {r.identity.dataset_name for r in run_results}
         if len(dataset_names) > 1:
             raise InvalidInputError(f"All RunResults must share the same dataset_name, got: {dataset_names}")
 
-        measures = {r.measure for r in run_results}
+        measures = {r.identity.measure for r in run_results}
         if len(measures) > 1:
             raise InvalidInputError(f"All RunResults must share the same response measure, got: {sorted(measures)}")
 
-        split_modes = {r.split_mode for r in run_results if r.split_mode}
+        split_modes = {r.identity.split_mode for r in run_results if r.identity.split_mode}
         if len(split_modes) > 1:
             raise InvalidInputError(f"All RunResults must share the same split_mode, got: {split_modes}")
 
@@ -55,17 +64,15 @@ class ExperimentResult:
         #: The response measure every run was trained and scored on.
         self.measure: str = measures.pop()
         self.split_mode: str = split_modes.pop() if split_modes else ""
-        self.normalized_by: str | None = None
-        self.reference_runs: tuple[RunResult, ...] = ()
+        self.normalized_by: str | None = normalized_by
+        self.reference_runs: tuple[RunResult, ...] = tuple(reference_runs)
         self.failures: tuple[RunFailure, ...] = tuple(failures)
 
         grouped: dict[str, list[RunResult]] = {}
         for r in run_results:
-            grouped.setdefault(r.model_name, []).append(r)
+            grouped.setdefault(r.identity.model_name, []).append(r)
 
-        self.models: list[ModelResult] = [
-            ModelResult(model_name=name, dataset_name=self.dataset_name, runs=runs) for name, runs in grouped.items()
-        ]
+        self.models: list[ModelResult] = [ModelResult(runs) for runs in grouped.values()]
 
     @property
     def model_names(self) -> list[str]:
@@ -75,12 +82,12 @@ class ExperimentResult:
     @property
     def has_randomization(self) -> bool:
         """Whether any run has randomization data."""
-        return any(r.randomization is not None for m in self.models for r in m.runs)
+        return any(r.identity.randomization is not None for m in self.models for r in m.runs)
 
     @property
     def has_robustness(self) -> bool:
         """Whether any run is a robustness repeat."""
-        return any(r.robustness_repeat is not None for m in self.models for r in m.runs)
+        return any(r.identity.robustness_repeat is not None for m in self.models for r in m.runs)
 
     @property
     def n_models(self) -> int:
@@ -128,10 +135,12 @@ class ExperimentResult:
                 raise ValueError(f"No reference run found for fold {fold_key!r}")
             normalized_runs.append(normalize_run(run, ref_runs_by_fold[fold_key]))
 
-        result = ExperimentResult(normalized_runs, self.failures)
-        result.normalized_by = reference_model
-        result.reference_runs = tuple(reference_summary(run) for run in ref_runs_by_fold.values())
-        return result
+        return ExperimentResult(
+            normalized_runs,
+            self.failures,
+            normalized_by=reference_model,
+            reference_runs=tuple(reference_summary(run) for run in ref_runs_by_fold.values()),
+        )
 
     def summary_table(self, *, group_by: GroupBy | None = None, dataset: Dataset | None = None) -> pd.DataFrame:
         """Mean metric per model, one row per model and one column per metric.
@@ -220,8 +229,7 @@ class ExperimentResult:
         all_runs = [
             run for name in meta["models"] for run in load_runs(path / directories[name], with_trials=with_trials)
         ]
-        experiment = cls(all_runs, read_failures(path))
-        experiment.normalized_by = meta["normalized_by"]
+        experiment = cls(all_runs, read_failures(path), normalized_by=meta["normalized_by"])
         _log_load_summary(experiment, all_runs, with_trials=with_trials)
         return experiment
 

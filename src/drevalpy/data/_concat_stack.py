@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.log import get_logger
 from drevalpy.types.data.dataset._anndata import layer_names, to_dense
 
 from . import _replicate_fits
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     import anndata as ad
     import pandas as pd
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def _is_unit_key(key: str) -> bool:

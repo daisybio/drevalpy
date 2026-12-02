@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
-from drevalpy.data._concat_tables import STUDY_SEPARATOR
+from drevalpy.types.data.feature_source import Side
+from drevalpy.types.data.views import STUDY_SEPARATOR
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,8 +35,8 @@ _ID_ATTRIBUTE: Final[dict[str, str]] = {"drug": "drug_ids", "sample": "sample_id
 #: The groupings that need no dataset, in report order.
 GROUPINGS: Final[tuple[str, ...]] = tuple(_ID_ATTRIBUTE)
 
-#: Prefixes that select the axis of an annotation grouping, such as ``"sample:tissue"``.
-_AXES: Final[tuple[str, ...]] = ("sample", "drug")
+#: Prefixes that select the side of an annotation grouping, such as ``"sample:tissue"``.
+ANNOTATION_SIDES: Final[tuple[Side, ...]] = (Side.SAMPLE, Side.DRUG)
 
 
 def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callable[[RunResult], np.ndarray]:
@@ -44,7 +45,7 @@ def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callabl
     The dataset annotation is looked up once, so one labeller scores many runs.
 
     :param grouping: ``"drug"``, ``"sample"`` or ``"study"``, or the name of a sample or drug annotation
-        column of ``dataset``. ``"sample:<column>"`` and ``"drug:<column>"`` pick the axis explicitly.
+        column of ``dataset``. ``"sample:<column>"`` and ``"drug:<column>"`` pick the side explicitly.
     :param dataset: Dataset whose annotations label the pairs; needed only for an annotation ``grouping``.
     :returns: A function from a run to its labels: the run's ``drug_ids`` or ``sample_ids`` array. For
         ``"study"``, an object array of the sample ID prefixes before ``"::"`` (the study of a
@@ -52,7 +53,7 @@ def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callabl
         of the annotation of each pair's sample (drug) as a string, NaN where it is missing, empty,
         ``"unknown"`` or the ID is not in the dataset; see :func:`defined_labels`.
     :raises ValueError: If ``grouping`` is not a built-in grouping or an annotation column of ``dataset``,
-        is a bare name found on both axes, or needs a ``dataset`` that was not given; before any run is
+        is a bare name found on both sides, or needs a ``dataset`` that was not given; before any run is
         labelled.
     """
     if grouping in _ID_ATTRIBUTE:
@@ -67,9 +68,9 @@ def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callabl
             f"Unknown grouping {grouping!r} without a dataset: only {GROUPINGS} are built in. "
             "Pass dataset= to group by a sample or drug annotation column."
         )
-    axis, column = _annotation_axis(grouping, dataset)
-    annotation = _clean_annotation(dataset.sample_meta[column] if axis == "sample" else dataset.response.var[column])
-    attribute = _ID_ATTRIBUTE[axis]
+    side, column = _annotation_side(grouping, dataset)
+    annotation = _clean_annotation(dataset.sample_meta[column] if side == Side.SAMPLE else dataset.response.var[column])
+    attribute = _ID_ATTRIBUTE[side]
 
     def annotated(run: RunResult) -> np.ndarray:
         return _look_up(annotation, np.asarray(getattr(run, attribute)))
@@ -77,32 +78,32 @@ def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callabl
     return annotated
 
 
-def _annotation_axis(grouping: str, dataset: Dataset) -> tuple[str, str]:
-    """Find which axis of the dataset a non-built-in grouping names, and the column on it.
+def _annotation_side(grouping: str, dataset: Dataset) -> tuple[Side, str]:
+    """Find which side of the dataset a non-built-in grouping names, and the column on it.
 
     :param grouping: ``"<column>"``, ``"sample:<column>"`` or ``"drug:<column>"``.
     :param dataset: Dataset whose annotation columns to search.
-    :returns: ``("sample" | "drug", column)``.
-    :raises ValueError: If the column is on neither axis, or a bare name is on both.
+    :returns: The side and the column on it.
+    :raises ValueError: If the column is on neither side, or a bare name is on both.
     """
-    columns = {"sample": list(dataset.sample_meta.columns), "drug": list(dataset.response.var.columns)}
+    columns = {Side.SAMPLE: list(dataset.sample_meta.columns), Side.DRUG: list(dataset.response.var.columns)}
     prefix, separator, name = grouping.partition(":")
-    if separator and prefix in _AXES:
-        axes = [prefix] if name in columns[prefix] else []
+    if separator and prefix in ANNOTATION_SIDES:
+        sides = [Side(prefix)] if name in columns[prefix] else []
     else:
         name = grouping
-        axes = [axis for axis in _AXES if name in columns[axis]]
-    if len(axes) > 1:
+        sides = [side for side in ANNOTATION_SIDES if name in columns[side]]
+    if len(sides) > 1:
         raise ValueError(
             f"Grouping {grouping!r} is both a sample and a drug annotation; "
             f"use {f'sample:{name}'!r} or {f'drug:{name}'!r}."
         )
-    if not axes:
+    if not sides:
         raise ValueError(
             f"Unknown grouping {grouping!r}: expected {GROUPINGS} or an annotation column. "
-            f"Sample annotations: {columns['sample']}. Drug annotations: {columns['drug']}."
+            f"Sample annotations: {columns[Side.SAMPLE]}. Drug annotations: {columns[Side.DRUG]}."
         )
-    return axes[0], name
+    return sides[0], name
 
 
 def _clean_annotation(column: pd.Series) -> pd.Series:

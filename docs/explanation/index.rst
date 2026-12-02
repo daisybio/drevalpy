@@ -5,6 +5,7 @@ Explanation
    :maxdepth: 1
 
    evaluation_design
+   experiment_pipeline
    metrics
    models_from_components
    model_assembly

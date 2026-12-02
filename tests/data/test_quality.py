@@ -213,12 +213,12 @@ class TestCurveQuality:
         fold_change = dataset.get_response_layer("fold_change").astype(np.float64)
         expected = (relevance >= -np.log10(0.05)) & (np.abs(fold_change) >= 0.45)
 
-        mask = CurveQuality.default().mask(dataset)
+        mask = CurveQuality().mask(dataset)
 
         assert not mask.all()
         assert mask.dtype == bool
         np.testing.assert_array_equal(mask, expected)
-        assert CurveQuality.default() == CurveQuality()
+        assert CurveQuality() == CurveQuality()
 
     def test_off_keeps_exactly_the_finite_responses_even_after_the_quality_layers_are_removed(self) -> None:
         explicit = _fake({}, response=np.array([[6.0, np.nan, 5.0], [np.inf, 7.0, 6.5]]))
@@ -232,7 +232,7 @@ class TestCurveQuality:
             observed_mask(explicit, CurveQuality.off()), [[True, False, True], [False, True, True]]
         )
         with pytest.raises(KeyError):
-            CurveQuality.default().mask(dataset)
+            CurveQuality().mask(dataset)
         np.testing.assert_array_equal(observed_mask(dataset, CurveQuality.off()), np.isfinite(dataset.response_matrix))
         assert CurveQuality.off().to_metadata() == {}
 
@@ -253,7 +253,7 @@ class TestCurveQuality:
 
 class TestMetadata:
     def test_default_metadata_holds_only_the_two_default_thresholds(self) -> None:
-        assert CurveQuality.default().to_metadata() == {
+        assert CurveQuality().to_metadata() == {
             "min_relevance_score": 1.3010299956639813,
             "min_abs_fold_change": 0.45,
         }

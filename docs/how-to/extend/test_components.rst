@@ -58,7 +58,7 @@ raises ``ConformanceError``, which subclasses ``AssertionError``.
    class LogExpressionFeaturizer(Featurizer):
        input_views: ClassVar[tuple[str, ...]] = ("gene_expression",)
 
-       def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
+       def fit(self, source, entities):
            names = source.feature_names("gene_expression")
            self._names = None if names is None else tuple(names)
            return self
@@ -120,7 +120,7 @@ This block uses the built-in ``LSO``; substitute your own mode name.
    from drevalpy.plugin import CurveQuality
    from drevalpy.registry import splitter
 
-   folds = splitter.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality.default())
+   folds = splitter.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality())
    assert len(folds) == 3
 
 Plots have no conformance check either: call ``sections(result)`` on a result and save each

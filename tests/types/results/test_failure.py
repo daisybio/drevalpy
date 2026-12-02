@@ -34,7 +34,8 @@ def test_failures_round_trip_through_failures_json(tmp_path) -> None:
     write_failures(directory, failures)
 
     stored = json.loads((directory / "failures.json").read_text(encoding="utf-8"))
-    assert stored[1]["identity"]["randomization"] == ["SVRC", "gene_expression"]
+    assert stored[1]["identity"]["randomization"]["mode"] == "SVRC"
+    assert stored[1]["identity"]["randomization"]["view"] == "gene_expression"
     assert read_failures(directory) == failures
 
 

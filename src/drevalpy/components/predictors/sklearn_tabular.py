@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 
-from drevalpy.components.hyperparameter_space import is_fixed
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 
 
@@ -28,15 +27,9 @@ class SklearnTabularPredictor(MatrixPredictor):
     def _estimator_params(self) -> dict[str, Any]:
         """Resolve every constructor argument of the estimator from the hyperparameters.
 
-        :returns: Hyperparameter values by name, tuned ones coerced to the type of their default.
-            ``None`` stays ``None``, such as an unbounded ``max_depth``.
+        :returns: Hyperparameter values by name; ``None`` stays ``None``, such as an unbounded ``max_depth``.
         """
-        space = self.get_hyperparameter_space()
-        values = self._hyperparameters
-        return {
-            name: values[name] if is_fixed(spec) or values[name] is None else type(spec["default"])(values[name])
-            for name, spec in space.items()
-        }
+        return {name: self._hyperparameters[name] for name in self.get_hyperparameter_space()}
 
     def _fit_matrix(self, x: np.ndarray, y: np.ndarray) -> None:
         if len(x) == 0:

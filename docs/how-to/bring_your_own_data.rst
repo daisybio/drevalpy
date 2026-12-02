@@ -165,10 +165,10 @@ pEC50 and the other curve summaries and quality measures, as one table of sample
 
       .. code-block:: bash
 
-         drevalpy curate run screen.csv screen.h5ad
+         drevalpy curation curate screen.csv --output screen.h5ad
 
       The command logs the progress of the fit and writes the result to ``screen.h5ad``, an
-      AnnData file. ``--cores`` sets the number of worker processes (default 4), and
+      AnnData file. ``--max-workers`` sets the number of worker processes (default 4), and
       ``--normalize`` applies a median normalization before the fit.
 
    .. tab-item:: Python
@@ -242,7 +242,7 @@ pair in two experiments of two plates.
 
       .. code-block:: bash
 
-         drevalpy curate run replicated.csv replicated.h5ad --replicate-fits --metadata Seeding_Date
+         drevalpy curation curate replicated.csv --output replicated.h5ad --replicate-fits --metadata Seeding_Date
 
       Read the table in Python:
 
@@ -418,8 +418,8 @@ Load the file by path to check it, and pass the path wherever a command asks for
 
       .. code-block:: bash
 
-         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor \
-             --dataset my_screen.h5mu --split-mode LPO --no-hpo --output-dir results_my_screen
+         drevalpy experiment NaiveDrugMeanPredictor NaiveMeanEffectsPredictor my_screen.h5mu LPO \
+             --output results_my_screen --no-tuning
 
       The command ends with:
 
@@ -444,7 +444,7 @@ Load the file by path to check it, and pass the path wherever a command asks for
          dataset = drevalpy.load("my_screen.h5mu")
          print(dataset)
          models = [ModelSpec.from_name(name) for name in ["NaiveDrugMeanPredictor", "NaiveMeanEffectsPredictor"]]
-         results = drevalpy.experiment(models, dataset, "LPO", hyperparameter_tuning=False)
+         results = drevalpy.experiment(models, dataset, "LPO", tuning=None)
          print(results)
 
       .. code-block:: text
@@ -548,7 +548,7 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: bash
 
-         drevalpy experiment Ridge --dataset my_screen_expression.h5mu --split-mode LPO --no-hpo --output-dir results_expression
+         drevalpy experiment Ridge my_screen_expression.h5mu LPO --output results_expression --no-tuning
 
       .. code-block:: text
 
@@ -559,8 +559,8 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: bash
 
-         drevalpy experiment "scaledGeneExpression:fingerprints:ridge" \
-             --dataset my_screen_expression.h5mu --split-mode LPO --no-hpo --output-dir results_expression
+         drevalpy experiment "scaledGeneExpression:fingerprints:ridge" my_screen_expression.h5mu LPO \
+             --output results_expression --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -573,12 +573,12 @@ selection, and the error names the list, the view and the number of missing gene
 
          dataset = drevalpy.load("my_screen_expression.h5mu")
          try:
-             drevalpy.experiment([ModelSpec.from_name("Ridge")], dataset, "LPO", hyperparameter_tuning=False, on_error="raise")
+             drevalpy.experiment([ModelSpec.from_name("Ridge")], dataset, "LPO", tuning=None, on_error="raise")
          except InvalidInputError as error:
              print(error)
 
          ridge = ModelSpec("RawRidge", from_recipe("scaledGeneExpression:fingerprints:ridge"))
-         print(drevalpy.experiment([ridge], dataset, "LPO", hyperparameter_tuning=False))
+         print(drevalpy.experiment([ridge], dataset, "LPO", tuning=None))
 
       The first call prints the error:
 

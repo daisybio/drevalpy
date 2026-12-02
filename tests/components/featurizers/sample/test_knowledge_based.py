@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import pathways
 from drevalpy.components.featurizers.sample._sparsego_metadata import read_sparsego_ontology_metadata
 from drevalpy.components.featurizers.sample.bionic import (
@@ -84,7 +85,7 @@ def test_bionic_reads_the_bionic_features_view_when_present(monkeypatch: pytest.
     )
     ids = np.array(["cl1", "cl2"], dtype=str)
 
-    featurizer = BionicSampleFeaturizer().fit(source, ids)
+    featurizer = BionicSampleFeaturizer().fit(source, FitEntities(ids))
     result = featurizer.transform(source, ids)
 
     np.testing.assert_allclose(result.matrix, [[0.1, 0.2], [0.3, 0.4]], rtol=1e-6)
@@ -102,7 +103,7 @@ def test_bionic_computes_from_gene_expression_when_the_view_is_absent(monkeypatc
     )
     ids = np.array(["cl1", "cl2"], dtype=str)
 
-    result = pickled(BionicSampleFeaturizer(gene_add_num=1).fit(source, ids)).transform(source, ids)
+    result = pickled(BionicSampleFeaturizer(gene_add_num=1).fit(source, FitEntities(ids))).transform(source, ids)
 
     np.testing.assert_allclose(result.matrix, [[1.0, 5.0], [3.0, 1.0]])
     assert result.blocks["bionic_features"].feature_names is None
@@ -287,7 +288,7 @@ class TestGSVAIntegration:
         sample_ids = synthetic_dataset.sample_ids[:6]
         featurizer = PathwaysSampleFeaturizer()
 
-        featurizer.fit(source, sample_ids)
+        featurizer.fit(source, FitEntities(sample_ids))
         result = featurizer.transform(source, sample_ids)
 
         assert result.matrix.shape[0] == len(sample_ids)
@@ -318,7 +319,7 @@ class TestGSVAIntegration:
         source = _sample_source(synthetic_dataset)
         sample_ids = synthetic_dataset.sample_ids[:6]
 
-        featurizer = PathwaysSampleFeaturizer().fit(source, sample_ids)
+        featurizer = PathwaysSampleFeaturizer().fit(source, FitEntities(sample_ids))
 
         assert featurizer.transform(source, sample_ids).matrix.shape == (6, 2)
 
@@ -386,7 +387,7 @@ _CL1 = np.array(["cl1"])
 
 def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -> None:
     features = _with_ontology()
-    featurizer = SparseGOOntologyFeaturizer().fit(features, _CL1)
+    featurizer = SparseGOOntologyFeaturizer().fit(features, FitEntities(_CL1))
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
     assert block.annotations["gene_dim_input"] == 2
@@ -395,7 +396,7 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
 
 def test_sparsego_mutations_input_type_reads_the_mutations_view() -> None:
     features = _with_ontology()
-    featurizer = SparseGOOntologyFeaturizer(input_type="mutations").fit(features, _CL1)
+    featurizer = SparseGOOntologyFeaturizer(input_type="mutations").fit(features, FitEntities(_CL1))
 
     blocks = featurizer.transform(features, _CL1).blocks
 
@@ -407,7 +408,7 @@ def test_sparsego_rejects_unknown_input_type_and_unfitted_use() -> None:
     with pytest.raises(ValueError, match="input_type must be"):
         SparseGOOntologyFeaturizer(input_type="methylation")
     with pytest.raises(ValueError, match="ontology metadata is missing"):
-        SparseGOOntologyFeaturizer().fit(_source(), _CL1)
+        SparseGOOntologyFeaturizer().fit(_source(), FitEntities(_CL1))
     with pytest.raises(RuntimeError, match="must be fit before transform"):
         SparseGOOntologyFeaturizer().transform(_source(), _CL1)
 
@@ -443,18 +444,18 @@ def test_sparsego_checks_usability_on_the_active_view() -> None:
 def test_ontology_order_controls_values_and_names_and_missing_genes_fail() -> None:
     source = _with_ontology()
     source._meta_info["gene_expression"] = ["b", "a"]
-    result = SparseGOOntologyFeaturizer().fit(source, _CL1).transform(source, _CL1)
+    result = SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1)).transform(source, _CL1)
     np.testing.assert_array_equal(result.matrix, [[2.0, 1.0]])
     assert result.blocks["gene_expression"].feature_names == ("a", "b")
 
     source._meta_info["gene_expression"] = ["a", "unrelated"]
     with pytest.raises(ValueError, match="missing ontology genes"):
-        SparseGOOntologyFeaturizer().fit(source, _CL1).transform(source, _CL1)
+        SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1)).transform(source, _CL1)
 
 
 def test_ontology_needs_named_input_features() -> None:
     source = _with_ontology()
-    featurizer = SparseGOOntologyFeaturizer().fit(source, _CL1)
+    featurizer = SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1))
     del source._meta_info["gene_expression"]
 
     with pytest.raises(ValueError, match="SparseGO requires named input features"):

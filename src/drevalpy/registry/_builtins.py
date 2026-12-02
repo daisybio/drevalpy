@@ -14,13 +14,13 @@ tests that change a registry restore it from :meth:`Registry.snapshot
 from __future__ import annotations
 
 import importlib
+import logging
 import traceback
 from typing import Any
 
-from drevalpy.log import get_logger
 from drevalpy.registry._registry import Registry
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 _FEATURIZERS = "drevalpy.components.featurizers"
 _PREDICTORS = "drevalpy.components.predictors"

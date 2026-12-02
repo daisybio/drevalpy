@@ -167,7 +167,7 @@ run fail the test instead of being recorded:
            drevalpy.synthetic(),
            "LPO",
            n_splits=2,
-           hyperparameter_tuning=False,
+           tuning=None,
            on_error="raise",
        )
        assert result.model_names == ["MyModel"]

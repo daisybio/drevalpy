@@ -130,7 +130,7 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         """
         from .utils import ENCODER_DIM_KEYS, SuperFELTRegressor
 
-        input_size = sum(int(self._hyperparameters[key]) for key in ENCODER_DIM_KEYS.values())
+        input_size = sum(self._hyperparameters[key] for key in ENCODER_DIM_KEYS.values())
         regressor = SuperFELTRegressor(
             input_size=input_size,
             hpams=dict(self._hyperparameters),
@@ -153,11 +153,12 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         :param model: Encoder or regressor to fit.
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
         :returns: The checkpoint callback holding the best epoch.
-        :raises ValueError: If ``epochs`` or ``mini_batch`` is not an integer.
         """
-        epochs, mini_batch = self._hyperparameters["epochs"], self._hyperparameters["mini_batch"]
-        if not isinstance(epochs, int) or not isinstance(mini_batch, int):
-            raise ValueError("epochs and mini_batch must be integers!")
         return fit_omics_model(
-            model, data, batch_size=mini_batch, epochs=epochs, patience=5, accelerator=self.accelerator
+            model,
+            data,
+            batch_size=self._hyperparameters["mini_batch"],
+            epochs=self._hyperparameters["epochs"],
+            patience=5,
+            accelerator=self.accelerator,
         )

@@ -137,7 +137,7 @@ def build_fold(dataset):
     """Return fold :data:`FOLD_INDEX` of the :data:`SPLIT_MODE` folds of *dataset*."""
     import drevalpy
 
-    return drevalpy.split(dataset, SPLIT_MODE, n_splits=N_SPLITS, random_state=SPLIT_SEED)[FOLD_INDEX]
+    return drevalpy.split(dataset, SPLIT_MODE, n_splits=N_SPLITS, seed=SPLIT_SEED)[FOLD_INDEX]
 
 
 def zoo_names() -> list[str]:
@@ -165,25 +165,27 @@ def train_and_predict(
     :param model_name: Zoo preset name.
     :param dataset: Golden dataset.
     :param fold: Fold to train and test on.
-    :param hyperparameter_tuning: Whether to tune, as ``drevalpy.run(hyperparameter_tuning=...)``.
+    :param hyperparameter_tuning: Whether to tune, with ``Tuning(n_trials=hpo_num_trials, seed=hpo_random_state)``.
     :param overrides: Short public hyperparameter names and values that replace defaults, untuned only.
     :param hpo_num_trials: Number of tuning trials.
     :param hpo_random_state: Seed of the tuning sampler.
     :param seed: Root seed of the run.
     :returns: Predictions, metrics, chosen hyperparameters and the fitted model.
     """
+    from drevalpy.evaluation import Metric
     from drevalpy.execution._fit import fit
     from drevalpy.models import ModelSpec
+    from drevalpy.models.tuning import Tuning
 
     spec = ModelSpec.from_name(model_name)
+    tuning = (
+        Tuning(metric=Metric.RMSE, n_trials=hpo_num_trials, seed=hpo_random_state) if hyperparameter_tuning else None
+    )
     model, result = fit(
         spec if hyperparameter_tuning else spec.with_hyperparameters(overrides or {}),
         dataset,
         fold,
-        hyperparameter_tuning=hyperparameter_tuning,
-        hpo_metric="RMSE",
-        hpo_num_trials=hpo_num_trials,
-        hpo_random_state=hpo_random_state,
+        tuning=tuning,
         seed=seed,
     )
     return GoldenRun(np.asarray(result.predictions), dict(result.metrics), model.hyperparameters, model)

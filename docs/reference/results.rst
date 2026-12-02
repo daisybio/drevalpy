@@ -72,11 +72,11 @@ JSON list; each entry has the keys ``identity``, ``error_type`` and ``message``.
    * - ``fold_index``, ``fold_id``
      - The fold of the run
    * - ``randomization``
-     - ``[mode, view]`` of the randomized dataset, or ``null``
+     - The randomization test of the randomized dataset, or ``null``; see `Run file`_
    * - ``robustness_repeat``
      - The index of the robustness variant, or ``null`` for an ordinary run
-   * - ``provenance``
-     - Always ``"{}"``: a failed run recorded no provenance
+   * - ``measure``, ``test_study``
+     - The response measure, and the study of the test set (``LStO`` only, else ``null``)
 
 .. list-table::
    :header-rows: 1
@@ -103,7 +103,7 @@ model, dataset, measure, split mode, fold, randomization and robustness repeat. 
 depend on the order the runs finished in, and saving a result again writes the same files.
 ``ExperimentResult.save`` also removes the run files of runs that the result no longer holds.
 
-For example, take two models, five folds, ``--robustness-repeats 1`` and ``--randomization-mode SVRC --randomization-mode SVCC``.
+For example, take two models, five folds, ``--robustness-repeats 1`` and ``--randomization-modes SVRC --randomization-modes SVCC``.
 A model with one sample view gets 5 folds x 2 splits x 2 datasets = 20 files: the original
 dataset and the ``SVRC`` dataset. ``SVCC`` would randomize nothing when there is a single view,
 so it is skipped with a warning and gives no dataset. A model with two sample views gets both
@@ -164,19 +164,17 @@ A run file is a compressed ``.npz`` archive.
 
    * - ``_metadata`` key
      - Content
-   * - ``model_name``, ``dataset_name``, ``split_mode``
-     - Names
-   * - ``fold_index``, ``fold_id``
-     - The fold of the split; see :doc:`split_modes`
+   * - ``identity``
+     - What the run is, stored once: ``model_name``, ``dataset_name``, ``split_mode``, ``fold_index`` and
+       ``fold_id`` (the fold of the split, see :doc:`split_modes`), ``randomization``, ``robustness_repeat``,
+       ``measure`` and ``test_study``; described below
    * - ``best_hyperparameters``
      - Every hyperparameter value of the final fit, under qualified keys such as
        ``predictor.elasticNet.alpha``; see :doc:`hyperparameters`
    * - ``metrics``
      - The seven metrics of this run; see :doc:`metrics`
-   * - ``fold_metadata``
-     - The metadata of the fold that the keys above do not hold, described below
-   * - ``randomization``
-     - ``[mode, view]``, or ``null`` for an unrandomized dataset
+   * - ``execution``
+     - How the run was made, described below
    * - ``raw_metrics``, ``raw_per_drug_pearson``
      - Empty and ``null`` until the experiment is normalized: the metrics and the mean
        per-drug Pearson correlation before normalization
@@ -184,56 +182,41 @@ A run file is a compressed ``.npz`` archive.
      - For each tuning trial its ``hyperparameters``, ``metrics`` and ``optimization_metric``,
        or ``null``
 
-``fold_metadata`` holds the metadata of the fold that the keys above do not store: ``n_splits``,
-``validation_ratio`` and ``random_state`` and, where they apply:
+The ``identity`` entries ``randomization`` is ``null`` for an unrandomized dataset and otherwise an object with
+the ``mode`` and the ``view`` of the test, its ``type``, the ``views`` that were replaced, and the ``root_seed`` and
+``effective_seed``. ``robustness_repeat`` is the index of the robustness variant, ``measure`` the response measure
+the run was trained and scored on, such as ``LN_IC50``, and ``test_study`` the study of the test set, for ``LStO``
+only. The curve-quality rule and the split arguments are in the fold file, not repeated in the run file.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Key
-     - Content
-   * - ``quality``
-     - The curve-quality rule the split applied; see :doc:`split_modes`
-   * - ``measure``
-     - The response measure the run was trained and scored on, such as ``LN_IC50``
-   * - ``test_study``
-     - The study of the test set; ``LStO`` only
-   * - ``n_splits``
-     - For ``LStO``, the number of studies
-   * - ``robustness_repeat``
-     - The index of the robustness variant
-   * - ``randomization_provenance``
-     - ``root_seed``, ``effective_seed``, ``type`` and ``views`` of the randomization
-   * - ``execution``
-     - How the run was made: ``config`` (the model configuration), ``scopes``, ``hpo`` and
-       ``seed``
+``execution`` records how the run was made: ``config`` (the model configuration), ``scopes``, ``hpo`` and ``seed``.
 
 In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validation``,
 ``final_training`` and ``test`` to ``null`` or to an object with ``shape``, ``count``,
-``pair_seed`` and ``sha256``. ``hpo`` holds ``enabled``, ``metric``, ``num_trials`` and
-``random_state``.
+``pair_seed`` and ``sha256``. ``hpo`` is ``null`` when tuning is off, or an object with
+``metric``, ``n_trials`` and ``seed`` when tuning is on.
 
 .. _predictions-file:
 
 Predictions file
 ----------------
 
-``drevalpy predict MODEL_DIR -d DATASET -o OUT`` applies a model saved by ``drevalpy train`` to
-every pair of the dataset that has an observed value of the model's response measure. It writes a run file, so ``RunResult.load``
+``drevalpy predict MODEL_DIR -d DATASET -o OUT`` applies a model saved by ``drevalpy final-model`` to
+every sample-drug pair of the dataset, measured or not; ``drevalpy.predict`` is the Python function. It writes a run file, so ``RunResult.load``
 reads it and the arrays are those of `Run file`_. The differences are in the content:
 
 - ``predictions``, ``ground_truth``, ``sample_ids`` and ``drug_ids`` hold one entry for each
-  observed pair of the dataset, in the row-major order of the response matrix. Predictions are in
+  pair of the dataset's sample by drug grid, in the row-major order of the response matrix.
+  ``ground_truth`` is ``NaN`` for a pair without an observed value of the model's response measure. Predictions are in
   the units of the response, because the model inverts its response transformation. A pair the model
   cannot predict, for example because its features are missing, has ``NaN``.
-- ``model_name`` is the model, ``dataset_name`` is the dataset that was predicted, which need not be
+- ``identity.model_name`` is the model, ``identity.dataset_name`` is the dataset that was predicted, which need not be
   the dataset the model was trained on, and ``best_hyperparameters`` are the model's
   hyperparameters.
-- ``metrics`` score the predictions against the observed responses of the same pairs. For the
+- ``metrics`` score the predictions against the observed responses, on the pairs that have both a
+  finite prediction and a finite ground truth. For the
   dataset the model was trained on they are in-sample scores.
-- ``split_mode`` and ``fold_id`` are empty, ``fold_index`` is ``0``, ``fold_metadata`` holds only
-  the ``measure`` of the model, and ``trials`` is empty. The file is not a fold of an experiment,
+- ``split_mode`` and ``fold_id`` of the identity are empty, ``fold_index`` is ``0``, its ``measure`` is that of the
+  model, ``execution`` is empty, and ``trials`` is empty. The file is not a fold of an experiment,
   so ``drevalpy aggregate`` and ``drevalpy report``, which expect fold files, should not be given
   it.
 
@@ -241,21 +224,22 @@ The file uses the run-file layout rather than a table so that no new reader is n
 predictions and observed responses stay aligned in one archive. To get a table, build one from the
 arrays, for example with ``pandas.DataFrame``.
 
-The model directory that ``drevalpy train`` writes holds ``model.zip``, the archive that
+The model directory that ``drevalpy final-model`` writes holds ``model.zip``, the archive that
 ``DRPModel.save`` writes, and ``metadata.json`` with the model name, dataset name, ``measure``,
-``seed``, ``response_transformation``, ``hyperparameter_tuning`` and ``drevalpy_version``.
+``seed``, ``response_transformation``, ``tuning`` (the ``Tuning`` value as JSON or ``null``) and
+``drevalpy_version``.
 
 Split file
 ----------
 
-``drevalpy data split`` writes fold files (and ``fold_<i>_repeat_<r>.npz`` robustness folds
-when ``--robustness-repeats`` is positive) with the
+``drevalpy split`` writes fold files, and ``drevalpy robustness`` writes the ``fold_<i>_repeat_<r>.npz``
+robustness copies of one, with the
 arrays ``train``, ``test`` and ``val`` and the JSON entries ``pair_seeds`` and
 ``_metadata``. They are the input of ``drevalpy run``. :doc:`split_modes` describes the contents.
 
 Report
 ------
 
-``drevalpy report EXPERIMENT_DIR -o DIR`` reads an experiment directory and writes a MultiQC
+``drevalpy report EXPERIMENT -o DIR`` reads an experiment directory and writes a MultiQC
 report into ``DIR``, which defaults to ``report``. It never reads the dataset, so it has no
 ``--dataset`` option.

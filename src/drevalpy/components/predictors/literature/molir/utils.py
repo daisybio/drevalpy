@@ -218,15 +218,15 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
         super().__init__()
         self.save_hyperparameters()
 
-        self.mini_batch = int(hpams["mini_batch"])
-        self.h_dim1 = int(hpams["h_dim1"])
-        self.h_dim2 = int(hpams["h_dim2"])
-        self.h_dim3 = int(hpams["h_dim3"])
+        self.mini_batch = hpams["mini_batch"]
+        self.h_dim1 = hpams["h_dim1"]
+        self.h_dim2 = hpams["h_dim2"]
+        self.h_dim3 = hpams["h_dim3"]
         self.lr = hpams["learning_rate"]
         self.dropout_rate = hpams["dropout_rate"]
         self.weight_decay = hpams["weight_decay"]
         self.gamma = hpams["gamma"]
-        self.epochs = int(hpams["epochs"])
+        self.epochs = hpams["epochs"]
         self.triplet_loss = nn.TripletMarginLoss(margin=hpams["margin"], p=2)
         self.regression_loss = nn.MSELoss()
         # Positive and Negative range for triplet loss, determined by the standard deviation of the training responses,

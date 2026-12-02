@@ -8,7 +8,8 @@ import pytest
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.errors import UnknownNameError
 from drevalpy.registry._component import featurizer_component_metadata
-from drevalpy.registry.featurizer import featurizer_registry, get_featurizer, register
+from drevalpy.registry.featurizer import featurizer_registry, register
+from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.feature_source import Side
@@ -24,9 +25,6 @@ class _Probe(Featurizer):
     @classmethod
     def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
         return (BlockSpec("probe", FeatureFormat.NUMERIC_MATRIX),)
-
-    def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-        return self
 
     def transform(self, source, ids) -> FeaturizerOutput:
         values = np.zeros((len(ids), 1), dtype=np.float32)
@@ -52,15 +50,15 @@ def test_registration_sets_the_name_and_side_and_stores_description_and_tags_onl
 
 
 def test_registry_metadata_is_description_and_tags() -> None:
-    cls = register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
+    register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
 
     assert dict(featurizer_registry("sample").metadata("baseline")) == {
         "description": "baseline",
         "tags": frozenset({"baseline"}),
     }
-    catalog = featurizer_component_metadata("featurizer", "baseline", cls)
+    catalog = featurizer_component_metadata(featurizer_registry("sample"), "baseline")
     assert (catalog["registry"], catalog["output_format"], catalog["side"]) == (
-        "featurizer",
+        "sample featurizer",
         "numeric_matrix",
         "sample",
     )
@@ -122,5 +120,5 @@ def test_malformed_view_declarations_are_rejected(attr: str, views) -> None:
 def test_a_featurizer_with_unimplemented_abstract_methods_is_rejected() -> None:
     abstract = type("AbstractFeaturizer", (Featurizer,), {})
 
-    with pytest.raises(ValueError, match=r"does not implement fit, transform"):
+    with pytest.raises(ValueError, match=r"does not implement transform"):
         register("abstractFeaturizer", side=Side.SAMPLE, description="abstract")(abstract)

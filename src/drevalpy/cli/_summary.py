@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from drevalpy.evaluation._grouping import GROUPINGS, group_labeller
+from drevalpy.evaluation._grouping import ANNOTATION_SIDES, GROUPINGS, group_labeller
 
 if TYPE_CHECKING:
     from drevalpy.types import Dataset
@@ -75,7 +75,7 @@ def format_grouped_summary(experiment: ExperimentResult, group_by: str, dataset:
         unit, plural = group_by, "studies" if group_by == "study" else f"{group_by}s"
     else:
         prefix, _, column = group_by.partition(":")
-        unit, plural = f"{column if prefix in ('sample', 'drug') else group_by} group", "groups"
+        unit, plural = f"{column if prefix in ANNOTATION_SIDES else group_by} group", "groups"
     heading = (
         f"Metrics computed within each {unit}, averaged over {plural} and folds "
         f"(number of {plural} scored in brackets):"

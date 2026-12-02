@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from drevalpy.curation._series import LABEL_SEPARATOR
+from drevalpy.curation._series import split_names
 
 _COLUMN_RENAME = {
     "pEC50": "pEC50",
@@ -69,7 +69,7 @@ def postprocess(groups: list[pd.DataFrame]) -> pd.DataFrame:
         _require_metric_columns(fitted_df)
         df = fitted_df.copy()
 
-        df[_LABEL_COLUMNS] = df["Name"].str.split(LABEL_SEPARATOR, expand=True)
+        df[_LABEL_COLUMNS] = split_names(df["Name"])
 
         df = df.rename(columns=_COLUMN_RENAME)
 

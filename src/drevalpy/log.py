@@ -1,7 +1,8 @@
-"""Centralized logging for drevalpy using Rich.
+"""Rich logging output for drevalpy applications.
 
-Importing this module only attaches a :class:`logging.NullHandler` to the ``drevalpy`` logger, as is
-conventional for libraries. Applications call :func:`setup_logging` to get Rich output.
+Every module logs through ``logging.getLogger(__name__)``, so its records propagate to the ``drevalpy``
+logger. Importing the package only attaches a :class:`logging.NullHandler` to that logger, as is
+conventional for libraries; applications call :func:`setup_logging` to get Rich output.
 """
 
 import logging
@@ -10,8 +11,6 @@ from rich.logging import RichHandler
 
 _FORMAT = "%(message)s"
 _LOG_LEVEL = logging.INFO
-
-logging.getLogger("drevalpy").addHandler(logging.NullHandler())
 
 
 def setup_logging(level: int = _LOG_LEVEL) -> None:
@@ -33,12 +32,3 @@ def setup_logging(level: int = _LOG_LEVEL) -> None:
         handler.setFormatter(logging.Formatter(_FORMAT))
         logger.addHandler(handler)
     logger.setLevel(level)
-
-
-def get_logger(name: str) -> logging.Logger:
-    """Return a child logger under the drevalpy namespace.
-
-    :param name: Module name (typically ``__name__``).
-    :returns: Logger instance.
-    """
-    return logging.getLogger(name)

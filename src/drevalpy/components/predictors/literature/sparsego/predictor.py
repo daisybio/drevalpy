@@ -73,7 +73,6 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         ),
     )
     drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
-    supports_early_stopping: ClassVar[bool] = False
 
     fixed_hyperparameters = {
         "num_neurons_per_GO": 6,
@@ -197,11 +196,7 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Featurized pairs to score.
         :returns: Predicted response values as a 1D numpy array.
-        :raises ValueError: If the model is not fitted.
         """
-        if self._model is None:
-            raise ValueError("SparseGOPredictor must be fitted before predict().")
-
         cell_entity, drug_entity = self._entity_matrices(data, _resolve_active_view(data))
         return predict_pairs(
             self._model,

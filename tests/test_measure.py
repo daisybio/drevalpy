@@ -9,7 +9,7 @@ import pytest
 from upath import UPath
 
 import drevalpy
-from drevalpy._predict import predict_observed
+from drevalpy import predict
 from drevalpy.data import CurveQuality, split, synthetic
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec
@@ -58,11 +58,11 @@ class TestDatasetView:
 
 class TestSplit:
     def test_only_pairs_with_the_measure_are_split_and_it_is_recorded(self, dataset: Dataset) -> None:
-        folds = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")
+        folds = split(dataset.with_measure("AUC"), "LPO", n_splits=2, quality=CurveQuality.off())
         auc = np.isfinite(dataset.get_response_layer("AUC"))
 
         for fold in folds:
-            assert fold.metadata["measure"] == "AUC"
+            assert fold.measure == "AUC"
             used = fold.train.mask | fold.val.mask | fold.test.mask
             assert not (used & ~auc).any()
         covered = np.logical_or.reduce([fold.test.mask for fold in folds])
@@ -81,11 +81,10 @@ class TestRunAndSingle:
     def test_a_run_trains_and_scores_on_the_measure(self, dataset: Dataset) -> None:
         result = drevalpy.experiment(
             [ModelSpec.from_name("NaiveDrugMeanPredictor")],
-            dataset,
+            dataset.with_measure("LN_IC50"),
             "LPO",
-            hyperparameter_tuning=False,
+            tuning=None,
             quality=CurveQuality.off(),
-            measure="LN_IC50",
         )
         layer = dataset.get_response_layer("LN_IC50")
         sample_index = {sample: i for i, sample in enumerate(dataset.sample_ids)}
@@ -93,26 +92,25 @@ class TestRunAndSingle:
         run = result.models[0].runs[0]
 
         assert result.measure == "LN_IC50"
-        assert run.measure == "LN_IC50"
+        assert run.identity.measure == "LN_IC50"
         expected = [layer[sample_index[s], drug_index[d]] for s, d in zip(run.sample_ids, run.drug_ids, strict=True)]
         np.testing.assert_allclose(run.ground_truth, expected)
 
-    def test_single_takes_the_measure_of_the_fold_and_rejects_another(self, dataset: Dataset) -> None:
-        fold = split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure="AUC")[0]
+    def test_single_trains_on_the_measure_the_fold_was_split_on(self, dataset: Dataset) -> None:
+        fold = split(dataset.with_measure("AUC"), "LPO", n_splits=2, quality=CurveQuality.off())[0]
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
 
-        result = drevalpy.run(spec, dataset, fold, hyperparameter_tuning=False)
+        result = drevalpy.run(spec, dataset, fold, tuning=None)
 
-        assert result.measure == "AUC"
-        with pytest.raises(InvalidInputError, match="split on the response measure 'AUC'"):
-            drevalpy.run(spec, dataset, fold, hyperparameter_tuning=False, measure="LN_IC50")
+        assert result.identity.measure == "AUC"
+        assert drevalpy.run(spec, dataset.with_measure("LN_IC50"), fold, tuning=None).identity.measure == "AUC"
 
     def test_results_of_different_measures_do_not_mix(self, dataset: Dataset) -> None:
         spec = ModelSpec.from_name("NaiveDrugMeanPredictor")
         runs = [
-            drevalpy.run(spec, dataset, fold, hyperparameter_tuning=False)
+            drevalpy.run(spec, dataset, fold, tuning=None)
             for fold in (
-                split(dataset, "LPO", n_splits=2, quality=CurveQuality.off(), measure=measure)[0]
+                split(dataset.with_measure(measure), "LPO", n_splits=2, quality=CurveQuality.off())[0]
                 for measure in ("AUC", "LN_IC50")
             )
         ]
@@ -125,8 +123,8 @@ class TestRunAndSingle:
 class TestFittedModel:
     @pytest.fixture(scope="class")
     def model(self, dataset: Dataset) -> DRPModel:
-        return drevalpy.train(
-            "NaiveDrugMeanPredictor", dataset, hyperparameter_tuning=False, quality=CurveQuality.off(), measure="AUC"
+        return drevalpy.final_model(
+            "NaiveDrugMeanPredictor", dataset.with_measure("AUC"), tuning=None, quality=CurveQuality.off()
         )
 
     def test_the_model_remembers_its_measure_through_a_checkpoint(self, model: DRPModel, tmp_path: UPath) -> None:
@@ -136,15 +134,17 @@ class TestFittedModel:
         assert DRPModel.load(UPath(tmp_path) / "model.zip").measure == "AUC"
 
     def test_predicting_compares_against_the_model_s_measure(self, model: DRPModel, dataset: Dataset) -> None:
-        result = predict_observed(model, dataset)
+        result = predict(model, dataset)
 
-        assert result.measure == "AUC"
-        assert len(result.predictions) == int(np.isfinite(dataset.get_response_layer("AUC")).sum())
+        assert result.identity.measure == "AUC"
+        auc = dataset.get_response_layer("AUC")
+        assert len(result.predictions) == auc.size
+        assert int(np.isfinite(result.ground_truth).sum()) == int(np.isfinite(auc).sum())
 
     def test_another_measure_set_on_the_dataset_is_rejected(self, model: DRPModel, dataset: Dataset) -> None:
         with pytest.raises(InvalidInputError, match="trained on 'AUC', but the dataset is set to 'pEC50'"):
-            predict_observed(model, dataset.with_measure("pEC50"))
+            predict(model, dataset.with_measure("pEC50"))
 
     def test_an_untrained_model_cannot_predict(self, dataset: Dataset) -> None:
         with pytest.raises(InvalidInputError, match="must be trained or loaded"):
-            predict_observed(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)
+            predict(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)

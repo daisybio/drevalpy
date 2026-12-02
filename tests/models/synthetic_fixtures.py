@@ -128,11 +128,10 @@ def small_data_spec(name: str):
     :param name: Zoo preset name.
     :returns: A ``ModelSpec`` named *name* that reads every gene of its views.
     """
-    from drevalpy.models import ModelSpec
+    from drevalpy.models import ModelSpec, zoo
     from drevalpy.models.config import ModelConfig
-    from drevalpy.models.zoo import get_zoo_config
 
-    payload = _without_gene_lists(get_zoo_config(name).model_dump(mode="python"))
+    payload = _without_gene_lists(zoo.get(name).model_dump(mode="python"))
     return ModelSpec(name, ModelConfig.model_validate(payload))
 
 

@@ -49,9 +49,6 @@ only, so a predictor needs a preset before ``drevalpy experiment`` can use it.
          class LogExpressionFeaturizer(Featurizer):
              input_views = ("gene_expression",)
 
-             def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                 return self
-
              def transform(self, source, ids):
                  matrix = source.view("gene_expression", ids)
                  return dense_result(ids, "gene_expression", np.log1p(np.clip(matrix, 0.0, None)), None)
@@ -102,9 +99,6 @@ only, so a predictor needs a preset before ``drevalpy experiment`` can use it.
          @register_featurizer("logExpression", side=Side.SAMPLE, description="log1p of the gene_expression view.")
          class LogExpressionFeaturizer(Featurizer):
              input_views = ("gene_expression",)
-
-             def fit(self, source, train_ids, *, train_pair_ids=None, es_pair_ids=None):
-                 return self
 
              def transform(self, source, ids):
                  matrix = source.view("gene_expression", ids)
@@ -182,13 +176,13 @@ Run a model from the extension
    .. tab-item:: CLI
       :sync: cli
 
-      ``drevalpy experiment`` takes preset names, so use the name from ``zoo.yaml``. ``--no-hpo``
+      ``drevalpy experiment`` takes preset names, so use the name from ``zoo.yaml``. ``--no-tuning``
       skips hyperparameter search to keep the run short.
 
       .. code-block:: bash
 
-         drevalpy data synthetic --output toy.h5mu
-         drevalpy -e my_extensions experiment MeanBaseline --dataset toy.h5mu --split-mode LSO --no-hpo -o results
+         drevalpy synthetic --output toy.h5mu
+         drevalpy -e my_extensions experiment MeanBaseline toy.h5mu LSO --output results --no-tuning
 
    .. tab-item:: Python
       :sync: python
@@ -204,7 +198,7 @@ Run a model from the extension
 
          dataset = drevalpy.load("toy.h5mu")
          spec = ModelSpec.from_name("MeanBaseline")
-         results = drevalpy.experiment([spec], dataset, "LSO", hyperparameter_tuning=False)
+         results = drevalpy.experiment([spec], dataset, "LSO", tuning=None)
 
 Load a directory automatically
 ------------------------------
@@ -226,7 +220,7 @@ extensions, and its directories are loaded **before** any ``-e`` directory.
       .. code-block:: bash
 
          export DREVALPY_EXTENSIONS_DIR=my_extensions
-         drevalpy experiment MeanBaseline --dataset toy.h5mu --split-mode LSO --no-hpo
+         drevalpy experiment MeanBaseline toy.h5mu LSO --no-tuning
 
    .. tab-item:: Python
       :sync: python

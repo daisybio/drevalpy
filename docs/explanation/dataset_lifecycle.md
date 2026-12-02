@@ -24,16 +24,16 @@ for a step-by-step guide to packaging your own screen.
 
 ```text
 Well table (CSV / Parquet)
-  │  drevalpy.curation.curate(df)
+  │  drevalpy.curation.curate(table)
   │  validates columns, numbers dose series, tags replicates
   ▼
-_plan.plan
+drevalpy.curation.plan
   │  splits into dose-range groups, normalizes group-wide, chunks into work units
   ▼
-_plan.run_chunks (local) or Chunk.run per chunk (cluster / workflow manager)
+_plan.run_chunks (local) or drevalpy.curation.fit_chunk per chunk (cluster / workflow manager)
   │  CurveCurator fits each chunk independently
   ▼
-_plan.assemble
+drevalpy.curation.collect
   │  reassembles groups, applies SAM significance thresholds, builds AnnData
   ▼
 AnnData (.h5ad)
@@ -54,7 +54,7 @@ MuData (.h5mu)
   ▼
 Registration
   Built-in: available_datasets.json (name, file, sha256, source)
-  User: register_source + register_dataset → config_dir/datasets.json
+  User: register_source + register → config_dir/datasets.json
   ▼
 drevalpy.load(name_or_path)
   │  local .h5mu path → Dataset.load(path)
@@ -142,40 +142,39 @@ print(f"relevance_score of S0 × drugA: {adata['S0', 'drugA'].layers['relevance_
 ## Step 2: Splitting curation into plan, fit, and collect
 
 Fitting tens of thousands of curves on a large screen can take hours. To make that work easy to
-parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation._plan` breaks
+parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation` breaks
 curation into three stages:
 
-1. **Plan** ({py:func}`~drevalpy.curation._plan.plan`): checks the columns of the well table,
+1. **Plan** ({py:func}`~drevalpy.curation.plan`): checks the columns of the well table,
    numbers dose series, groups wells by dose range, runs any group-wide normalization once (so results never depend on chunk size), and
    splits each group into chunks of at most `max_chunk_size` curves. Each
-   {py:class}`~drevalpy.curation._plan.Chunk` is self-contained — identical curves and fit options
+   {py:class}`~drevalpy.curation.Chunk` is self-contained — identical curves and fit options
    produce identical chunk files, so content-addressed workflow caches only refit chunks that
    actually changed.
-2. **Fit** ({py:meth}`Chunk.run <drevalpy.curation._plan.Chunk.run>`): runs CurveCurator on a
+2. **Fit** ({py:func}`~drevalpy.curation.fit_chunk`): runs CurveCurator on a
    single chunk on one core. Failures are turned into clean rows rather than crashes: a dropped
    curve gets `status = "fit_failed"` with `NaN` metrics, and even a chunk where CurveCurator
    drops every curve (triggering an internal `exit()`) is caught and returned as an empty result.
-3. **Collect** ({py:func}`~drevalpy.curation._plan.assemble`): stitches each group's fitted chunks
+3. **Collect** ({py:func}`~drevalpy.curation.collect`): stitches each group's fitted chunks
    back together, applies SAM significance thresholding once across the entire group (again keeping
    results independent of chunking), extracts the final metrics, and pivots everything into an
    {py:class}`~anndata.AnnData`.
 
 Locally, `curate()` runs all three stages in one process. On a cluster, you can drive them
-separately with `drevalpy curate plan`, `drevalpy curate fit-chunk`, and `drevalpy curate collect`
-({py:mod}`drevalpy.cli.curate`), using {py:func}`~drevalpy.curation._plan.write_plan`,
-{py:func}`~drevalpy.curation._plan.write_chunk`, and
-{py:func}`~drevalpy.curation._plan.write_fitted` between jobs.
+separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `drevalpy curation collect`
+({py:mod}`drevalpy.cli.curation`), which pass {py:meth}`Plan.save <drevalpy.curation.Plan.save>`,
+{py:meth}`Chunk.save <drevalpy.curation.Chunk.save>` and
+{py:func}`~drevalpy.curation._plan.write_fitted` files between jobs.
 
 ```{code-cell} ipython3
 :tags: [remove-stderr]
 
-from drevalpy.curation._fit import FitOptions
-from drevalpy.curation._plan import plan
+from drevalpy.curation import plan
 
-work = plan(wells, options=FitOptions(fit_speed="fast"))
+work = plan(wells, fit_speed="fast")
 print(f"Planned {len(work.chunks)} chunks for {len(work.series)} series")
 print(f"Chunk 0: {len(work.chunks[0].frame)} curves, group {work.chunks[0].group}")
-print(f"Group info: {work.infos[work.chunks[0].fit][work.chunks[0].group]}")
+print(f"Group info: {work.chunks[0].info}")
 ```
 
 ## Step 3: Assembling the `MuData` file
@@ -258,8 +257,8 @@ DrEvalPy checks two registries:
   datasets (`GDSC1`, `GDSC2`, `CTRPv1`, `CTRPv2`, `CCLE`, `PRISM_19Q4`, `PRISM_20Q2`, `BeatAML2`,
   `PDX_Bruna`, `TOYv1`) with their filenames, SHA-256 checksums, and remote source names.
 - **User datasets**:
-  {py:func}`register_source <drevalpy.registry.dataset._registry.register_source>` and
-  {py:func}`register_dataset <drevalpy.registry.dataset._registry.register_dataset>` write entries
+  {py:meth}`register_source <drevalpy.registry.dataset._registry.DatasetRegistry.register_source>` and
+  {py:meth}`register <drevalpy.registry.dataset._registry.DatasetRegistry.register>` write entries
   to `datasets.json` in your config directory ({py:func}`~drevalpy.data._paths.get_config_dir`,
   overridable with `DREVALPY_CONFIG_DIR`). A source holds a base URL and optional
   `storage_options` (such as S3 credentials); a dataset entry names the file within that source and
@@ -311,7 +310,7 @@ from unittest import mock
 
 import drevalpy
 from drevalpy.data._paths import get_default_data_dir
-from drevalpy.registry.dataset import register_dataset, register_source
+from drevalpy.registry.dataset import dataset_registry
 
 with (
     tempfile.TemporaryDirectory() as temp_config,
@@ -321,8 +320,8 @@ with (
     sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
     print(f"File sha256: {sha256[:16]}...")
 
-    register_source("local_demo", base_url=str(path.parent))
-    register_dataset("toy_demo", source="local_demo", file=path.name)
+    dataset_registry.register_source("local_demo", base_url=str(path.parent))
+    dataset_registry.register("toy_demo", source="local_demo", file=path.name)
 
     # First load: registry lookup → cache miss → copy from local source into cache.
     loaded_by_name = drevalpy.load("toy_demo")
@@ -351,7 +350,7 @@ benefits:
   {py:attr}`~drevalpy.components.predictors.abstract.base.Predictor.response_layers`) and lets you
   inspect the quality of held-out curves.
 
-{py:meth}`CurveQuality.default <drevalpy.data.quality.CurveQuality.default>` matches CurveCurator's
+The default {py:class}`~drevalpy.data.quality.CurveQuality` matches CurveCurator's
 `alpha = 0.05` (`min_relevance_score >= -log10(0.05)`) and `fc_lim = 0.45`
 (`min_abs_fold_change >= 0.45`). {py:meth}`CurveQuality.off <drevalpy.data.quality.CurveQuality.off>`
 keeps every finite response without reading quality layers — useful for datasets that carry only a
@@ -366,7 +365,7 @@ from drevalpy.data.splitters import observed_mask
 loaded = Dataset.load(path)
 print("Layers CurveQuality reads:", sorted({layer for layer, _, _ in _RULES.values()}))
 
-rule = CurveQuality.default()
+rule = CurveQuality()
 mask = rule.mask(loaded)
 print(f"\nDefault rule: {rule.to_metadata()}")
 print(f"Quality mask passes: {mask.sum()} / {mask.size}")

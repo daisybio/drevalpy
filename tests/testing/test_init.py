@@ -57,7 +57,7 @@ class TestItShipsInTheWheel:
 
 def test_the_advertised_workflow_runs_end_to_end():
     from drevalpy.registry import predictor
-    from drevalpy.registry.featurizer import get_featurizer
+    from drevalpy.registry.featurizer import get as get_featurizer
 
     data = testing.build_synthetic_input(drevalpy.synthetic())
     for check in testing.PREDICTOR_CHECKS:

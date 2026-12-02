@@ -1,9 +1,9 @@
 """Typer option definitions shared by several commands, and the values they resolve to.
 
-The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), hyperparameter tuning (``--hpo``,
-``--hpo-metric``, ``--hpo-trials``, ``--hpo-random-state``, ``--wandb-project``), ``--response-transformation``,
-``--n-jobs``, ``--group-by`` and the curve-quality rule (``--no-quality-filter``, ``--min-relevance-score``,
-``--min-abs-fold-change``).
+The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), hyperparameter
+tuning (``--tuning``, ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``, ``--wandb-project``),
+``--response-transformation``, ``--n-jobs``, ``--group-by``, ``--measure``, the curve-quality rule
+(``--no-quality-filter``, ``--min-relevance-score``, ``--min-abs-fold-change``) and the FOLD argument.
 """
 
 from __future__ import annotations
@@ -13,14 +13,18 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation
+from drevalpy.models.tuning import Tuning
 
 from ._summary import normalize_group_by
 
 if TYPE_CHECKING:
+    from drevalpy.data._resolve import DatasetLike
     from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
+    from drevalpy.types import Fold
 
 
 ModelsArgument = Annotated[
@@ -46,10 +50,18 @@ ResponseTransformationOption = Annotated[
         help="Response transformation fitted on the training scope.",
     ),
 ]
-Hpo = Annotated[bool, typer.Option("--hpo/--no-hpo", help="Enable hyperparameter tuning.")]
-HpoMetric = Annotated[Metric, typer.Option("--hpo-metric", help="Metric to optimize.")]
-HpoNumTrials = Annotated[int, typer.Option("--hpo-trials", help="Number of HPO trials.")]
-HpoRandomState = Annotated[int | None, typer.Option("--hpo-random-state", help="HPO sampler seed (default: --seed).")]
+_DEFAULT_TUNING = Tuning()
+TuningOption = Annotated[
+    bool | None,
+    typer.Option("--tuning/--no-tuning", help="Tune the hyperparameters; a model without a search space is not tuned."),
+]
+TuningMetric = Annotated[
+    Metric | None, typer.Option("--tuning-metric", help=f"Metric to optimize (default: {_DEFAULT_TUNING.metric}).")
+]
+TuningTrials = Annotated[
+    int | None, typer.Option("--tuning-trials", help=f"Number of trials (default: {_DEFAULT_TUNING.n_trials}).")
+]
+TuningSeed = Annotated[int | None, typer.Option("--tuning-seed", help="Sampler seed (default: --seed).")]
 WandbProject = Annotated[
     str | None,
     typer.Option("--wandb-project", help="Weights & Biases project to log the trials and the final fit to."),
@@ -78,7 +90,7 @@ GroupByOption = Annotated[
         callback=normalize_group_by,
         help="Also print the metrics computed within each group instead of pooled over all pairs: drug, sample, "
         "study, or a sample/drug annotation column of the dataset such as tissue or ncit_class "
-        "(sample:<column> or drug:<column> if a name is on both).",
+        "(`sample:<column>` or `drug:<column>` if a name is on both).",
     ),
 ]
 
@@ -112,7 +124,7 @@ def resolve_model_specs(
 
     Every grid combination that is skipped as incompatible is noted on stderr.
 
-    :param models: Zoo names or recipes given as MODEL arguments.
+    :param models: Zoo names or recipes given as models.
     :param sample: Sample featurizer recipes of the grid.
     :param drug: Drug featurizer recipes of the grid.
     :param predictors: Predictors of the grid.
@@ -123,7 +135,7 @@ def resolve_model_specs(
     from drevalpy.models import ModelSpec, combinations
 
     if not models and not predictors:
-        raise typer.BadParameter("Give at least one MODEL or one --predictor/-P.")
+        raise typer.BadParameter("Give at least one model or one --predictor/-P.")
     if (sample or drug) and not predictors:
         raise typer.BadParameter("--sample-featurizer/-S and --drug-featurizer/-D need at least one --predictor/-P.")
     specs = [ModelSpec.from_name(m) for m in models]
@@ -138,6 +150,42 @@ def resolve_model_specs(
     return list(unique.values())
 
 
+def tuning_from_cli(
+    tuning: bool | None,
+    metric: Metric | None,
+    trials: int | None,
+    seed: int | None,
+) -> Tuning | None:
+    """Build the tuning the command-line options ask for.
+
+    :param tuning: ``--tuning/--no-tuning``: whether to tune; ``None`` (neither given) tunes.
+    :param metric: ``--tuning-metric``, or ``None`` for the default metric of :class:`~drevalpy.Tuning`.
+    :param trials: ``--tuning-trials``, or ``None`` for the default number of trials.
+    :param seed: ``--tuning-seed``, or ``None`` for the root seed.
+    :returns: The tuning, or ``None`` for ``--no-tuning``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
+        trial.
+    """
+    if tuning is False:
+        return None
+    given = {"metric": metric, "n_trials": trials, "seed": seed}
+    return Tuning(**{name: value for name, value in given.items() if value is not None})
+
+
+def dataset_from_cli(dataset: DatasetLike, measure: str | None) -> DatasetLike:
+    """Apply ``--measure`` to the dataset a command was given.
+
+    :param dataset: The DATASET argument: a name or ``.h5mu`` path, or the dataset already loaded for the grouping.
+    :param measure: ``--measure``, or ``None`` to keep the dataset's own measure.
+    :returns: *dataset* itself without a measure, else the loaded dataset with that response measure
+        (:meth:`~drevalpy.types.data.dataset.Dataset.with_measure`).
+    """
+    if measure is None:
+        return dataset
+    from drevalpy.data._resolve import resolve_dataset
+
+    return resolve_dataset(dataset).with_measure(measure)
+
+
 def quality_from_cli(
     no_filter: bool,
     min_relevance_score: float | None,
@@ -148,7 +196,7 @@ def quality_from_cli(
     :param no_filter: ``--no-quality-filter``: no rule at all.
     :param min_relevance_score: ``--min-relevance-score``, or ``None`` for the default threshold.
     :param min_abs_fold_change: ``--min-abs-fold-change``, or ``None`` for the default threshold.
-    :returns: ``CurveQuality.off()``, or the default rule with every given threshold replaced.
+    :returns: ``CurveQuality.off()``, or the default :class:`CurveQuality` with every given threshold replaced.
     :raises typer.BadParameter: If *no_filter* is combined with a threshold.
     """
     from drevalpy.data.quality import CurveQuality
@@ -163,4 +211,19 @@ def quality_from_cli(
         raise typer.BadParameter(f"{flags} cannot be combined with --no-quality-filter.")
     if no_filter:
         return CurveQuality.off()
-    return replace(CurveQuality.default(), **given)
+    return replace(CurveQuality(), **given)
+
+
+def fold_from_cli(path: str) -> Fold:
+    """Read the FOLD argument: a fold file that ``drevalpy split`` or ``drevalpy robustness`` wrote.
+
+    :param path: Path to the fold ``.npz`` file.
+    :returns: The fold.
+    :raises InvalidInputError: If the file records no split mode, as a fold that was not made by a split.
+    """
+    from drevalpy.types import Fold
+
+    fold = Fold.load(path)
+    if not fold.split_mode:
+        raise InvalidInputError(f"{path} records no split_mode; is it a fold written by 'drevalpy split'?")
+    return fold

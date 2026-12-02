@@ -9,11 +9,9 @@ import pytest
 
 from drevalpy.components.predictors.naive._category_means import (
     additive_effects,
-    block_pair_codes,
     effects_of,
     joint_codes,
     pair_codes,
-    require_pair_codes,
 )
 from drevalpy.types.data.feature_source import Side
 from tests.components.predictors.naive._helpers import naive_batch, one_hot
@@ -26,30 +24,29 @@ AB = one_hot(["a", "b"], ["a", "b"])
     [
         ([[1.0, 0.0], [0.0, 1.0]], [1, 0, 1], [1, 0, 1], 2),
         ([[0.0, 0.0], [0.0, 1.0]], [0, 1, 1], [-1, 1, 1], 2),
-        ([1.0, 0.0], [0, 1, 0], [0, -1, 0], 1),
+        ([[1.0], [0.0]], [0, 1, 0], [0, -1, 0], 1),
         (np.empty((2, 0)), [0, 1], [-1, -1], 0),
     ],
-    ids=["one-hot", "all-zero-row-is-no-category", "1d-vector", "no-columns"],
+    ids=["one-hot", "all-zero-row-is-no-category", "one-column", "no-columns"],
 )
 def test_pair_codes_give_each_pair_the_column_of_its_entity(matrix, idx, expected, n_columns) -> None:
-    codes, n = pair_codes(np.array(matrix), np.array(idx))
+    batch = naive_batch(sample_features=np.array(matrix), sample_pair_idx=np.array(idx, dtype=np.int64))
+
+    codes, n = pair_codes(batch, Side.SAMPLE)
 
     assert codes.tolist() == expected
     assert n == n_columns
 
 
-def test_pair_codes_requires_a_pair_index() -> None:
-    with pytest.raises(ValueError, match="pair index is required"):
-        pair_codes(np.eye(2), None)
-
-
 @pytest.mark.parametrize("matrix", [[[1.0, 1.0]], [[0.5, 0.0]], [[2.0, 0.0]]], ids=["two-ones", "fraction", "two"])
 def test_pair_codes_reject_rows_that_are_not_one_hot(matrix) -> None:
+    batch = naive_batch(sample_features=np.array(matrix), sample_pair_idx=np.array([0], dtype=np.int64))
+
     with pytest.raises(ValueError, match="need one-hot rows"):
-        pair_codes(np.array(matrix), np.array([0]))
+        pair_codes(batch, Side.SAMPLE)
 
 
-def test_require_pair_codes_aligns_each_side() -> None:
+def test_pair_codes_align_each_side() -> None:
     batch = naive_batch(
         sample_features=AB,
         drug_features=AB,
@@ -57,28 +54,28 @@ def test_require_pair_codes_aligns_each_side() -> None:
         drug_pair_idx=np.array([1, 1, 1], dtype=np.int64),
     )
 
-    assert require_pair_codes(batch, side=Side.SAMPLE)[0].tolist() == [0, 1, 0]
-    assert require_pair_codes(batch, side=Side.DRUG)[0].tolist() == [1, 1, 1]
+    assert pair_codes(batch, Side.SAMPLE)[0].tolist() == [0, 1, 0]
+    assert pair_codes(batch, Side.DRUG)[0].tolist() == [1, 1, 1]
 
 
-def test_require_pair_codes_rejects_a_batch_without_drug_features() -> None:
+def test_pair_codes_reject_a_batch_without_drug_features() -> None:
     batch = naive_batch(sample_features=AB, sample_pair_idx=np.array([0, 1], dtype=np.int64))
 
-    with pytest.raises(ValueError, match="drug features are required"):
-        require_pair_codes(replace(batch, drug=None), side=Side.DRUG)
+    with pytest.raises(ValueError, match="no drug features"):
+        pair_codes(replace(batch, drug=None), Side.DRUG)
 
 
-def test_block_pair_codes_aligns_named_block_and_rejects_missing() -> None:
+def test_pair_codes_align_a_named_block_and_reject_a_missing_one() -> None:
     batch = naive_batch(
         sample_features=AB,
         sample_pair_idx=np.array([1, 0], dtype=np.int64),
         sample_blocks={"oneHot": AB},
     )
 
-    codes, n = block_pair_codes(batch, "oneHot")
+    codes, n = pair_codes(batch, Side.SAMPLE, "oneHot")
     assert (codes.tolist(), n) == ([1, 0], 2)
-    with pytest.raises(ValueError, match="Required sample block 'tissue' is missing"):
-        block_pair_codes(batch, "tissue")
+    with pytest.raises(ValueError, match="no block 'tissue'"):
+        pair_codes(batch, Side.SAMPLE, "tissue")
 
 
 def test_joint_codes_number_combinations_row_major_and_drop_pairs_missing_either_category() -> None:
@@ -93,7 +90,8 @@ def test_joint_codes_number_combinations_row_major_and_drop_pairs_missing_either
     [(["a", "b"], [2.0, 6.0], [-2.0, 2.0]), (["a", "a"], [2.0, 6.0], [0.0, 0.0])],
 )
 def test_additive_effects_are_means_minus_baseline_and_zero_when_unobserved(labels, response, expected) -> None:
-    codes, n = pair_codes(AB, np.array([{"a": 0, "b": 1}[label] for label in labels]))
+    idx = np.array([{"a": 0, "b": 1}[label] for label in labels], dtype=np.int64)
+    codes, n = pair_codes(naive_batch(sample_features=AB, sample_pair_idx=idx), Side.SAMPLE)
 
     np.testing.assert_allclose(additive_effects(codes, n, np.array(response), baseline=4.0), expected)
 

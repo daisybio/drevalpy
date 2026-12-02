@@ -29,8 +29,7 @@ can be extended, and featurizers have one per side:
 **Splitters.**
    One splitter per split mode, registered under its mode name. Each declares the
    leakage rule it enforces, and after every split the registry validates that
-   the rule holds. Old names can be registered as aliases of a mode and resolve
-   to the canonical name.
+   the rule holds.
 
 **Model zoo.**
    Named model configurations, such as ``ElasticNet``, read from the built-in
@@ -61,16 +60,11 @@ registry names its operations for its two kinds of entry (below). The modules ar
 listed in :doc:`/reference/python_api`.
 
 Registering a name that already exists raises an error by default. The point is
-that one package cannot quietly change another package's behaviour. How you
-deliberately replace an entry differs between registries:
+that one package cannot quietly change another package's behaviour. Every
+registry accepts an explicit ``replace=True`` when you do mean to replace an entry.
 
-- The splitter, visualization and dataset registries accept an explicit
-  ``replace=True`` when you do mean to replace an entry.
-- The predictor and featurizer registries have no override. A second
-  registration under the same name raises an error, so a custom predictor needs
-  its own name.
-- Registering the *same* dataset again is a no-op, and registering a conflicting
-  one raises an error. Loading the same extension file twice is also a no-op.
+Registering the *same* dataset again is a no-op, and registering a conflicting
+one raises an error. Loading the same extension file twice is also a no-op.
 
 Filling the registries
 ----------------------

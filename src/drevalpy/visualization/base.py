@@ -3,7 +3,9 @@
 A plot is stateless: :meth:`Plot.figure` and :meth:`Plot.sections` each take the result and
 build what they return from it, so one instance can draw any number of results and nothing
 outlives a call. :func:`save_png` and :func:`show` render a plot's figure, whichever library
-drew it: a Matplotlib figure is written with ``savefig``, anything else is a Plotly figure.
+drew it: a Matplotlib figure is written with ``savefig``, anything else is a Plotly figure. The
+default :meth:`Plot.sections` embeds that same figure in the report, so a plot has one drawing for
+its PNG and its HTML.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from drevalpy.types.results import ExperimentResult, ModelResult
 
 if TYPE_CHECKING:
     import matplotlib.figure
+    import plotly.graph_objects as go
     from upath import UPath
 
     from drevalpy.visualization.requirements import PlotRequirement
@@ -48,6 +51,21 @@ def embedded_png_html(figure: matplotlib.figure.Figure) -> str:
     return f'<img src="data:image/png;base64,{payload}" style="max-width:100%" />'
 
 
+def plotly_html(figure: go.Figure, div_id: str) -> str:
+    """Render *figure* as an HTML fragment for a report Section, without a copy of Plotly.js.
+
+    MultiQC's default template loads its own ``plotly.js`` in the document head, so the fragment
+    holds only the data and the call that draws it.
+
+    :param figure: Figure to render.
+    :param div_id: DOM id of the container; unique in the report.
+    :returns: A ``<div>`` and the ``<script>`` that draws *figure* into it.
+    """
+    return figure.to_html(
+        full_html=False, include_plotlyjs=False, div_id=div_id, default_height="640px", default_width="100%"
+    )
+
+
 class Plot(ABC):
     """A report plot: one figure, and the report sections, for one result.
 
@@ -73,13 +91,21 @@ class Plot(ABC):
     def sections(self, result: Any) -> list[Section]:
         """Return the report sections for *result*.
 
-        The default embeds :meth:`figure`, which must then be a Matplotlib figure, as one PNG
-        section named and anchored after the plot.
+        The default embeds :meth:`figure` as one section named and anchored after the plot: a
+        Matplotlib figure as a PNG, a Plotly figure as interactive HTML. A Plotly figure with no
+        trace gives no section.
 
         :param result: A result of type ``result_type``.
         :returns: The sections, in order; empty when there is nothing to show.
         """
-        return [Section(name=self.name, anchor=self.name, content=embedded_png_html(self.figure(result)))]
+        figure = self.figure(result)
+        if is_matplotlib_figure(figure):
+            content = embedded_png_html(figure)
+        elif figure.data:
+            content = plotly_html(figure, f"{self.name}_div")
+        else:
+            return []
+        return [Section(name=self.name, anchor=self.name, content=content)]
 
 
 def plotly_png_supported() -> bool:

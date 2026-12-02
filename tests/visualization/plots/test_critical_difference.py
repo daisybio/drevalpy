@@ -13,6 +13,7 @@ import pytest
 from matplotlib.figure import Figure
 from upath import UPath
 
+from drevalpy.evaluation import Metric
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.visualization.base import save_png
 from drevalpy.visualization.plots import critical_difference
@@ -27,6 +28,18 @@ from tests._trusted_subprocess import run_trusted_python
 from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_result
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _mse_only_experiment() -> ExperimentResult:
+    """Three models whose runs report the MSE and nothing else."""
+    return ExperimentResult(
+        [
+            make_run_result(model_name=name, fold_index=fold, metrics={"MSE": 1.0 + fold})
+            for name in "ABC"
+            for fold in range(2)
+        ]
+    )
+
 
 MODELS = ["A", "B", "C"]
 
@@ -62,7 +75,7 @@ class TestBuildCdDf:
         assert len(df) == sum(m.n_folds for m in experiment.models)
 
     def test_randomized_runs_are_excluded(self):
-        randomization = ("gene_expression", "permutation")
+        randomization = ("SVRC", "gene_expression")
         result = ExperimentResult(
             [
                 make_run_result(model_name="ElasticNet"),
@@ -70,17 +83,17 @@ class TestBuildCdDf:
             ]
         )
 
-        assert _build_cd_df(result, "MSE")["algorithm"].tolist() == ["ElasticNet"]
-        assert _build_cd_df(ExperimentResult(result.models[1].runs), "MSE").empty
+        assert _build_cd_df(result, Metric.MSE)["algorithm"].tolist() == ["ElasticNet"]
+        assert _build_cd_df(ExperimentResult(result.models[1].runs), Metric.MSE).empty
 
-    def test_missing_metrics_leave_no_rows_to_rank(self, experiment):
-        df = _build_cd_df(experiment, "NotAMetric")
+    def test_missing_metrics_leave_no_rows_to_rank(self):
+        df = _build_cd_df(_mse_only_experiment(), Metric.KENDALL)
 
         assert df.empty
-        assert list(df.columns) == ["algorithm", "CV_split", "NotAMetric"]
+        assert list(df.columns) == ["algorithm", "CV_split", "Kendall"]
 
     def test_the_reference_model_of_a_normalized_experiment_takes_part(self, experiment):
-        df = _build_cd_df(experiment.normalize(REFERENCE_MODEL), "Pearson")
+        df = _build_cd_df(experiment.normalize(REFERENCE_MODEL), Metric.PEARSON)
 
         assert len(df) == sum(m.n_folds for m in experiment.models)
         assert (df[df["algorithm"] == REFERENCE_MODEL]["Pearson"] == 0.0).all()
@@ -144,9 +157,9 @@ class TestFigure:
         assert ax.yaxis.get_visible() is False
 
     def test_metric_is_configurable_and_defaults_to_mse(self, experiment):
-        assert CriticalDifferencePlot().metric == "MSE"
+        assert CriticalDifferencePlot().metric is Metric.MSE
 
-        fig = CriticalDifferencePlot(metric="Pearson").figure(experiment)
+        fig = CriticalDifferencePlot(metric=Metric.PEARSON).figure(experiment)
 
         assert "Metric: Pearson." in fig.axes[0].get_title()
 
@@ -164,7 +177,7 @@ class TestFigure:
 
     def test_falls_back_to_a_placeholder_when_there_is_no_data(self):
         fig = CriticalDifferencePlot().figure(
-            ExperimentResult([make_run_result(randomization=("gene_expression", "permutation"))])
+            ExperimentResult([make_run_result(randomization=("SVRC", "gene_expression"))])
         )
 
         assert fig.axes[0].texts[0].get_text() == "No data available"
@@ -176,12 +189,12 @@ class TestFigure:
         assert fig.axes[0].texts[0].get_text() == "Not enough comparable models"
         assert any("only 2 models share" in r.getMessage() for r in caplog.records)
 
-    def test_a_metric_absent_from_every_run_is_skipped_with_a_warning(self, experiment, caplog):
+    def test_a_metric_absent_from_every_run_is_skipped_with_a_warning(self, caplog):
         with caplog.at_level(logging.WARNING, logger="drevalpy.visualization.plots.critical_difference"):
-            fig = CriticalDifferencePlot(metric="NotAMetric").figure(experiment)
+            fig = CriticalDifferencePlot(metric=Metric.KENDALL).figure(_mse_only_experiment())
 
         assert fig.axes[0].texts[0].get_text() == "No data available"
-        assert any("no finite NotAMetric values" in r.getMessage() for r in caplog.records)
+        assert any("no finite Kendall values" in r.getMessage() for r in caplog.records)
 
 
 class TestRendering:
