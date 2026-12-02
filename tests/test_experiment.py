@@ -197,7 +197,7 @@ class TestDatasetResolution:
         _run("A", dataset)
         assert recorder.datasets == [dataset, dataset]
 
-    def test_several_datasets_are_loaded_and_concatenated_in_order(self, recorder, dataset, monkeypatch) -> None:
+    def test_several_datasets_are_handed_to_concat_in_order(self, recorder, dataset, monkeypatch) -> None:
         joined = _FakeDataset(name="A+B", tag="joined")
         seen: list[list[Any]] = []
         monkeypatch.setattr(RESOLVE_MODULE, "concat", lambda datasets: seen.append(list(datasets)) or joined)
@@ -206,8 +206,7 @@ class TestDatasetResolution:
 
         _run("M", [dataset, "B"], mode="LStO")
 
-        assert seen[0][0] is dataset
-        assert seen[0][1].name == "B"
+        assert seen == [[dataset, "B"]]
         assert recorder.datasets == [joined]
         assert [entry[0] for entry in split_calls] == [joined]
 

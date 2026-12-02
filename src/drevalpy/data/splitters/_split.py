@@ -12,16 +12,17 @@ from drevalpy.types import Fold
 def split(
     dataset: DatasetLike,
     mode: str,
+    *,
     n_splits: int = 5,
     validation_ratio: float = 0.1,
     seed: int = 42,
-    *,
     quality: CurveQuality = CurveQuality(),
-    measure: str | None = None,
 ) -> list[Fold]:
     """Split a dataset using a registered splitter.
 
-    :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
+    :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. Only the pairs that have
+        its response measure are split, and each fold records the measure; to split on another one, pass
+        ``dataset.with_measure(...)`` (see :meth:`~drevalpy.types.data.dataset.Dataset.with_measure`).
     :param mode: Registered splitter mode (e.g. "LSO", "LPO", "LDO", "LTO").
     :param n_splits: Number of CV folds.
     :param validation_ratio: Fraction of training data for validation.
@@ -29,17 +30,12 @@ def split(
     :param quality: Curve-quality rule handed to the splitter as ``quality=``. The built-in splitters leave out the
         pairs that fail it. The rule is recorded in each fold's ``quality`` as the one requested; a
         custom splitter may deliberately ignore it.
-    :param measure: Response measure to split on, see :meth:`Dataset.with_measure`; ``None`` keeps the
-        dataset's. Only pairs that have it are split. It is recorded in each fold's ``measure``, and a run on the
-        fold trains and scores on it.
     :returns: List of Fold, one per fold.
     :raises ValueError: If two folds produce the same fold ID.
     """
     from drevalpy.registry import splitter as splitters
 
     dataset = resolve_dataset(dataset)
-    if measure is not None:
-        dataset = dataset.with_measure(measure)
     splitter = splitters.get(mode)
     folds = splitter(dataset, n_splits=n_splits, validation_ratio=validation_ratio, random_state=seed, quality=quality)
 
