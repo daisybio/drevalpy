@@ -448,6 +448,7 @@ class TestSubprocessImportIsolation:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "isolatedPredictor")
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent(f"""
             from drevalpy.registry._extensions import _load_file
+            from drevalpy.registry.predictor import predictor_registry
 
             _load_file({str(ext_dir / "toy.py")!r})
             predictor_registry.get("isolatedPredictor")
@@ -458,6 +459,7 @@ class TestSubprocessImportIsolation:
     def test_subprocess_native_lookup_does_not_import_optional_families(self) -> None:
         script = _BLOCK_OPTIONAL_FAMILIES + textwrap.dedent("""
             from drevalpy.registry.featurizer import get as get_featurizer
+            from drevalpy.registry.predictor import predictor_registry
 
             get_featurizer("oneHot", "sample")
             predictor_registry.get("elasticNet")
