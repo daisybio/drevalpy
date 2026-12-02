@@ -19,10 +19,6 @@ from tests.models.synthetic_fixtures import multi_drug_response
 SAMPLE_IDS = np.array(["cl1", "cl2"])
 DRUG_IDS = np.array(["d1", "d2"])
 
-#: The four (sample, drug) pairs of the 2x2 grid, in row-major order.
-SAMPLE_PAIR_IDX = np.array([0, 0, 1, 1])
-DRUG_PAIR_IDX = np.array([0, 1, 0, 1])
-
 #: Tiny fits run many float32 updates, so CPU architectures drift apart by up to
 #: ~2e-6 relative; the references mix macOS arm64 and x86_64 captures. Single
 #: forward passes keep the strict 1e-6 bound in ``_assert_array_payload_matches``.

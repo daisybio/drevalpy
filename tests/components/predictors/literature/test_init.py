@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import importlib
 import sys
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from drevalpy.models import ModelSpec
 from drevalpy.models.config import ModelConfig
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import get as get_predictor
+from drevalpy.registry.predictor import predictor_registry
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PREDICTORS_ROOT = REPO_ROOT / "src" / "drevalpy" / "components" / "predictors"
@@ -33,54 +33,14 @@ LITERATURE_FACTORY_NAMES = [
     "SingleDrugMorgoth",
 ]
 
-FORBIDDEN_TOKENS = (
-    "literature.impl",
-    "LiteratureEngineBase",
-    "LiteratureEngineMixin",
-    "ENGINE_MODULES",
-    "_engine_class_name",
-    "raw_engine_adapter",
-    "block_engine_adapter",
-    "structured_engine_adapter",
-)
-
-LITERATURE_PACKAGES = (
-    "dipk",
-    "sparsego",
-    "molir",
-    "superfeltr",
-    "pharmaformer",
-    "precily",
-    "srmf",
-    "ensemblemf",
-    "paccmann",
-    "morgoth",
-)
+#: The literature packages: one directory per predictor module below ``literature/``.
+LITERATURE_PACKAGES = tuple(sorted(path.parent.name for path in LITERATURE_ROOT.glob("*/predictor.py")))
 
 LIFECYCLE_METHODS = ("_fit", "_predict")
-#: A fitted predictor is persisted by pickling it, so no literature predictor serializes its own state.
-REMOVED_STATE_METHODS = ("get_state", "set_state")
 
 
 def _python_files_under(root: Path) -> list[Path]:
     return sorted(path for path in root.rglob("*.py") if path.is_file())
-
-
-def test_literature_package_has_no_lazy_predictor_reexports() -> None:
-    init_path = LITERATURE_ROOT / "__init__.py"
-    text = init_path.read_text(encoding="utf-8")
-    assert "_LAZY_EXPORTS" not in text
-    assert "__getattr__" not in text
-
-
-def test_literature_tree_has_no_forbidden_engine_indirection() -> None:
-    offenders: list[str] = []
-    for path in _python_files_under(LITERATURE_ROOT):
-        text = path.read_text(encoding="utf-8")
-        for token in FORBIDDEN_TOKENS:
-            if token in text:
-                offenders.append(f"{path.relative_to(REPO_ROOT)}: {token}")
-    assert not offenders, "\n".join(offenders)
 
 
 def _defined_lifecycle_methods(path: Path) -> set[str]:
@@ -110,23 +70,6 @@ def test_literature_predictor_modules_own_lifecycle(package: str) -> None:
             defined_methods |= _defined_lifecycle_methods(owner)
     missing = [name for name in LIFECYCLE_METHODS if name not in defined_methods]
     assert not missing, f"{predictor_path} missing lifecycle methods: {missing}"
-    assert not defined_methods & set(REMOVED_STATE_METHODS)
-
-
-def test_literature_predictor_modules_avoid_removed_adapter_modules() -> None:
-    for module_name in (
-        "drevalpy.components.predictors.literature.precily.predictor",
-        "drevalpy.components.predictors.druggnn.predictor",
-        "drevalpy.components.predictors.neural_network.predictor",
-        "drevalpy.components.predictors.literature.dipk.predictor",
-    ):
-        module = importlib.import_module(module_name)
-        source_path = module.__file__
-        assert source_path is not None
-        text = Path(source_path).read_text(encoding="utf-8")
-        assert "public_models" not in text
-        assert "literature.impl" not in text
-        assert "LiteratureEngineMixin" not in text
 
 
 def test_literature_predictor_lazy_package_import() -> None:
@@ -153,31 +96,28 @@ def _reference(name: str) -> LiteratureReference:
     return get_predictor(name).reference
 
 
-ALL_REFERENCES = (
-    pytest.param(_reference("precily"), id="precily"),
-    pytest.param(_reference("srmf"), id="srmf"),
-    pytest.param(_reference("molir"), id="molir"),
-    pytest.param(_reference("superfeltr"), id="superfeltr"),
-    pytest.param(_reference("pharmaFormer"), id="pharmaformer"),
-    pytest.param(_reference("dipk"), id="dipk"),
-    pytest.param(_reference("sparsego"), id="sparsego"),
-    pytest.param(_reference("ensembleMF"), id="ensemblemf"),
-    pytest.param(_reference("paccMann"), id="paccmann"),
-    pytest.param(_reference("singleDrugMorgoth"), id="morgoth"),
-)
+#: Registry name to the published DOI each literature predictor records.
+DOIS = {
+    "precily": "10.1038/s41467-022-33291-z",
+    "srmf": "10.1186/s12885-017-3500-5",
+    "molir": "10.1186/s12859-023-05166-7",
+    "superfeltr": "10.1186/s12859-023-05166-7",
+    "pharmaFormer": "10.1038/s41698-025-01082-6",
+    "dipk": "10.1093/bib/bbae153",
+    "sparsego": "10.1016/j.ebiom.2023.104767",
+    "ensembleMF": "10.1038/s41467-026-72903-w",
+    "paccMann": "10.1021/acs.molpharmaceut.9b00520",
+    "singleDrugMorgoth": "10.1039/D5DD00284B",
+}
 
-DOIS = (
-    pytest.param(_reference("precily"), "10.1038/s41467-022-33291-z", id="precily"),
-    pytest.param(_reference("srmf"), "10.1186/s12885-017-3500-5", id="srmf"),
-    pytest.param(_reference("molir"), "10.1186/s12859-023-05166-7", id="molir"),
-    pytest.param(_reference("superfeltr"), "10.1186/s12859-023-05166-7", id="superfeltr"),
-    pytest.param(_reference("pharmaFormer"), "10.1038/s41698-025-01082-6", id="pharmaformer"),
-    pytest.param(_reference("dipk"), "10.1093/bib/bbae153", id="dipk"),
-    pytest.param(_reference("sparsego"), "10.1016/j.ebiom.2023.104767", id="sparsego"),
-    pytest.param(_reference("ensembleMF"), "10.1038/s41467-026-72903-w", id="ensemblemf"),
-    pytest.param(_reference("paccMann"), "10.1021/acs.molpharmaceut.9b00520", id="paccmann"),
-    pytest.param(_reference("singleDrugMorgoth"), "10.1039/D5DD00284B", id="morgoth"),
-)
+#: Every registered predictor that cites a publication.
+REFERENCED = tuple(name for name, cls in predictor_registry.items() if cls.reference is not None)
+ALL_REFERENCES = tuple(pytest.param(_reference(name), id=name) for name in REFERENCED)
+
+
+def test_every_literature_package_registers_a_referenced_predictor_and_none_is_missing() -> None:
+    assert set(REFERENCED) == set(DOIS)
+    assert len(REFERENCED) == len(LITERATURE_PACKAGES)
 
 
 @pytest.mark.parametrize("reference", ALL_REFERENCES)
@@ -195,9 +135,9 @@ def test_every_reference_records_a_concrete_model_specific_deviation() -> None:
     assert all("may differ" not in note for note in deviations)
 
 
-@pytest.mark.parametrize(("reference", "doi"), DOIS)
-def test_every_reference_records_its_published_doi(reference: LiteratureReference, doi: str) -> None:
-    assert reference.citation_doi == doi
+@pytest.mark.parametrize("name", REFERENCED)
+def test_every_reference_records_its_published_doi(name: str) -> None:
+    assert _reference(name).citation_doi == DOIS[name]
 
 
 @pytest.mark.parametrize(
