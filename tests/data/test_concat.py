@@ -345,7 +345,7 @@ def test_rejected_inputs() -> None:
         concat([_first(), randomized])
     with pytest.raises(InvalidInputError, match="already have a 'study'"):
         concat([combined, drevalpy.synthetic(name="THIRD", n_samples=6)])
-    with pytest.raises(InvalidInputError, match="join must be"):
+    with pytest.raises(ValueError, match="'outer' is not a valid Join"):
         concat([_first(), _second()], join="outer")  # type: ignore[arg-type]
 
 

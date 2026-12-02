@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
@@ -13,6 +13,7 @@ from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
 from ._concat_stack import stack_response, stack_view
 from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
+from ._join import Join
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -40,10 +41,8 @@ def _check_names(datasets: Sequence[Dataset], name: str | None) -> list[str]:
     return names
 
 
-def _check_inputs(datasets: Sequence[Dataset], join: str, name: str | None) -> list[str]:
+def _check_inputs(datasets: Sequence[Dataset], name: str | None) -> list[str]:
     """Validate the arguments of :func:`concat` and return the input names."""
-    if join not in ("exact", "inner"):
-        raise InvalidInputError(f"join must be 'exact' or 'inner', got {join!r}")
     if len(datasets) < 2:
         raise InvalidInputError(f"concat needs at least two datasets, got {len(datasets)}")
     names = _check_names(datasets, name)
@@ -100,14 +99,14 @@ def _groups(datasets: Sequence[Dataset]) -> list[tuple[str, list[ad.AnnData | No
 
 
 def _stack_all_views(
-    datasets: Sequence[Dataset], names: Sequence[str], join: Literal["exact", "inner"]
+    datasets: Sequence[Dataset], names: Sequence[str], join: Join
 ) -> dict[str, ad.AnnData]:
     """Stack the sample views and the extra response-shaped modalities that every input has."""
     stacked: dict[str, ad.AnnData] = {}
     for key, slots in _groups(datasets):
         extra = key.startswith("response_")
         lacking = [name for name, adata in zip(names, slots, strict=True) if adata is None]
-        if lacking and join == "exact" and not extra:
+        if lacking and join is Join.EXACT and not extra:
             raise InvalidInputError(
                 f"View '{key}' is missing in {lacking}; pass join='inner' to drop views that not every dataset has"
             )
@@ -123,7 +122,7 @@ def _stack_all_views(
 def concat(
     datasets: Sequence[DatasetLike],
     *,
-    join: Literal["exact", "inner"] = "exact",
+    join: Join = Join.EXACT,
     name: str | None = None,
 ) -> Dataset:
     """Concatenate datasets, one per study, into one :class:`~drevalpy.types.data.dataset.Dataset`.
@@ -145,7 +144,7 @@ def concat(
 
     Raises ``InvalidInputError`` if fewer than two datasets are given, names are not unique, an input
     is randomized, feature names or units differ between inputs, or one drug ID
-    has two different SMILES strings.
+    has two different SMILES strings, and ``ValueError`` for a *join* other than ``exact`` or ``inner``.
 
     :param datasets: At least two datasets, or the registered names or ``.h5mu`` paths of them, with distinct names,
         none of them randomized.
@@ -160,8 +159,9 @@ def concat(
 
     from ._resolve import resolve_dataset
 
+    join = Join(join)
     datasets = [resolve_dataset(item) for item in datasets]
-    names = _check_inputs(datasets, join, name)
+    names = _check_inputs(datasets, name)
     _warn_not_carried(datasets)
     modalities = {"response": stack_response([dataset.response for dataset in datasets], names)}
     modalities.update(_stack_all_views(datasets, names, join))

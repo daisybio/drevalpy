@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -14,6 +14,7 @@ from drevalpy.types.data.dataset._anndata import layer_names, to_dense
 from . import _replicate_fits
 from ._concat_tables import listed, prefixed, stack_obs, union_var
 from ._concat_uns import merge_uns
+from ._join import Join
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -58,11 +59,11 @@ def _feature_mismatch(
 
 
 def _view_columns(
-    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Literal["exact", "inner"]
+    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Join
 ) -> pd.Index:
     """Return the feature names the stacked view keeps."""
     first = adatas[0].var_names
-    if join == "exact":
+    if join is Join.EXACT:
         for index, adata in enumerate(adatas[1:], start=1):
             if not first.equals(adata.var_names):
                 raise _feature_mismatch(view, names, index, first, adata.var_names)
@@ -93,7 +94,7 @@ def _stack_layers(view: str, adatas: Sequence[ad.AnnData], columns: pd.Index) ->
 
 
 def stack_view(
-    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Literal["exact", "inner"]
+    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Join
 ) -> ad.AnnData:
     """Stack one sample view row-wise over all inputs.
 
