@@ -79,10 +79,13 @@ for samples and drugs and regularizes them with similarity matrices.
   solution. The regularization defaults are the local ones.
 - Samples and drugs are factorized in sorted identifier order, as in drevalpy 1.6.1,
   so a seeded fit starts from the same initial factors for the same entities.
-- The published method predicts only for samples and drugs represented in the
-  fitted factors. Here, a sample or a drug that was not seen in training receives
-  the training mean response: if *either* the sample or the drug is unknown, the
-  prediction is the mean. Known pairs are predicted by the factorization.
+- The model is transductive, like the published method, which factorizes every
+  sample and drug of its similarity matrices. A sample or a drug without a training
+  response gets its factors from its similarity to the others: when a prediction
+  asks for one, the model factorizes again over the training entities and the new
+  ones of that call, with the responses of the training pairs only. The prediction
+  for a new entity therefore depends on which other new entities are predicted with
+  it. Pairs of training entities alone are predicted from the factors of the fit.
 - The model does not support early stopping.
 
 MOLIR

@@ -130,9 +130,12 @@ evaluates more strictly. Each of these is recorded as a deviation in the evidenc
 - **Gene selection in MOLIR.** 1.6.1 ranked genes by variance after standardizing
   them, when every gene has a variance of about one, so the choice came down to
   rounding. 2.0 ranks before standardizing.
-- **Unseen samples and drugs in SRMF.** 2.0 fits the factors on training entities only
-  and predicts the training mean for an entity it has not seen, where 1.6.1 built the
-  factors over every sample in the feature table.
+- **Unseen samples and drugs in SRMF.** Both are transductive, but over different
+  entities: 1.6.1 built the factors over every sample and drug in the feature table,
+  2.0 over the training entities and those of the prediction call, factorizing again
+  when a prediction asks for an entity without a training response. An entity absent
+  from the feature table got the training mean as its latent vector in 1.6.1; in 2.0
+  a pair without features is predicted as missing.
 - **Best epoch.** DrugGNN restores the weights of its best validation epoch; 1.6.1 kept
   the last epoch.
 - **MOLIR loss.** 2.0 weights the triplet term of the loss by ``gamma``; 1.6.1 did not.
