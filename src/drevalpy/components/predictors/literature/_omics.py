@@ -27,7 +27,6 @@ import numpy as np
 from drevalpy.components.predictors._lightning_training import LightningRun, run_lightning_fit
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 
 if TYPE_CHECKING:
@@ -166,7 +165,7 @@ class SingleDrugOmicsPredictor(SingleDrugPredictor):
     training before scoring.
     """
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(*(BlockSpec(name) for name in OMIC_BLOCK_NAMES))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks(*OMIC_BLOCK_NAMES)
     supports_early_stopping: ClassVar[bool] = True
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:

@@ -25,7 +25,7 @@ import numpy as np
 
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities, all_nan_rows_mask
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 
 _SHOWN_NAMES = 5
@@ -181,15 +181,15 @@ class PrecomputableFeaturizer(Featurizer):
         return dict(self._settings)
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single numeric block: :attr:`block`, or the view's name without one.
 
         :param config: Construction kwargs of the featurizer.
-        :returns: One numeric block spec.
+        :returns: The one block, a numeric matrix.
         """
         if cls.block is None:
             return super().output_blocks(config)
-        return (BlockSpec(cls.block),)
+        return {cls.block: FeatureFormat.NUMERIC_MATRIX}
 
     def reads_view(self, source: FeatureSource) -> bool:
         """Return whether *source* holds the view computed with this featurizer's settings, or unrecorded.

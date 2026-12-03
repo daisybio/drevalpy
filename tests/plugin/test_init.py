@@ -18,7 +18,6 @@ REPO_ROOT = UPath(__file__).resolve().parents[2]
 
 EXPECTED_ORIGINS: dict[str, str] = {
     "Accelerator": "drevalpy.types.enums",
-    "BlockSpec": "drevalpy.types.data.feature_format",
     "CurveQuality": "drevalpy.data.quality",
     "Dataset": "drevalpy.types.data.dataset._dataset",
     "DrEvalError": "drevalpy.errors",

@@ -21,9 +21,10 @@ side is its ``sample_inputs`` and ``drug_inputs`` declaration, an ``Inputs``:
 ``Inputs.matrix()``
    The side's numeric output, flattened into one design matrix.
 ``Inputs.blocks(*specs)``
-   Named blocks, each a ``BlockSpec(name, format)``. A tuple of specs means that one of them
-   must be emitted, and ``Inputs.blocks()`` without specs takes the featurizer's blocks as they
-   are.
+   Named blocks, each given by its name, such as ``Inputs.blocks("gene_expression")``. A tuple
+   of names means that one of them must be emitted, and ``Inputs.blocks()`` without names takes
+   the featurizer's blocks as they are. The format of a block is declared by the featurizer that
+   emits it, so the predictor does not repeat it.
 
 .. list-table::
    :header-rows: 1

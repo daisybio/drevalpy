@@ -10,7 +10,6 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.naive._category_means import joint_codes, pair_codes
 from drevalpy.components.predictors.naive._single_entity import SingleEntityNaivePredictor
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
@@ -23,7 +22,7 @@ from drevalpy.types.data.predictor_input import PredictorInput
 class NaiveTissueMeanPredictor(SingleEntityNaivePredictor):
     """Naive tissue mean predictor component."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("tissue")
 
     def _codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
         """Return the tissue code of each pair.
@@ -47,8 +46,8 @@ class NaiveTissueMeanPredictor(SingleEntityNaivePredictor):
 class NaiveTissueDrugMeanPredictor(SingleEntityNaivePredictor):
     """Naive tissue drug mean predictor component."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("tissue")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("oneHot")
 
     def _codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
         """Return the tissue-drug combination code of each pair.

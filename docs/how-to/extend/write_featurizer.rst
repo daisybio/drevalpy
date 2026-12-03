@@ -55,8 +55,8 @@ training entities, ``fit``:
        by their pairs, and are ``None`` when there are none.
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
-       ``FeatureBlock``. Keep the order of ``ids``, which may be empty. ``result.matrix``
-       concatenates all entity-aligned numeric blocks in insertion order.
+       ``FeatureBlock``. Keep the order of ``ids``, which may be empty. A matrix predictor reads
+       ``result.concatenate()``, all entity-aligned numeric blocks side by side in insertion order.
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,
@@ -79,7 +79,8 @@ cannot work is rejected when its configuration is built:
    featurizer that needs only entity IDs. ``valid_mask`` checks the first of them for all-NaN
    rows.
 ``output_blocks(config)``
-   The blocks the featurizer emits, as ``BlockSpec(name, format)``. The default is one
+   The blocks the featurizer emits, as a mapping from block name to ``FeatureFormat``, such as
+   ``{"ones": FeatureFormat.NUMERIC_MATRIX}``. The default is one
    ``numeric_matrix`` block named after the configured ``view``, else after the first input
    view. Override it when your blocks are named otherwise or are not numeric. Config validation
    compares these blocks with what the predictor reads.
@@ -138,7 +139,7 @@ side, as a subclass each. The two registrations may share the name. The built-in
    import numpy as np
 
    from drevalpy.plugin import (
-       BlockSpec,
+       FeatureFormat,
        Featurizer,
        dense_result,
        Side,
@@ -150,8 +151,8 @@ side, as a subclass each. The two registrations may share the name. The built-in
        """Emit one column of ones per entity."""
 
        @classmethod
-       def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
-           return (BlockSpec("ones"),)
+       def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
+           return {"ones": FeatureFormat.NUMERIC_MATRIX}
 
        def transform(self, source, ids):
            return dense_result(ids, "ones", np.ones((len(ids), 1)), None)

@@ -151,7 +151,7 @@ def check_featurizer_fit_transform(
 
     Raises ``ConformanceError`` if fitting or transforming fails, no block is
     produced, an entity-aligned block is not aligned with the entity IDs, or the
-    produced entity-aligned block names differ from the declared ones (global
+    produced entity-aligned blocks differ from the declared ones in name or format (global
     metadata blocks such as ``oneHot_categories`` are not declared).
 
     :param cls: Featurizer class to exercise.
@@ -176,12 +176,12 @@ def check_featurizer_fit_transform(
             f"{cls.__name__} block {name!r} has {len(block.values)} rows for {len(entity_ids)} entities",
         )
     config = {**cls.default_hyperparameters(), **kwargs}
-    declared = {spec.name for spec in cls.output_blocks(config)}
-    aligned = {name for name, block in blocks.items() if block.entity_aligned}
+    declared = {name: str(block_format) for name, block_format in cls.output_blocks(config).items()}
+    aligned = {name: str(block.format) for name, block in blocks.items() if block.entity_aligned}
     _require(
         not declared or declared == aligned,
-        f"{cls.__name__} produced entity-aligned blocks {sorted(aligned)} "
-        f"but output_blocks declares {sorted(declared)}",
+        f"{cls.__name__} produced entity-aligned blocks {dict(sorted(aligned.items()))} "
+        f"but output_blocks declares {dict(sorted(declared.items()))}",
     )
 
 

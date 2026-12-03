@@ -17,7 +17,6 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 
 if TYPE_CHECKING:
@@ -45,8 +44,8 @@ _REFERENCE = LiteratureReference(
 class SRMFPredictor(Predictor):
     """Registered SRMF predictor using similarity-regularized matrix factorization."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
 
     fixed_hyperparameters = {
         "K": 45,

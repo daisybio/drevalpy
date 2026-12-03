@@ -40,7 +40,7 @@ from drevalpy.registry.splitter import register as register_splitter
 from drevalpy.registry.visualization import register as register_visualization
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.fold import Fold
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -52,7 +52,6 @@ from drevalpy.visualization.requirements import PlotRequirement
 
 __all__ = [
     "Accelerator",
-    "BlockSpec",
     "CurveQuality",
     "Dataset",
     "DrEvalError",

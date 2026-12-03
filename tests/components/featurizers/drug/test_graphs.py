@@ -46,7 +46,7 @@ def test_drug_graph_passes_stored_payloads_through_as_one_graph_block() -> None:
     assert block.values.shape == (2,)
     assert block.values[0] is graph
     assert block.values[1] is other
-    assert DrugGraphFeaturizer.output_blocks({})[0].format is FeatureFormat.GRAPH
+    assert DrugGraphFeaturizer.output_blocks({}) == {"drug_graph": FeatureFormat.GRAPH}
     assert set(DrugGraphFeaturizer.get_hyperparameter_space()) == {"add_hydrogens"}
 
 

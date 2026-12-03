@@ -100,12 +100,9 @@ class NeuralNetworkPredictor(Predictor):
         :param data: Input batch.
         :returns: Total feature dimensionality per pair.
         """
-        dim = 0
-        if data.sample.matrix.size > 0 and data.sample.matrix.ndim == 2:
-            dim += data.sample.matrix.shape[1]
-        if data.drug is not None and data.drug.matrix.size > 0 and data.drug.matrix.ndim == 2:
-            dim += data.drug.matrix.shape[1]
-        return dim
+        tables = (data.sample,) if data.drug is None else (data.sample, data.drug)
+        matrices = (table.concatenate() for table in tables)
+        return sum(matrix.shape[1] for matrix in matrices if matrix.size > 0)
 
     def _build_pair_loader(
         self, data: PredictorInput, *, shuffle: bool, drop_last: bool = False, response: bool = True
@@ -119,8 +116,10 @@ class NeuralNetworkPredictor(Predictor):
         :returns: DataLoader.
         """
         batch_size = max(1, min(self._hyperparameters["batch_size"], len(data)))
-        samples = (data.sample.matrix,) if data.sample.matrix.size > 0 else ()
-        drug = data.drug.matrix if data.drug is not None and data.drug.matrix.size > 0 else None
+        sample_matrix = data.sample.concatenate()
+        drug_matrix = None if data.drug is None else data.drug.concatenate()
+        samples = (sample_matrix,) if sample_matrix.size > 0 else ()
+        drug = drug_matrix if drug_matrix is not None and drug_matrix.size > 0 else None
         return pair_loader(
             data, *samples, drug=drug, batch_size=batch_size, shuffle=shuffle, drop_last=drop_last, response=response
         )

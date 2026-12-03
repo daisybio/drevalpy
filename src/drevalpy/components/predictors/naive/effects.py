@@ -10,7 +10,6 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.naive._category_means import additive_effects, effects_of, pair_codes
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
@@ -23,8 +22,8 @@ from drevalpy.types.data.predictor_input import PredictorInput
 class NaiveMeanEffectsPredictor(Predictor):
     """Naive mean effects predictor component."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("oneHot")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("oneHot")
 
     _dataset_mean: float = 0.0
     _tissue_effects: np.ndarray = np.empty(0)

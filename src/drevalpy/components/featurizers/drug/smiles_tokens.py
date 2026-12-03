@@ -23,7 +23,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 TOKENS_BLOCK = "smiles_tokens"
@@ -75,16 +75,13 @@ class SmilesTokensFeaturizer(Featurizer):
         return {}
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the ``smiles_tokens`` and ``smiles_token_variants`` blocks.
 
         :param config: Featurizer config; unused.
-        :returns: Two numeric block specs.
+        :returns: Both block names, each a numeric matrix.
         """
-        return (
-            BlockSpec(TOKENS_BLOCK),
-            BlockSpec(VARIANTS_BLOCK),
-        )
+        return dict.fromkeys((TOKENS_BLOCK, VARIANTS_BLOCK), FeatureFormat.NUMERIC_MATRIX)
 
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Flag drugs that have a non-empty SMILES string.

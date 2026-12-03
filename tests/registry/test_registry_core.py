@@ -86,7 +86,7 @@ def test_builtin_featurizers_report_their_side_and_default_blocks() -> None:
             meta = featurizer_component_metadata(registry, name)
             assert meta["side"] == cls.side == side, name
             if not requires_explicit_view(cls):
-                assert all(isinstance(block.format, FeatureFormat) for block in cls.output_blocks({})), name
+                assert all(isinstance(fmt, FeatureFormat) for fmt in cls.output_blocks({}).values()), name
 
 
 def test_bpe_pharmaformer_has_literature_reference() -> None:

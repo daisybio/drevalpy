@@ -11,7 +11,7 @@ from drevalpy.components.featurizers._dense import stored_or_computed
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 _BLOCK = "drug_graph"
@@ -48,13 +48,13 @@ class DrugGraphFeaturizer(Featurizer):
         }
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single ``drug_graph`` graph block.
 
         :param config: Featurizer config; unused.
-        :returns: One graph block spec.
+        :returns: The one block, a graph block.
         """
-        return (BlockSpec(_BLOCK, FeatureFormat.GRAPH),)
+        return {_BLOCK: FeatureFormat.GRAPH}
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one graph per drug: the stored graph when the source has one, else computed from the SMILES.

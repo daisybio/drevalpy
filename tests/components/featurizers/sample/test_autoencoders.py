@@ -196,13 +196,13 @@ def test_ae_transform_encodes_with_the_fitted_encoder_and_survives_pickling(reco
     result = featurizer.transform(source, ids)
 
     expected = encode_gene_expression(np.log2(source.view("gene_expression", ids) + 1), featurizer._encoder)
-    assert result.matrix.shape == (2, 512)
+    assert result.concatenate().shape == (2, 512)
     assert set(result.blocks) == {"gene_expression"}
-    np.testing.assert_allclose(result.matrix, expected, rtol=1e-5, atol=1e-6)
-    assert featurizer.transform(source, np.array([], dtype=str)).matrix.shape == (0, 512)
+    np.testing.assert_allclose(result.concatenate(), expected, rtol=1e-5, atol=1e-6)
+    assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape == (0, 512)
     restored = pickle_round_trip(featurizer)
     assert (restored._gene_list, restored._epochs) == (None, 3)
-    np.testing.assert_allclose(restored.transform(source, ids).matrix, result.matrix)
+    np.testing.assert_allclose(restored.transform(source, ids).concatenate(), result.concatenate())
 
 
 def test_dipk_transform_encodes_the_preprocessed_matrix_and_survives_pickling(recording_trainer) -> None:
@@ -210,14 +210,14 @@ def test_dipk_transform_encodes_the_preprocessed_matrix_and_survives_pickling(re
     featurizer = _fit(DIPKGeneExpressionFeaturizer(epochs_autoencoder=1, patience_autoencoder=7), source)
     ids = np.array(["cl2"])
 
-    matrix = featurizer.transform(source, ids).matrix
+    matrix = featurizer.transform(source, ids).concatenate()
 
     expected = encode_gene_expression(_zscore(np.log2(source.view("gene_expression", ids) + 1)), featurizer._encoder)
     np.testing.assert_allclose(matrix, expected, rtol=1e-5, atol=1e-6)
-    assert featurizer.transform(source, np.array([], dtype=str)).matrix.shape == (0, 512)
+    assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape == (0, 512)
     restored = pickle_round_trip(featurizer)
     assert (restored._epochs, restored._patience) == (1, 7)
-    np.testing.assert_allclose(restored.transform(source, ids).matrix, matrix)
+    np.testing.assert_allclose(restored.transform(source, ids).concatenate(), matrix)
 
 
 @pytest.mark.parametrize("make", [lambda: _ae(), DIPKGeneExpressionFeaturizer], ids=["ae", "dipk"])
@@ -259,4 +259,6 @@ def test_dipk_gene_list_selects_the_autoencoder_input_and_survives_pickling(
     restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     ids = np.array(["cl0", "cl1"])
-    np.testing.assert_allclose(restored.transform(source, ids).matrix, featurizer.transform(source, ids).matrix)
+    np.testing.assert_allclose(
+        restored.transform(source, ids).concatenate(), featurizer.transform(source, ids).concatenate()
+    )

@@ -36,7 +36,7 @@ from tests.registry._helpers import empty_component_registries, restore_builtin_
 
 _SAMPLE_FEATURIZER_SOURCE = """
 import numpy as np
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.registry.featurizer import register as register_featurizer
@@ -46,7 +46,7 @@ from drevalpy.registry.featurizer import register as register_featurizer
 class ToySampleFeaturizer(Featurizer):
     @classmethod
     def output_blocks(cls, config):
-        return (BlockSpec("toy", FeatureFormat.NUMERIC_MATRIX),)
+        return {{"toy": FeatureFormat.NUMERIC_MATRIX}}
 
     def transform(self, source, ids):
         values = np.ones((len(ids), 1), dtype=np.float32)

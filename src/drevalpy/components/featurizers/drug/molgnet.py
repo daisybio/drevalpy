@@ -14,7 +14,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.data.artifacts import get_artifact
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 _BLOCK = "molgnet_features"
@@ -40,13 +40,13 @@ class MolGNetDrugFeaturizer(Featurizer):
         self._view = view
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single ragged ``molgnet_features`` block.
 
         :param config: Featurizer config; unused.
-        :returns: One ragged block spec.
+        :returns: The one block, a ragged sequence block.
         """
-        return (BlockSpec(_BLOCK, FeatureFormat.RAGGED_SEQUENCE),)
+        return {_BLOCK: FeatureFormat.RAGGED_SEQUENCE}
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one MolGNet node matrix per drug.

@@ -18,7 +18,7 @@ from drevalpy.registry._registry import Registry
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import predictor_registry
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.enums import Accelerator
 from tests.registry._helpers import empty_component_registries
 
@@ -218,7 +218,7 @@ def _featurizer(output_format: FeatureFormat | None = FeatureFormat.NUMERIC_MATR
     def output_blocks(cls, config):
         if output_format is None:
             raise ValueError("config-dependent")
-        return (BlockSpec("a", output_format), BlockSpec("b", output_format))
+        return dict.fromkeys(("a", "b"), output_format)
 
     return type("Featurizer", (), {"side": "drug", "output_blocks": classmethod(output_blocks)} | attrs)
 

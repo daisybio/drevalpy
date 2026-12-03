@@ -15,7 +15,7 @@ from drevalpy.errors import NotFittedError
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 
@@ -88,13 +88,13 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         }
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single ``bpe_smiles`` block.
 
         :param config: Featurizer config; unused.
-        :returns: One numeric block spec.
+        :returns: The one block, a numeric matrix.
         """
-        return (BlockSpec(_BLOCK),)
+        return {_BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn BPE codes from training SMILES; a source without SMILES raises ``ValueError``.

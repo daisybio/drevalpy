@@ -13,7 +13,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import SPARSEGO_KEY
 
@@ -53,13 +53,13 @@ class SparseGOOntologyFeaturizer(Featurizer):
         return InputType(input_type).view
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Name the active SparseGO block from ``input_type``.
 
         :param config: Construction kwargs of the featurizer.
         :returns: Single metadata-bearing numeric block for the active omics view.
         """
-        return (BlockSpec(cls._config_view(config), FeatureFormat.NUMERIC_MATRIX),)
+        return {cls._config_view(config): FeatureFormat.NUMERIC_MATRIX}
 
     @classmethod
     def views(cls, config: Mapping[str, Any]) -> tuple[str, ...]:

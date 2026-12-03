@@ -147,7 +147,7 @@ def _fingerprints(dataset: Dataset) -> np.ndarray:
         FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS)
         .fit(source, FitEntities(drug_ids))
         .transform(source, drug_ids)
-        .matrix
+        .concatenate()
     )
 
 

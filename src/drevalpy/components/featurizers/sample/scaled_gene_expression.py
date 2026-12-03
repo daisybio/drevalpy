@@ -14,7 +14,7 @@ from drevalpy.components.featurizers.sample.gene_lists import view_genes
 from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 if TYPE_CHECKING:
@@ -79,14 +79,14 @@ class ScaledGeneExpressionFeaturizer(Featurizer):
         self._scaler: StandardScaler | None = None
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Publish under the canonical gene-expression block name, whatever view is read.
 
         :param config: Unused.
         :returns: The ``gene_expression`` block.
         """
         _ = config
-        return (BlockSpec(_BLOCK),)
+        return {_BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit the rank reference (for ``rank``) and the scaler on the sorted unique training samples.

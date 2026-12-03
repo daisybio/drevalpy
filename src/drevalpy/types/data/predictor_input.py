@@ -70,12 +70,12 @@ class PredictorInput:
     def entity_matrix(self, side: Side, block: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Return one side's features per entity, and the entity row of each pair.
 
-        Raises ``ValueError`` (via :attr:`FeaturizerOutput.matrix`) if a numeric feature
+        Raises ``ValueError`` (from :meth:`FeaturizerOutput.concatenate`) if a numeric feature
         block is not a two-dimensional numeric array.
 
         :param side: Which side's features to read.
-        :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
-            A one-dimensional block is read as a single column.
+        :param block: Name of one feature block to read; ``None`` reads all numeric blocks, concatenated by
+            :meth:`FeaturizerOutput.concatenate`. A one-dimensional block is read as a single column.
         :returns: The matrix with one row per entity, and for each pair the row of its entity in it.
         :raises ValueError: If the drug side is asked for but the input has no drug features, or *block*
             is not one of the side's blocks.
@@ -84,7 +84,7 @@ class PredictorInput:
         if table is None or indices is None:
             raise ValueError(f"The input has no {side} features")
         if block is None:
-            return table.matrix, indices
+            return table.concatenate(), indices
         if block not in table.blocks:
             raise ValueError(f"The {side} features have no block {block!r}")
         values = table.blocks[block].values
@@ -96,7 +96,7 @@ class PredictorInput:
         Raises ``ValueError`` as :meth:`entity_matrix` does.
 
         :param side: Which side's features to read.
-        :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
+        :param block: Name of one feature block to read; ``None`` reads all numeric blocks, concatenated.
         :returns: Matrix with one row per pair.
         """
         matrix, indices = self.entity_matrix(side, block)

@@ -25,7 +25,7 @@ from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROm
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
 from drevalpy.errors import InvalidInputError, NotFittedError
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
@@ -53,7 +53,7 @@ def test_raw_passes_through_view_and_requires_one() -> None:
     featurizer = ViewSampleFeaturizer(view="gene_expression")
     entity_ids = np.array(["cl1", "cl2"], dtype=str)
     featurizer.fit(features, FitEntities(entity_ids))
-    np.testing.assert_allclose(featurizer.transform(features, entity_ids).matrix, [[1.0, 2.0], [3.0, 4.0]])
+    np.testing.assert_allclose(featurizer.transform(features, entity_ids).concatenate(), [[1.0, 2.0], [3.0, 4.0]])
     with pytest.raises(ValueError, match="requires an explicit view"):
         ViewSampleFeaturizer(view="")
 
@@ -132,12 +132,12 @@ def test_pca_reduces_view_dimension_caps_components_and_requires_a_view() -> Non
     featurizer = PCASampleFeaturizer(view="gene_expression", n_components=2)
     featurizer.fit(features, FitEntities(_PCA_IDS))
     result = featurizer.transform(features, _PCA_IDS)
-    assert result.matrix.shape == (3, 2)
+    assert result.concatenate().shape == (3, 2)
     assert result.blocks["gene_expression"].feature_names is None
-    assert featurizer.transform(features, np.array([], dtype=str)).matrix.shape == (0, 2)
+    assert featurizer.transform(features, np.array([], dtype=str)).concatenate().shape == (0, 2)
 
     capped = PCASampleFeaturizer(view="gene_expression", n_components=128).fit(features, FitEntities(_PCA_IDS))
-    assert capped.transform(features, _PCA_IDS).matrix.shape == (3, 3)
+    assert capped.transform(features, _PCA_IDS).concatenate().shape == (3, 3)
     with pytest.raises(ValueError, match="requires an explicit view"):
         PCASampleFeaturizer(view="")
     with pytest.raises(NotFittedError, match="must be fit before transform"):
@@ -158,7 +158,7 @@ def test_pca_standardizes_the_view_so_a_feature_in_another_unit_changes_nothing(
     for scale in (1.0, 1000.0):
         features = _random_expression(scale)
         featurizer = PCASampleFeaturizer(view="gene_expression", n_components=3).fit(features, FitEntities(ids))
-        components[scale] = featurizer.transform(features, ids).matrix
+        components[scale] = featurizer.transform(features, ids).concatenate()
 
     # Components are defined up to sign, so compare magnitudes.
     np.testing.assert_allclose(np.abs(components[1.0]), np.abs(components[1000.0]), atol=1e-8)
@@ -176,7 +176,7 @@ def test_pca_standardization_is_fitted_on_the_training_samples_only() -> None:
 
     reference = make_pipeline(StandardScaler(), PCA(n_components=3)).fit(features.view("gene_expression", train))
     np.testing.assert_allclose(
-        featurizer.transform(features, test).matrix,
+        featurizer.transform(features, test).concatenate(),
         reference.transform(features.view("gene_expression", test)),
         atol=1e-10,
     )
@@ -186,8 +186,8 @@ def test_pca_pickle_round_trip_transforms_identically() -> None:
     features = _pca_features()
     featurizer = PCASampleFeaturizer(view="gene_expression", n_components=2).fit(features, FitEntities(_PCA_IDS))
     np.testing.assert_allclose(
-        featurizer.transform(features, _PCA_IDS).matrix,
-        pickle_round_trip(featurizer).transform(features, _PCA_IDS).matrix,
+        featurizer.transform(features, _PCA_IDS).concatenate(),
+        pickle_round_trip(featurizer).transform(features, _PCA_IDS).concatenate(),
     )
 
 
@@ -220,11 +220,11 @@ def test_normalized_proteomics_fit_transform_and_state_round_trip() -> None:
         featurizer.transform(features, entity_ids)
     featurizer.fit(features, FitEntities(entity_ids))
 
-    matrix = featurizer.transform(features, entity_ids).matrix
+    matrix = featurizer.transform(features, entity_ids).concatenate()
 
     assert matrix.shape == (2, 3)
     assert matrix.dtype == np.float32
-    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, entity_ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, entity_ids).concatenate(), matrix)
 
 
 def test_log10_replaces_infinities_with_nan() -> None:
@@ -238,7 +238,7 @@ def test_normalized_proteomics_selects_features_and_imputes_missing_values() -> 
     thresholded = NormalizedProteomicsSampleFeaturizer(proteomics_n_features=1)
     ids = np.array(["cl1", "cl2", "cl3"], dtype=str)
     thresholded.fit(_proteomics_features(), FitEntities(ids))
-    assert thresholded.transform(_proteomics_features(), ids).matrix.shape == (3, 3)
+    assert thresholded.transform(_proteomics_features(), ids).concatenate().shape == (3, 3)
 
     features = MockFeatureSource(
         features={
@@ -249,7 +249,7 @@ def test_normalized_proteomics_selects_features_and_imputes_missing_values() -> 
     entity_ids = np.array(["cl1", "cl2"], dtype=str)
     featurizer = NormalizedProteomicsSampleFeaturizer().fit(features, FitEntities(entity_ids))
 
-    assert not np.isnan(featurizer.transform(features, entity_ids).matrix).any()
+    assert not np.isnan(featurizer.transform(features, entity_ids).concatenate()).any()
 
 
 def test_normalized_proteomics_blocks_carry_feature_names() -> None:
@@ -285,7 +285,7 @@ def test_normalized_proteomics_names_only_the_retained_proteins() -> None:
     result = featurizer.fit(features, FitEntities(entity_ids)).transform(features, entity_ids)
 
     assert result.blocks["proteomics"].feature_names == ("p1", "p2")
-    assert result.matrix.shape == (2, 2)
+    assert result.concatenate().shape == (2, 2)
 
 
 _MATRIX = np.array([[1.0, 2.0, np.nan], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
@@ -334,11 +334,13 @@ def test_tissue_one_hot_blocks_and_pickle_round_trip() -> None:
 
     result = featurizer.transform(features, _TISSUE_IDS)
 
-    assert result.matrix.shape == (2, 2)
+    assert result.concatenate().shape == (2, 2)
     assert list(result.blocks["tissue_categories"].values) == ["lung", "skin"]
-    assert TissueFeaturizer.output_blocks({}) == (BlockSpec("tissue", FeatureFormat.NUMERIC_MATRIX),)
-    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _TISSUE_IDS).matrix, result.matrix)
-    assert featurizer.transform(features, np.array([], dtype=str)).matrix.shape == (0, 2)
+    assert TissueFeaturizer.output_blocks({}) == {"tissue": FeatureFormat.NUMERIC_MATRIX}
+    np.testing.assert_allclose(
+        pickle_round_trip(featurizer).transform(features, _TISSUE_IDS).concatenate(), result.concatenate()
+    )
+    assert featurizer.transform(features, np.array([], dtype=str)).concatenate().shape == (0, 2)
 
 
 def test_tissue_strict_mode_raises_on_missing_annotations() -> None:
@@ -368,7 +370,7 @@ def test_tissue_allow_missing_gives_zero_rows(per_sample, width) -> None:
     featurizer = TissueFeaturizer(allow_missing=True)
     featurizer.fit(features, FitEntities(_TISSUE_IDS))
 
-    matrix = featurizer.transform(features, _TISSUE_IDS).matrix
+    matrix = featurizer.transform(features, _TISSUE_IDS).concatenate()
 
     assert matrix.shape == (2, width)
     if width:
@@ -386,7 +388,7 @@ def test_a_source_that_holds_no_tissue_is_treated_as_every_sample_unannotated() 
     with pytest.raises(ValueError, match="requires tissue"):
         TissueFeaturizer().fit(features, FitEntities(_TISSUE_IDS))
     lenient = TissueFeaturizer(allow_missing=True).fit(features, FitEntities(_TISSUE_IDS))
-    assert lenient.transform(features, _TISSUE_IDS).matrix.shape == (2, 0)
+    assert lenient.transform(features, _TISSUE_IDS).concatenate().shape == (2, 0)
 
 
 _GENES = list("abcdef")

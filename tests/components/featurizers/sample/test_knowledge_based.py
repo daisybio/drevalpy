@@ -95,7 +95,7 @@ def test_bionic_reads_the_bionic_features_view_when_present(monkeypatch: pytest.
     featurizer = BionicSampleFeaturizer().fit(source, FitEntities(ids))
     result = featurizer.transform(source, ids)
 
-    np.testing.assert_allclose(result.matrix, [[0.1, 0.2], [0.3, 0.4]], rtol=1e-6)
+    np.testing.assert_allclose(result.concatenate(), [[0.1, 0.2], [0.3, 0.4]], rtol=1e-6)
     assert result.blocks["bionic_features"].feature_names == ("e0", "e1")
 
 
@@ -114,7 +114,7 @@ def test_bionic_computes_from_gene_expression_when_the_view_is_absent(monkeypatc
         source, ids
     )
 
-    np.testing.assert_allclose(result.matrix, [[1.0, 5.0], [3.0, 1.0]])
+    np.testing.assert_allclose(result.concatenate(), [[1.0, 5.0], [3.0, 1.0]])
     assert result.blocks["bionic_features"].feature_names is None
 
 
@@ -300,18 +300,18 @@ class TestGSVAIntegration:
         featurizer.fit(source, FitEntities(sample_ids))
         result = featurizer.transform(source, sample_ids)
 
-        assert result.matrix.shape[0] == len(sample_ids)
-        assert result.matrix.shape[1] > 0
-        assert result.matrix.dtype == np.float32
+        assert result.concatenate().shape[0] == len(sample_ids)
+        assert result.concatenate().shape[1] > 0
+        assert result.concatenate().dtype == np.float32
         names = result.blocks["pathways"].feature_names
-        assert names is not None and len(names) == result.matrix.shape[1]
-        assert featurizer.transform(source, np.array([], dtype=str)).matrix.shape == (0, len(names))
+        assert names is not None and len(names) == result.concatenate().shape[1]
+        assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape == (0, len(names))
         requested = synthetic_dataset.sample_ids[:7]
-        expected = featurizer.transform(source, requested).matrix
+        expected = featurizer.transform(source, requested).concatenate()
         restored = pickle_round_trip(featurizer)
         monkeypatch.setitem(synthetic_dataset.mdata.uns, "pathways_gmt", "invalid replacement")
         restored_result = restored.transform(source, requested)
-        np.testing.assert_allclose(restored_result.matrix, expected)
+        np.testing.assert_allclose(restored_result.concatenate(), expected)
         assert restored_result.blocks["pathways"].feature_names == names
 
         restored._pathway_names = ("absent_from_fitted_gene_sets", *names[1:])
@@ -330,7 +330,7 @@ class TestGSVAIntegration:
 
         featurizer = PathwaysSampleFeaturizer().fit(source, FitEntities(sample_ids))
 
-        assert featurizer.transform(source, sample_ids).matrix.shape == (6, 2)
+        assert featurizer.transform(source, sample_ids).concatenate().shape == (6, 2)
 
 
 def test_transform_of_unseen_samples_recomputes_gsva(
@@ -351,7 +351,7 @@ def test_transform_of_unseen_samples_recomputes_gsva(
 
     monkeypatch.setattr(featurizer, "_run_gsva", _fake_run_gsva)
 
-    matrix = featurizer.transform(source, np.array([*fit_ids, synthetic_dataset.sample_ids[5]])).matrix
+    matrix = featurizer.transform(source, np.array([*fit_ids, synthetic_dataset.sample_ids[5]])).concatenate()
 
     assert calls == [3]
     assert matrix.shape == (3, 3)
@@ -368,7 +368,7 @@ def test_transform_of_known_samples_reuses_fitted_scores_and_emits_one_block(syn
 
     result = featurizer.transform(source, np.array([fit_ids[1], fit_ids[0]]))
 
-    np.testing.assert_allclose(result.matrix, [[3.0, 4.0], [1.0, 2.0]])
+    np.testing.assert_allclose(result.concatenate(), [[3.0, 4.0], [1.0, 2.0]])
     assert set(result.blocks) == {"pathways"}
     assert result.blocks["pathways"].feature_names is None
 
@@ -395,7 +395,7 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
     assert block.annotations["ontology_gene_order"] == ("a", "b")
-    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _CL1).matrix, block.values)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _CL1).concatenate(), block.values)
 
 
 def test_sparsego_mutations_input_type_reads_the_mutations_view() -> None:
@@ -426,7 +426,7 @@ def test_sparsego_rejects_unknown_input_type_and_unfitted_use() -> None:
     ],
 )
 def test_sparsego_blocks_and_views_follow_the_configured_input_type(config, expected: str) -> None:
-    assert [spec.name for spec in SparseGOOntologyFeaturizer.output_blocks(config)] == [expected]
+    assert list(SparseGOOntologyFeaturizer.output_blocks(config)) == [expected]
     assert SparseGOOntologyFeaturizer.views(config) == (expected,)
 
 
@@ -449,7 +449,7 @@ def test_ontology_order_controls_values_and_names_and_missing_genes_fail() -> No
     source = _with_ontology()
     source._meta_info["gene_expression"] = ["b", "a"]
     result = SparseGOOntologyFeaturizer().fit(source, FitEntities(_CL1)).transform(source, _CL1)
-    np.testing.assert_array_equal(result.matrix, [[2.0, 1.0]])
+    np.testing.assert_array_equal(result.concatenate(), [[2.0, 1.0]])
     assert result.blocks["gene_expression"].feature_names == ("a", "b")
 
     source._meta_info["gene_expression"] = ["a", "unrelated"]

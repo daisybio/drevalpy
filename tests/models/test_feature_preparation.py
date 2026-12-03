@@ -74,7 +74,7 @@ def test_view_present_is_read_and_fit_computes_nothing() -> None:
     result = prepare_features(featurizer, _source(), ids, train_pair_ids=ids)
 
     assert featurizer.calls == {"fit": 1, "transform": 1, "compute": 0, "valid_mask": 0}
-    np.testing.assert_array_equal(result.matrix, [[1.0, 2.0], [5.0, 6.0]])
+    np.testing.assert_array_equal(result.concatenate(), [[1.0, 2.0], [5.0, 6.0]])
 
 
 def test_view_absent_is_computed_from_the_source_view() -> None:
@@ -84,7 +84,7 @@ def test_view_absent_is_computed_from_the_source_view() -> None:
     result = prepare_features(featurizer, _source(with_view=False), ids, train_pair_ids=ids)
 
     assert featurizer.calls["compute"] == 1
-    np.testing.assert_allclose(result.matrix, [[1.0, 2.0], [5.0, 6.0]])
+    np.testing.assert_allclose(result.concatenate(), [[1.0, 2.0], [5.0, 6.0]])
 
 
 def test_present_but_invalid_view_raises_instead_of_computing() -> None:
@@ -136,8 +136,8 @@ def test_fit_trusts_the_usable_ids_and_prediction_pads_unusable_entities() -> No
     np.testing.assert_array_equal(featurizer.fit_args["es_pair_ids"], ["d"])
     assert featurizer.calls["valid_mask"] == 1
     np.testing.assert_array_equal(result.entity_ids, ["b", "a", "c"])
-    assert np.isnan(result.matrix[0]).all()
-    np.testing.assert_array_equal(result.matrix[1:], [[1.0, 2.0], [5.0, 6.0]])
+    assert np.isnan(result.concatenate()[0]).all()
+    np.testing.assert_array_equal(result.concatenate()[1:], [[1.0, 2.0], [5.0, 6.0]])
     assert result.blocks["expr"].feature_names == ("g0", "g1")
 
 
@@ -177,7 +177,7 @@ def test_entity_order_is_kept_and_repeats_collapse_to_first_seen_order() -> None
     result = prepare_features(featurizer, _source(), ids, train_pair_ids=ids)
 
     np.testing.assert_array_equal(result.entity_ids, ["d", "a", "c"])
-    np.testing.assert_array_equal(result.matrix, [[7.0, 8.0], [1.0, 2.0], [5.0, 6.0]])
+    np.testing.assert_array_equal(result.concatenate(), [[7.0, 8.0], [1.0, 2.0], [5.0, 6.0]])
 
 
 def test_a_transform_that_reorders_entities_raises() -> None:

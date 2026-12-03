@@ -17,7 +17,6 @@ from drevalpy.components.predictors._pair_loader import collect_predictions, req
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -43,8 +42,8 @@ class DrugGNNPredictor(Predictor):
     """Simple GCN baseline inspired by GraphDRP (Nguyen et al., 2021, doi:10.1109/TCBB.2021.3060430)."""
 
     supports_early_stopping: ClassVar[bool] = True
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("drug_graph", FeatureFormat.GRAPH))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("drug_graph")
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the DrugGNN predictor.

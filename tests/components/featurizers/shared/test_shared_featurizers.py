@@ -79,11 +79,12 @@ def test_each_shared_featurizer_is_registered_once_per_side(name: str, cls: type
 def test_sample_concat_merges_the_children_blocks() -> None:
     result = _run(ConcatFeaturizer(featurizers=_view_children()), _sample_features(), _IDS)
 
-    assert result.matrix.shape == (2, 4)
+    assert result.concatenate().shape == (2, 4)
     assert set(result.blocks) == {"gene_expression", "mutations"}
     assert result.blocks["gene_expression"].feature_names == ("g1", "g2")
     np.testing.assert_allclose(
-        result.matrix, np.concatenate([result.blocks["gene_expression"].values, result.blocks["mutations"].values], 1)
+        result.concatenate(),
+        np.concatenate([result.blocks["gene_expression"].values, result.blocks["mutations"].values], 1),
     )
 
 
@@ -97,7 +98,7 @@ def test_drug_concat_merges_drug_side_children() -> None:
 
     result = _run(featurizer, _drug_features(), _DRUG_IDS)
 
-    assert result.matrix.shape == (2, 5)
+    assert result.concatenate().shape == (2, 5)
     assert set(result.blocks) == {"fingerprints", "oneHot", "oneHot_categories"}
 
 
@@ -107,8 +108,8 @@ def test_concat_pads_entities_unusable_for_any_child() -> None:
 
     result = prepare_features(featurizer, _sample_features(), np.array(["cl1", "cl3"], dtype=str))
 
-    assert np.isnan(result.matrix[1]).all()
-    np.testing.assert_allclose(result.matrix[0], [1.0, 2.0, 0.0, 1.0])
+    assert np.isnan(result.concatenate()[1]).all()
+    np.testing.assert_allclose(result.concatenate()[0], [1.0, 2.0, 0.0, 1.0])
 
 
 def test_concat_of_the_same_featurizer_on_two_views_names_blocks_by_view() -> None:
@@ -122,7 +123,7 @@ def test_concat_of_the_same_featurizer_on_two_views_names_blocks_by_view() -> No
     result = _run(featurizer, _sample_features("proteomics", 3), _IDS)
 
     assert set(result.blocks) == {"gene_expression", "proteomics"}
-    assert result.matrix.shape == (2, 2)
+    assert result.concatenate().shape == (2, 2)
 
 
 def test_concat_rejects_duplicate_block_names() -> None:
@@ -158,7 +159,7 @@ def test_concat_rejects_children_that_are_not_built() -> None:
 def test_concat_declares_no_blocks_or_views_of_its_own() -> None:
     config = {"featurizers": _view_children()}
 
-    assert ConcatFeaturizer.output_blocks(config) == ()
+    assert ConcatFeaturizer.output_blocks(config) == {}
     assert ConcatFeaturizer.views(config) == ()
 
 
@@ -177,7 +178,7 @@ def test_a_fitted_concat_pickles() -> None:
 
     restored = pickle_round_trip(featurizer)
 
-    np.testing.assert_allclose(prepare_features(restored, features, _IDS).matrix, expected.matrix)
+    np.testing.assert_allclose(prepare_features(restored, features, _IDS).concatenate(), expected.concatenate())
 
 
 @pytest.mark.parametrize("side", ["sample", "drug"])
@@ -186,11 +187,11 @@ def test_constant_is_a_ones_column(side: str) -> None:
 
     result = _run(ConstantFeaturizer(), MockFeatureSource({}, side=side), ids)
 
-    assert result.matrix.shape == (3, 1)
-    assert result.matrix.dtype == np.float32
-    assert np.allclose(result.matrix, 1.0)
+    assert result.concatenate().shape == (3, 1)
+    assert result.concatenate().dtype == np.float32
+    assert np.allclose(result.concatenate(), 1.0)
     assert list(result.blocks) == ["constant"]
-    assert {spec.name for spec in ConstantFeaturizer.output_blocks({})} == {"constant"}
+    assert set(ConstantFeaturizer.output_blocks({})) == {"constant"}
 
 
 @pytest.mark.parametrize("side", ["sample", "drug"])
@@ -203,7 +204,7 @@ def test_identity_one_hot_blocks_and_pickling(side: str) -> None:
     result = prepare_features(featurizer, source, ids)
     restored = pickle_round_trip(featurizer)
 
-    np.testing.assert_array_equal(result.matrix, [[0, 1], [1, 0], [0, 0]])
+    np.testing.assert_array_equal(result.concatenate(), [[0, 1], [1, 0], [0, 0]])
     assert set(result.blocks) == {"oneHot", "oneHot_categories"}
     assert list(result.blocks["oneHot_categories"].values) == ["e1", "e2"]
-    np.testing.assert_array_equal(prepare_features(restored, source, ids).matrix, result.matrix)
+    np.testing.assert_array_equal(prepare_features(restored, source, ids).concatenate(), result.concatenate())
