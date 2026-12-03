@@ -183,7 +183,7 @@ def experiment(  # complexipy: ignore
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
     :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
         ``RandomizationMode``.
-    :param randomization_type: How to replace the view.
+    :param randomization_type: How to randomize the view.
     :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
         dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
         hyperparameters found there.

@@ -43,7 +43,7 @@ def assert_reads_by_name(make_featurizer: Callable[[], Featurizer], views: Views
     :param drop_view: View from which the first feature is removed for the missing-feature check.
     """
     source = mock_source(views)
-    ids = source.identifiers
+    ids = source.entity_ids()
     fitted = make_featurizer().fit(source, FitEntities(ids, train_pairs=ids, es_pairs=ids))
 
     def read(featurizer: Featurizer, other: FeatureSource) -> dict[str, Any]:

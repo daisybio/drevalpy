@@ -134,7 +134,7 @@ def test_molgnet_computes_drugs_without_a_stored_view_from_their_smiles(
     monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource
 ) -> None:
     calls = _record_embeddings(monkeypatch)
-    drug_ids = smiles_only.identifiers[:2]
+    drug_ids = smiles_only.entity_ids()[:2]
     featurizer = MolGNetDrugFeaturizer().fit(smiles_only, FitEntities(drug_ids))
     assert calls == []
 

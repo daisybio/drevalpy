@@ -22,11 +22,9 @@ import numpy as np
 from upath import UPath as Path
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.types.enums import RandomizationType
 from drevalpy.types.randomization import Randomization
 
 from ._anndata import layer_names, to_dense
-from ._randomization import randomized_mdata
 
 if TYPE_CHECKING:
     import mudata as md
@@ -252,45 +250,24 @@ class Dataset:
     # Randomization
     # ------------------------------------------------------------------
 
-    def with_randomized_views(
-        self,
-        views: list[str],
-        randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-        random_state: int | None = None,
-    ) -> Dataset:
-        """Return a copy of this Dataset with specified views randomized, and no randomization label.
-
-        For sample views (modalities or obsm keys), rows are permuted across
-        samples. For drug views (varm keys), rows are permuted across drugs.
-        For uns dict keys, values are reassigned to shuffled keys.
-
-        Raises ``KeyError`` if a view is not found in any storage location and ``InvalidInputError`` if a view
-        stored in ``uns`` is not a dict.
-
-        :param views: View names to randomize.
-        :param randomization_type: ``permutation`` shuffles rows; ``invariant`` replaces
-            each row with a random draw matching its mean and std. A value that is
-            not a :class:`RandomizationType` is rejected.
-        :param random_state: Seed for reproducibility.
-        :returns: A new Dataset with the specified views randomized, whose :attr:`randomization` is ``None``.
-        """
-        new_mdata = randomized_mdata(self._mdata, views, RandomizationType(randomization_type), random_state)
-        new_mdata.uns.pop("randomization", None)
-        return Dataset(new_mdata, name=self.name, measure=self._measure)
-
     def with_randomization(self, randomization: Randomization) -> Dataset:
         """Return a copy of this Dataset made for a randomization test, which it records as its :attr:`randomization`.
 
-        The copy is :meth:`with_randomized_views` of the test's views, type and effective seed.
+        The data are not changed, and the copy shares the modalities of this dataset. A model trained on
+        the copy randomizes the output of each featurizer that reads one of the test's views; see
+        :doc:`/reference/split_modes`.
 
-        :param randomization: The test, with the views, type and seed to randomize by.
-        :returns: A new Dataset with the views of *randomization* randomized.
+        :param randomization: The test, with the views, type and seed the model randomizes by.
+        :returns: The copy.
         """
-        dataset = self.with_randomized_views(
-            list(randomization.views), randomization.type, randomization.effective_seed
-        )
-        dataset._mdata.uns["randomization"] = randomization.to_json()
-        return dataset
+        import mudata as md
+
+        with md.set_options(pull_on_update=False):
+            mdata = md.MuData(dict(self._mdata.mod))
+        mdata.obs = self._mdata.obs.copy()
+        mdata.uns.update(self._mdata.uns)
+        mdata.uns["randomization"] = randomization.to_json()
+        return Dataset(mdata, name=self.name, measure=self._measure)
 
     # ------------------------------------------------------------------
     # Dunder methods

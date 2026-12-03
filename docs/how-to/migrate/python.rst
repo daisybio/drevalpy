@@ -301,6 +301,6 @@ Stress tests
 
 The randomization and robustness tests keep their names. In ``experiment`` pass
 ``randomization_modes=["SVCC"]`` and ``robustness_repeats=2``. As functions,
-``drevalpy.randomization`` and ``drevalpy.robustness`` build the changed
-datasets and splits. A robustness test reshuffles the order of the pairs and
+``drevalpy.randomization`` and ``drevalpy.robustness`` build the randomized
+datasets and the shuffled splits. A robustness test reshuffles the order of the pairs and
 keeps the seed. :doc:`/how-to/run_stress_tests` has the details.

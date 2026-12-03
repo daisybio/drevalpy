@@ -18,10 +18,10 @@ class Randomization:
 
     :ivar mode: Which views the test ranges over, see :class:`~drevalpy.types.enums.RandomizationMode`.
     :ivar view: The view the test is about: the one that is randomized alone, or the one left out.
-    :ivar type: How the views were replaced.
-    :ivar views: The views that were replaced, sorted.
+    :ivar type: How the featurizer output of the views is randomized.
+    :ivar views: The views whose featurizer output is randomized, sorted.
     :ivar root_seed: Root seed of the experiment, from which :attr:`effective_seed` was derived.
-    :ivar effective_seed: Seed of the replacement of this one test.
+    :ivar effective_seed: Seed of the draws of this one test.
     """
 
     mode: RandomizationMode

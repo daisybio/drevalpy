@@ -77,7 +77,7 @@ def experiment_cmd(
         ),
     ] = None,
     randomization_type: Annotated[
-        RandomizationType, typer.Option("--randomization-type", case_sensitive=False, help="How to replace the view.")
+        RandomizationType, typer.Option("--randomization-type", case_sensitive=False, help="How to randomize the view.")
     ] = RandomizationType.PERMUTATION,
     robustness_repeats: Annotated[
         int, typer.Option("--robustness-repeats", help="Robustness repeats per fold (0 = none).")

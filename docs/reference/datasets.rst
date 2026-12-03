@@ -339,7 +339,8 @@ columns can be used as a grouping for per-group scores, for example ``group_by="
    * - ``pathways_gmt``
      - Pathway definitions
    * - ``randomization``
-     - Written on randomized copies, as JSON; see :doc:`split_modes`
+     - Written on randomized copies, as JSON: the test, with the views, type and seed a model
+       randomizes; see :doc:`split_modes`
 
 Concatenated datasets
 ---------------------

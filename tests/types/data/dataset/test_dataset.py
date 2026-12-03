@@ -53,6 +53,28 @@ class TestRoundTrip:
         assert dataset.randomization is None
 
 
+class TestWithRandomization:
+    def test_the_data_are_shared_and_left_alone(self, synthetic_dataset: Dataset):
+        before = np.array(synthetic_dataset.mdata.mod["gene_expression"].X)
+
+        randomized = synthetic_dataset.with_randomization(make_randomization())
+
+        assert randomized.mdata.mod["gene_expression"] is synthetic_dataset.mdata.mod["gene_expression"]
+        np.testing.assert_array_equal(randomized.mdata.mod["gene_expression"].X, before)
+        assert randomized.mdata.uns["drug_graphs"] is synthetic_dataset.mdata.uns["drug_graphs"]
+
+    def test_the_test_name_and_measure_are_kept_in_the_copy_and_the_original_is_unrandomized(
+        self, synthetic_dataset: Dataset
+    ):
+        test = make_randomization()
+        randomized = synthetic_dataset.with_randomization(test)
+
+        assert randomized.name == synthetic_dataset.name
+        assert randomized.measure == synthetic_dataset.measure
+        assert randomized.randomization == test
+        assert synthetic_dataset.randomization is None
+
+
 class TestRandomizationRoundTrip:
     pytestmark = pytest.mark.slow
 

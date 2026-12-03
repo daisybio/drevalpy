@@ -37,9 +37,8 @@ class MockFeatureSource(FeatureSource):
         self._smiles = None if smiles is None else dict(smiles)
         self._settings = {view: dict(values) for view, values in (settings or {}).items()}
 
-    @property
-    def identifiers(self) -> np.ndarray:
-        """Every entity the mock serves: those with features, then those with only a SMILES."""
+    def entity_ids(self) -> np.ndarray:
+        """Return every entity the mock serves: those with features, then those with only a SMILES."""
         return np.array(list(dict.fromkeys([*self._features, *(self._smiles or {})])), dtype=str)
 
     @property
