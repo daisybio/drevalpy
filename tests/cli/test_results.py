@@ -385,6 +385,7 @@ def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
     assert "pooled-00000" in result.output
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("flags", "has_series"), [([], False), (["--replicate-fits"], True)], ids=["pooled", "replicates"]
 )
@@ -403,6 +404,7 @@ def test_plan_writes_the_series_table_only_with_replicate_fits(
     )
 
 
+@pytest.mark.slow
 def test_equal_chunks_are_equal_files(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.parquet"
     build_dose_response_df().to_parquet(input_path)
