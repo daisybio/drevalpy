@@ -46,6 +46,16 @@ Predictor.fit(data) / predict(data)
   └── Block / PyTorch       indexes data.sample / data.drug lazily via pair indices
 ```
 
+The three containers between `Dataset` and the predictor hold different things, so none of them
+can stand in for another. `ResponseTable` holds the pairs of one scope and their responses, and
+no features. `FeatureSource` holds no pairs: it is what a featurizer reads, the raw views of one
+side by entity ID, with the storage differences of the two sides (`mdata.mod` against
+`response.varm`) behind one interface, so `oneHot`, `concatFeaturizers` or a randomized
+featurizer work on either side unchanged. `PredictorInput` exists only after featurization: it
+joins the pairs to the featurizers' outputs, so a predictor sees features and never the
+dataset. A featurizer is fitted before any `PredictorInput` exists, which is why the read
+interface cannot move into it.
+
 ## Step 1: Reading the `.h5mu` file into a `Dataset`
 
 `drevalpy.load` (which calls `Dataset.load` on the cached or local `.h5mu` path) reads a
