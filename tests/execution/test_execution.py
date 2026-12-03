@@ -13,6 +13,7 @@ from drevalpy.execution._execution import check_mode_supported, prepare_fold
 from drevalpy.execution._fit import fit
 from drevalpy.models import ModelSpec
 from drevalpy.types import Fold, SelectionMask
+from drevalpy.types.enums import EarlyStopping
 from tests.models.synthetic_fixtures import synthetic_model_dataset
 
 
@@ -40,7 +41,8 @@ def _inputs(monkeypatch, *, stopping=True, seed=17, split_mode="LPO"):
         fold_index=1,
     )
     spec = ModelSpec.from_name("NaivePredictor")
-    monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda self: stopping))
+    level = EarlyStopping.OPTIONAL if stopping else EarlyStopping.NONE
+    monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda self: level))
     return spec, dataset, fold
 
 
@@ -116,7 +118,7 @@ def test_fit_rejects_a_single_drug_model_under_ldo():
 
 
 def test_an_early_stopping_model_needs_two_validation_groups(monkeypatch):
-    monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda self: True))
+    monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda self: EarlyStopping.OPTIONAL))
 
     with pytest.raises(InvalidInputError, match="at least two drugs"):
         _fit(ModelSpec.from_name("NaivePredictor"), synthetic_model_dataset(), _one_drug_per_part_fold())

@@ -24,6 +24,7 @@ from drevalpy.models import ModelSpec
 from drevalpy.registry._all import restore_all, snapshot_all
 from drevalpy.types import Fold
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.enums import EarlyStopping
 from tests._trusted_subprocess import run_trusted_python
 from tests.execution._stub_model import FIT_MODULE, StubModel
 from tests.synthetic import build_synthetic_dataset
@@ -169,7 +170,11 @@ def stub_model(monkeypatch):
     cls = type("_FreshStubModel", (StubModel,), {"instances": []})
     cls.recipe = ModelSpec("StubModel", ModelSpec.from_name("ElasticNet").config)
     monkeypatch.setattr(FIT_MODULE, "DRPModel", cls)
-    monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda spec: cls.early_stopping))
+    monkeypatch.setattr(
+        ModelSpec,
+        "early_stopping",
+        property(lambda spec: EarlyStopping.OPTIONAL if cls.early_stopping else EarlyStopping.NONE),
+    )
     return cls
 
 

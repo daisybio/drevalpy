@@ -15,6 +15,7 @@ from drevalpy.models.config import FeaturizerConfig, ModelConfig, from_recipe
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.enums import EarlyStopping
 from tests.synthetic.variants import (
     SUPPORTED_GLOBAL_MODELS,
     SUPPORTED_SINGLE_DRUG_MODELS,
@@ -95,7 +96,7 @@ def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:
             dataset,
             fold.train,
             early_stopping_scope=early_stopping_split(dataset, fold, "LTO")[0]
-            if model.spec.supports_early_stopping
+            if model.spec.early_stopping is not EarlyStopping.NONE
             else None,
             model_checkpoint_dir=checkpoint_dir,
         )
@@ -228,7 +229,7 @@ def test_n_jobs_changes_the_speed_not_the_model(synthetic_dataset: Dataset, mode
             synthetic_dataset,
             fold.train,
             early_stopping_scope=early_stopping_split(synthetic_dataset, fold, "LTO")[0]
-            if spec.supports_early_stopping
+            if spec.early_stopping is not EarlyStopping.NONE
             else None,
             model_checkpoint_dir=tmp_path / f"checkpoints_{n_jobs}",
             n_jobs=n_jobs,

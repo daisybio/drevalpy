@@ -13,7 +13,7 @@ from drevalpy.registry.splitter import Validation, splitter_registry
 from drevalpy.registry.splitter._groups import MODES
 from drevalpy.registry.splitter._validation import validate_folds
 from drevalpy.types import Dataset, Fold, SelectionMask
-from drevalpy.types.enums import ModelScope
+from drevalpy.types.enums import EarlyStopping, ModelScope
 
 
 def _scope_provenance(scope: SelectionMask | None) -> dict[str, Any] | None:
@@ -73,7 +73,7 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     check_mode_supported(model, fold.split_mode)
     validate_folds([fold], validation, dataset)
     stopping, validation_scope = None, fold.val
-    if model.supports_early_stopping:
+    if model.early_stopping is not EarlyStopping.NONE:
         stopping, validation_scope = early_stopping_split(dataset, fold, validation)
     return replace(fold, val=validation_scope, stopping=stopping)
 
