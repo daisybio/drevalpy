@@ -113,7 +113,8 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Encode SMILES with the learned BPE codes into one ``bpe_smiles`` block.
 
-        Drugs without a SMILES get a zero row.
+        Drugs without a SMILES get a NaN row, as with the other SMILES featurizers, so the
+        predictors leave their pairs out of fitting and predict NaN for them.
 
         :param source: Drug feature source.
         :param ids: Drug IDs to encode, in output order.
@@ -146,7 +147,7 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
             msg = "subword-nmt is required for BPE computation: pip install subword-nmt"
             raise ImportError(msg) from err
 
-        all_smiles = [smi for smi in smiles if isinstance(smi, str)]
+        all_smiles = [smi for smi in smiles if smi and isinstance(smi, str)]
 
         smiles_lines = io.StringIO("".join(f"{smi}\n" for smi in all_smiles))
         bpe_codes = io.StringIO()
@@ -158,9 +159,9 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         """Apply stored BPE codes to encode SMILES strings.
 
         :param smiles: SMILES strings aligned to the requested drugs.
-        :returns: BPE token matrix of shape (n_drugs, max_length).
+        :returns: BPE token matrix of shape (n_drugs, max_length); NaN rows for drugs without a SMILES.
         """
-        results = np.zeros((len(smiles), self._max_length), dtype=np.int32)
+        results = np.full((len(smiles), self._max_length), np.nan, dtype=np.float32)
         for i, smi in enumerate(smiles):
             if smi and isinstance(smi, str):
                 bpe_processed = self._bpe.process_line(smi)
@@ -170,4 +171,4 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
                 else:
                     encoded = list(np.pad(encoded, (0, self._max_length - len(encoded)), "constant"))
                 results[i] = encoded
-        return results.astype(np.float32)
+        return results
