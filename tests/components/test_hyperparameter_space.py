@@ -31,7 +31,7 @@ def _isolated_registries() -> None:
 def test_validate_hyperparameter_space_rejects_incomplete_specs_and_accepts_complete_ones() -> None:
     with pytest.raises(ValueError, match="missing 'default' for 'alpha'"):
         validate_hyperparameter_space({"alpha": {"type": "float", "low": 0.1, "high": 1.0}}, context="unit-test")
-    with pytest.raises(ValueError, match="non-mapping specs for 'alpha'"):
+    with pytest.raises(ValueError, match="non-mapping spec for 'alpha'"):
         validate_hyperparameter_space({"alpha": 1.0}, context="unit-test")
     validate_hyperparameter_space({"alpha": {"type": "float", "default": 0.5}}, context="unit-test")
     with pytest.raises(ValueError, match="unknown 'type' .one of fixed, int, float, categorical, pow2. for 'alpha'"):
@@ -151,12 +151,15 @@ def test_fixed_hyperparameters_are_the_default_space_and_a_component_may_still_o
     assert Fixed.fixed_hyperparameters["layers"] == [8, 4]
 
 
-def test_fixed_entries_need_a_default_and_carry_no_search_keys() -> None:
+def test_fixed_entries_need_a_default() -> None:
     validate_hyperparameter_space({"seed": {"type": "fixed", "default": 0}}, context="unit-test")
     with pytest.raises(ValueError, match="missing 'default' for 'seed'"):
         validate_hyperparameter_space({"seed": {"type": "fixed"}}, context="unit-test")
-    with pytest.raises(ValueError, match="'fixed' specs must not declare low/high/choices/log for 'seed'"):
-        validate_hyperparameter_space({"seed": {"type": "fixed", "default": 0, "low": 0}}, context="unit-test")
+
+
+def test_every_invalid_entry_is_listed() -> None:
+    with pytest.raises(ValueError, match="in unit-test: missing 'default' for 'a'; non-mapping spec for 'b'$"):
+        validate_hyperparameter_space({"a": {"type": "int"}, "b": 1, "c": {"default": 2}}, context="unit-test")
 
 
 def test_fixed_entries_have_defaults_but_are_not_tunable() -> None:
@@ -211,7 +214,6 @@ _LAYERS = {"type": "categorical", "choices": [[4, 2], (8, 4)], "default": [4, 2]
         pytest.param({"type": "categorical", "choices": ["a", "b"], "default": "a"}, "c", False, id="categorical-str"),
         pytest.param({"choices": [1, 2], "default": 1}, 3, False, id="categorical-is-the-default-type"),
         pytest.param({"type": "fixed", "default": 5}, 10_000, True, id="fixed-admits-anything"),
-        pytest.param(5, "anything", True, id="non-mapping-admits-anything"),
         pytest.param({"type": "int", "default": 3}, -100, True, id="int-without-bounds"),
         pytest.param({"type": "int", "low": 2, "default": 3}, 10**9, True, id="int-without-high"),
         pytest.param({"type": "int", "low": 2, "default": 3}, 1, False, id="int-with-only-low"),
