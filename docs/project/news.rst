@@ -26,7 +26,7 @@ Breaking changes from 1.6.0
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 - **Nothing that 1.x wrote loads in v2.** Re-run experiments and retrain models. Result files,
-  splits and saved models are in new formats; a saved model is a ``.zip`` archive of format version 3.
+  splits and saved models are in new formats; a saved model is a ``.zip`` archive of format version 4.
   :ref:`how-to/migrate/index:Which 1.x files still load` lists what each loader says.
 - **The command line is one script.** ``drevalpy`` has one subcommand for each task of the Python API, with
   the same name (``drevalpy split`` is ``drevalpy.split``), and the groups ``curation`` and ``list``. The
@@ -129,7 +129,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   Nextflow pipeline ``drevalpy/curate``; see :doc:`/how-to/curate_at_scale`.
 - **Curation is a command group.** ``drevalpy curate INPUT OUTPUT`` is now
   ``drevalpy curation curate INPUT --output OUTPUT``.
-- **A saved model records its response measure.** The model archive is format version 3, so
+- **A saved model records its response measure.** The model archive is format version 4, so
   models saved by an earlier 2.0 build must be retrained. The fold key of a run's identity includes the
   measure.
 - **Splits of concatenated datasets group by source sample.** Under LSO a fold keeps all rows

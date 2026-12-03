@@ -14,7 +14,7 @@ from drevalpy.models import hyperparameters as hp
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.immutable import freeze_value, thaw_value
 from drevalpy.models.tuning.search_space import space
-from drevalpy.types.enums import Accelerator, EarlyStopping
+from drevalpy.types.enums import Accelerator, EarlyStopping, ModelScope
 
 
 class UnknownModelError(UnknownNameError):
@@ -45,18 +45,25 @@ class ModelSpec:
     default of its space entry. :meth:`with_hyperparameters` derives a spec with other values,
     accepting short keys too. A spec holds no fitted state and can be reused across folds and
     tuning trials.
+
+    A single-drug model may also hold ``drug_hyperparameters``, the drug hyperparameters: per drug
+    id, the values that drug uses instead of ``hyperparameters``, as per-drug tuning chooses them
+    (:mod:`drevalpy.models.tuning.hpo`). A drug without an entry uses ``hyperparameters``.
+    :meth:`with_drug_hyperparameters` sets them and :meth:`for_drug` returns the spec of one drug.
     """
 
     name: str
     config: ModelConfig
     hyperparameters: Mapping[str, Any] = field(default_factory=dict)
+    drug_hyperparameters: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Validate the name and the qualified keys and fill in defaults.
 
         The config is used as given: a ``ModelConfig`` is validated when built and deep-frozen.
 
-        :raises ValueError: If the name is empty or a hyperparameter key is not a qualified key of the config.
+        :raises ValueError: If the name is empty, a hyperparameter key is not a qualified key of the config, or a
+            model that is not a single-drug model has drug hyperparameters.
         :raises TypeError: If ``config`` is not a ``ModelConfig``.
         """
         if not isinstance(self.name, str) or not self.name.strip():
@@ -64,8 +71,13 @@ class ModelSpec:
         if not isinstance(self.config, ModelConfig):
             raise TypeError("ModelSpec.config must be a ModelConfig")
         hp.validate(self.hyperparameter_space, self.hyperparameters)
+        if self.drug_hyperparameters and self.config.scope is not ModelScope.SINGLE_DRUG:
+            raise ValueError(f"{self.name!r} is not a single-drug model, so it has no drug hyperparameters")
+        for values in self.drug_hyperparameters.values():
+            hp.validate(self.hyperparameter_space, values)
         defaults = default_values(self.hyperparameter_space, context=f"hyperparameter space of {self.name!r}")
         object.__setattr__(self, "hyperparameters", freeze_value({**defaults, **self.hyperparameters}))
+        object.__setattr__(self, "drug_hyperparameters", freeze_value(dict(self.drug_hyperparameters)))
 
     @classmethod
     def from_name(cls, name: str) -> ModelSpec:
@@ -104,9 +116,50 @@ class ModelSpec:
             ``ValueError``.
         """
         qualified = hp.qualify(self.hyperparameter_space, values, check_values=check_values)
-        # A shallow copy keeps the cached search space; qualified keys need no second validation.
+        return self._derive(hyperparameters={**self.hyperparameters, **qualified})
+
+    def with_drug_hyperparameters(
+        self, values: Mapping[str, Mapping[str, Any]], *, check_values: bool = True
+    ) -> ModelSpec:
+        """Return this spec with other drug hyperparameters.
+
+        :param values: Per drug id, the values that drug uses instead of :attr:`hyperparameters`, under short or
+            qualified keys; it replaces the drug hyperparameters this spec has.
+        :param check_values: As for :meth:`with_hyperparameters`.
+        :returns: A spec with the same name, config and hyperparameters. A key that is unknown or ambiguous, or a
+            value outside its entry when *check_values* is set, raises ``ValueError``.
+        :raises ValueError: If *values* is not empty and the model is not a single-drug model.
+        """
+        if values and self.config.scope is not ModelScope.SINGLE_DRUG:
+            raise ValueError(f"{self.name!r} is not a single-drug model, so it has no drug hyperparameters")
+        space = self.hyperparameter_space
+        return self._derive(
+            drug_hyperparameters={
+                drug_id: hp.qualify(space, drug_values, check_values=check_values)
+                for drug_id, drug_values in values.items()
+            }
+        )
+
+    def for_drug(self, drug_id: str) -> ModelSpec:
+        """Return the spec one drug of a model with drug hyperparameters is fitted with.
+
+        :param drug_id: The drug.
+        :returns: This spec with the drug's own values over :attr:`hyperparameters` and no drug hyperparameters.
+        """
+        own = self.drug_hyperparameters.get(drug_id, {})
+        return self._derive(hyperparameters={**self.hyperparameters, **own}, drug_hyperparameters={})
+
+    def _derive(self, **values: Mapping[str, Any]) -> ModelSpec:
+        r"""Return a copy of this spec with some of its value fields replaced by already qualified values.
+
+        A shallow copy keeps the cached search space; qualified keys need no second validation.
+
+        :param \**values: ``hyperparameters`` or ``drug_hyperparameters``, already qualified.
+        :returns: The derived spec.
+        """
         derived = copy.copy(self)
-        object.__setattr__(derived, "hyperparameters", freeze_value({**self.hyperparameters, **qualified}))
+        for name, value in values.items():
+            object.__setattr__(derived, name, freeze_value(value))
         return derived
 
     @cached_property
@@ -117,22 +170,25 @@ class ModelSpec:
     def dump(self) -> dict[str, Any]:
         """Return the spec as plain data, the inverse of :meth:`load`.
 
-        :returns: ``name``, ``config`` (``model_dump(mode="json")``) and ``hyperparameters``.
+        :returns: ``name``, ``config`` (``model_dump(mode="json")``), ``hyperparameters`` and
+            ``drug_hyperparameters``.
         """
         return {
             "name": self.name,
             "config": self.config.model_dump(mode="json"),
             "hyperparameters": thaw_value(self.hyperparameters),
+            "drug_hyperparameters": thaw_value(self.drug_hyperparameters),
         }
 
     @classmethod
     def load(cls, data: Mapping[str, Any]) -> ModelSpec:
         """Rebuild a spec from :meth:`dump` output.
 
-        :param data: Mapping with ``name``, ``config`` and ``hyperparameters``.
+        :param data: Mapping with ``name``, ``config``, ``hyperparameters`` and ``drug_hyperparameters``.
         :returns: The equivalent spec.
         """
-        return cls(data["name"], ModelConfig.model_validate(data["config"]), data["hyperparameters"])
+        config = ModelConfig.model_validate(data["config"])
+        return cls(data["name"], config, data["hyperparameters"], data["drug_hyperparameters"])
 
     @property
     def requires_early_stopping(self) -> bool:
