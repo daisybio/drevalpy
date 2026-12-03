@@ -18,10 +18,15 @@ as it does for a drug without a stored graph. The featurizer is fitted on the re
   ragged block or a graph) with a Gaussian draw of that row's mean and standard deviation (at least
   ``1e-8``), and rewires the bonds of a graph keeping the degree of every atom. Each entity's draws
   are seeded from its ID, so they too are the same in every ``transform``.
+
+A leaf that reads several views, such as ``molirOmics`` and ``superfeltrOmics``, is randomized as a
+whole: its output is not split by view, so a test of one of its views randomizes the others too. The
+wrapper logs a warning when that happens.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
@@ -36,6 +41,8 @@ if TYPE_CHECKING:
     from drevalpy.types.data.feature_source import FeatureSource
     from drevalpy.types.randomization import Randomization
 
+logger = logging.getLogger(__name__)
+
 
 class RandomizedFeaturizer(Featurizer):
     """Fit a featurizer on the real input and randomize what it emits per entity."""
@@ -47,6 +54,16 @@ class RandomizedFeaturizer(Featurizer):
         :param randomization: The randomization test of the dataset the model is trained on.
         :param views: The views *featurizer* reads; they key the seed of its permutation.
         """
+        unrandomized = sorted(set(views) - set(randomization.views))
+        if unrandomized:
+            logger.warning(
+                "%s reads %s besides the randomized views %s, and its output is randomized as a whole: "
+                "the %s randomization test randomizes those views too",
+                type(featurizer).__name__,
+                unrandomized,
+                sorted(set(views) & set(randomization.views)),
+                randomization.label,
+            )
         self.featurizer = featurizer
         self.randomization_type = randomization.type
         self.seed = keyed_seed(randomization.effective_seed, ",".join(sorted(views)))

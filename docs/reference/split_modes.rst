@@ -163,7 +163,9 @@ the real input and runs at its own settings, so ``fingerprints`` tuned to anothe
 randomizes fingerprints of that length, and a view the featurizer computes, such as a drug
 graph from the SMILES, is randomized as well. A featurizer that computes only from the SMILES,
 such as ``bpePharmaformer`` and ``smilesTokens``, reads no view, so a model built on it has no
-drug view to randomize. A model with no views, such as ``NaiveMeanEffectsPredictor``, gets no
+drug view to randomize. A featurizer that reads several views, such as ``molirOmics`` and
+``superfeltrOmics``, is randomized as a whole, so a test of one of its views randomizes the others
+too, and the model logs a warning. A model with no views, such as ``NaiveMeanEffectsPredictor``, gets no
 randomization runs. A mode code that is not in the table raises ``ValueError``.
 ``drevalpy.experiment`` applies the tests to every model it is given.
 

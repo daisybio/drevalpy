@@ -127,6 +127,23 @@ class TestPermutation:
         np.testing.assert_array_equal(featurizer.featurizer.fit_ids, _IDS[:4])
 
 
+class TestMultiViewLeaf:
+    def test_a_leaf_reading_views_beyond_the_randomized_ones_warns_that_they_are_randomized_too(
+        self, caplog: pytest.LogCaptureFixture
+    ):
+        with caplog.at_level("WARNING", logger="drevalpy.components.featurizers._randomized"):
+            RandomizedFeaturizer(_Rows(), _randomization(RandomizationType.PERMUTATION, 0, ("expr",)), ("expr", "mut"))
+
+        assert "_Rows reads ['mut'] besides the randomized views ['expr']" in caplog.text
+        assert "the SVRC (expr) randomization test randomizes those views too" in caplog.text
+
+    def test_a_leaf_whose_views_are_all_randomized_does_not_warn(self, caplog: pytest.LogCaptureFixture):
+        with caplog.at_level("WARNING", logger="drevalpy.components.featurizers._randomized"):
+            _randomized(RandomizationType.PERMUTATION)
+
+        assert caplog.text == ""
+
+
 class TestInvariant:
     def test_each_row_is_drawn_around_its_own_mean_and_spread(self):
         source = _source()
