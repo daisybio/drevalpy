@@ -148,11 +148,10 @@ Credit the source of a ported model
 
 ``LiteratureReference`` is optional provenance metadata for components ported from a paper or
 repository. Pass it as ``reference=`` to the register decorator, as ``toyRidge`` does above. It
-does not change training, composition or saved models. It needs a ``repo_url`` (``http`` or
-``https``), a citation (``citation_text``, ``citation_doi`` or both) and ``deviations``, which says
-how the port differs from the original; constructing a reference without them raises
-``ValueError``. A component with a reference also needs ``license=``, the license of the code it
-was ported from; see the next section.
+does not change training, composition or saved models. Give it the ``repo_url`` of the original
+code, a citation (``citation_text``, ``citation_doi`` or both) and ``deviations``, which says how
+the port differs from the original. A component with a reference should also pass ``license=``,
+the license of the code it was ported from; see the next section.
 
 .. code-block:: python
 
@@ -181,16 +180,13 @@ Three more decorator arguments describe a component. ``drevalpy list predictors 
    components also honour ``DREVALPY_FORCE_CPU`` (:doc:`/reference/environment`).
 ``license``
    The SPDX license of the code the component was ported from, such as ``"MIT"`` or
-   ``"GPL-3.0-only"``. It is required with ``reference=``; use ``"NOASSERTION"`` when that code
-   has no license. Without it, the component has the license of the installed package that
-   ships it, read from the package's ``License-Expression`` metadata (the ``license`` field of
-   its ``pyproject.toml``). A component from a loose extension file has ``NOASSERTION``.
+   ``"GPL-3.0-only"``; use ``"NOASSERTION"`` when that code has no license. Without it, the
+   component has the license of the installed package that ships it, read from the package's
+   ``License-Expression`` metadata (the ``license`` field of its ``pyproject.toml``). A component
+   from a loose extension file, or from a package without that field, has ``NOASSERTION``.
 ``artifact_license``
    The SPDX license of the third-party files the component downloads, such as pretrained
    weights, embeddings or gene sets. Leave it out when the component downloads none.
-
-Registration rejects an expression that is not valid SPDX. ``NOASSERTION`` and ``LicenseRef-*``
-ids are accepted.
 
 .. code-block:: python
 

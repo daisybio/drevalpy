@@ -51,8 +51,8 @@ def register(
     :param reference: Optional literature citation metadata.
     :param accelerator: ``"optional"`` when the predictor uses a torch accelerator if
         there is one, ``"required"`` when it cannot run without one.
-    :param license: SPDX license of the code the predictor was ported from; required with a
-        *reference*. Without one, the predictor has the license of the package that ships it.
+    :param license: SPDX license of the code the predictor was ported from. Without one, the
+        predictor has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the predictor downloads.
     :param replace: Replace a predictor already registered under *name* instead of raising.
     :returns: Class decorator that registers and returns the decorated predictor.
