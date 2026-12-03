@@ -21,8 +21,8 @@ PyTorch is an optional extra. Pick the one that matches your machine:
 ``cpu``
    PyTorch for the CPU. Works everywhere.
 
-``cu126`` or ``cu130``
-   PyTorch for a CUDA 12.6 or 13.0 GPU.
+``cu126`` or ``cu132``
+   PyTorch for a CUDA 12.6 or 13.2 GPU.
 
 The three extras are mutually exclusive. Without any of them, everything that needs PyTorch,
 such as the neural-network predictors, is unavailable; the other predictors and all the
@@ -57,7 +57,7 @@ sync`` installs the project together with its locked ``dev`` dependency group:
    cd drevalpy
    uv sync --extra cpu
 
-Use ``--extra cu126`` or ``--extra cu130`` instead for a CUDA build. ``uv`` then selects the
+Use ``--extra cu126`` or ``--extra cu132`` instead for a CUDA build. ``uv`` then selects the
 matching PyTorch wheel index. Run commands inside the environment with ``uv run drevalpy ...``,
 or activate ``.venv`` first.
 

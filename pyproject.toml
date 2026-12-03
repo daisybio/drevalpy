@@ -49,10 +49,12 @@ dependencies = [
 cpu = [
     "torch>=2.6",
 ]
+# cu132 is the newest CUDA build PyTorch publishes for the locked torch (cu134 starts at torch 2.15);
+# cu126 is the newest one that still covers Maxwell, Pascal and Volta GPUs and pre-580 drivers.
 cu126 = [
     "torch>=2.6",
 ]
-cu130 = [
+cu132 = [
     "torch>=2.6",
 ]
 # The MORGOTH forest of SingleDrugMorgoth. On Linux, morgoth requires fireducks, which pins
@@ -109,7 +111,7 @@ conflicts = [
     [
         { extra = "cpu" },
         { extra = "cu126" },
-        { extra = "cu130" },
+        { extra = "cu132" },
     ],
 ]
 
@@ -117,7 +119,7 @@ conflicts = [
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
-    { index = "pytorch-cu130", extra = "cu130" },
+    { index = "pytorch-cu132", extra = "cu132" },
 ]
 curve-curator = { git = "https://github.com/nictru/curve_curator.git" }
 
@@ -132,8 +134,8 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [tool.ruff]
