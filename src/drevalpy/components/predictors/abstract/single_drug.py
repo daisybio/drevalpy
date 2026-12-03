@@ -27,7 +27,7 @@ import random
 from abc import abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TypeVar
 
 import numpy as np
 from upath import UPath
@@ -39,6 +39,9 @@ from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.training_context import TrainingContext
 from drevalpy.types.enums import ModelScope
+
+_Task = TypeVar("_Task")
+_Result = TypeVar("_Result")
 
 
 class SingleDrugPredictor(Predictor):
@@ -63,7 +66,7 @@ class SingleDrugPredictor(Predictor):
         :param data: Training input.
         """
         tasks = [(drug_id, _drug_input(data, drug_id, mask)) for drug_id, mask in _drug_masks(data)]
-        fitted = _run_per_drug(self._fit_drug, tasks, data.training_context.n_jobs)
+        fitted = run_per_drug(self._fit_drug, tasks, data.training_context.n_jobs)
         self._models = {drug_id: model for drug_id, model in fitted.items() if model is not None}
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
@@ -179,25 +182,27 @@ def _keep_used_rows(table: FeaturizerOutput, pair_idx: np.ndarray, extra_ids: np
     return FeaturizerOutput(table.entity_ids[keep], blocks)
 
 
-def _run_per_drug(
-    fit_one: Callable[[str, PredictorInput], Any],
-    tasks: list[tuple[str, PredictorInput]],
-    n_jobs: int,
-) -> dict[str, Any]:
-    """Fit one model per drug, optionally in parallel worker processes.
+def run_per_drug(
+    fit_one: Callable[[str, _Task], _Result], tasks: list[tuple[str, _Task]], n_jobs: int
+) -> dict[str, _Result]:
+    """Run one task per drug, optionally in parallel worker processes.
+
+    The one way drevalpy works through drugs in parallel: a single-drug predictor fits its drugs
+    with it, and so do the per-drug models and the per-drug tuning of
+    :mod:`drevalpy.models.drp_model` and :mod:`drevalpy.models.tuning.hpo`.
 
     With several drugs, every one is seeded from its id and a root seed drawn from the global RNG,
     in the calling process as well as in a worker, and the global RNGs are left in the same state
-    afterwards. The fitted models and everything that follows therefore do not depend on
-    ``n_jobs``. A lone drug has nothing to race with: it is fitted in the calling process with
+    afterwards. The results and everything that follows therefore do not depend on
+    ``n_jobs``. A lone drug has nothing to race with: it runs in the calling process with
     the RNG state it finds. With ``n_jobs > 1`` a worker runs single-threaded, so a forest with
     ``n_jobs=-1`` or a BLAS call does not start one thread per CPU in each of them. An error for
     one drug is raised for the whole call. ``fit_one``, the tasks and the results must be picklable.
 
-    :param fit_one: Called as ``fit_one(drug_id, data)``; returns the fitted model of the drug.
-    :param tasks: ``(drug_id, data)`` per drug.
-    :param n_jobs: Number of worker processes; ``1`` fits in the calling process and ``-1`` uses all CPUs.
-    :returns: The fitted model per drug, in the order of ``tasks``.
+    :param fit_one: Called as ``fit_one(drug_id, task)``; returns the result of the drug, such as its fitted model.
+    :param tasks: ``(drug_id, task)`` per drug.
+    :param n_jobs: Number of worker processes; ``1`` runs in the calling process and ``-1`` uses all CPUs.
+    :returns: The result per drug, in the order of ``tasks``.
     """
     if len(tasks) <= 1:
         return {drug_id: fit_one(drug_id, task) for drug_id, task in tasks}
@@ -217,27 +222,27 @@ def _run_per_drug(
     return dict(zip((drug_id for drug_id, _ in tasks), results, strict=True))
 
 
-def _fit_seeded(fit_one: Callable[[str, PredictorInput], Any], seed: int, drug_id: str, task: PredictorInput) -> Any:
-    """Seed every RNG, then fit one drug.
+def _fit_seeded(fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: str, task: _Task) -> _Result:
+    """Seed every RNG, then run the task of one drug.
 
-    :param fit_one: Fit function of :func:`_run_per_drug`.
+    :param fit_one: Task function of :func:`run_per_drug`.
     :param seed: Seed of this drug.
-    :param drug_id: Drug to fit.
+    :param drug_id: Drug to run.
     :param task: Its input.
-    :returns: The fitted model.
+    :returns: The result of the drug.
     """
     seed_everything(seed)
     return fit_one(drug_id, task)
 
 
-def _fit_in_worker(fit_one: Callable[[str, PredictorInput], Any], seed: int, drug_id: str, task: PredictorInput) -> Any:
-    """Fit one drug in a worker process without nested parallelism.
+def _fit_in_worker(fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: str, task: _Task) -> _Result:
+    """Run the task of one drug in a worker process without nested parallelism.
 
-    :param fit_one: Fit function of :func:`_run_per_drug`.
+    :param fit_one: Task function of :func:`run_per_drug`.
     :param seed: Seed of this drug.
-    :param drug_id: Drug to fit.
+    :param drug_id: Drug to run.
     :param task: Its input.
-    :returns: The fitted model.
+    :returns: The result of the drug.
     """
     import joblib
     import torch
