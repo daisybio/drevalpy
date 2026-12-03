@@ -111,6 +111,8 @@ It is a single-drug model: one network is trained for each drug.
   position.
 - The triplet loss that shapes the encoders is weighted by gamma, and triplets are
   drawn from the NumPy random stream, which is seeded for each fit.
+- The width of each encoder is tuned over 64 and 16, the grid of DrEvalPy 1.6.1;
+  the other settings are fixed.
 - Training uses Adagrad as in the published model, but with one shared learning
   rate for all parameter groups, where the published code exposes separate rates.
   The published class-weighted sampling is removed because the response is

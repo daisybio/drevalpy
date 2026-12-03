@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from drevalpy.components.predictors.literature._omics import OMIC_BLOCK_NAMES, SingleDrugOmicsPredictor
 from drevalpy.registry._component import LiteratureReference
@@ -43,11 +43,9 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
 
     _models: dict[str, MOLIModel]
 
+    #: Untuned settings; the encoder widths are tuned, see ``get_hyperparameter_space``.
     fixed_hyperparameters = {
         "mini_batch": 32,
-        "h_dim1": 64,
-        "h_dim2": 64,
-        "h_dim3": 64,
         "learning_rate": 0.01,
         "dropout_rate": 0.5,
         "weight_decay": 0.0001,
@@ -55,6 +53,15 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
         "epochs": 30,
         "margin": 1.5,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed settings and the 1.6.1 grid of each encoder width, 64 or 16.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        widths = {"type": "categorical", "choices": [64, 16], "default": 64}
+        return super().get_hyperparameter_space() | {name: dict(widths) for name in ("h_dim1", "h_dim2", "h_dim3")}
 
     def _fit_drug(self, drug_id: str, data: PredictorInput) -> MOLIModel:
         """Fit a single-drug MOLIR model.
