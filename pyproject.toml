@@ -31,7 +31,7 @@ dependencies = [
     "wandb>=0.24.0",
     "xgboost>=3.2.0",
     "lightgbm>=4.0.0",
-    "typer>=0.26,<0.27",
+    "typer>=0.29",
     "rich>=15.0.0",
     "gseapy>=1.1.0",
     "optuna",
