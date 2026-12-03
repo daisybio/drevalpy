@@ -19,7 +19,7 @@ dependencies = [
     "pyyaml",
     "pytorch-lightning>=2.5",
     "torch-geometric",
-    # multiqc pins kaleido 0.2.1, and plotly>=6.1 needs kaleido>=1.
+    # multiqc pins kaleido 0.2.1; plotly 6.1 deprecates it (6.1.0 writes no PNG) and 7 drops it.
     "plotly>=5.18,<6.1",
     "kaleido==0.2.1",
     "matplotlib",
@@ -93,7 +93,9 @@ docs = [
 
 # src/ layout keeps this repo's tests/ and docs/ off sys.path of an editable install.
 [build-system]
-requires = ["uv_build>=0.12.3,<0.13.0"]
+# uv_build breaks its configuration between minor versions, so uv asks for this bound; without it a
+# published sdist stops building when the next minor version comes out.
+requires = ["uv_build>=0.13.0,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
