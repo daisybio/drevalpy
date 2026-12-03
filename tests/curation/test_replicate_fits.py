@@ -7,10 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drevalpy.curation._fit import FitOptions, Source, Status
+from drevalpy.curation._curvecurator import Status
 from drevalpy.curation._replicate_fits import (
     ID_COLUMNS,
     METRICS,
+    POOLED,
+    REPLICATE,
     REPLICATE_TAG,
     build,
     tag_replicates,
@@ -60,13 +62,13 @@ class TestBuild:
         series = _series([("c", "d", 0, True), ("c", "d", 1, True)])
         table = build(_own([("c", "d", 0, 5.0), ("c", "d", 1, 6.0)]), _pooled({("c", "d"): 9.0}), series)
         assert table["pEC50"].tolist() == [5.0, 6.0]
-        assert set(table["source"]) == {Source.REPLICATE}
+        assert set(table["source"]) == {REPLICATE}
         assert set(table["status"]) == {Status.FITTED}
 
     def test_a_single_series_pair_gets_the_pooled_fit(self) -> None:
         series = _series([("c", "d", 0, True), ("c", "d", 1, False)])
         table = build(_own([]), _pooled({("c", "d"): 9.0}), series)
-        assert table["source"].tolist() == [Source.POOLED, Source.REPLICATE]
+        assert table["source"].tolist() == [POOLED, REPLICATE]
         assert table["status"].tolist() == [Status.FITTED, Status.TOO_FEW_DOSES]
         assert table.loc[0, "pEC50"] == 9.0
         assert table.loc[0, "AUC"] == 90.0
@@ -83,7 +85,7 @@ class TestBuild:
         assert table["status"].tolist() == [Status.FIT_FAILED]
 
     def test_regulation_is_encoded_like_the_response_layer(self) -> None:
-        from drevalpy.curation._anndata import REGULATION_ENCODING
+        from drevalpy.curation._metrics import REGULATION_ENCODING
 
         series = _series([("c", "d", 0, True), ("c", "d", 1, True)])
         table = build(_own([("c", "d", 0, 5.0), ("c", "d", 1, 6.0)]), _pooled({}), series)
@@ -102,7 +104,7 @@ class TestBuild:
 
 
 def test_the_metrics_are_x_and_the_layers_of_build_anndata() -> None:
-    from drevalpy.curation._postprocess import LAYER_METRICS
+    from drevalpy.curation._metrics import LAYER_METRICS
 
     assert METRICS == ["pEC50", *LAYER_METRICS]
 
@@ -166,14 +168,14 @@ class TestTagging:
         assert "replicate" not in tagged.columns
 
     def test_no_fit_decodes_to_an_empty_table(self) -> None:
-        fits = untag_replicates(fit_table(tag_replicates(self._viability().iloc[:0]), FitOptions()))
+        fits = untag_replicates(fit_table(tag_replicates(self._viability().iloc[:0])))
 
         assert fits.empty
         assert list(fits.columns) == ["sample", "drug", "replicate", "status"]
 
     @pytest.mark.slow
     def test_each_replicate_is_fitted_and_decoded_back(self) -> None:
-        fits = untag_replicates(fit_table(tag_replicates(self._viability()), FitOptions(fit_speed="fast")))
+        fits = untag_replicates(fit_table(tag_replicates(self._viability())))
 
         assert fits[["sample", "drug", "replicate"]].values.tolist() == [["A549", "D1", 0], ["A549", "D1", 1]]
         assert set(fits["status"]) == {Status.FITTED}

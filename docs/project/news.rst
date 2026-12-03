@@ -317,7 +317,7 @@ New commands and functions
   own`.
 - ``drevalpy curation plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps, and
   ``drevalpy.curation.plan``, ``fit_chunk`` and ``collect`` are the same steps in Python:
-  ``plan`` returns a ``Plan`` of ``Chunk`` objects, whose ``save`` writes one self-contained file per chunk,
+  ``plan`` writes one self-contained Parquet file per chunk,
   ``fit-chunk`` fits one chunk on one core, and ``collect`` assembles the same ``.h5ad`` as ``curate``. Equal chunks are equal files,
   so a workflow manager that caches by content refits only the chunks that changed. The Nextflow
   pipeline `drevalpy/curate <https://github.com/drevalpy/curate>`__ runs these steps on SLURM,

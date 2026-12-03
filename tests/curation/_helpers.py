@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from drevalpy.curation._fit import FitOptions, Source, combine_fits, fit_chunk, split
+from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, combine, fit_chunk, split
+from drevalpy.curation._replicate_fits import POOLED
 
 
 def sigmoid(x: np.ndarray, top: float, bottom: float, ec50: float, slope: float) -> np.ndarray:
@@ -39,15 +40,15 @@ def build_dose_response_df() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def fit_table(viability: pd.DataFrame, options: FitOptions) -> pd.DataFrame:
-    """Split, fit and collect a viability table in this process.
+def fit_table(viability: pd.DataFrame, *, max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE) -> pd.DataFrame:
+    """Split, fit (``fit_speed="fast"``) and combine a viability table as the pooled fit, in this process.
 
-    :param viability: As :func:`drevalpy.curation._fit.split`.
-    :param options: How the curves are fitted.
-    :returns: As :func:`drevalpy.curation._fit.combine_fits`.
+    :param viability: As :func:`drevalpy.curation._plan.split`.
+    :param max_chunk_size: Maximum number of curves per chunk.
+    :returns: As :func:`drevalpy.curation._plan.combine`.
     """
-    chunks = split(viability, options, Source.POOLED)
-    return combine_fits(chunks, [fit_chunk(chunk) for chunk in chunks])
+    chunks = split(viability, POOLED, "fast", False, max_chunk_size)
+    return combine(chunks, {name: fit_chunk(chunk) for name, chunk in chunks.items()}, POOLED)
 
 
 def build_replicated_wells() -> pd.DataFrame:

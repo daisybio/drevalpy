@@ -206,7 +206,7 @@ def _ln_ic50_from_pec50(pec50: np.ndarray) -> np.ndarray:
 
     Uses the ideal-curve identity ``EC50 [uM] = 10 ** (6 - pEC50)``, i.e. the
     ``IC50 == EC50`` case of the closed-form solution
-    :func:`drevalpy.curation._postprocess._compute_ic50` inverts. That keeps the
+    :func:`drevalpy.curation._metrics._compute_ic50` inverts. That keeps the
     layer monotone in ``X`` and on a plausible scale without pretending the
     fixture has curve plateaus it never fitted.
 

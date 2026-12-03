@@ -1,4 +1,4 @@
-"""Tests for the curation stages around the curve fit: preprocess, normalize, postprocess and the AnnData builder."""
+"""Tests for drevalpy.curation._metrics: the metrics read from CurveCurator's output and the AnnData builder."""
 
 from __future__ import annotations
 
@@ -6,105 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drevalpy.curation._anndata import build_anndata
-from drevalpy.curation._fit import FitOptions, Source, fit_config, split
-from drevalpy.curation._normalize import PRE_NORM_SIGNAL_QUALITY, normalize_group, restore_signal_quality
-from drevalpy.curation._postprocess import _COLUMN_RENAME, DERIVED_METRICS, LAYER_METRICS, postprocess
-from drevalpy.curation._preprocess import preprocess
+from drevalpy.curation._metrics import _COLUMN_RENAME, DERIVED_METRICS, LAYER_METRICS, build_anndata, postprocess
 from drevalpy.types.data.dataset._dataset import X_MEASURE
-from tests.curation._helpers import build_normalizable_df
-
-
-def test_returns_groups_of_a_wide_frame_and_group_info(dose_response_df: pd.DataFrame) -> None:
-    groups = preprocess(dose_response_df)
-    wide_df, group_info = groups[0]
-    raw_cols = [c for c in wide_df.columns if str(c).startswith("Raw")]
-
-    assert groups and all(isinstance(item, tuple) and len(item) == 2 for item in groups)
-    assert raw_cols
-    assert group_info["n_experiments"] == len(raw_cols)
-    assert isinstance(group_info["doses"], list)
-    assert {"n_replicates"} <= set(group_info)
-    assert all(len(name.split("|")) == 2 for name in wide_df["Name"])
-
-
-def test_replicates_are_counted(dose_response_df_with_replicates: pd.DataFrame) -> None:
-    assert preprocess(dose_response_df_with_replicates)[0][1]["n_replicates"] == 2
-
-
-@pytest.fixture()
-def groups() -> list[tuple[pd.DataFrame, dict]]:
-    return preprocess(build_normalizable_df())
-
-
-@pytest.fixture()
-def group_and_config(groups: list[tuple[pd.DataFrame, dict]]) -> tuple[pd.DataFrame, dict]:
-    df, info = groups[0]
-    return df, fit_config(info, FitOptions(fit_speed="fast"), normalize=True)
-
-
-def _raw_columns(df: pd.DataFrame) -> list[str]:
-    return [column for column in df.columns if str(column).startswith("Raw")]
-
-
-class TestNormalizeGroup:
-    def test_raw_columns_are_overwritten_and_helper_columns_and_input_are_left_clean(
-        self, group_and_config: tuple[pd.DataFrame, dict]
-    ) -> None:
-        df, config = group_and_config
-        raw = _raw_columns(df)
-        before = df[raw].to_numpy(copy=True)
-
-        result = normalize_group(df, config)
-
-        assert not np.allclose(result[raw].to_numpy(), before)
-        assert not [column for column in result.columns if str(column).startswith("Normalized")]
-        np.testing.assert_array_equal(df[raw].to_numpy(), before)
-        assert result["Name"].tolist() == df["Name"].tolist()
-
-    def test_pre_normalization_signal_quality_is_carried(self, group_and_config: tuple[pd.DataFrame, dict]) -> None:
-        df, config = group_and_config
-
-        result = normalize_group(df, config)
-
-        np.testing.assert_allclose(result[PRE_NORM_SIGNAL_QUALITY].to_numpy(), np.log2(df["Raw 0"].to_numpy()))
-
-    def test_factors_depend_on_the_rows_but_not_their_order(self, group_and_config: tuple[pd.DataFrame, dict]) -> None:
-        df, config = group_and_config
-        raw = _raw_columns(df)
-
-        whole = normalize_group(df, config).set_index("Name")[raw]
-        shuffled = normalize_group(df.iloc[::-1].reset_index(drop=True), config).set_index("Name")[raw]
-        half = normalize_group(df.iloc[:3].reset_index(drop=True), config).set_index("Name")[raw]
-
-        np.testing.assert_allclose(whole.to_numpy(), shuffled.loc[whole.index].to_numpy())
-        assert not np.allclose(whole.loc[half.index].to_numpy(), half.to_numpy())
-
-
-class TestRestoreSignalQuality:
-    def test_the_carried_value_replaces_the_post_normalization_one_and_the_carrier_is_dropped(self) -> None:
-        fitted = pd.DataFrame({"Signal Quality": [0.0, 0.0], PRE_NORM_SIGNAL_QUALITY: [3.0, 4.0]})
-
-        result = restore_signal_quality(fitted)
-
-        assert result["Signal Quality"].tolist() == [3.0, 4.0]
-        assert PRE_NORM_SIGNAL_QUALITY not in result.columns
-
-    def test_a_frame_that_never_was_normalized_passes_through(self) -> None:
-        fitted = pd.DataFrame({"Signal Quality": [1.0]})
-
-        assert restore_signal_quality(fitted) is fitted
-
-
-class TestSplitNormalization:
-    def test_chunks_are_prenormalized_when_the_group_is_normalized(self) -> None:
-        options = FitOptions(normalize=True, fit_speed="fast", max_chunk_size=2)
-        chunks = split(build_normalizable_df(), options, Source.POOLED)
-        plain = split(build_normalizable_df(), FitOptions(fit_speed="fast", max_chunk_size=2), Source.POOLED)
-
-        assert all(PRE_NORM_SIGNAL_QUALITY in chunk.frame.columns for chunk in chunks)
-        assert all(PRE_NORM_SIGNAL_QUALITY not in chunk.frame.columns for chunk in plain)
-        assert [len(chunk.frame) for chunk in chunks] == [len(chunk.frame) for chunk in plain]
 
 
 def _make_mock_fitted_df() -> pd.DataFrame:

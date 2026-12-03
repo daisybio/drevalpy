@@ -1,14 +1,14 @@
-"""Dose-response curve fitting via curve_curator, returning AnnData.
+"""Dose-response curve fitting via CurveCurator, returning AnnData.
 
 :func:`curate` is the single entry point. It groups the well-level measurements into numbered
-dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair
-(:mod:`drevalpy.curation._fit`), optionally fits every series on its own
+dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair with CurveCurator
+(:mod:`drevalpy.curation._curvecurator`), optionally fits every series on its own
 (:mod:`drevalpy.curation._replicate_fits`), and pivots the metrics into an
-:class:`~anndata.AnnData`. The fits run in chunks, here in local processes and, through
-``drevalpy curation``, as separate jobs: :func:`plan` splits the table into a :class:`Plan` of
-:class:`Chunk`, :func:`fit_chunk` fits one chunk and :func:`collect` assembles the fits, so
-``curate(table)`` is ``collect(plan(table), ...)`` over the fitted chunks. :meth:`Plan.save` and
-:meth:`Chunk.save` write the files the jobs pass on (:mod:`drevalpy.curation._plan`).
+:class:`~anndata.AnnData` (:mod:`drevalpy.curation._metrics`). The fits run in chunks, here in
+local processes and, through ``drevalpy curation``, as separate jobs: :func:`plan` splits the
+table into chunks, :func:`fit_chunk` fits one chunk and :func:`collect` assembles the fits, so
+``curate(table)`` is ``collect(plan(table), ...)`` over the fitted chunks
+(:mod:`drevalpy.curation._plan`).
 
 Fitting is identifier-agnostic - CurveCurator groups by dose range and treats
 ``sample``/``drug`` purely as labels - and :func:`curate` keys the returned
@@ -22,8 +22,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from drevalpy.curation._fit import Chunk, FitOptions, FitSpeed, fit_chunk
-from drevalpy.curation._plan import Plan, collect, plan
+from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED
+from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, collect, fit_chunk, plan
 from drevalpy.curation._series import DEFAULT_MIN_DOSES
 
 if TYPE_CHECKING:
@@ -32,11 +32,10 @@ if TYPE_CHECKING:
     import anndata
     import pandas as pd
 
+    from drevalpy.curation._curvecurator import FitSpeed
+
 
 __all__ = [
-    "Chunk",
-    "FitSpeed",
-    "Plan",
     "collect",
     "curate",
     "fit_chunk",
@@ -51,8 +50,8 @@ def curate(
     min_doses: int = DEFAULT_MIN_DOSES,
     metadata: Sequence[str] = (),
     normalize: bool = False,
-    fit_speed: FitSpeed = FitOptions.fit_speed,
-    max_chunk_size: int = FitOptions.max_chunk_size,
+    fit_speed: FitSpeed = DEFAULT_FIT_SPEED,
+    max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
     max_workers: int = 4,
 ) -> anndata.AnnData:
     """Fit dose-response curves and return an AnnData of curve metrics.
@@ -83,7 +82,7 @@ def curate(
     :param normalize: Whether to apply median-centric normalization before fitting. Factors are
         computed once per dose-range group, not per chunk.
     :param fit_speed: Fitting thoroughness; the default is the only level that gives reproducible
-        pEC50 values, see :class:`FitSpeed`.
+        pEC50 values, see :data:`~drevalpy.curation._curvecurator.FitSpeed`.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
         The result does not depend on this value.
     :param max_workers: Number of local processes fitting the chunks.
