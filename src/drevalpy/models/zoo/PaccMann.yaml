@@ -1,5 +1,5 @@
 sample_featurizer:
-  name: landmarkGenes
+  name: geneList
   options:
     gene_list: gene_list_paccmann_network_prop
     arcsinh: false

@@ -1,5 +1,5 @@
 sample_featurizer:
-  name: landmarkGenes
+  name: geneList
   options:
     gene_list: landmark_genes
     arcsinh: false

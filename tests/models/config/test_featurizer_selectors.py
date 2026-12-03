@@ -14,14 +14,14 @@ from drevalpy.types.data.feature_source import Side
 def test_selector_uses_view_brackets() -> None:
     assert FeaturizerConfig(name="pca", side="sample", view="gene_expression").selector == "pca[gene_expression]"
     assert FeaturizerConfig(name="view", side="sample", view="mutations").selector == "view[mutations]"
-    assert FeaturizerConfig(name="landmarkGenes", side="sample").selector == "landmarkGenes"
+    assert FeaturizerConfig(name="geneList", side="sample").selector == "geneList"
     assert FeaturizerConfig(name="fingerprints", side="drug").selector == "fingerprints"
 
 
 def test_explicit_view_requirement() -> None:
     assert requires_explicit_view(get_featurizer("view", Side.SAMPLE))
     assert requires_explicit_view(get_featurizer("pca", Side.SAMPLE))
-    assert not requires_explicit_view(get_featurizer("landmarkGenes", Side.SAMPLE))
+    assert not requires_explicit_view(get_featurizer("geneList", Side.SAMPLE))
 
 
 def test_unique_selectors_allow_same_name_different_views() -> None:

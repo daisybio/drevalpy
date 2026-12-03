@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer
+from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.models.config import FeaturizerConfig, from_dict, from_recipe
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import Side
@@ -36,8 +36,8 @@ def _parse(raw: object, side: str) -> FeaturizerConfig:
             "drug featurizer 'fingerprints' cannot read the view 'mutations'; valid views: morgan_fingerprint",
         ),
         (
-            "landmarkGenes[morgan_fingerprint]:fingerprints:randomForest",
-            "sample featurizer 'landmarkGenes' cannot read the view 'morgan_fingerprint'; valid views: gene_expression",
+            "geneList[morgan_fingerprint]:fingerprints:randomForest",
+            "sample featurizer 'geneList' cannot read the view 'morgan_fingerprint'; valid views: gene_expression",
         ),
         ("oneHot[foo]:fingerprints:randomForest", "sample featurizer 'oneHot' takes no view, but 'foo' was given"),
         ("scaledGeneExpression:oneHot[foo]:randomForest", "drug featurizer 'oneHot' takes no view"),
@@ -78,7 +78,7 @@ def test_the_error_of_a_view_a_featurizer_cannot_read_points_to_the_view_featuri
         ("view[anything_the_dataset_has]", "drug"),
         ("pca[methylation]", "sample"),
         ("view[mutations]+pca[methylation]", "sample"),
-        ("landmarkGenes[gene_expression]", "sample"),
+        ("geneList[gene_expression]", "sample"),
     ],
 )
 def test_a_view_the_featurizer_reads_is_accepted(raw: str, side: str) -> None:
@@ -144,7 +144,7 @@ def test_an_unknown_option_fails_through_the_model_mapping_too() -> None:
 
 def test_a_constructor_with_keyword_arguments_accepts_any_option() -> None:
     @register("kwargsFeaturizer", side=Side.SAMPLE, description="Takes any option.")
-    class _KwargsFeaturizer(LandmarkGenesFeaturizer):
+    class _KwargsFeaturizer(GeneListFeaturizer):
         def __init__(self, **kwargs: Any) -> None:
             super().__init__(**kwargs)
 

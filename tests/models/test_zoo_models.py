@@ -55,7 +55,7 @@ def _construct_global_model_spec(whole_name: str, model_name: str) -> ModelSpec:
         config = _zoo_config_variant(
             "PaccMann",
             sample_featurizer=FeaturizerConfig(
-                name="landmarkGenes",
+                name="geneList",
                 side="sample",
                 options={
                     "gene_list": "gene_list_paccmann_network_prop_reduced",

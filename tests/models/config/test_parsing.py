@@ -92,10 +92,10 @@ def _slots(spec: str) -> tuple[str | None, str | None, str]:
 
 
 def test_model_recipe_payload_carries_exactly_the_config_field_keys() -> None:
-    assert parse_model_recipe("view[expression]+landmarkGenes:fingerprints:randomForest") == {
+    assert parse_model_recipe("view[expression]+geneList:fingerprints:randomForest") == {
         "sample_featurizer": {
             "name": "concatFeaturizers",
-            "featurizers": [{"name": "view", "view": "expression"}, {"name": "landmarkGenes"}],
+            "featurizers": [{"name": "view", "view": "expression"}, {"name": "geneList"}],
         },
         "drug_featurizer": {"name": "fingerprints"},
         "predictor": "randomForest",
@@ -233,11 +233,11 @@ _PCA_SPACE = {"n_components": {"type": "int", "low": 2, "high": 99, "default": 5
             },
         ),
         (
-            {"name": "landmarkGenes", "options": {"arcsinh": False}, "defaults": {"standardize": False}},
+            {"name": "geneList", "options": {"arcsinh": False}, "defaults": {"standardize": False}},
             {
-                "name": "landmarkGenes",
+                "name": "geneList",
                 "options": {"arcsinh": False},
-                "hyperparameter_space": _space(get_featurizer("landmarkGenes", "sample"), standardize=False),
+                "hyperparameter_space": _space(get_featurizer("geneList", "sample"), standardize=False),
             },
         ),
     ],

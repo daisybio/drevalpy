@@ -1,4 +1,4 @@
-"""Landmark gene featurizers for literature models."""
+"""Gene-list featurizer: the genes of one shipped gene list, by default the L1000 landmark genes."""
 
 from __future__ import annotations
 
@@ -22,9 +22,13 @@ if TYPE_CHECKING:
 _BLOCK = "gene_expression"
 
 
-@register("landmarkGenes", side=Side.SAMPLE, description="L1000 landmark genes with arcsinh and optional scaling.")
-class LandmarkGenesFeaturizer(Featurizer):
-    """Landmark genes featurizer component."""
+@register(
+    "geneList",
+    side=Side.SAMPLE,
+    description="Genes of a shipped gene list (default: L1000 landmark genes) with arcsinh and optional scaling.",
+)
+class GeneListFeaturizer(Featurizer):
+    """Keep the genes of one gene list, apply an optional arcsinh, and scale them."""
 
     input_views: ClassVar[tuple[str, ...]] = ("gene_expression",)
 
@@ -38,10 +42,11 @@ class LandmarkGenesFeaturizer(Featurizer):
         arcsinh: bool = True,
         fit_on_pairs: bool = False,
     ) -> None:
-        """Configure the landmark-gene selection and preprocessing.
+        """Configure the gene selection and preprocessing.
 
         :param view: Name of the gene-expression view to read.
-        :param gene_list: Name of the shipped gene list to keep; the view must hold every gene of it.
+        :param gene_list: Name of the shipped gene list to keep, such as ``landmark_genes`` (the L1000 landmark
+            genes) or ``gene_list_paccmann_network_prop``; the view must hold every gene of it.
         :param standardize: Z-score the selected genes with a scaler fit on the training samples.
         :param minmax_scale: Min-max scale after standardization; only applied when *standardize* is set.
         :param arcsinh: Apply ``arcsinh`` to the selected genes before scaling.
@@ -109,16 +114,16 @@ class LandmarkGenesFeaturizer(Featurizer):
             self._minmax = None
 
     def _transform_genes(self, matrix: np.ndarray) -> np.ndarray:
-        """Clean the landmark-gene columns of *matrix* and apply the optional arcsinh.
+        """Clean the gene columns of *matrix* and apply the optional arcsinh.
 
-        :param matrix: Landmark-gene matrix in fitted column order.
+        :param matrix: Gene-list matrix in fitted column order.
         :returns: Cleaned matrix, before scaling.
         """
         selected = np.nan_to_num(matrix.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
         return np.arcsinh(selected) if self._arcsinh else selected
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
-        """Transform and scale the landmark-gene columns of the rows of *ids*.
+        """Transform and scale the gene-list columns of the rows of *ids*.
 
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.

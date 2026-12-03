@@ -10,7 +10,7 @@ import pytest
 from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import FitEntities, all_nan_rows_mask
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
-from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer
+from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.components.featurizers.sample.molir_omics import MOLIROmicsFeaturizer
 from drevalpy.components.featurizers.sample.normalized_proteomics import (
     NormalizedProteomicsSampleFeaturizer,
@@ -75,11 +75,11 @@ def test_view_bound_featurizers_check_usability_on_their_own_view() -> None:
 @pytest.mark.parametrize(
     ("make", "view"),
     [
-        (lambda: LandmarkGenesFeaturizer(), "gene_expression"),
+        (lambda: GeneListFeaturizer(), "gene_expression"),
         (lambda: AEGeneExpressionFeaturizer(gene_list=None), "gene_expression"),
         (lambda: NormalizedProteomicsSampleFeaturizer(), "proteomics"),
     ],
-    ids=["landmark", "autoencoder", "proteomics"],
+    ids=["gene_list", "autoencoder", "proteomics"],
 )
 def test_featurizers_with_a_bound_view_reject_the_samples_whose_view_row_is_all_nan(make, view: str) -> None:
     features = MockFeatureSource(

@@ -34,7 +34,7 @@ BUILTIN_MODULES: tuple[str, ...] = (
     f"{_FEATURIZERS}.sample.ae_gene_expression",
     f"{_FEATURIZERS}.sample.bionic",
     f"{_FEATURIZERS}.sample.dipk_gene_expression",
-    f"{_FEATURIZERS}.sample.landmark",
+    f"{_FEATURIZERS}.sample.gene_list",
     f"{_FEATURIZERS}.sample.molir_omics",
     f"{_FEATURIZERS}.sample.normalized_proteomics",
     f"{_FEATURIZERS}.sample.pathways",
