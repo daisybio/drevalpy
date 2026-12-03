@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -73,6 +75,19 @@ class TestWithRandomization:
         assert randomized.measure == synthetic_dataset.measure
         assert randomized.randomization == test
         assert synthetic_dataset.randomization is None
+
+
+class TestPickle:
+    def test_a_dataset_survives_pickling_as_a_worker_process_receives_it(self, synthetic_dataset: Dataset):
+        test = make_randomization()
+        dataset = synthetic_dataset.with_measure("AUC").with_randomization(test)
+
+        copy = pickle.loads(pickle.dumps(dataset))
+
+        assert (copy.name, copy.measure, copy.randomization) == (dataset.name, "AUC", test)
+        assert set(copy.mdata.mod) == set(dataset.mdata.mod)
+        np.testing.assert_array_equal(copy.response_matrix, dataset.response_matrix)
+        np.testing.assert_array_equal(copy.sample_meta.index, dataset.sample_meta.index)
 
 
 class TestRandomizationRoundTrip:
