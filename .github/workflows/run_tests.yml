@@ -7,7 +7,6 @@ on:
     branches:
       - development
       - v2
-      - "release/*"
   pull_request:
     branches:
       - "*"
