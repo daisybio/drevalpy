@@ -13,8 +13,8 @@ import scipy.sparse as sp
 from drevalpy.data._concat_stack import stack_response, stack_view
 from drevalpy.data._concat_tables import listed, prefixed, stack_obs, union_var
 from drevalpy.data._concat_uns import merge_uns, same
-from drevalpy.data._join import Join
 from drevalpy.errors import InvalidInputError
+from drevalpy.types.enums import Join
 
 NAMES = ["A", "B"]
 

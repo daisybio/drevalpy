@@ -10,11 +10,11 @@ import numpy as np
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset._anndata import layer_names, to_dense
+from drevalpy.types.enums import Join
 
 from . import _replicate_fits
 from ._concat_tables import listed, prefixed, stack_obs, union_var
 from ._concat_uns import merge_uns
-from ._join import Join
 
 if TYPE_CHECKING:
     import anndata as ad
