@@ -5,6 +5,7 @@ description = "Drug response evaluation of cancer drug response models in a fair
 authors = [{ name = "DrEvalPy development team" }]
 license = "MIT"
 readme = "README.md"
+# CI tests Python 3.11 to 3.14; raise the bound when it tests 3.15 too.
 requires-python = ">=3.11,<3.15"
 dependencies = [
     "numpy>=1.20",
