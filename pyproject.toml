@@ -14,7 +14,6 @@ dependencies = [
     "pyarrow",
     "anndata",
     "joblib",
-    "license-expression>=30.4",
     "networkx",
     "pyyaml",
     "pytorch-lightning>=2.5",
