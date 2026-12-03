@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
 
 from ._concat_stack import stack_response, stack_view
@@ -165,7 +166,7 @@ def concat(
     modalities.update(_stack_all_views(datasets, names, join))
     uns = merge_uns([dataset.mdata.uns for dataset in datasets], names=names, where="the dataset", skip=_OWN_UNS_KEYS)
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(modalities)
     mdata.obs = _stack_obs(datasets, names).reindex(mdata.obs_names)
     mdata.uns.update(uns)

@@ -13,6 +13,7 @@ import pytest
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 from tests.synthetic import BPE_LENGTH, CHEMBERTA_DIM, FINGERPRINT_BITS, N_GENES, N_PATHWAYS
@@ -52,7 +53,7 @@ def _dataset(
             var=pd.DataFrame(index=["GENE1", "GENE2"]),
         )
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(mods)
     if tissue:
         mdata.obs = response.obs.copy()

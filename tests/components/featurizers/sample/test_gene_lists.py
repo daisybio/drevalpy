@@ -24,6 +24,7 @@ from drevalpy.components.featurizers.sample.gene_lists import (
 )
 from drevalpy.components.featurizers.sample.gene_lists import _make_autoencoder_gene_list as script
 from drevalpy.errors import InvalidInputError, UnknownNameError
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from tests._feature_source import MockFeatureSource
 
 
@@ -111,7 +112,7 @@ def _write_dataset(path: Path, values: dict[str, list[float]], unit: str = "log2
     expression = ad.AnnData(X=matrix, obs=pd.DataFrame(index=[f"s{i}" for i in range(matrix.shape[0])]))
     expression.var_names = genes
     expression.uns["expression_unit"] = unit
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         md.MuData({"gene_expression": expression}).write(path)
 
 

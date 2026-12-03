@@ -68,6 +68,7 @@ from drevalpy.data._synthetic_omics import (
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.views import SMILES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
 
 if TYPE_CHECKING:
@@ -394,7 +395,7 @@ def synthetic(
     modalities: dict[str, ad.AnnData] = {"response": response}
     modalities.update({stored_view_name(public_name): modality for public_name, modality in built.items()})
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(modalities)
     mdata.obs = response.obs.copy()
     dataset = Dataset(mdata, name=name)
