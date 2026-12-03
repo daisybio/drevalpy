@@ -9,12 +9,13 @@ from pathlib import Path
 import aiohttp
 import pytest
 from platformdirs import user_cache_dir
+from rich.progress import Progress
 from upath import UPath
 
 from drevalpy.data import _msigdb, _transfer
 from drevalpy.data._msigdb import GMT_FILENAME, GMT_SHA256, GMT_URL, get_precily_gmt
 from drevalpy.data._paths import get_default_data_dir
-from drevalpy.data._transfer import _CHUNK_SIZE, _progress, _stream, download_file, download_files
+from drevalpy.data._transfer import download_file
 from drevalpy.data.artifacts import (
     _DEFAULT_ARTIFACTS_URI,
     get_artifact,
@@ -136,11 +137,20 @@ class TestDownloadFile:
         assert result.read_bytes() == b"payload"
         assert not list(local.rglob("*.part"))
 
-    def test_copies_payloads_larger_than_one_chunk(self, remote: UPath, local: UPath) -> None:
-        payload = os.urandom(_CHUNK_SIZE + 17)
-        (remote / "weights.bin").write_bytes(payload)
+    def test_reports_the_progress_of_the_transfer(self, local: UPath, tmp_path, monkeypatch) -> None:
+        payload = os.urandom(1000)
+        remote = UPath(f"memory://{tmp_path.name}/weights.bin")
+        remote.write_bytes(payload)
+        progress = Progress(disable=True)
+        monkeypatch.setattr(_transfer, "_progress", lambda: progress)
 
-        assert download_file(remote / "weights.bin", local / "weights.bin", "weights").read_bytes() == payload
+        try:
+            assert download_file(remote, local / "weights.bin", "weights").read_bytes() == payload
+        finally:
+            remote.unlink()
+
+        (task,) = progress.tasks
+        assert (task.description, task.total, task.completed) == ("Downloading weights", len(payload), len(payload))
 
     def test_missing_source_raises_and_leaves_no_partial_file(self, remote: UPath, local: UPath) -> None:
         with pytest.raises(FileNotFoundError):
@@ -148,43 +158,12 @@ class TestDownloadFile:
 
         assert not list(local.glob("*.part"))
 
-
-class TestDownloadFiles:
-    def test_copies_only_the_requested_files(self, remote: UPath, local: UPath) -> None:
-        (remote / "config.json").write_text("{}")
-        (remote / "weights.bin").write_bytes(b"payload")
-
-        result = download_files(remote, local, "model", ("config.json",))
-
-        assert (result / "config.json").read_text() == "{}"
-        assert not (local / "weights.bin").exists()
-        assert not list(local.glob("*.part"))
-
-    def test_an_empty_filename_list_still_creates_the_directory(self, remote: UPath, local: UPath) -> None:
-        result = download_files(remote, local, "model", ())
-
-        assert result.is_dir()
-        assert list(result.iterdir()) == []
-
-    def test_a_missing_member_leaves_no_partial_file_behind(self, remote: UPath, local: UPath) -> None:
-        (remote / "config.json").write_text("{}")
-
-        with pytest.raises(FileNotFoundError):
-            download_files(remote, local, "model", ("config.json", "absent.bin"))
-
-        assert not list(local.glob("*.part"))
-
-
-class TestStream:
-    def test_stages_through_a_part_file_and_overwrites_an_existing_destination(
-        self, remote: UPath, local: UPath
-    ) -> None:
+    def test_overwrites_an_existing_destination(self, remote: UPath, local: UPath) -> None:
         (remote / "weights.bin").write_bytes(b"new")
         local.mkdir(parents=True)
         (local / "weights.bin").write_bytes(b"stale")
 
-        with _progress() as progress:
-            _stream(remote / "weights.bin", local / "weights.bin", "weights", progress)
+        download_file(remote / "weights.bin", local / "weights.bin", "weights")
 
         assert [path.name for path in local.iterdir()] == ["weights.bin"]
         assert (local / "weights.bin").read_bytes() == b"new"
@@ -199,8 +178,8 @@ class TestStream:
 
         monkeypatch.setattr("drevalpy.data._transfer.os.replace", _failing_replace)
 
-        with _progress() as progress, pytest.raises(OSError, match="cross-device link"):
-            _stream(remote / "weights.bin", local / "weights.bin", "weights", progress)
+        with pytest.raises(OSError, match="cross-device link"):
+            download_file(remote / "weights.bin", local / "weights.bin", "weights")
 
         assert not (local / "weights.bin").exists()
         assert not list(local.glob("*.part"))
@@ -217,13 +196,18 @@ def cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return tmp_path / "cache" / "msigdb" / GMT_FILENAME
 
 
-def _fake_stream(content: str, calls: list[str]):
-    def stream(remote, local_path, label, progress):
-        calls.append(str(remote))
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-        local_path.write_bytes(content.encode())
+@pytest.fixture
+def publish(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Serve the gene sets from a local file instead of the MSigDB server; returns a setter for the content."""
+    remote = tmp_path / "remote" / GMT_FILENAME
+    remote.parent.mkdir()
+    monkeypatch.setattr(_msigdb, "GMT_URL", str(remote))
 
-    return stream
+    def set_content(content: str) -> str:
+        remote.write_text(content, encoding="utf-8")
+        return str(remote)
+
+    return set_content
 
 
 def test_pinned_source_is_msigdb_release_6_1() -> None:
@@ -231,54 +215,49 @@ def test_pinned_source_is_msigdb_release_6_1() -> None:
     assert len(GMT_SHA256) == 64
 
 
-def test_first_use_downloads_into_the_cache(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
-    calls: list[str] = []
-    monkeypatch.setattr(_transfer, "_stream", _fake_stream(FIXTURE_GMT, calls))
+def test_first_use_downloads_into_the_cache(publish, cache: Path) -> None:
+    publish(FIXTURE_GMT)
 
     path = get_precily_gmt()
 
     assert Path(str(path)) == cache
     assert path.read_text(encoding="utf-8") == FIXTURE_GMT
-    assert calls == [GMT_URL]
 
 
-def test_cached_file_is_reused_without_downloading(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
+def test_cached_file_is_reused_without_downloading(publish, cache: Path) -> None:
     cache.parent.mkdir(parents=True)
     cache.write_bytes(FIXTURE_GMT.encode())
-    calls: list[str] = []
-    monkeypatch.setattr(_transfer, "_stream", _fake_stream("unused", calls))
-
-    assert Path(str(get_precily_gmt())) == cache
-    assert calls == []
-
-
-def test_cached_file_with_the_wrong_hash_is_replaced(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
-    cache.parent.mkdir(parents=True)
-    cache.write_text("truncated", encoding="utf-8")
-    calls: list[str] = []
-    monkeypatch.setattr(_transfer, "_stream", _fake_stream(FIXTURE_GMT, calls))
+    publish("unused")
 
     assert get_precily_gmt().read_text(encoding="utf-8") == FIXTURE_GMT
-    assert calls == [GMT_URL]
 
 
-def test_download_with_the_wrong_hash_is_deleted_and_reported(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
-    monkeypatch.setattr(_transfer, "_stream", _fake_stream("not the gene sets", []))
+def test_cached_file_with_the_wrong_hash_is_replaced(publish, cache: Path) -> None:
+    cache.parent.mkdir(parents=True)
+    cache.write_text("truncated", encoding="utf-8")
+    publish(FIXTURE_GMT)
+
+    assert get_precily_gmt().read_text(encoding="utf-8") == FIXTURE_GMT
+
+
+def test_download_with_the_wrong_hash_is_deleted_and_reported(publish, cache: Path) -> None:
+    url = publish("not the gene sets")
 
     with pytest.raises(InvalidInputError, match="does not match the pinned sha256") as info:
         get_precily_gmt()
 
-    assert GMT_URL in str(info.value)
+    assert url in str(info.value)
     assert not cache.exists()
+    assert not list(cache.parent.iterdir())
 
 
 @pytest.mark.usefixtures("cache")
 @pytest.mark.parametrize("failure", [OSError("no route to host"), aiohttp.ClientConnectionError("refused")])
 def test_download_failure_names_the_url(monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
-    def failing(remote, local_path, label, progress):
+    def failing(*_args: object, **_kwargs: object) -> None:
         raise failure
 
-    monkeypatch.setattr(_transfer, "_stream", failing)
+    monkeypatch.setattr(_msigdb, "download_file", failing)
 
     with pytest.raises(InputNotFoundError) as info:
         get_precily_gmt()

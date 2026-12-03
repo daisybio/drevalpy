@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from upath import UPath
 
-from drevalpy.data import _transfer
 from drevalpy.data._synthetic import synthetic as build_synthetic_dataset
-from drevalpy.data._transfer import file_sha256
+from drevalpy.data._transfer import download_file, file_sha256
+from drevalpy.data.datasets import _cache as cache_module
 from drevalpy.data.datasets import _load as load_module
 from drevalpy.data.datasets._cache import load_cached
 from drevalpy.data.datasets._load import load
@@ -186,11 +186,11 @@ class TestChecksummedDownloads:
         monkeypatch.setattr(load_module, "dataset_registry", Registry())
         calls: list[str] = []
 
-        def fake_stream(remote: object, local_path: UPath, label: str, progress: object) -> None:
+        def recording_download(remote: UPath, local_path: UPath, label: str, **kwargs: object) -> UPath:
             calls.append(label)
-            shutil.copyfile(published, local_path)
+            return download_file(remote, local_path, label, **kwargs)
 
-        monkeypatch.setattr(_transfer, "_stream", fake_stream)
+        monkeypatch.setattr(cache_module, "download_file", recording_download)
         return calls
 
     def _register(self, tmp_path: Path, sha256: str | None) -> None:
@@ -200,7 +200,7 @@ class TestChecksummedDownloads:
         config_path = tmp_path / "config" / "datasets.json"
         config_path.parent.mkdir(exist_ok=True)
         config_path.write_text(
-            json.dumps({"sources": {"src": "https://example.org/data"}, "datasets": {"Checked": entry}})
+            json.dumps({"sources": {"src": str(tmp_path / "published")}, "datasets": {"Checked": entry}})
         )
         load_module.dataset_registry.reload()
 
@@ -238,7 +238,7 @@ class TestChecksummedDownloads:
             load("Checked")
 
         message = str(excinfo.value)
-        assert "https://example.org/data/Checked.h5mu" in message
+        assert str(published) in message
         assert wrong in message
         assert _sha256(published) in message
         assert not (tmp_path / "cache" / "Checked.h5mu").exists()
