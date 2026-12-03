@@ -62,7 +62,7 @@ class EarlyStopping(StrEnum):
 
 
 class ModelScope(StrEnum):
-    """Whether one model is fitted globally or independently per drug."""
+    """Whether a model fits one model on the pairs of all drugs (multi-drug) or one per drug (single-drug)."""
 
     MULTI_DRUG = "multi_drug"
     SINGLE_DRUG = "single_drug"

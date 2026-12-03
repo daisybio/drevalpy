@@ -134,6 +134,16 @@ _Avoid_: model specification, model recipe
 **Model**:
 A model spec that can be trained, used for prediction, saved and loaded.
 
+**Multi-drug model**:
+A model whose predictor fits one model on the pairs of all drugs
+(`ModelScope.MULTI_DRUG`); the default scope.
+_Avoid_: global model
+
+**Single-drug model**:
+A model whose predictor fits one model per drug, on that drug's pairs only
+(`ModelScope.SINGLE_DRUG`). It has no prediction for a drug it was not trained
+on, so a leave-drug-out split mode cannot score it.
+
 **Saved model**:
 The `.zip` archive `DRPModel.save` writes: the model spec and the pickled fitted
 components, under a format version.
