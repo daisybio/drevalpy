@@ -1,19 +1,39 @@
 """Optuna hyperparameter tuning of one model on one fold.
 
-An untuned run or an empty search space returns the model recipe itself without Optuna. Each trial trains a fresh
-``DRPModel`` on the training scope and is scored on the validation scope with every metric. The study optimizes the
-chosen metric.
+An untuned run or an empty search space returns the model recipe itself without Optuna. :func:`_tune` is the one
+tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given and is scored on the validation
+pairs with every metric, and the study optimizes the chosen metric.
+
+A global model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
+entries of the search space that are not fixed, each trial trained on the drug's training pairs and scored on its
+validation pairs alone, so the drugs with many pairs do not choose the values of the others. Every study runs
+``Tuning.n_trials`` trials, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed
+of the run and the drug id, and the studies run in ``n_jobs`` worker processes through
+:func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`, so the values of a drug depend neither on
+the other drugs nor on ``n_jobs``. The best values of each drug become the drug hyperparameters of the spec
+(:attr:`ModelSpec.drug_hyperparameters <drevalpy.models.spec.ModelSpec.drug_hyperparameters>`), and the final fit
+fits every drug as a model of its own (:mod:`drevalpy.models.drp_model`).
+
+A drug that cannot be scored keeps the recipe's values and gets no drug hyperparameters: one without an observed
+training or validation pair in the fold, and one on whose validation pairs no trial scored a finite value, such as a
+correlation over fewer than two pairs. These drugs are logged as a warning. When every trial of a drug raises, the run
+fails, as it does for a global model.
 """
 
 from __future__ import annotations
 
 import logging
 import warnings
-from collections.abc import Callable
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from drevalpy._utils.seed import keyed_seed
+from drevalpy.components.hyperparameter_space import is_fixed
+from drevalpy.components.predictors.abstract.single_drug import run_per_drug
 from drevalpy.errors import DrEvalError
 from drevalpy.evaluation._scoring import evaluate
 from drevalpy.execution._tracking import Tracking, log_summary, require_tracking
@@ -21,6 +41,7 @@ from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.search_space import draw
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.response_table import ResponseTable
+from drevalpy.types.enums import ModelScope
 from drevalpy.types.results.run import TrialResult
 
 if TYPE_CHECKING:
@@ -53,10 +74,10 @@ def hpam_tune(
     response_transformation: ResponseTransformer | None = None,
     n_jobs: int = 1,
 ) -> tuple[ModelSpec, list[TrialResult]]:
-    """Tune the model recipe with Optuna using the prepared fold.
+    """Tune the model recipe with Optuna using the prepared fold: once, or once per drug for a single-drug model.
 
     Raises ``ImportError`` if *tracking* has a project and ``wandb`` is not installed, and
-    ``HPOTrialsFailedError`` if every trial raised, so no tuning information was produced.
+    ``HPOTrialsFailedError`` if every trial (of a drug) raised, so no tuning information was produced.
 
     :param spec: Named, unfitted model recipe.
     :param dataset: Full dataset with all features.
@@ -65,15 +86,150 @@ def hpam_tune(
     :param seed: Root seed of the run, which :meth:`Tuning.sampler_seed` turns into the seed of the Optuna sampler.
     :param tracking: W&B tracking of the fit; each trial gets a run of it, and ``Tracking()`` switches it off.
     :param response_transformation: Optional unfitted response transformation, cloned for every trial.
-    :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in, for every trial.
+    :param n_jobs: Worker processes a single-drug model is tuned in, one drug at a time per process.
     :returns: *spec* with the best values (*spec* itself when nothing is tuned or no trial scored), and one
-        ``TrialResult`` per completed trial.
+        ``TrialResult`` per completed trial. For a single-drug model the best values are its drug hyperparameters.
     """
-    structured_space = spec.hyperparameter_space
-    if tuning is None or not structured_space:
+    if tuning is None or not spec.hyperparameter_space:
         return spec, []
 
     require_tracking(tracking.project)
+    search = _Search(tuning, tracking, response_transformation)
+    if spec.config.scope is ModelScope.SINGLE_DRUG:
+        return _tune_per_drug(spec, dataset, fold, search, root_seed=tuning.sampler_seed(seed), n_jobs=n_jobs)
+    best, trials = _tune(
+        spec,
+        dataset,
+        fold,
+        search,
+        space=spec.hyperparameter_space,
+        sampler_seed=tuning.sampler_seed(seed),
+        n_jobs=n_jobs,
+    )
+    if best is None:
+        warnings.warn("Optuna tuning did not find a valid configuration; using defaults.", stacklevel=2)
+        return spec, trials
+    return spec.with_hyperparameters(best), trials
+
+
+@dataclass(frozen=True)
+class _Search:
+    """What every trial of a run shares: the search, the W&B tracking and the response transformation."""
+
+    tuning: Tuning
+    tracking: Tracking
+    response_transformation: ResponseTransformer | None
+
+
+def _tune_per_drug(
+    spec: ModelSpec, dataset: Dataset, fold: Fold, search: _Search, *, root_seed: int, n_jobs: int
+) -> tuple[ModelSpec, list[TrialResult]]:
+    """Tune a single-drug model in one study per drug that has training and validation pairs.
+
+    :param spec: Single-drug model recipe.
+    :param dataset: Full dataset with all features.
+    :param fold: Prepared fold.
+    :param search: The search, tracking and response transformation of the run.
+    :param root_seed: Sampler seed of the run, from which each drug's sampler seed is derived.
+    :param n_jobs: Worker processes the studies run in.
+    :returns: *spec* with the best values of every tuned drug as its drug hyperparameters, and the trials of all drugs.
+    """
+    space = {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}
+    if not space:
+        return spec, []
+    observed = ~np.isnan(dataset.response_matrix)
+    scored = (fold.train.mask & observed).any(axis=0) & (fold.val.mask & observed).any(axis=0)
+    tasks = [
+        (
+            str(dataset.drug_ids[column]),
+            replace(
+                fold,
+                train=fold.train.of_drug(column),
+                val=fold.val.of_drug(column),
+                stopping=None if fold.stopping is None else fold.stopping.of_drug(column),
+            ),
+        )
+        for column in np.flatnonzero(scored)
+    ]
+    tune_one = partial(_tune_drug, spec, dataset, search=search, space=space, root_seed=root_seed)
+    results = run_per_drug(tune_one, tasks, n_jobs)
+    best = {drug_id: values for drug_id, (values, _) in results.items() if values is not None}
+    fitted = dataset.drug_ids[(fold.train_val.mask & observed).any(axis=0)]
+    untuned = sorted(str(drug_id) for drug_id in fitted if str(drug_id) not in best)
+    if untuned:
+        logger.warning(
+            "%d of %d drugs keep the recipe's hyperparameters, since no trial could score their validation pairs: %s",
+            len(untuned),
+            len(fitted),
+            ", ".join(untuned),
+        )
+    trials = [trial for _, drug_trials in results.values() for trial in drug_trials]
+    return spec.with_drug_hyperparameters(best), trials
+
+
+def _tune_drug(
+    spec: ModelSpec,
+    dataset: Dataset,
+    drug_id: str,
+    fold: Fold,
+    *,
+    search: _Search,
+    space: Mapping[str, Any],
+    root_seed: int,
+) -> tuple[dict[str, Any] | None, list[TrialResult]]:
+    """Run the study of one drug, in the calling process or a worker of :func:`run_per_drug`.
+
+    :param spec: Single-drug model recipe.
+    :param dataset: Full dataset with all features.
+    :param drug_id: The drug.
+    :param fold: The fold cut down to the pairs of the drug.
+    :param search: The search, tracking and response transformation of the run; the drug's trials are tracked under
+        a run name and config that add the drug.
+    :param space: The entries of the search space that are not fixed.
+    :param root_seed: Sampler seed of the run.
+    :returns: What :func:`_tune` returns for the drug.
+    """
+    tracking = search.tracking
+    tracking = replace(tracking, name=f"{tracking.name}_{drug_id}", config={**tracking.config, "drug_id": drug_id})
+    return _tune(
+        spec.for_drug(drug_id),
+        dataset,
+        fold,
+        replace(search, tracking=tracking),
+        space=space,
+        sampler_seed=keyed_seed(root_seed, drug_id),
+        n_jobs=1,
+        drug_id=drug_id,
+    )
+
+
+def _tune(
+    spec: ModelSpec,
+    dataset: Dataset,
+    fold: Fold,
+    search: _Search,
+    *,
+    space: Mapping[str, Any],
+    sampler_seed: int,
+    n_jobs: int,
+    drug_id: str | None = None,
+) -> tuple[dict[str, Any] | None, list[TrialResult]]:
+    """Tune *spec* on the training pairs of *fold*, scored on its validation pairs.
+
+    ``HPOTrialsFailedError`` is raised as :func:`_report_trial_failures` raises it.
+
+    :param spec: Named, unfitted model recipe.
+    :param dataset: Full dataset with all features.
+    :param fold: Training, validation and optional stopping pairs: the whole fold, or the pairs of one drug.
+    :param search: The search, the W&B tracking (each trial gets a run of it) and the response transformation (cloned
+        for every trial).
+    :param space: The search space the trials draw from.
+    :param sampler_seed: Seed of the Optuna sampler.
+    :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in, for every trial.
+    :param drug_id: The drug whose pairs *fold* holds, recorded in the trials; ``None`` for the whole fold.
+    :returns: The values of the best trial (``None`` when no trial scored), and one ``TrialResult`` per completed trial.
+    """
+    tuning, tracking = search.tuning, search.tracking
     ground_truth = ResponseTable.from_dataset(dataset, fold.val).response
     trials: list[TrialResult] = []
     failures: list[Exception] = []
@@ -81,8 +237,8 @@ def hpam_tune(
     def objective(trial: optuna.Trial) -> float:
         from drevalpy.models.drp_model import DRPModel
 
-        drawn = draw(trial, structured_space)
-        model = DRPModel(spec.with_hyperparameters(drawn), response_transformation=response_transformation)
+        drawn = draw(trial, space)
+        model = DRPModel(spec.with_hyperparameters(drawn), response_transformation=search.response_transformation)
         try:
             with tracking.trial(trial.number, drawn):
                 model.train(dataset, fold.train, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
@@ -103,37 +259,38 @@ def hpam_tune(
             return float("nan")
 
         if metrics:
-            trials.append(TrialResult(drawn, metrics, tuning.metric.value, predictions))
+            trials.append(TrialResult(drawn, metrics, tuning.metric.value, predictions, drug_id))
         target = metrics.get(tuning.metric, float("nan"))
         return target if np.isfinite(target) else float("nan")
 
-    study = _run_study(objective, tuning, seed)
-    _report_trial_failures(study, failures)
-    return _best_params(study, spec), trials
+    study = _run_study(objective, tuning, sampler_seed)
+    _report_trial_failures(study, failures, drug_id)
+    return _best_values(study, space), trials
 
 
-def _run_study(objective: Callable[[optuna.Trial], float], tuning: Tuning, seed: int) -> optuna.Study:
+def _run_study(objective: Callable[[optuna.Trial], float], tuning: Tuning, sampler_seed: int) -> optuna.Study:
     """Run a seeded TPE study in the direction of the metric.
 
     :param objective: Function Optuna calls once per trial; it returns the score.
-    :param tuning: The search: its metric, number of trials and sampler seed.
-    :param seed: Root seed of the run, which *tuning* turns into the seed of the Optuna sampler.
+    :param tuning: The search: its metric and number of trials.
+    :param sampler_seed: Seed of the Optuna sampler.
     :returns: Completed Optuna study.
     """
     import optuna
 
     direction = "minimize" if tuning.metric.direction == "min" else "maximize"
-    sampler = optuna.samplers.TPESampler(seed=tuning.sampler_seed(seed))
+    sampler = optuna.samplers.TPESampler(seed=sampler_seed)
     study = optuna.create_study(direction=direction, sampler=sampler)
     study.optimize(objective, n_trials=tuning.n_trials)
     return study
 
 
-def _report_trial_failures(study: optuna.Study, failures: list[Exception]) -> None:
+def _report_trial_failures(study: optuna.Study, failures: list[Exception], drug_id: str | None) -> None:
     """Raise when no trial survived; warn when only some did.
 
     :param study: Completed Optuna study, used for the number of trials actually run.
     :param failures: Exceptions raised by the failed trials, in order.
+    :param drug_id: The drug the study tuned, named in the messages; ``None`` for a global model.
     :raises HPOTrialsFailedError: Raised when every trial raised, chaining the first
         exception so the original cause heads the traceback.
     """
@@ -141,33 +298,36 @@ def _report_trial_failures(study: optuna.Study, failures: list[Exception]) -> No
         return
 
     total = len(study.trials)
+    of_drug = "" if drug_id is None else f" of drug {drug_id}"
     if len(failures) < total:
         logger.warning(
-            "%d of %d hyperparameter trials failed; tuning used the %d that survived",
+            "%d of %d hyperparameter trials%s failed; tuning used the %d that survived",
             len(failures),
             total,
+            of_drug,
             total - len(failures),
         )
         return
 
-    msg = f"All {total} hyperparameter trials failed with {type(failures[0]).__name__}: {failures[0]}"
+    msg = f"All {total} hyperparameter trials{of_drug} failed with {type(failures[0]).__name__}: {failures[0]}"
     raise HPOTrialsFailedError(msg) from failures[0]
 
 
-def _best_params(study: optuna.Study, spec: ModelSpec) -> ModelSpec:
-    """Return *spec* with the values of the best trial, or *spec* itself when no trial scored."""
+def _best_values(study: optuna.Study, space: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Return the values of the best trial, or ``None`` when no trial scored.
+
+    :param study: Completed Optuna study.
+    :param space: The search space its trials drew from.
+    :returns: The values the best trial trained with.
+    """
     from optuna.trial import FixedTrial
 
     try:
         best_trial = study.best_trial
     except ValueError:
-        best_trial = None
-
-    if best_trial is None or best_trial.value is None or not np.isfinite(best_trial.value):
-        warnings.warn("Optuna tuning did not find a valid configuration; using defaults.", stacklevel=2)
-        return spec
-
+        return None
+    if best_trial.value is None or not np.isfinite(best_trial.value):
+        return None
     # ``best_trial.params`` holds what Optuna sampled (a ``pow2`` exponent), not what
     # the trials trained with; replaying it through the draw code decodes it identically.
-    best = draw(FixedTrial(best_trial.params), spec.hyperparameter_space)
-    return spec.with_hyperparameters(best)
+    return draw(FixedTrial(best_trial.params), space)

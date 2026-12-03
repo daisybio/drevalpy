@@ -220,7 +220,8 @@ The 1.x result files map to these calls:
 - ``predictions/predictions_split_N.csv``: one ``RunResult`` per fold in
   ``result.models[i].runs``.
 - ``best_hpams/best_hpams_split_N.json``: ``RunResult.best_hyperparameters``, under qualified keys
-  such as ``predictor.elasticNet.alpha``.
+  such as ``predictor.elasticNet.alpha``. The values each drug of a single-drug model was tuned to
+  are in ``RunResult.drug_hyperparameters``.
 
 .. code-block:: python
 

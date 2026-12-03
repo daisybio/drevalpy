@@ -13,12 +13,13 @@ from drevalpy.types.results.run import RunResult, TrialResult, _intern_ids
 from tests.synthetic import make_metrics, make_randomization, make_run_result
 
 
-def _trial(seed: int) -> TrialResult:
+def _trial(seed: int, drug_id: str | None = None) -> TrialResult:
     return TrialResult(
         hyperparameters={"alpha": 0.1 * seed},
         metrics={"MSE": 0.5 - 0.1 * seed},
         optimization_metric="MSE",
         predictions=np.full(4, float(seed)),
+        drug_id=drug_id,
     )
 
 
@@ -161,6 +162,19 @@ class TestPersistence:
         np.testing.assert_allclose(skipped.predictions, run.predictions)
         np.testing.assert_array_equal(skipped.drug_ids, run.drug_ids)
 
+    def test_drug_hyperparameters_and_the_drug_of_each_trial_round_trip(self, tmp_path) -> None:
+        run = make_run_result(model_name="SingleDrugElasticNet", n_pairs=6)
+        run.drug_hyperparameters = {"D_0": {"predictor.singleDrugElasticNet.alpha": 0.5}, "D_1": {}}
+        run.trials = [_trial(0, "D_0"), _trial(1, "D_1")]
+
+        loaded = _roundtrip(run, tmp_path)
+
+        assert loaded.drug_hyperparameters == run.drug_hyperparameters
+        assert loaded.trials is not None
+        assert [trial.drug_id for trial in loaded.trials] == ["D_0", "D_1"]
+        assert "Drug hyperparameters: 2 drugs" in repr(loaded)
+        assert "Drug: D_0" in repr(loaded.trials[0])
+
     def test_empty_trial_list_is_not_serialized(self, tmp_path) -> None:
         run = make_run_result(split_mode="LDO")
         run.trials = []
@@ -215,6 +229,7 @@ class TestPersistence:
         assert set(meta) == {
             "identity",
             "best_hyperparameters",
+            "drug_hyperparameters",
             "metrics",
             "execution",
             "trials",

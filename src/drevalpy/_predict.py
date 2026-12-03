@@ -50,5 +50,6 @@ def predict(model: DRPModel, dataset: DatasetLike) -> RunResult:
         sample_ids=pairs.sample_ids,
         drug_ids=pairs.drug_ids,
         best_hyperparameters=model.hyperparameters,
+        drug_hyperparameters=model.drug_hyperparameters,
         metrics=evaluate(predictions, pairs.response),
     )

@@ -256,6 +256,21 @@ class TestHyperparameterTuning:
         assert refit.best_hyperparameters == tuned.best_hyperparameters
         np.testing.assert_array_equal(refit.predictions, tuned.predictions)
 
+    @pytest.mark.slow
+    def test_a_single_drug_model_refits_every_drug_with_its_own_tuned_values(self, synthetic_dataset) -> None:
+        fold = split(synthetic_dataset, "LPO", n_splits=2)[0]
+        spec = ModelSpec.from_name("SingleDrugElasticNet")
+        tuned = run(spec, synthetic_dataset, fold, tuning=Tuning(n_trials=2))
+        assert tuned.drug_hyperparameters
+        assert tuned.best_hyperparameters == dict(spec.hyperparameters)
+
+        refit = run(
+            spec.with_drug_hyperparameters(tuned.drug_hyperparameters), synthetic_dataset, fold, tuning=None, seed=42
+        )
+
+        assert refit.drug_hyperparameters == tuned.drug_hyperparameters
+        np.testing.assert_array_equal(refit.predictions, tuned.predictions)
+
     def test_early_stopping_narrows_the_validation_scope_handed_to_the_tuner(
         self, synthetic_dataset, stub_model, tuner
     ) -> None:
