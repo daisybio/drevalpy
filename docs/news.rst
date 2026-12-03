@@ -4,6 +4,18 @@ News
 .. role:: date
     :class: date
 
+🍫 RidgeMLPEnsemble wins the chocolate challenge! :date:`2026-12-01`
+-----------------------------------------------------------------------
+Wow, that was fast!! The next model wins the chocolate challenge 🥳 Congrats to @ethankershner, who has contributed the model
+RidgeMLPEnsemble, which significantly outperforms EnsembleMF in the LCO setting.
+The chocolate challenge is therefore updated, again:
+
+| 1. Integrate your model into DrEval. Check out the page on :doc:`benchmarking your own model <benchmark_overview>`.
+| 2. :doc:`Run your model using the splits from the leaderboard <precomputed_splits>` either using the standalone or the Nextflow pipeline.
+| 3. Let us know your results!
+|    3.1. 🎊If you significantly outperform **RidgeMLPEnsemble** in the LCO setting, we will personally send you chocolate 🍫.
+|    3.2. 🥺If you perform significantly worse than the NaiveDrugMeanPredictor, you will have to send us chocolate.
+
 🍫 First model wins the chocolate challenge! :date:`2026-11-03`
 -----------------------------------------------------------------
 This just in!! Major congrats to @jfrog64, who has contributed the model RandomForestAEMolGNet, which significantly
@@ -13,7 +25,7 @@ The chocolate challenge is therefore updated:
 | 1. Integrate your model into DrEval. Check out the page on :doc:`benchmarking your own model <benchmark_overview>`.
 | 2. :doc:`Run your model using the splits from the leaderboard <precomputed_splits>` either using the standalone or the Nextflow pipeline.
 | 3. Let us know your results!
-|    3.1. 🎊If you significantly outperform EnsembleMF in the LCO setting, we will personally send you chocolate 🍫.
+|    3.1. 🎊If you significantly outperform **EnsembleMF** in the LCO setting, we will personally send you chocolate 🍫.
 |    3.2. 🥺If you perform significantly worse than the NaiveDrugMeanPredictor, you will have to send us chocolate.
 
 📄 Our paper is finally published! :date:`2026-05-12`

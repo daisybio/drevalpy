@@ -558,7 +558,7 @@ def create_leaderboard(
     footer_text = (
         "Submit your model → https://drevalpy.readthedocs.io/en/latest/. "
         "Send us your results.\n\n"
-        "If you significantly outperform the RandomForest, we send you chocolate!"
+        "If you significantly outperform the top model, we send you chocolate!"
     )
 
     fig.text(
