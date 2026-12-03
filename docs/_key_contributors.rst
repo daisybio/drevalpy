@@ -15,6 +15,7 @@
     * `Greta Agnes Gulden & Larissa Susanka Koß <https://github.com/gretag04>`_: FU Berlin, integrated Lasso and PaccMann.
     * `Matvej Elkonin <https://github.com/matvee04>`_: FU Berlin, integrated the AdaBoostDecisionTree.
     * `jfrog64 <https://github.com/jfrog64>`_: Spotted and fixed various bugs, contributed RandomForestAEMolGNet and the target mutation feature for the baseline models.
+    * `Ethan Kershner <https://github.com/ethankershner>`_: Unified Women's Healthcare/University of Texas, contributed RidgeMLPEnsemble.
 
     **Advisors and Principal Investigators**
 
