@@ -333,8 +333,9 @@ columns can be used as a grouping for per-group scores, for example ``group_by="
    * - ``dataset_name``
      - The dataset name
    * - ``precomputed_views``
-     - The settings each view written by ``drevalpy.data.precompute`` was computed with, as JSON
-       ``{side: {view: settings}}``; see :doc:`components`
+     - The settings each precomputed view was computed with, as JSON ``{side: {view: settings}}``;
+       a view without an entry counts as computed at its featurizer's default settings. See
+       :doc:`components`
    * - ``drug_graphs``
      - Molecular graphs of the drugs
    * - ``pathways_gmt``
@@ -469,8 +470,9 @@ same underlying screen, and different seeds permute the drug effects.
    * - ``sample_views``
      - Views in ``response.obsm``: ``pathway_features``
    * - ``drug_views``
-     - Views in ``response.varm``: ``morgan_fingerprint`` (needs ``rdkit``), ``chemberta``,
-       ``bpe_smiles``, ``smilesvec``
+     - Views in ``response.varm``: ``morgan_fingerprint`` (needs ``rdkit``; 128 bits, recorded in
+       ``precomputed_views``, so ``fingerprints`` at another ``n_bits`` computes its own),
+       ``chemberta``, ``bpe_smiles``, ``smilesvec``
    * - ``uns_payloads``
      - Entries of ``mdata.uns``: ``drug_graphs`` (needs ``rdkit``), ``pathways_gmt``,
        ``sparsego``, ``bpe_codes`` (needs ``subword-nmt``)

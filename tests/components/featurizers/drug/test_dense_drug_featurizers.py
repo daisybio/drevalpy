@@ -22,6 +22,7 @@ from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturiz
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.shared.view import ViewDrugFeaturizer
 from drevalpy.data import artifacts
+from drevalpy.data._synthetic_drugs import FINGERPRINT_BITS
 from drevalpy.models.config.featurizer import FeaturizerConfig
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
@@ -128,9 +129,17 @@ def test_fingerprints_read_the_stored_view_without_rdkit(
     block_imports(monkeypatch, "rdkit")
     ids = drug_ids[:2]
 
-    matrix = _fit_transform(FingerprintsFeaturizer(), drug_source, ids).concatenate()
+    matrix = _fit_transform(FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS), drug_source, ids).concatenate()
 
     np.testing.assert_array_equal(matrix, FeatureSource(synthetic_dataset, "drug").view("morgan_fingerprint", ids))
+
+
+def test_fingerprints_at_the_defaults_compute_instead_of_reading_narrower_recorded_ones(
+    drug_source: FeatureSource, drug_ids: np.ndarray
+) -> None:
+    matrix = _fit_transform(FingerprintsFeaturizer(), drug_source, drug_ids[:2]).concatenate()
+
+    assert matrix.shape == (2, 2048)
 
 
 def test_fitted_fingerprints_pickle_and_transform_identically(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
@@ -449,6 +458,10 @@ def test_smilesvec_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None
     ("featurizer", "view", "recorded", "reads"),
     [
         (FingerprintsFeaturizer(), "morgan_fingerprint", None, True),
+        (FingerprintsFeaturizer(n_bits=1024), "morgan_fingerprint", None, False),
+        (FingerprintsFeaturizer(radius=3), "morgan_fingerprint", None, False),
+        (FingerprintsFeaturizer(use_chirality=True), "morgan_fingerprint", None, False),
+        (FingerprintsFeaturizer(use_counts=True), "morgan_fingerprint", None, False),
         (
             FingerprintsFeaturizer(),
             "morgan_fingerprint",
@@ -461,10 +474,33 @@ def test_smilesvec_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None
             {"radius": 2, "n_bits": 2048, "use_chirality": False, "use_counts": False},
             False,
         ),
+        (
+            FingerprintsFeaturizer(n_bits=1024),
+            "morgan_fingerprint",
+            {"radius": 2, "n_bits": 1024, "use_chirality": False, "use_counts": False},
+            True,
+        ),
+        (SmilesVecDrugFeaturizer(), "smilesvec", None, True),
+        (SmilesVecDrugFeaturizer(k=4), "smilesvec", None, False),
+        (ChemBertaFeaturizer(pooling="cls"), "chemberta", None, False),
+        (ChemBertaFeaturizer(max_length=64), "chemberta", None, False),
     ],
-    ids=["unrecorded", "same-settings", "other-n_bits"],
+    ids=[
+        "unrecorded",
+        "unrecorded-other-n_bits",
+        "unrecorded-other-radius",
+        "unrecorded-chirality",
+        "unrecorded-counts",
+        "same-settings",
+        "other-n_bits",
+        "recorded-other-n_bits",
+        "smilesvec-unrecorded",
+        "smilesvec-unrecorded-other-k",
+        "chemberta-unrecorded-other-pooling",
+        "chemberta-unrecorded-other-max_length",
+    ],
 )
-def test_the_view_is_read_only_when_its_recorded_settings_match(featurizer, view, recorded, reads) -> None:
+def test_the_view_is_read_only_when_built_with_the_featurizers_settings(featurizer, view, recorded, reads) -> None:
     source = MockFeatureSource(
         {"d1": {view: [0.1, 0.2]}},
         meta_info={view: ("a", "b")},

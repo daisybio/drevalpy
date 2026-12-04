@@ -47,11 +47,15 @@ does this for every precomputable featurizer, on its side, whose source views th
 dataset has, and returns the views written. Both live in ``drevalpy.data.precompute``.
 
 When a model is trained or predicts, a precomputable featurizer reads its view when the dataset
-holds it and either no settings are recorded for it, as for the views a dataset ships, or the
-recorded settings equal its own. Otherwise it computes its output, so a tuned setting such as
-``n_bits`` of ``fingerprints`` never reads a view computed with another value. Only the default
-settings are stored; there is one view per featurizer. A shipped ``chemberta`` view holds the embeddings of the
-default checkpoint, so ``chemberta`` with another ``checkpoint`` computes its own.
+holds it and the view was computed with the featurizer's own settings. Otherwise it computes its
+output, so a tuned setting such as ``n_bits`` of ``fingerprints`` never reads a view computed with
+another value. The settings of a view are the ones recorded with it; a view without a record, as a
+dataset ships it, counts as computed at the default settings, so only a featurizer at its defaults
+reads it. A shipped ``chemberta`` view therefore holds the embeddings of the default checkpoint,
+and ``chemberta`` with another ``checkpoint`` computes its own. A dataset holding a view computed at
+other settings records them with ``record_settings(dataset, side, view, settings)``, also in
+``drevalpy.data.precompute``. Only the default settings are stored; there is one view per
+featurizer.
 
 Sample featurizers
 ------------------

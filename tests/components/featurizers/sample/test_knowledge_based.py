@@ -94,6 +94,13 @@ def test_bionic_reads_the_bionic_features_view_when_present(monkeypatch: pytest.
     assert result.blocks["bionic_features"].feature_names == ("e0", "e1")
 
 
+@pytest.mark.parametrize("settings", [{"gene_add_num": 128}, {"aggregation": "max"}])
+def test_bionic_does_not_read_a_view_without_a_record_at_other_settings(settings: dict[str, object]) -> None:
+    source = MockFeatureSource(features={"cl1": {"bionic_features": np.array([0.1, 0.2])}})
+
+    assert not BionicSampleFeaturizer(**settings).reads_view(source)
+
+
 def test_bionic_computes_from_gene_expression_when_the_view_is_absent(monkeypatch: pytest.MonkeyPatch) -> None:
     import drevalpy.components.featurizers.sample.bionic as bionic_module
 

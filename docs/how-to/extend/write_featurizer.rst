@@ -194,8 +194,9 @@ own data and on its settings, can have its output stored in the dataset as a vie
   that lacks them.
 
 The base class implements ``fit``, ``transform`` and ``valid_mask``. It reads the view when the
-dataset holds it and either no settings are recorded for it (a view the dataset ships) or the
-recorded settings equal its own; otherwise it calls ``compute``. A model with tuned settings
+dataset holds it and the settings recorded for it equal its own, or, for a view without a record
+(a view the dataset ships), when its own settings are the defaults of
+``get_hyperparameter_space``; otherwise it calls ``compute``. A model with tuned settings
 therefore never reads a view that was computed with other ones. The built-in ``fingerprints``,
 ``chemberta``, ``smilesvec`` and ``bionic`` featurizers work this way.
 

@@ -29,12 +29,12 @@ from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
 from tests._round_trip import pickle_round_trip
-from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
+from tests.models.synthetic_fixtures import synthetic_model_dataset_identity
 
 
 def test_returns_none_without_a_mudata_backing_or_smiles_column() -> None:
     assert MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG).smiles(np.array(["d1"])) is None
-    dataset = synthetic_model_dataset_gene_expression_fingerprints()
+    dataset = synthetic_model_dataset_identity()
     source = FeatureSource(dataset, "drug")
     assert source.smiles(dataset.drug_ids) is None
 

@@ -9,9 +9,12 @@ single-block result.
 A :class:`PrecomputableFeaturizer` needs no fitting: it computes one dense row per entity from
 its source views (SMILES, gene expression) and its settings, so the output can be computed
 once and stored as a view, which :func:`drevalpy.data.precompute.precompute` does at the
-default settings. It reads the view when the source holds it and either no settings are
-recorded for it (a view the dataset ships, read as it is) or the recorded settings are its
-own; otherwise it computes, so a tuned setting never reads a view computed with another.
+default settings (:meth:`PrecomputableFeaturizer.at_defaults`). It reads the view only when the
+source holds it and the view was built with the featurizer's own settings; otherwise it computes,
+so a tuned setting never reads a view computed with another. The settings of a view are the ones
+recorded with it; a view without a record, as a dataset ships it, holds the output at the default
+settings, so only a featurizer at its defaults reads it. A dataset that ships a view built with
+other settings records them, as :func:`drevalpy.data.synthetic` does for its fingerprints.
 """
 
 from __future__ import annotations
@@ -191,8 +194,18 @@ class PrecomputableFeaturizer(Featurizer):
             return super().output_blocks(config)
         return {cls.block: FeatureFormat.NUMERIC_MATRIX}
 
+    @classmethod
+    def at_defaults(cls) -> Self:
+        """Return the featurizer at its default hyperparameters, the settings a view without a record holds.
+
+        :returns: A new featurizer of this class.
+        """
+        return cls(**cls.default_hyperparameters())
+
     def reads_view(self, source: FeatureSource) -> bool:
-        """Return whether *source* holds the view computed with this featurizer's settings, or unrecorded.
+        """Return whether *source* holds the view built with this featurizer's settings.
+
+        A view without recorded settings counts as built at :meth:`at_defaults`.
 
         :param source: Feature source of the featurizer's side.
         :returns: ``True`` to read the view, ``False`` to compute.
@@ -200,7 +213,7 @@ class PrecomputableFeaturizer(Featurizer):
         if self._view not in source:
             return False
         recorded = source.view_settings(self._view)
-        return recorded is None or recorded == self._settings
+        return (self.at_defaults().settings if recorded is None else recorded) == self._settings
 
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Reject entities whose view row is all NaN when the view is read; all are usable when computed.

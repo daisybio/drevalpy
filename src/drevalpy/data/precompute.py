@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -53,8 +54,23 @@ def _store_view(
         )
         with no_pull_on_update():
             mdata.update()
+    record_settings(dataset, side, view, settings)
+
+
+def record_settings(dataset: Dataset, side: Side, view: str, settings: Mapping[str, Any]) -> None:
+    """Record under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` the settings *view* was computed with.
+
+    :func:`precompute` records the views it stores; a dataset that holds a view computed at other
+    than the default settings records them too, or a featurizer at its defaults reads the view.
+
+    :param dataset: Dataset holding *view*.
+    :param side: Side of the view.
+    :param view: View name.
+    :param settings: Settings of the featurizer the view was computed with, as its ``settings`` give them.
+    """
+    mdata = dataset.mdata
     record = precomputed_views(mdata)
-    record.setdefault(side, {})[view] = settings
+    record.setdefault(side, {})[view] = dict(settings)
     mdata.uns[PRECOMPUTED_VIEWS_KEY] = json.dumps(record)
 
 
@@ -76,7 +92,7 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     if not issubclass(cls, PrecomputableFeaturizer):
         msg = f"featurizer {featurizer_name!r} needs fitting or reads no view of its own, so it cannot be precomputed"
         raise ValueError(msg)
-    featurizer = cls(**cls.default_hyperparameters())
+    featurizer = cls.at_defaults()
     source = FeatureSource(dataset, side)
     ids = np.asarray(source.entity_ids(), dtype=str)
     if featurizer.reads_view(source):

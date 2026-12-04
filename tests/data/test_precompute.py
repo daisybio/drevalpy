@@ -11,12 +11,14 @@ from upath import UPath
 
 from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
+from drevalpy.data._synthetic_drugs import FINGERPRINT_BITS
 from drevalpy.data.precompute import precompute, precompute_all
 from drevalpy.models._feature_preparation import prepare_features
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
 from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 from tests.synthetic import N_DRUGS
 
 
@@ -58,7 +60,7 @@ def test_a_sample_view_is_written_with_its_settings_and_read_only_at_those_setti
     assert precompute(dataset, "scaledStub", "sample") == "scaled"
 
     assert cls.computed == [1.0]
-    assert precomputed_views(dataset.mdata) == {"sample": {"scaled": {"scale": 1.0}}}
+    assert precomputed_views(dataset.mdata)["sample"] == {"scaled": {"scale": 1.0}}
     ids = dataset.sample_ids
     source = FeatureSource(dataset, "sample")
     cls.computed.clear()
@@ -161,9 +163,22 @@ def test_fingerprints_are_written_at_their_defaults_and_other_bit_counts_compute
     assert not FingerprintsFeaturizer(n_bits=512).reads_view(source)
 
 
-def test_an_unrecorded_shipped_view_is_read_whatever_the_settings(synthetic_dataset: Dataset) -> None:
+def test_the_synthetic_fingerprints_record_their_bit_count_so_only_that_bit_count_reads_them(
+    synthetic_dataset: Dataset,
+) -> None:
     source = FeatureSource(synthetic_dataset, "drug")
 
+    assert source.view_settings("morgan_fingerprint") == FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS).settings
+    assert FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS).reads_view(source)
+    assert not FingerprintsFeaturizer().reads_view(source)
+
+
+@pytest.mark.slow
+def test_an_unrecorded_view_is_read_only_at_the_default_settings(dataset: Dataset) -> None:
+    del dataset.mdata.uns[PRECOMPUTED_VIEWS_KEY]
+    source = FeatureSource(dataset, "drug")
+
     assert source.view_settings("morgan_fingerprint") is None
-    assert FingerprintsFeaturizer(n_bits=512).reads_view(source)
-    assert precompute(synthetic_dataset, "fingerprints", "drug") is None
+    assert FingerprintsFeaturizer().reads_view(source)
+    assert not FingerprintsFeaturizer(n_bits=512).reads_view(source)
+    assert precompute(dataset, "fingerprints", "drug") is None

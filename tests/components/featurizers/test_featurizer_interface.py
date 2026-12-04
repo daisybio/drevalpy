@@ -189,6 +189,12 @@ class TestPrecomputableFeaturizer:
         assert result.blocks["cached"].feature_names is None
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, True]
 
+    def test_a_view_without_a_record_counts_as_built_at_the_default_settings(self) -> None:
+        source = _RecordedSource(None)
+
+        assert _Scaled().reads_view(source)
+        assert not _Scaled(5).reads_view(source)
+
     def test_the_block_class_attribute_names_the_emitted_block(self) -> None:
         class _Named(_Scaled):
             block = "scaled"

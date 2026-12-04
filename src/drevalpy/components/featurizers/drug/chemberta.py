@@ -6,8 +6,8 @@ named after the model and that commit (see ``_artifact``). A new checkpoint is a
 a pinned revision and the upload of its files under that artifact name.
 
 The checkpoint is a setting of the featurizer, so a view precomputed with one checkpoint is never
-read by a featurizer with another. The ``chemberta`` view a dataset ships records no settings; it
-holds embeddings of :attr:`ChemBertaCheckpoint.ZINC_BASE_V1`, so only that checkpoint reads it.
+read by a featurizer with another. The ``chemberta`` view a dataset ships records no settings, so it
+holds the embeddings at the default settings, of :attr:`ChemBertaCheckpoint.ZINC_BASE_V1`.
 """
 
 from __future__ import annotations
@@ -173,22 +173,6 @@ class ChemBertaFeaturizer(PrecomputableFeaturizer):
             },
             "max_length": {"type": "categorical", "choices": [64, 128, 256], "default": 256},
         }
-
-    def reads_view(self, source: FeatureSource) -> bool:
-        """Return whether *source* holds the view computed with this featurizer's settings.
-
-        A view without recorded settings, as datasets ship it, holds embeddings of
-        :attr:`ChemBertaCheckpoint.ZINC_BASE_V1`, so a featurizer with another checkpoint computes instead.
-
-        :param source: Drug feature source.
-        :returns: ``True`` to read the view, ``False`` to compute.
-        """
-        if (
-            self._settings["checkpoint"] != ChemBertaCheckpoint.ZINC_BASE_V1
-            and source.view_settings(self._view) is None
-        ):
-            return False
-        return super().reads_view(source)
 
     def compute(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Compute ChemBERTa embeddings from SMILES via pooled hidden states.
