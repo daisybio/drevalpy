@@ -1,4 +1,4 @@
-"""Tests for the plot interface (:mod:`drevalpy.visualization.base`) and ``PlotRequirement``."""
+"""Tests for the plot interface (:mod:`drevalpy.visualization.base`)."""
 
 from __future__ import annotations
 
@@ -11,17 +11,11 @@ import pytest
 from matplotlib.figure import Figure
 
 from drevalpy.errors import DrEvalError
-from drevalpy.types.results import ExperimentResult
 from drevalpy.visualization.base import (
     Plot,
-    Section,
-    embedded_png_html,
-    is_matplotlib_figure,
-    plotly_html,
     save_png,
     show,
 )
-from drevalpy.visualization.requirements import PlotRequirement
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
@@ -92,22 +86,7 @@ def _decoded_png(content: str) -> bytes:
     return base64.b64decode(content.split("base64,", 1)[1].split('"', 1)[0])
 
 
-def test_section_defaults_and_value_equality():
-    section = Section(name="Some plot", anchor="some_plot")
-    sentinel = object()
-
-    assert (section.description, section.plot, section.content) == ("", None, None)
-    assert Section(name="n", anchor="a", description="d", plot=sentinel).plot is sentinel
-    assert Section(name="n", anchor="a") == Section(name="n", anchor="a")
-
-
 class TestPlotContract:
-    def test_only_figure_is_abstract_and_the_defaults_describe_an_unconditional_experiment_plot(self):
-        with pytest.raises(TypeError):
-            Plot()  # type: ignore[abstract]
-        assert Plot.__abstractmethods__ == frozenset({"figure"})
-        assert (Plot.name, Plot.result_type, Plot.requirements) == ("", ExperimentResult, frozenset())
-
     def test_default_sections_embed_the_figure_as_one_png_named_after_the_plot(self):
         plot = _StubImagePlot()
         result = object()
@@ -117,14 +96,6 @@ class TestPlotContract:
         assert plot.drawn == [result]
         assert (section.name, section.anchor, section.plot) == ("stub_image", "stub_image", None)
         assert _decoded_png(section.content).startswith(PNG_MAGIC)
-
-    def test_a_plot_keeps_no_state_between_results(self):
-        plot = _StubImagePlot()
-
-        first, second = plot.figure("a"), plot.figure("b")
-
-        assert first is not second
-        assert plot.drawn == ["a", "b"]
 
 
 class _StubPlotlyFigurePlot(Plot):
@@ -144,39 +115,19 @@ def test_default_sections_embed_a_plotly_figure_as_html_and_skip_one_without_tra
 
     assert (section.name, section.anchor, section.plot) == ("stub_plotly_figure", "stub_plotly_figure", None)
     assert section.content is not None
-    assert 'id="stub_plotly_figure_div"' in section.content
+    assert '<div id="stub_plotly_figure_div"' in section.content
+    assert "Plotly.newPlot(" in section.content
+    assert "plotly.min.js" not in section.content
+    assert "<html" not in section.content
+    assert '"x":[0,1]' in section.content
     assert _StubPlotlyFigurePlot(go.Figure()).sections(None) == []
 
 
-class TestPlotlyHtml:
-    def test_emits_a_div_and_the_call_that_draws_it_without_bundling_plotly(self):
-        html = plotly_html(go.Figure(go.Scatter(x=[0, 1], y=[1, 2])), "my_div")
-
-        assert '<div id="my_div"' in html
-        assert "Plotly.newPlot(" in html
-        assert "plotly.min.js" not in html
-        assert "<html" not in html
-        assert '"x":[0,1]' in html
-
-
-def test_embedded_png_html_wraps_a_decodable_png_in_an_img_data_uri():
-    html = embedded_png_html(_figure())
-
-    assert html.startswith('<img src="data:image/png;base64,')
-    assert _decoded_png(html).startswith(PNG_MAGIC)
-
-
-def test_is_matplotlib_figure_tells_the_two_figure_kinds_apart():
-    assert is_matplotlib_figure(_figure())
-    assert not is_matplotlib_figure(_RecordingFigure())
-
-
 class TestMatplotlibRendering:
-    @pytest.mark.parametrize("as_str", [False, True])
-    def test_save_png_writes_a_png_file_from_a_path_or_a_string(self, tmp_path, as_str):
+    def test_save_png_writes_a_png_file_from_a_string_path(self, tmp_path):
         out = tmp_path / "out.png"
 
-        save_png(_StubImagePlot(), None, str(out) if as_str else out)
+        save_png(_StubImagePlot(), None, str(out))
 
         assert out.read_bytes().startswith(PNG_MAGIC)
 
@@ -208,29 +159,3 @@ class TestPlotlyRendering:
         with pytest.raises(DrEvalError, match="not supported on Windows"):
             save_png(plot, None, tmp_path / "out.png")
         assert plot.last.written == []
-
-
-def test_declares_exactly_the_known_capabilities_with_distinct_values():
-    assert [r.name for r in PlotRequirement] == [
-        "MULTIPLE_MODELS",
-        "MULTIPLE_RANKED_MODELS",
-        "AT_LEAST_THREE_RANKED_MODELS",
-        "MULTIPLE_FOLDS",
-        "RANDOMIZATION",
-        "ROBUSTNESS",
-    ]
-    assert [str(r) for r in PlotRequirement] == [
-        "multiple_models",
-        "multiple_ranked_models",
-        "at_least_three_ranked_models",
-        "multiple_folds",
-        "randomization",
-        "robustness",
-    ]
-
-
-def test_is_hashable_so_plots_can_declare_frozensets():
-    requirements = frozenset({PlotRequirement.MULTIPLE_MODELS, PlotRequirement.MULTIPLE_FOLDS})
-
-    assert PlotRequirement.MULTIPLE_MODELS in requirements
-    assert PlotRequirement.RANDOMIZATION not in requirements

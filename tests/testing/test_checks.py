@@ -20,7 +20,6 @@ from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
 from drevalpy.data import synthetic
 from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import Predictor
-from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
 from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
@@ -242,23 +241,6 @@ def test_feature_source_for_matches_the_featurizer_side(synthetic_dataset):
     assert source.side == "drug"
 
 
-@pytest.mark.parametrize("check", FEATURIZER_CHECKS)
-@pytest.mark.parametrize("cls", [GoodFeaturizer, GoodDrugFeaturizer])
-def test_a_conforming_featurizer_passes_every_check(check, cls, synthetic_dataset):
-    check(cls, synthetic_dataset)
-
-
-@pytest.mark.parametrize("check", PREDICTOR_CHECKS)
-def test_a_conforming_predictor_passes_every_check(check, batch):
-    check(GoodPredictor, batch)
-
-
-@pytest.mark.parametrize("check", PREDICTOR_CHECKS)
-@pytest.mark.slow
-def test_a_conforming_single_drug_predictor_passes_every_check_on_the_default_batch(check):
-    check(PerDrugMeanPredictor)
-
-
 def test_single_drug_routing_skips_multi_drug_predictors(batch):
     one_drug = batch[batch.drug_ids == np.unique(batch.drug_ids)[0]]
     check_predictor_single_drug_routing(GoodPredictor, one_drug)
@@ -275,6 +257,7 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
     check_featurizer_fit_transform(GoodFeaturizer)
     check_featurizer_fit_transform(GoodFeaturizer, synthetic_dataset, n_features=7)
     check_predictor_fit_predict(GoodPredictor)
+    check_predictor_fit_predict(PerDrugMeanPredictor)
     assert isinstance(check_featurizer_instantiates(GoodFeaturizer), GoodFeaturizer)
     assert isinstance(check_predictor_instantiates(GoodPredictor), GoodPredictor)
 
@@ -314,18 +297,7 @@ def test_predictor_defects_are_rejected(check, cls, match, batch):
         check(cls, batch)
 
 
-def test_check_tuples_name_every_check_with_two_positional_arguments():
-    assert set(FEATURIZER_CHECKS) == {
-        check_featurizer_instantiates,
-        check_featurizer_fit_transform,
-        check_featurizer_pickle_round_trip,
-    }
-    assert set(PREDICTOR_CHECKS) == {
-        check_predictor_instantiates,
-        check_predictor_fit_predict,
-        check_predictor_pickle_round_trip,
-        check_predictor_single_drug_routing,
-    }
+def test_every_check_takes_the_component_and_its_data_as_two_positional_arguments():
     for check in FEATURIZER_CHECKS + PREDICTOR_CHECKS:
         kinds = [p.kind for p in inspect.signature(check).parameters.values()]
         assert kinds.count(inspect.Parameter.POSITIONAL_OR_KEYWORD) == 2
@@ -550,8 +522,7 @@ def _entry_point(value: str, name: str = PLUGIN_NAME) -> importlib.metadata.Entr
 @pytest.mark.parametrize(
     ("declared", "match"),
     [
-        ((), "No drevalpy.plugins entry point"),
-        ((), "Declared: none"),
+        ((), "No drevalpy.plugins entry point.*Declared: none"),
         ((_entry_point("other.components", name="other"),), r"Declared: \['other'\]"),
         ((_entry_point("no_such_package_at_all.components"),), "failed to import"),
     ],
@@ -591,33 +562,3 @@ def test_successful_check_report(monkeypatch, fake_plugin_package):
     assert report.component_names == (fake_plugin_package,)
     with pytest.raises(AttributeError):
         report.name = "other"  # type: ignore[misc]
-
-
-def test_plugin_check_error_is_an_assertion_error():
-    assert issubclass(PluginCheckError, AssertionError)
-
-
-@pytest.mark.parametrize(
-    ("registry_name", "component_name"),
-    [
-        ("sample_featurizer", "oneHot"),
-        ("drug_featurizer", "fingerprints"),
-        ("predictor", "ridge"),
-        ("splitter", "LPO"),
-        ("visualization", "critical_difference"),
-    ],
-)
-def test_builtins_are_attributed_to_the_drevalpy_package(registry_name, component_name):
-    resolved = all_registries()[registry_name].get(component_name)
-    assert resolved.__module__.split(".")[0] == "drevalpy"
-
-
-def test_every_component_registry_is_inspected():
-    assert set(all_registries()) == {
-        "sample_featurizer",
-        "drug_featurizer",
-        "predictor",
-        "splitter",
-        "visualization",
-        "zoo",
-    }

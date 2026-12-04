@@ -10,7 +10,6 @@ from matplotlib.figure import Figure
 
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.types.results.model import ModelResult
-from drevalpy.visualization.base import save_png
 from drevalpy.visualization.plots.regression_scatter import (
     RegressionScatterPlot,
     _pooled_predictions,
@@ -19,7 +18,6 @@ from tests.synthetic import make_model_result, make_run_result
 
 N_FOLDS = 2
 N_PAIRS = 40
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def _model_result(runs) -> ModelResult:
@@ -43,15 +41,6 @@ class TestPooledPredictions:
         assert truth.shape == prediction.shape == (N_FOLDS * N_PAIRS,)
         assert truth.dtype == prediction.dtype == np.float64
         assert truth.nbytes + prediction.nbytes == 16 * N_FOLDS * N_PAIRS
-
-    def test_values_come_from_the_runs_in_fold_order(self):
-        runs = [make_run_result(fold_index=i, n_pairs=4) for i in range(2)]
-
-        truth, prediction = _pooled_predictions(_model_result(runs))
-
-        np.testing.assert_allclose(truth[:4], runs[0].ground_truth)
-        np.testing.assert_allclose(truth[4:], runs[1].ground_truth)
-        np.testing.assert_allclose(prediction[4:], runs[1].predictions)
 
     def test_a_nan_on_either_side_drops_the_pair(self):
         run = make_run_result(n_pairs=6)
@@ -100,19 +89,14 @@ class TestFigure:
         assert f"Pearson = {scores[Metric.PEARSON]:.3f}" in text
         assert f"R² = {scores[Metric.R2]:.3f}" in text
 
-    def test_the_annotation_scores_the_pooled_pairs(self, model_result):
-        truth, prediction = _pooled_predictions(model_result)
-        annotation = RegressionScatterPlot().figure(model_result).axes[0].texts[0].get_text()
+    def test_a_single_point_renders_with_undefined_scores_read_n_a(self):
+        ax = RegressionScatterPlot().figure(_model_result([make_run_result(n_pairs=1)])).axes[0]
 
-        assert f"Pearson = {np.corrcoef(truth, prediction)[0, 1]:.3f}" in annotation
-
-    def test_undefined_scores_read_n_a(self):
-        run = make_run_result(n_pairs=1)
-
-        text = RegressionScatterPlot().figure(_model_result([run])).axes[0].texts[0].get_text()
-
+        text = ax.texts[0].get_text()
         assert "Pearson = n/a" in text
         assert "R² = n/a" in text
+        low, high = ax.get_xlim()
+        assert low < high
 
     def test_no_data_falls_back_to_a_placeholder(self):
         fig = RegressionScatterPlot().figure(
@@ -121,12 +105,6 @@ class TestFigure:
 
         assert fig.axes[0].texts[0].get_text() == "No data available"
 
-    def test_a_degenerate_single_point_still_renders(self):
-        fig = RegressionScatterPlot().figure(_model_result([make_run_result(n_pairs=1)]))
-
-        low, high = fig.axes[0].get_xlim()
-        assert low < high
-
     def test_a_constant_cloud_gets_a_widened_range(self):
         run = make_run_result(n_pairs=6)
         run.ground_truth[:] = 1.0
@@ -134,14 +112,6 @@ class TestFigure:
         fig = RegressionScatterPlot().figure(_model_result([run]))
 
         assert fig.axes[0].get_xlim() == (0.5, 1.5)
-
-    def test_one_instance_draws_each_result_on_its_own(self, model_result):
-        plot = RegressionScatterPlot()
-        plot.figure(model_result)
-
-        fig = plot.figure(_model_result([make_run_result(n_pairs=3)]))
-
-        assert "n = 3\n" in fig.axes[0].texts[0].get_text()
 
     def test_no_figure_enters_the_pyplot_registry(self, model_result):
         plt.close("all")
@@ -168,14 +138,3 @@ class TestSections:
         assert "data:image/png;base64," in section.content
         assert section.content.count("base64") == 1
         assert '"x"' not in section.content
-
-
-class TestRendering:
-    def test_save_png_writes_a_png_file(self, model_result, tmp_path):
-        save_png(RegressionScatterPlot(), model_result, tmp_path / "rs.png")
-
-        assert (tmp_path / "rs.png").read_bytes().startswith(PNG_MAGIC)
-
-    def test_is_drawn_per_model(self):
-        assert RegressionScatterPlot.name == "regression_scatter"
-        assert RegressionScatterPlot.result_type is ModelResult

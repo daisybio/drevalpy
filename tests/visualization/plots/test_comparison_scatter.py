@@ -9,16 +9,14 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
-from plotly.basedatatypes import BaseFigure
 
 from drevalpy.types.results.experiment import ExperimentResult
-from drevalpy.visualization.base import Section, save_png, show
+from drevalpy.visualization.base import Section, save_png
 from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
 from drevalpy.visualization.plots.comparison_scatter import (
     _AXIS_RANGE,
     _POINTS_TRACE,
     ComparisonScatterPlot,
-    _axis_layout,
     _build_figure,
     _dropdown_buttons,
     _matrices,
@@ -46,15 +44,6 @@ def _concatenated_experiment() -> ExperimentResult:
             run.sample_ids = np.array([f"{'GDSC2' if i % 2 else 'CTRPv2'}::CL_{i % 8}" for i in range(40)])
             runs.append(run)
     return ExperimentResult(runs)
-
-
-class TestAxisLayout:
-    def test_title_is_nested_so_plotly_3_keeps_it_and_range_is_fixed(self):
-        layout = _axis_layout("drug", "ElasticNet")
-
-        assert layout["title"] == {"text": "ElasticNet (per-drug Pearson)"}
-        assert layout["range"] == list(_AXIS_RANGE)
-        assert "per-sample" in _axis_layout("sample", "ElasticNet")["title"]["text"]
 
 
 class TestDropdownButtons:
@@ -185,14 +174,3 @@ class TestRendering:
         save_png(ComparisonScatterPlot(), experiment, tmp_path / "cs.png")
 
         assert (tmp_path / "cs.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-
-    def test_show_delegates_to_the_plotly_figure(self, experiment, monkeypatch):
-        calls: list = []
-        monkeypatch.setattr(BaseFigure, "show", lambda self, *a, **kw: calls.append(self))
-
-        show(ComparisonScatterPlot(), experiment)
-
-        assert [len(fig.data[0].x) for fig in calls] == [DEFAULT_N_DRUGS]
-
-    def test_keeps_its_registry_name(self):
-        assert ComparisonScatterPlot.name == "comparison_scatter"

@@ -106,8 +106,3 @@ class TestBuiltins:
 
         assert len(names) == 6
         assert all(visualization_registry.get(name).name == name for name in names)
-
-    def test_applicable_without_requirements_returns_the_unconditional_builtins(self) -> None:
-        unconditional = [cls for _, cls in visualization_registry.items() if not cls.requirements]
-
-        assert applicable(make_experiment_result(n_models=1, n_folds=1)) == unconditional

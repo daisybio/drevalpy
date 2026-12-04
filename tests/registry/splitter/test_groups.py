@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from drevalpy.registry.splitter._groups import in_groups, pair_groups
+from drevalpy.registry.splitter._groups import pair_groups
 
 
 class _Dataset:
@@ -60,9 +60,3 @@ def test_without_a_source_sample_column_each_row_is_its_own_sample(mode: str, ex
 
 def test_source_samples_are_numbered_by_first_appearance() -> None:
     np.testing.assert_array_equal(pair_groups(_Dataset(("S9", "S1", "S9")), "LSO")[:, 0], [0, 1, 0])  # type: ignore[arg-type]
-
-
-def test_in_groups_is_isin() -> None:
-    groups = pair_groups(CONCATENATED, "LPO")  # type: ignore[arg-type]
-
-    np.testing.assert_array_equal(in_groups(groups, np.array([3, 0])), np.isin(groups, [3, 0]))

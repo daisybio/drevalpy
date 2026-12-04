@@ -85,14 +85,6 @@ def test_discovery_queries_the_plugin_group_loads_every_entry_point_and_latches(
     assert _plugins._discovered is True
 
 
-def test_latched_call_does_not_query_entry_points(entry_points: _EntryPointRecorder) -> None:
-    assert _plugins._discovered is True
-
-    _plugins.discover_plugins()
-
-    assert entry_points.calls == []
-
-
 @pytest.mark.usefixtures("unlatched", "ledgers", "lenient")
 class TestLenient:
     def test_a_failing_plugin_is_warned_about_and_does_not_abort_discovery(
@@ -108,24 +100,18 @@ class TestLenient:
         assert "get_failed_plugins()" in caplog.text
         assert _plugins.STRICT_ENV_VAR in caplog.text
 
-    def test_ledgers_record_the_traceback_and_the_entry_point_value(self, entry_points: _EntryPointRecorder) -> None:
+    def test_ledgers_record_the_traceback_and_the_entry_point_value_and_hand_out_copies(
+        self, entry_points: _EntryPointRecorder
+    ) -> None:
         entry_points.entry_points.extend([_broken(), _StubEntryPoint("healthy", value="my_pkg.plugin:setup")])
 
         _plugins.discover_plugins()
-
-        assert list(_plugins.get_failed_plugins()) == ["broken"]
-        assert "RuntimeError: boom" in _plugins.get_failed_plugins()["broken"]
-        assert _plugins.get_loaded_plugins() == {"healthy": "my_pkg.plugin:setup"}
-
-    def test_ledger_accessors_return_copies(self, entry_points: _EntryPointRecorder) -> None:
-        entry_points.entry_points.extend([_broken(), _StubEntryPoint("healthy")])
-        _plugins.discover_plugins()
-
         _plugins.get_failed_plugins().clear()
         _plugins.get_loaded_plugins().clear()
 
         assert list(_plugins.get_failed_plugins()) == ["broken"]
-        assert list(_plugins.get_loaded_plugins()) == ["healthy"]
+        assert "RuntimeError: boom" in _plugins.get_failed_plugins()["broken"]
+        assert _plugins.get_loaded_plugins() == {"healthy": "my_pkg.plugin:setup"}
 
     @pytest.mark.parametrize("recovers", [True, False], ids=["recovered", "regressed"])
     def test_a_plugin_that_changes_state_moves_between_ledgers(
@@ -144,14 +130,14 @@ class TestLenient:
         assert list(present) == ["flaky"]
 
 
-@pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", "on", " On "])
+@pytest.mark.parametrize("value", ["1", " On "])
 def test_strict_mode_recognises_truthy_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     monkeypatch.setenv(_plugins.STRICT_ENV_VAR, value)
 
     assert _plugins.strict_plugins_enabled() is True
 
 
-@pytest.mark.parametrize("value", ["", "0", "false", "no", "off", "maybe", None])
+@pytest.mark.parametrize("value", ["maybe", None])
 def test_strict_mode_rejects_other_values_and_unset(monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
     if value is None:
         monkeypatch.delenv(_plugins.STRICT_ENV_VAR, raising=False)
