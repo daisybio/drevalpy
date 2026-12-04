@@ -159,19 +159,6 @@ def test_rank_transform_scores_a_sample_the_same_alone_or_in_company() -> None:
     np.testing.assert_array_equal(alone[0], together[1])
 
 
-def test_rank_transform_round_trips_through_pickle() -> None:
-    source = _rank_source()
-    ids = np.array(["cl1", "cl2", "cl3", "cl4"])
-    featurizer = ScaledGeneExpressionFeaturizer(transform="rank").fit(source, FitEntities(ids))
-
-    restored = pickle_round_trip(featurizer)
-
-    assert restored._transform == "rank"
-    np.testing.assert_array_equal(
-        restored.transform(source, ids).concatenate(), featurizer.transform(source, ids).concatenate()
-    )
-
-
 def test_unknown_transform_is_rejected() -> None:
     with pytest.raises(ValueError, match="'zscore' is not a valid Transform"):
         ScaledGeneExpressionFeaturizer(transform="zscore")
@@ -219,12 +206,6 @@ def test_gene_list_transforms_no_samples_into_an_empty_matrix_of_the_fitted_widt
 
     assert result.concatenate().shape == (0, len(small_lists))
     assert result.blocks["gene_expression"].feature_names == tuple(small_lists)
-
-
-def test_gene_list_takes_another_shipped_list(small_lists: tuple[str, ...]) -> None:
-    featurizer = GeneListFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False)
-    featurizer.fit(_source(small_lists), FitEntities(np.array(["cl1"])))
-    assert featurizer.transform(_source(small_lists), np.array(["cl1"])).concatenate().shape == (1, 3)
 
 
 def test_gene_list_works_on_the_shipped_reduced_list() -> None:

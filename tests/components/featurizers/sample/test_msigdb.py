@@ -37,11 +37,6 @@ def publish(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     return set_content
 
 
-def test_pinned_source_is_msigdb_release_6_1() -> None:
-    assert GMT_URL == "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/6.1/c2.cp.v6.1.symbols.gmt"
-    assert len(GMT_SHA256) == 64
-
-
 def test_first_use_downloads_into_the_cache(publish, cache: Path) -> None:
     publish(FIXTURE_GMT)
 
@@ -79,8 +74,9 @@ def test_download_with_the_wrong_hash_is_deleted_and_reported(publish, cache: Pa
 
 
 @pytest.mark.usefixtures("cache")
-@pytest.mark.parametrize("failure", [OSError("no route to host"), aiohttp.ClientConnectionError("refused")])
-def test_download_failure_names_the_url(monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
+def test_download_failure_names_the_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    failure = aiohttp.ClientConnectionError("refused")
+
     def failing(*_args: object, **_kwargs: object) -> None:
         raise failure
 

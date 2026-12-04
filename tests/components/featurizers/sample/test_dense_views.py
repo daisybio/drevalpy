@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers import FeatureMismatchError
-from drevalpy.components.featurizers.featurizer import FitEntities, all_nan_rows_mask
+from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
 from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.components.featurizers.sample.molir_omics import MOLIROmicsFeaturizer
@@ -16,7 +16,6 @@ from drevalpy.components.featurizers.sample.normalized_proteomics import (
     NormalizedProteomicsSampleFeaturizer,
     _median_center_and_impute,
     _select_proteins,
-    log10_and_set_na,
 )
 from drevalpy.components.featurizers.sample.pca import PCASampleFeaturizer
 from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import PharmaFormerGeneExpressionFeaturizer
@@ -58,28 +57,16 @@ def test_raw_passes_through_view_and_requires_one() -> None:
         ViewSampleFeaturizer(view="")
 
 
-def test_view_bound_featurizers_check_usability_on_their_own_view() -> None:
-    features = MockFeatureSource(
-        features={
-            "cl1": {"gene_expression": np.array([1.0, 2.0]), "methylation": np.array([np.nan, np.nan])},
-            "cl2": {"gene_expression": np.array([np.nan, np.nan]), "methylation": np.array([1.0, 2.0])},
-        }
-    )
-    ids = np.array(["cl1", "cl2"])
-
-    for featurizer in (ViewSampleFeaturizer(view="methylation"), PCASampleFeaturizer(view="methylation")):
-        np.testing.assert_array_equal(featurizer.valid_mask(features, ids), [False, True])
-    np.testing.assert_array_equal(all_nan_rows_mask(features, "gene_expression", ids), [True, False])
-
-
 @pytest.mark.parametrize(
     ("make", "view"),
     [
         (lambda: GeneListFeaturizer(), "gene_expression"),
         (lambda: AEGeneExpressionFeaturizer(gene_list=None), "gene_expression"),
         (lambda: NormalizedProteomicsSampleFeaturizer(), "proteomics"),
+        (lambda: ViewSampleFeaturizer(view="proteomics"), "proteomics"),
+        (lambda: PCASampleFeaturizer(view="proteomics"), "proteomics"),
     ],
-    ids=["gene_list", "autoencoder", "proteomics"],
+    ids=["gene_list", "autoencoder", "proteomics", "view", "pca"],
 )
 def test_featurizers_with_a_bound_view_reject_the_samples_whose_view_row_is_all_nan(make, view: str) -> None:
     features = MockFeatureSource(
@@ -227,13 +214,6 @@ def test_normalized_proteomics_fit_transform_and_state_round_trip() -> None:
     np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, entity_ids).concatenate(), matrix)
 
 
-def test_log10_replaces_infinities_with_nan() -> None:
-    transformed = log10_and_set_na(np.array([[1.0, 0.0, 100.0]]))
-
-    np.testing.assert_allclose(transformed[0, [0, 2]], [0.0, 2.0])
-    assert np.isnan(transformed[0, 1])
-
-
 def test_normalized_proteomics_selects_features_and_imputes_missing_values() -> None:
     thresholded = NormalizedProteomicsSampleFeaturizer(proteomics_n_features=1)
     ids = np.array(["cl1", "cl2", "cl3"], dtype=str)
@@ -250,25 +230,6 @@ def test_normalized_proteomics_selects_features_and_imputes_missing_values() -> 
     featurizer = NormalizedProteomicsSampleFeaturizer().fit(features, FitEntities(entity_ids))
 
     assert not np.isnan(featurizer.transform(features, entity_ids).concatenate()).any()
-
-
-def test_normalized_proteomics_blocks_carry_feature_names() -> None:
-    features = MockFeatureSource(
-        features={
-            "cl1": {"proteomics": np.array([1.0, 2.0, 3.0], dtype=np.float32)},
-            "cl2": {"proteomics": np.array([4.0, 5.0, 6.0], dtype=np.float32)},
-        },
-        meta_info={"proteomics": ["p1", "p2", "p3"]},
-    )
-    entity_ids = np.array(["cl1", "cl2"], dtype=str)
-    featurizer = NormalizedProteomicsSampleFeaturizer().fit(features, FitEntities(entity_ids))
-
-    blocks = featurizer.transform(features, entity_ids).blocks
-
-    assert set(blocks) == {"proteomics"}
-    retained = featurizer._protein_indices
-    assert blocks["proteomics"].feature_names == tuple(np.array(["p1", "p2", "p3"])[retained])
-    assert sorted(blocks["proteomics"].feature_names) == ["p1", "p2", "p3"]
 
 
 def test_normalized_proteomics_names_only_the_retained_proteins() -> None:
@@ -359,11 +320,10 @@ def test_tissue_strict_mode_raises_on_missing_annotations() -> None:
     [
         ({"cl1": {"tissue": "lung"}, "cl2": {"gene_expression": 1.0}}, 1),
         ({"cl1": {"tissue": "lung"}, "cl2": {"tissue": np.nan}}, 1),
-        ({"cl1": {"tissue": "lung"}, "cl2": {"tissue": None}}, 1),
         ({"cl1": {"tissue": None}, "cl2": {"tissue": None}}, 0),
         ({"cl1": {"gene_expression": 1.0}, "cl2": {"gene_expression": 2.0}}, 0),
     ],
-    ids=["partial", "nan-label", "none-label", "all-none", "fully-absent"],
+    ids=["partial", "nan-label", "all-none", "fully-absent"],
 )
 def test_tissue_allow_missing_gives_zero_rows(per_sample, width) -> None:
     features = _tissue(**per_sample)

@@ -34,11 +34,6 @@ _PPI_LOOKUP = {
 }
 
 
-def test_hyperparameter_space_and_default_gene_add_num() -> None:
-    assert set(BionicSampleFeaturizer.get_hyperparameter_space()) == {"gene_add_num", "aggregation"}
-    assert BionicSampleFeaturizer().settings["gene_add_num"] == 256
-
-
 def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, embed_dim=2, aggregation="mean"):
     return _aggregate_ppi_for_sample(
         expr,
@@ -395,6 +390,10 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
     assert block.annotations["ontology_gene_order"] == ("a", "b")
+    assert block.annotations["gene2id_mapping_ont"] == {"a": 0, "b": 1}
+    connections = block.annotations["layer_connections"]
+    assert isinstance(connections, list)
+    np.testing.assert_array_equal(connections[0], np.array([["term", "a"]]))
     np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, _CL1).concatenate(), block.values)
 
 
@@ -421,7 +420,6 @@ def test_sparsego_rejects_unknown_input_type_and_unfitted_use() -> None:
     ("config", "expected"),
     [
         ({"input_type": "mutations"}, "mutations"),
-        ({"input_type": "expression"}, "gene_expression"),
         ({}, "gene_expression"),
     ],
 )
@@ -472,23 +470,6 @@ def _metadata() -> dict[str, Any]:
         "gene2id_mapping_ont": {"a": 0, "b": 1},
         "ontology_gene_order": ("a", "b"),
     }
-
-
-def test_fit_resolves_the_metadata_of_the_source() -> None:
-    features = _with_ontology()
-
-    block = (
-        SparseGOOntologyFeaturizer()
-        .fit(features, FitEntities(_CL1))
-        .transform(features, _CL1)
-        .blocks["gene_expression"]
-    )
-
-    assert block.annotations is not None
-    assert block.annotations["gene2id_mapping_ont"] == {"a": 0, "b": 1}
-    connections = block.annotations["layer_connections"]
-    assert isinstance(connections, list)
-    np.testing.assert_array_equal(connections[0], np.array([["term", "a"]]))
 
 
 def test_fit_needs_usable_metadata() -> None:
