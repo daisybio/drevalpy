@@ -114,8 +114,8 @@ def capture_worker_output(*, rows: bool, level: int) -> Iterator[WorkerOutput]:
 
     :param rows: Whether to keep the W&B rows: ``True`` when the parent has an active run.
     :param level: Lowest log level to keep: the effective level of the parent's ``drevalpy`` logger.
-    :returns: A context manager yielding the :class:`WorkerOutput` the block fills.
-    """  # noqa: DOC405
+    :yields: The :class:`WorkerOutput` the block fills.
+    """
     output = WorkerOutput()
     package_logger = logging.getLogger("drevalpy")
     handler = _RecordCollector(output.records, level)
