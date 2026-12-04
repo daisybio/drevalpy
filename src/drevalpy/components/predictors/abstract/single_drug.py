@@ -5,7 +5,10 @@ implement two hooks on an input holding one drug's pairs: ``_fit_drug`` returns 
 (or ``None`` to skip the drug) and ``_predict_drug`` scores that drug's pairs. The base routes
 the pairs by drug, gives each drug its own checkpoint directory, fits the drugs in
 ``data.training_context.n_jobs`` worker processes, seeds every drug from the run seed and its
-ID, and predicts NaN for the pairs of a drug it has no model for.
+ID, and predicts NaN for the pairs of a drug it has no model for. Each drug's fit logs its epochs
+in the drug's scope, and a worker's log lines and W&B rows reach the parent's handlers and run
+(see :mod:`drevalpy.execution._training_log`). The ``drevalpy.execution`` imports are inside the
+functions: that package imports the tuning, which imports this module.
 
 A drug's input keeps only the sample and drug rows its pairs and early-stopping pairs use, so
 what is sent to a worker grows with the drug's pairs rather than with the whole entity table.
@@ -23,11 +26,12 @@ accelerator, such as a tabular foundation model, registers with ``accelerator="o
 from __future__ import annotations
 
 import hashlib
+import logging
 import random
 from abc import abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from typing import Any, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 import numpy as np
 from upath import UPath
@@ -39,6 +43,9 @@ from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.training_context import TrainingContext
 from drevalpy.types.enums import ModelScope
+
+if TYPE_CHECKING:
+    from drevalpy.execution._training_log import WorkerOutput
 
 _Task = TypeVar("_Task")
 _Result = TypeVar("_Result")
@@ -193,15 +200,24 @@ def run_per_drug(
     from the root seed afterwards, so the results do not depend on ``n_jobs``; a lone drug runs in the
     calling process with the RNG state it finds. Workers run single-threaded, so a forest with
     ``n_jobs=-1`` or BLAS does not start one thread per CPU in each. An error for one drug is raised
-    for the whole call. ``fit_one``, the tasks and the results must be picklable.
+    for the whole call. ``fit_one``, the tasks and the results must be picklable. Every drug runs in
+    its :func:`~drevalpy.execution._training_log.fit_scope`, and what a worker logs is replayed here,
+    drug by drug in the order of *tasks*.
 
     :param fit_one: Called as ``fit_one(drug_id, task)``; returns the result of the drug, such as its fitted model.
     :param tasks: ``(drug_id, task)`` per drug.
     :param n_jobs: Number of worker processes; ``1`` runs in the calling process and ``-1`` uses all CPUs.
     :returns: The result per drug, in the order of ``tasks``.
     """
+    from drevalpy.execution._tracking import active_run
+    from drevalpy.execution._training_log import fit_scope, replay
+
     if len(tasks) <= 1:
-        return {drug_id: fit_one(drug_id, task) for drug_id, task in tasks}
+        results = []
+        for drug_id, task in tasks:
+            with fit_scope(drug_id):
+                results.append(fit_one(drug_id, task))
+        return dict(zip((drug_id for drug_id, _ in tasks), results, strict=True))
 
     root_seed = random.getrandbits(32)
     if n_jobs == 1:
@@ -209,11 +225,15 @@ def run_per_drug(
     else:
         import joblib
 
+        rows, level = active_run() is not None, logging.getLogger("drevalpy").getEffectiveLevel()
+        results = []
         with joblib.parallel_config(backend="loky", inner_max_num_threads=1):
-            results = joblib.Parallel(n_jobs=n_jobs)(
-                joblib.delayed(_fit_in_worker)(fit_one, keyed_seed(root_seed, drug_id), drug_id, task)
+            for result, output in joblib.Parallel(n_jobs=n_jobs, return_as="generator")(
+                joblib.delayed(_fit_in_worker)(fit_one, keyed_seed(root_seed, drug_id), drug_id, task, rows, level)
                 for drug_id, task in tasks
-            )
+            ):
+                replay(output)
+                results.append(result)
     seed_everything(root_seed)
     return dict(zip((drug_id for drug_id, _ in tasks), results, strict=True))
 
@@ -227,22 +247,32 @@ def _fit_seeded(fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: st
     :param task: Its input.
     :returns: The result of the drug.
     """
+    from drevalpy.execution._training_log import fit_scope
+
     seed_everything(seed)
-    return fit_one(drug_id, task)
+    with fit_scope(drug_id):
+        return fit_one(drug_id, task)
 
 
-def _fit_in_worker(fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: str, task: _Task) -> _Result:
-    """Run the task of one drug in a worker process without nested parallelism.
+def _fit_in_worker(
+    fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: str, task: _Task, rows: bool, level: int
+) -> tuple[_Result, WorkerOutput]:
+    """Run the task of one drug in a worker process without nested parallelism, capturing what it logs.
 
     :param fit_one: Task function of :func:`run_per_drug`.
     :param seed: Seed of this drug.
     :param drug_id: Drug to run.
     :param task: Its input.
-    :returns: The result of the drug.
+    :param rows: Whether to keep the W&B rows: the parent has an active run.
+    :param level: Effective level of the parent's ``drevalpy`` logger.
+    :returns: The result of the drug, and what it logged for the parent to replay.
     """
     import joblib
     import torch
 
+    from drevalpy.execution._training_log import capture_worker_output
+
     torch.set_num_threads(1)
-    with joblib.parallel_config(backend="sequential"):
-        return _fit_seeded(fit_one, seed, drug_id, task)
+    with joblib.parallel_config(backend="sequential"), capture_worker_output(rows=rows, level=level) as output:
+        result = _fit_seeded(fit_one, seed, drug_id, task)
+    return result, output

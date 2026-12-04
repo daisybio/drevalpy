@@ -4,7 +4,6 @@ The module is private: the featurizers are its only users, and import it inside 
 it defines ``torch.nn.Module`` subclasses (see ``_autoencoder_featurizer``).
 """
 
-import logging
 from copy import deepcopy
 
 import numpy as np
@@ -15,9 +14,7 @@ from torch.nn import functional
 from torch.utils.data import DataLoader
 
 from drevalpy._utils.accelerator import select_device
-from drevalpy.execution._tracking import log_metrics
-
-logger = logging.getLogger(__name__)
+from drevalpy.execution._training_log import fit_scope, log_epoch
 
 
 class GeneExpressionEncoder(nn.Module):
@@ -193,7 +190,6 @@ def train_gene_expression_autoencoder(
     best_val_loss = float("inf")
     epochs_without_improvement = 0
 
-    logger.info("Training DIPK autoencoder for gene expression data")
     for epoch_index in range(epochs_autoencoder):
         # training
         encoder.train()
@@ -220,14 +216,8 @@ def train_gene_expression_autoencoder(
         decoder.eval()
         val_loss = validation_loss(encoder, decoder, gene_expression_val_tensor, batch_size, device)
 
-        logger.info("DIPK Autoenc. Epoch: %d, Train Loss: %s, Val Loss: %s", epoch_index, epoch_loss, val_loss)
-        log_metrics(
-            {
-                "autoencoder_epoch": epoch_index + 1,
-                "autoencoder_train_loss": epoch_loss,
-                "autoencoder_val_loss": val_loss,
-            }
-        )
+        with fit_scope("autoencoder"):
+            log_epoch(epoch_index + 1, epochs_autoencoder, {"train_loss": epoch_loss, "val_loss": val_loss})
 
         # early stopping check
         if val_loss < best_val_loss:
@@ -236,7 +226,6 @@ def train_gene_expression_autoencoder(
         else:
             epochs_without_improvement += 1
             if epochs_without_improvement >= patience:
-                logger.info("DIPK Autoenc. Early stopping triggered at epoch %d", epoch_index)
                 break
 
     encoder.eval()

@@ -260,7 +260,6 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
             epochs=self.epochs,
             accelerator=accelerator,
             save_weights_only=True,
-            enable_model_summary=False,
         )
         reload_best_weights(self, checkpoint)
 

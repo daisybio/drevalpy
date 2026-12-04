@@ -324,9 +324,12 @@ Log to Weights & Biases
 Give a project name to log the experiment to `Weights & Biases <https://wandb.ai>`_. Every
 tuning trial gets a run named ``<model>_split<fold>_trial<n>`` with its hyperparameters and
 its validation metrics, and every fold gets a final run named ``<model>_split<fold>_final``
-whose summary holds the test metrics as ``test_<metric>``. The neural predictors that train with
-Lightning also log their per-epoch curves to the active run. Without a project nothing is imported
-or logged. The ``wandb`` package is a dependency of DrEvalPy, and you need to be logged in
+whose summary holds the test metrics as ``test_<metric>``. Every model that trains in epochs logs
+``epoch``, ``train_loss`` and, when it has early-stopping pairs, ``val_loss`` to the run, once per
+epoch. Fits that share a run put their name in front of the keys: the drug for a single-drug model
+(``1003/train_loss``), and the part being fitted for a model of several parts
+(``autoencoder/train_loss``, SuperFELTR's ``regressor/val_loss``, EnsembleMF's ``member3/val_loss``).
+The curves are the same with any ``n_jobs``. Without a project nothing is imported or logged. The ``wandb`` package is a dependency of DrEvalPy, and you need to be logged in
 (```wandb login``) or to set ``WANDB_API_KEY``. The examples are not run as tests because they need
 an account.
 
@@ -369,8 +372,9 @@ notebook these messages stay hidden until you ask for them. The command line doe
       :sync: cli
 
       ``drevalpy`` sets up logging itself, so the messages appear without further steps. The global
-      option ``--verbose`` (``-v``) adds debug detail, such as the timing of every plot of the report,
-      and ``--quiet`` (``-q``) shows only warnings and errors. Put either one before the subcommand,
+      option ``--verbose`` (``-v``) adds debug detail, such as one line per training epoch with the
+      losses W&B gets and the timing of every plot of the report, and ``--quiet`` (``-q``) shows only
+      warnings and errors. Put either one before the subcommand,
       as in ``drevalpy -v report ...``. They cannot be combined.
 
    .. tab-item:: Python

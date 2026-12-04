@@ -17,6 +17,7 @@ import numpy as np
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin
+from drevalpy.execution._training_log import fit_scope
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -170,7 +171,7 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
         )
         self._nets = []
         for member in range(hp["n_ensemble"]):
-            with torch.random.fork_rng(**fork):
+            with torch.random.fork_rng(**fork), fit_scope(f"member{member}"):
                 if seed >= 0:
                     torch.manual_seed(seed + member)
                 net = self._build_net(len(drug_ids))

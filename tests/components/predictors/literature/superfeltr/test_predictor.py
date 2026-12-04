@@ -237,7 +237,7 @@ def test_regressor_steps_return_a_scalar_loss(step: str) -> None:
 
 def _fit_module(module, tmp_path, *, with_val: bool = False, **overrides):
     predictor = SuperFELTRPredictor(hyperparameters={**_hpams(), **overrides})
-    return predictor._fit_module(module, _omics_batch(tmp_path, with_val=with_val))
+    return predictor._fit_module(module, _omics_batch(tmp_path, with_val=with_val), "encoder")
 
 
 @pytest.mark.slow

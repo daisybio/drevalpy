@@ -20,7 +20,6 @@ that ``drevalpy.registry`` imports on ``import drevalpy``. See
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -30,7 +29,7 @@ from drevalpy._utils.accelerator import select_device
 from drevalpy._utils.filenames import safe_filename
 from drevalpy._utils.torch_io import load_state_dict
 from drevalpy.components.predictors._lightning_training import _versioned_name
-from drevalpy.execution._tracking import log_metrics
+from drevalpy.execution._training_log import log_epoch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -38,8 +37,6 @@ if TYPE_CHECKING:
     import torch
     from torch.optim import Optimizer
     from torch.optim.lr_scheduler import LRScheduler
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -53,18 +50,17 @@ class Epoch:
 
 @dataclass(frozen=True)
 class FixedEpochRun:
-    """How long to train, and how loudly."""
+    """How long to train."""
 
     epochs: int
-    #: The log prefix, and the checkpoint filename of an :class:`EarlyStoppingRun`.
-    model_name: str
-    verbose: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
 class EarlyStoppingRun(FixedEpochRun):
     """How long to train, how long to wait, and where the best weights go."""
 
+    #: Part of the checkpoint filename.
+    model_name: str
     patience: int
     checkpoint_dir: str | UPath
 
@@ -80,7 +76,7 @@ def train_with_early_stopping(
     """Train on *train* and score on *validation* each epoch until patience runs out, then reload the best weights.
 
     :param model: Torch module being trained; its ``state_dict`` is checkpointed.
-    :param run: Epoch budget, patience, checkpoint location and logging.
+    :param run: Epoch budget, patience and checkpoint location.
     :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
     :param validation: Loader and batch loss of a validation epoch.
     :param optimizer: Optimizer of *model*.
@@ -92,27 +88,21 @@ def train_with_early_stopping(
     best_val_loss = float("inf")
     epochs_without_improvement = 0
 
-    _log(run, f"Training {run.model_name} model")
     for epoch in range(run.epochs):
         train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
-        _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Training Loss: {train_loss:.4f}")
         val_loss = run_epoch(model, validation.loader, validation.batch_loss, None)
-        _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Validation Loss: {val_loss:.4f}")
-        log_metrics({"epoch": epoch + 1, "train_loss": train_loss, "val_loss": val_loss})
+        log_epoch(epoch + 1, run.epochs, {"train_loss": train_loss, "val_loss": val_loss})
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             epochs_without_improvement = 0
             torch.save(model.state_dict(), checkpoint_path)
-            _log(run, f"{run.model_name}: Saved best model at epoch {epoch + 1}")
             continue
 
         epochs_without_improvement += 1
         if epochs_without_improvement >= run.patience:
-            _log(run, f"{run.model_name}: Early stopping triggered at epoch {epoch + 1}")
             break
 
-    _log(run, f"{run.model_name}: Reloading the best model")
     model.load_state_dict(load_state_dict(checkpoint_path, map_location=device))
     model.to(device)
 
@@ -127,18 +117,16 @@ def train_for_epochs(
     """Train *model* on *train* for the whole epoch budget, keeping the last weights.
 
     :param model: Torch module being trained.
-    :param run: Epoch budget and logging.
+    :param run: Epoch budget.
     :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
     :param optimizer: Optimizer of *model*.
     :param scheduler: Learning-rate scheduler of *optimizer*, stepped after each epoch.
     """
-    _log(run, f"Training {run.model_name} model")
     for epoch in range(run.epochs):
         train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
         if scheduler is not None:
             scheduler.step()
-        _log(run, f"{run.model_name}: Epoch [{epoch + 1}/{run.epochs}] Training Loss: {train_loss:.4f}")
-        log_metrics({"epoch": epoch + 1, "train_loss": train_loss})
+        log_epoch(epoch + 1, run.epochs, {"train_loss": train_loss})
 
 
 def run_epoch(
@@ -190,16 +178,6 @@ def _prepare_checkpoint_path(run: EarlyStoppingRun) -> UPath:
     directory = UPath(run.checkpoint_dir)
     directory.mkdir(parents=True, exist_ok=True)
     return directory / f"{_versioned_name()}_best_{safe_filename(run.model_name)}_model.pth"
-
-
-def _log(run: FixedEpochRun, message: str) -> None:
-    """Log *message* at INFO level when the run is verbose.
-
-    :param run: The run whose verbosity to honour.
-    :param message: Line to log.
-    """
-    if run.verbose:
-        logger.info(message)
 
 
 class DevicePicklingMixin:

@@ -59,12 +59,12 @@ def test_epoch_losses_are_logged_not_printed_and_sent_to_the_tracking_run(caplog
         drug_blocks={"smilesvec": FeatureBlock(np.ones((2, 4), dtype=np.float32))},
     )
 
-    with caplog.at_level("INFO", logger="drevalpy"), tracking_run("proj", name="r"):
+    with caplog.at_level("DEBUG", logger="drevalpy"), tracking_run("proj", name="r"):
         PrecilyPredictor({"epochs": 2, "batch_size": 4, "dropout": 0.0, "learning_rate": 0.01}).fit(batch)
 
-    assert [record.getMessage()[:25] for record in caplog.records if "Training Loss" in record.getMessage()] == [
-        "Precily: Epoch [1/2] Trai",
-        "Precily: Epoch [2/2] Trai",
+    assert [message[:22] for message in caplog.messages if "train_loss" in message] == [
+        "epoch 1/2, train_loss ",
+        "epoch 2/2, train_loss ",
     ]
     assert capsys.readouterr().out == ""
     assert [step["epoch"] for step in fake.runs[0].logged] == [1, 2]

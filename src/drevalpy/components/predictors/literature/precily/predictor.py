@@ -117,7 +117,7 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
         train_for_epochs(
             model,
-            FixedEpochRun(epochs=self._hyperparameters["epochs"], model_name="Precily", verbose=True),
+            FixedEpochRun(epochs=self._hyperparameters["epochs"]),
             Epoch(train_loader, batch_loss),
             optimizer,
         )

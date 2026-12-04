@@ -11,6 +11,7 @@ from drevalpy.components.predictors.literature._omics import (
     SingleDrugOmicsPredictor,
     fit_omics_model,
 )
+from drevalpy.execution._training_log import fit_scope
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -110,7 +111,7 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
                 ranges=ranges,
             )
             if trainable:
-                best_ckpt = self._fit_module(encoder, data)
+                best_ckpt = self._fit_module(encoder, data, f"{omic_type}_encoder")
                 encoder = SuperFELTEncoder.load_from_checkpoint(best_ckpt.best_model_path)
             encoders.append(encoder)
         return encoders[0], encoders[1], encoders[2]
@@ -139,7 +140,7 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         if not trainable:
             return regressor
 
-        best_checkpoint = self._fit_module(regressor, data)
+        best_checkpoint = self._fit_module(regressor, data, "regressor")
         return SuperFELTRegressor.load_from_checkpoint(
             best_checkpoint.best_model_path,
             input_size=input_size,
@@ -147,17 +148,19 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
             encoders=encoders,
         )
 
-    def _fit_module(self, model: pl.LightningModule, data: PredictorInput) -> pl.callbacks.ModelCheckpoint:
+    def _fit_module(self, model: pl.LightningModule, data: PredictorInput, scope: str) -> pl.callbacks.ModelCheckpoint:
         """Fit one encoder or the regressor at this predictor's accelerator level, with early stopping.
 
         :param model: Encoder or regressor to fit.
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
+        :param scope: Name its epochs are logged under, such as ``"regressor"``.
         :returns: The checkpoint callback holding the best epoch.
         """
-        return fit_omics_model(
-            model,
-            data,
-            batch_size=self._hyperparameters["mini_batch"],
-            epochs=self._hyperparameters["epochs"],
-            accelerator=self.accelerator,
-        )
+        with fit_scope(scope):
+            return fit_omics_model(
+                model,
+                data,
+                batch_size=self._hyperparameters["mini_batch"],
+                epochs=self._hyperparameters["epochs"],
+                accelerator=self.accelerator,
+            )

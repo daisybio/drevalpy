@@ -14,6 +14,7 @@ import torch.nn as nn
 
 from drevalpy.components.predictors.literature._torch_training import run_epoch
 from drevalpy.components.predictors.literature.ensemblemf.network import MFNet
+from drevalpy.execution._training_log import log_epoch
 
 #: Smallest validation improvement that resets the patience counter.
 MIN_IMPROVEMENT = 1e-6
@@ -61,13 +62,14 @@ def validation_mse(net: MFNet, data: MemberData) -> float:
     return float(nn.functional.mse_loss(prediction, pairs.response).item())
 
 
-def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer, batch_size: int) -> None:
+def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer, batch_size: int) -> float:
     """Run one shuffled pass over the training pairs.
 
     :param net: Network to update in place.
     :param data: Entity features and training pairs.
     :param optimizer: Optimizer stepped after every mini-batch.
     :param batch_size: Number of pairs per mini-batch.
+    :returns: The mean training loss of the pass.
     """
     pairs = data.train
     loss_fn = nn.MSELoss()
@@ -81,7 +83,7 @@ def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer,
 
     perm = torch.randperm(len(pairs), device=pairs.response.device)
     batches = [perm[start : start + batch_size] for start in range(0, len(pairs), batch_size)]
-    run_epoch(net, batches, batch_loss, optimizer, max_grad_norm=MAX_GRAD_NORM)
+    return run_epoch(net, batches, batch_loss, optimizer, max_grad_norm=MAX_GRAD_NORM)
 
 
 def train_member(
@@ -106,9 +108,13 @@ def train_member(
     """
     optimizer = torch.optim.Adam(net.parameters(), lr=learning_rate, weight_decay=weight_decay)
     best_val, best_state, stale = float("inf"), None, 0
-    for _epoch in range(max_epochs):
-        _train_epoch(net, data, optimizer, batch_size)
+    for epoch in range(max_epochs):
+        train_loss = _train_epoch(net, data, optimizer, batch_size)
         val_mse = validation_mse(net, data)
+        losses = {"train_loss": train_loss}
+        if len(data.validation) > 0:
+            losses["val_loss"] = val_mse
+        log_epoch(epoch + 1, max_epochs, losses)
         if val_mse < best_val - MIN_IMPROVEMENT:
             best_val, stale = val_mse, 0
             best_state = {key: value.detach().clone() for key, value in net.state_dict().items()}

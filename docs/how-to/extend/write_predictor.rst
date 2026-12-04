@@ -245,8 +245,13 @@ tabular foundation model does. This example fits one ridge regression per drug:
   ``data.training_context.checkpoint_dir``: in the input of ``_fit_drug`` it is already a
   directory of the drug's own. Turn off the default logger of PyTorch Lightning, which
   writes to ``lightning_logs/`` in the working directory and makes concurrent fits race for the
-  same version directory. ``LightningRun`` never uses it: it logs into the active Weights & Biases
-  tracking run, and nowhere when none is active.
+  same version directory. ``run_lightning_fit`` never uses it: it reports every epoch through
+  ``log_epoch`` (next bullet).
+- **Report epochs with ``log_epoch``.** A training loop of your own calls
+  ``drevalpy.execution._training_log.log_epoch(epoch, max_epochs, {"train_loss": ...})`` once per
+  epoch, as the built-in models do. It writes the debug log line and the W&B row, under the drug's
+  name, and what it logs in a worker reaches the parent's log and W&B run. Do not call ``print``,
+  ``wandb.log`` or a progress bar: a worker's output would be lost or interleaved.
 - **Return the fitted model instead of storing it on ``self``.** A worker fits a copy of the
   predictor, so an attribute that ``_fit_drug`` sets is lost. The base class collects the
   returned models in the parent predictor and saves them with it.

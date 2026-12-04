@@ -117,7 +117,6 @@ class DrugGNNPredictor(Predictor):
             LightningRun(
                 max_epochs=self._hyperparameters["epochs"],
                 checkpoint_dir=checkpoint_dir,
-                enable_progress_bar=True,
                 checkpoint=val_loader is not None,
             ),
         )

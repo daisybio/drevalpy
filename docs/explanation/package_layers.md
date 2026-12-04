@@ -100,8 +100,9 @@ reporting:
   {doc}`/how-to/train_save_load`.
 - **`execution/`** drives fold execution, progress tracking, and stress tests:
   {py:func}`~drevalpy.execution._randomization.randomization` and
-  {py:func}`~drevalpy.execution._robustness.robustness`. PyTorch training helpers in `components/`
-  also read `execution._tracking.active_run` to log training progress.
+  {py:func}`~drevalpy.execution._robustness.robustness`. Training loops in `components/`
+  report each epoch through `execution._training_log.log_epoch`, which writes the log line and the
+  W&B row.
 - **`visualization/`** builds plots and the MultiQC HTML report:
   {py:class}`~drevalpy.visualization.base.Plot`,
   {py:class}`~drevalpy.visualization.requirements.PlotRequirement`,

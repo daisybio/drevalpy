@@ -145,7 +145,6 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
                 patience=self._hyperparameters["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 model_name="PharmaFormer",
-                verbose=True,
             ),
             Epoch(train_loader, batch_loss),
             Epoch(val_loader, batch_loss),

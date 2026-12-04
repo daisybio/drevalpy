@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import sys
+import logging
 
 import numpy as np
 import pytest
 import pytorch_lightning as pl
 from upath import UPath
 
-from drevalpy.components.predictors._lightning_training import (
-    LightningRun,
-    _loggers,
-    run_lightning_fit,
-)
+from drevalpy.components.predictors._lightning_epoch_report import EpochReport
+from drevalpy.components.predictors._lightning_training import LightningRun, run_lightning_fit
 from drevalpy.execution._tracking import tracking_run
-from drevalpy.types.enums import Accelerator
 from tests._fake_wandb import install_fake_wandb
 from tests.components.predictors._helpers import spy_trainer
 
@@ -126,18 +122,15 @@ def test_save_weights_only_produces_a_checkpoint_without_optimizer_state(tmp_pat
 def test_trainer_settings_follow_the_run(tmp_path, monkeypatch) -> None:
     seen = spy_trainer(monkeypatch)
     train_loader, val_loader = _loaders(with_validation=True)
-    run = _run(tmp_path, devices=1, logger=False, patience=7)
+    run = _run(tmp_path, devices=1, patience=7)
 
     run_lightning_fit(_TinyModule(), train_loader, val_loader, run)
-    run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, enable_progress_bar=True))
 
-    first, progress = seen
+    (first,) = seen
     assert (first["accelerator"], first["devices"]) == ("cpu", 1)
-    assert first["logger"] is False
-    assert first["enable_progress_bar"] is False
+    assert (first["logger"], first["enable_progress_bar"], first["enable_model_summary"]) == (False, False, False)
     (stopping,) = [c for c in list(first["callbacks"]) if isinstance(c, pl.callbacks.EarlyStopping)]  # type: ignore[attr-defined,arg-type]
     assert (stopping.patience, stopping.monitor) == (7, "val_loss")
-    assert progress["enable_progress_bar"] is True
 
 
 def test_without_checkpointing_no_callback_is_attached_and_none_is_returned(tmp_path, monkeypatch) -> None:
@@ -147,78 +140,26 @@ def test_without_checkpointing_no_callback_is_attached_and_none_is_returned(tmp_
     checkpoint = run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, checkpoint=False))
 
     assert checkpoint is None
-    assert seen[0]["callbacks"] == []
-    assert seen[0]["enable_checkpointing"] is False
+    assert [type(callback) for callback in list(seen[0]["callbacks"])] == [EpochReport]  # type: ignore[arg-type]
     assert not list(UPath(tmp_path).rglob("*.ckpt"))
 
 
-@pytest.fixture
-def recorded_loggers(monkeypatch) -> list[dict[str, object]]:
-    import pytorch_lightning.loggers as lightning_loggers
-
-    created: list[dict[str, object]] = []
-
-    class _RecordingLogger:
-        def __init__(self, **kwargs) -> None:
-            created.append(kwargs)
-
-    monkeypatch.setattr(lightning_loggers, "WandbLogger", _RecordingLogger)
-    return created
-
-
-def test_loggers_attach_a_wandb_logger_only_to_an_active_tracking_run(monkeypatch, recorded_loggers) -> None:
+def test_a_fit_reports_every_epoch_to_the_tracking_run(tmp_path, monkeypatch) -> None:
     fake = install_fake_wandb(monkeypatch)
-    assert _loggers() is False
-    assert recorded_loggers == []
+    train_loader, val_loader = _loaders(with_validation=True)
 
     with tracking_run("proj", name="r"):
-        loggers = _loggers()
+        run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, max_epochs=2, checkpoint=False))
 
-    assert isinstance(loggers, list)
-    assert len(loggers) == 1
-    assert recorded_loggers[0] == {"experiment": fake.runs[0], "log_model": False}
-
-
-def test_wandb_never_imported_leaves_no_logger(monkeypatch, recorded_loggers) -> None:
-    monkeypatch.delitem(sys.modules, "wandb", raising=False)
-
-    assert _loggers() is False
+    assert [row["epoch"] for row in fake.runs[0].logged] == [1.0, 2.0]
+    assert all(set(row) == {"epoch", "train_loss", "val_loss"} for row in fake.runs[0].logged)
 
 
-def test_a_fit_in_a_tracking_run_trains_with_the_wandb_logger(tmp_path, monkeypatch) -> None:
-    import pytorch_lightning.loggers as lightning_loggers
-
-    seen: list[object] = []
-    real_trainer = pl.Trainer
-
-    def spy_trainer(*args, **kwargs):
-        seen.append(kwargs["logger"])
-        kwargs["logger"] = False
-        return real_trainer(*args, **kwargs)
-
-    monkeypatch.setattr(lightning_loggers, "WandbLogger", lambda **kwargs: ("logger", kwargs["experiment"]))
-    monkeypatch.setattr(pl, "Trainer", spy_trainer)
-    fake = install_fake_wandb(monkeypatch)
+def test_lightning_info_lines_are_held_back_and_its_levels_restored(tmp_path, capfd) -> None:
     train_loader, val_loader = _loaders(with_validation=False)
+    levels = [logging.getLogger(name).level for name in ("pytorch_lightning", "lightning_fabric")]
 
-    with tracking_run("proj", name="r"):
-        run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path))
-    run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path))
+    run_lightning_fit(_TinyModule(), train_loader, val_loader, _run(tmp_path, max_epochs=1, checkpoint=False))
 
-    assert seen == [[("logger", fake.runs[0])], False]
-
-
-@pytest.mark.parametrize(
-    ("level", "expected"),
-    [(None, "auto"), (Accelerator.NONE, "cpu")],
-)
-def test_the_trainer_accelerator_follows_the_accelerator_level_of_the_run(
-    tmp_path, monkeypatch, fake_accelerator, level: Accelerator | None, expected: str
-) -> None:
-    seen = spy_trainer(monkeypatch)
-    train_loader, val_loader = _loaders(with_validation=False)
-    run = _run(tmp_path) if level is None else _run(tmp_path, accelerator=level)
-
-    run_lightning_fit(_TinyModule(), train_loader, val_loader, run)
-
-    assert [kwargs["accelerator"] for kwargs in seen] == [expected]
+    assert "GPU available" not in capfd.readouterr().err
+    assert [logging.getLogger(name).level for name in ("pytorch_lightning", "lightning_fabric")] == levels

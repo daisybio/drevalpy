@@ -83,8 +83,8 @@ def test_train_autoencoder_logs_each_epoch_to_the_active_tracking_run(monkeypatc
         )
 
     logged = fake.runs[0].logged
-    assert [step["autoencoder_epoch"] for step in logged] == [1, 2]
-    assert all({"autoencoder_train_loss", "autoencoder_val_loss"} <= set(step) for step in logged)
+    assert [step["autoencoder/epoch"] for step in logged] == [1, 2]
+    assert all(set(step) == {"autoencoder/epoch", "autoencoder/train_loss", "autoencoder/val_loss"} for step in logged)
 
 
 class TestAutoencoderFinalWeightsContract:
@@ -107,14 +107,14 @@ class TestAutoencoderFinalWeightsContract:
 
         handle = torch.nn.modules.module.register_module_forward_hook(capture_validation_state)
         try:
-            with caplog.at_level(logging.INFO):
+            with caplog.at_level(logging.DEBUG, logger="drevalpy"):
                 encoder = train_gene_expression_autoencoder(
                     train, validation, epochs_autoencoder=10, h_dims=SMALL_HIDDEN
                 )
         finally:
             handle.remove()
 
-        assert "DIPK Autoenc. Early stopping triggered at epoch 3" in caplog.messages
+        assert caplog.messages[-1].startswith("autoencoder: epoch 4/10, ")
         assert len(validation_snapshots) == 4
         returned_state = encoder.state_dict()
         for name, value in returned_state.items():
@@ -204,7 +204,7 @@ def test_patience_controls_when_early_stopping_triggers(monkeypatch, caplog) -> 
 
     for patience in (1, 3):
         caplog.clear()
-        with caplog.at_level(logging.INFO):
+        with caplog.at_level(logging.DEBUG, logger="drevalpy"):
             train_gene_expression_autoencoder(
                 _matrix(8),
                 _matrix(4, seed=1),
@@ -213,8 +213,8 @@ def test_patience_controls_when_early_stopping_triggers(monkeypatch, caplog) -> 
                 batch_size=4,
                 h_dims=SMALL_HIDDEN,
             )
-        epochs = [message for message in caplog.messages if message.startswith("DIPK Autoenc. Epoch:")]
-        # Epoch 0 improves on the initial infinity, every later epoch counts towards patience.
+        epochs = [message for message in caplog.messages if message.startswith("autoencoder: epoch ")]
+        # Epoch 1 improves on the initial infinity, every later epoch counts towards patience.
         assert len(epochs) == patience + 1
 
 

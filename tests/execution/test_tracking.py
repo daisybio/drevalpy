@@ -25,7 +25,6 @@ def test_without_a_project_nothing_is_imported_or_started(monkeypatch: pytest.Mo
     _no_wandb(monkeypatch)
     with _tracking.tracking_run(None, name="x", config={"a": 1}, tags=["t"]):
         _tracking.log_summary({"RMSE": 1.0})
-        _tracking.log_metrics({"loss": 1.0})
     _tracking.require_tracking(None)
     assert _tracking.active_run() is None
     assert "wandb" not in sys.modules
@@ -65,17 +64,13 @@ def test_a_previous_run_is_finished_before_the_next_starts(fake_wandb: FakeWandb
     assert fake_wandb.run_names() == ["stale", "fresh"]
 
 
-def test_logging_goes_to_the_active_run_and_is_a_no_op_without_one(fake_wandb: FakeWandb) -> None:
+def test_the_summary_goes_to_the_active_run_and_is_a_no_op_without_one(fake_wandb: FakeWandb) -> None:
     _tracking.log_summary({"test_RMSE": 1.5})
-    _tracking.log_metrics({"epoch": 1})
     assert fake_wandb.runs == []
 
     with _tracking.tracking_run("proj", name="r"):
         _tracking.log_summary({"test_RMSE": 1.5})
-        _tracking.log_metrics({"epoch": 1, "val_loss": 0.5})
-        _tracking.log_metrics({"epoch": 2, "val_loss": 0.4})
     assert fake_wandb.runs[0].summary == {"test_RMSE": 1.5}
-    assert fake_wandb.runs[0].logged == [{"epoch": 1, "val_loss": 0.5}, {"epoch": 2, "val_loss": 0.4}]
 
 
 def test_a_tracking_names_and_tags_its_trial_and_final_runs_alike(fake_wandb: FakeWandb) -> None:

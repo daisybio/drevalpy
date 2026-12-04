@@ -210,7 +210,7 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         if val_loader is None:
             train_for_epochs(
                 model,
-                FixedEpochRun(epochs=hp["epochs"], model_name="PaccMann"),
+                FixedEpochRun(epochs=hp["epochs"]),
                 Epoch(train_loader, train_loss),
                 optimizer,
             )

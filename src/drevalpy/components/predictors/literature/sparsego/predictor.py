@@ -185,7 +185,7 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: 1 / (1 + decay_rate * epoch))
         train_for_epochs(
             model,
-            FixedEpochRun(epochs=self._hyperparameters["epochs"], model_name="SparseGO"),
+            FixedEpochRun(epochs=self._hyperparameters["epochs"]),
             Epoch(loader, batch_loss),
             optimizer,
             scheduler,

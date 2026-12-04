@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 from dataclasses import dataclass, replace
@@ -16,10 +17,13 @@ from drevalpy._utils.seed import seed_everything
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor, SingleDrugRandomForestPredictor
+from drevalpy.execution._tracking import tracking_run
+from drevalpy.execution._training_log import log_epoch
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
+from tests._fake_wandb import install_fake_wandb
 from tests._round_trip import pickle_round_trip
 from tests.components.predictors._helpers import with_stopping
 
@@ -53,6 +57,15 @@ class _RecordingPredictor(SingleDrugPredictor):
 
     def _predict_drug(self, drug_id: str, model: _Fitted, batch: PredictorInput) -> np.ndarray:
         return np.full(len(batch), float(np.mean(model.batch.response)))
+
+
+class _LoggingPredictor(_RecordingPredictor):
+    """Log one epoch and one warning per drug, then fit as :class:`_RecordingPredictor` does."""
+
+    def _fit_drug(self, drug_id: str, batch: PredictorInput) -> _Fitted | None:
+        log_epoch(1, 1, {"train_loss": float(len(batch))})
+        logging.getLogger("drevalpy.tests").warning("fitted %s", drug_id)
+        return super()._fit_drug(drug_id, batch)
 
 
 def _batch(
@@ -230,6 +243,23 @@ class TestFanOut:
         assert {model.threads for model in workers.values()} == {1}
         serial = _fit(_batch({"d1": [0], "d2": [1]}))
         assert {model.pid for model in serial.values()} == {os.getpid()}
+
+    @pytest.mark.parametrize("n_jobs", [1, 2])
+    def test_each_drug_logs_in_its_scope_and_workers_log_as_the_calling_process_does(
+        self, n_jobs: int, monkeypatch, caplog
+    ) -> None:
+        fake = install_fake_wandb(monkeypatch)
+
+        with caplog.at_level(logging.DEBUG, logger="drevalpy"), tracking_run("proj", name="r"):
+            _LoggingPredictor().fit(_batch({"d1": [0], "d2": [1, 2]}, n_jobs=n_jobs))
+
+        assert fake.runs[0].logged == [{"d1/epoch": 1.0, "d1/train_loss": 1.0}, {"d2/epoch": 1.0, "d2/train_loss": 2.0}]
+        assert caplog.messages == [
+            "d1: epoch 1/1, train_loss 1.0000",
+            "fitted d1",
+            "d2: epoch 1/1, train_loss 2.0000",
+            "fitted d2",
+        ]
 
     @pytest.mark.parametrize("n_jobs", [1, 2])
     def test_an_error_for_one_drug_is_raised_for_all(self, n_jobs: int) -> None:
