@@ -118,6 +118,14 @@ It is a single-drug model: one network is trained for each drug.
   The published class-weighted sampling is removed because the response is
   continuous. Early stopping and best-weights selection on the early-stopping scope
   are added.
+- The regression head keeps the published dropout on its single output, and the
+  concatenated embedding is normalized over the mini-batch, so its scale depends on
+  how many pairs are scored together. Both shrink the predictions towards zero, and
+  on the few pairs of one drug the fit does not reach the drug's mean response. MOLIR
+  therefore scores well below the other single-drug models in RMSE and R² on
+  responses far from zero, such as ``LN_IC50``, and less so in correlation. A per-drug
+  response transformation, ``--response-transformation drug_mean``, centres each
+  drug's responses and closes most of the gap; DrEvalPy 1.6.1 behaves the same way.
 
 SuperFELTR
 ----------
@@ -135,6 +143,8 @@ SuperFELTR (Super.FELT) trains one encoder per omics type, then a classifier.
 - The alignment of equally wide inputs by feature name and the seeded triplets are
   shared with MOLIR.
 - Early stopping and best-weights selection use the early-stopping scope.
+- The regression head keeps the published dropout on its single output, which
+  shrinks the predictions as in MOLIR; ``drug_mean`` helps here too.
 
 PharmaFormer
 ------------
