@@ -12,7 +12,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 import drevalpy.evaluation
 from drevalpy.evaluation import Metric, MetricKind, evaluate, evaluate_per_group
-from drevalpy.evaluation._metrics import MIN_GROUP_SIZE, LibraryFunction, score_pairs
+from drevalpy.evaluation._metrics import MIN_GROUP_SIZE, Library, LibraryFunction, score_pairs
 from drevalpy.evaluation._pairs import CONSTANT_ATOL, Pairs, group_pairs, is_constant
 
 CORRELATIONS = [Metric.PEARSON, Metric.SPEARMAN, Metric.KENDALL]
@@ -90,13 +90,13 @@ class TestMetric:
     @pytest.mark.parametrize(
         ("metric", "module", "name"),
         [
-            (Metric.MSE, "sklearn.metrics", "mean_squared_error"),
-            (Metric.RMSE, "sklearn.metrics", "root_mean_squared_error"),
-            (Metric.MAE, "sklearn.metrics", "mean_absolute_error"),
-            (Metric.R2, "sklearn.metrics", "r2_score"),
-            (Metric.PEARSON, "scipy.stats", "pearsonr"),
-            (Metric.SPEARMAN, "scipy.stats", "spearmanr"),
-            (Metric.KENDALL, "scipy.stats", "kendalltau"),
+            (Metric.MSE, Library.SKLEARN_METRICS, "mean_squared_error"),
+            (Metric.RMSE, Library.SKLEARN_METRICS, "root_mean_squared_error"),
+            (Metric.MAE, Library.SKLEARN_METRICS, "mean_absolute_error"),
+            (Metric.R2, Library.SKLEARN_METRICS, "r2_score"),
+            (Metric.PEARSON, Library.SCIPY_STATS, "pearsonr"),
+            (Metric.SPEARMAN, Library.SCIPY_STATS, "spearmanr"),
+            (Metric.KENDALL, Library.SCIPY_STATS, "kendalltau"),
         ],
     )
     def test_library_function(self, metric, module, name) -> None:
@@ -109,12 +109,16 @@ class TestMetric:
         assert Metric.R2.function(y_pred, y_true) == pytest.approx(r2_score(y_true, y_pred))
         assert Metric.PEARSON.function(y_pred, y_true) == pytest.approx(pearsonr(y_pred, y_true)[0])
 
+    def test_a_function_of_an_unknown_library_raises(self) -> None:
+        with pytest.raises(AssertionError):
+            LibraryFunction("numpy", "mean")(np.array([1.0, 2.0]), np.array([1.0, 3.0]))  # type: ignore[arg-type]
+
     def test_a_library_function_is_frozen(self) -> None:
         with pytest.raises(dataclasses.FrozenInstanceError):
             Metric.MSE.function.name = "other"  # type: ignore[misc]
 
     def test_a_library_function_is_a_value(self) -> None:
-        assert LibraryFunction("scipy.stats", "pearsonr") == Metric.PEARSON.function
+        assert LibraryFunction(Library.SCIPY_STATS, "pearsonr") == Metric.PEARSON.function
 
     def test_the_public_names_of_the_package(self) -> None:
         expected = {"Metric", "MetricKind", "PerGroupScores", "evaluate", "evaluate_per_group"}

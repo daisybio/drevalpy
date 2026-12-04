@@ -2,14 +2,11 @@ name: Build DrEvalPy Package
 
 on:
   # Same-repo PR branches were building twice (push + pull_request = 18 jobs).
-  # Keep the pull_request build and limit push builds to the branches that are
-  # not covered by a PR: the default branches and release branches, which
-  # feed python-publish.yml.
+  # Keep the pull_request build and limit push builds to `main`, the branch
+  # releases are tagged on. python-publish.yml runs on the published release.
   push:
     branches:
       - main
-      - master
-      - "release/*"
   pull_request:
 
 concurrency:

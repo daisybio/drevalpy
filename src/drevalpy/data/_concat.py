@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
+from drevalpy.types.enums import Join
 
 from ._concat_stack import stack_response, stack_view
 from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
-from ._join import Join
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -146,9 +146,9 @@ def concat(
 
     :param datasets: At least two datasets, or the registered names or ``.h5mu`` paths of them, with distinct names,
         none of them randomized.
-    :param join: ``"exact"`` requires every input to carry the same feature names and
-        units in each view they share. ``"inner"`` keeps only the feature names
-        common to all inputs. A unit mismatch raises with either value.
+    :param join: A :class:`~drevalpy.types.enums.Join` or its value. ``"exact"`` requires every
+        input to carry the same feature names and units in each view they share. ``"inner"`` keeps
+        only the feature names common to all inputs. A unit mismatch raises with either value.
     :param name: Name of the result. Defaults to the input names joined by ``+``,
         such as ``"GDSC2+CTRPv2"``.
     :returns: The concatenated dataset.

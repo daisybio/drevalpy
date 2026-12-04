@@ -1,4 +1,4 @@
-"""Closed sets of choices: error handling, accelerator, early stopping, scope, prediction, randomization."""
+"""Closed sets of choices: error handling, accelerator, early stopping, scope, prediction, randomization, join."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class EarlyStopping(StrEnum):
 
 
 class ModelScope(StrEnum):
-    """Whether one model is fitted globally or independently per drug."""
+    """Whether a model fits one model on the pairs of all drugs (multi-drug) or one per drug (single-drug)."""
 
     MULTI_DRUG = "multi_drug"
     SINGLE_DRUG = "single_drug"
@@ -92,3 +92,13 @@ class RandomizationMode(StrEnum):
     SVCC = "SVCC"
     SVRD = "SVRD"
     SVCD = "SVCD"
+
+
+class Join(StrEnum):
+    """How :func:`drevalpy.data.concat` combines views that disagree on feature names."""
+
+    EXACT = "exact"
+    """Every input carries the same feature names in each view they share."""
+
+    INNER = "inner"
+    """Keep only the feature names common to all inputs."""

@@ -1,12 +1,11 @@
 name: Build Documentation
 
 # PR-side docs builds are covered by the `docs` job in run_tests.yml.
-# This workflow exists to deploy, so it only runs on the branches that deploy.
+# This workflow exists to deploy, so it only runs on `main`, the branch that deploys.
 on:
   push:
     branches:
       - main
-      - master
 
 jobs:
   build:
@@ -29,7 +28,6 @@ jobs:
         run: uv run --no-sync sphinx-build -W -b html docs docs/_build/html
 
       - name: Deploy
-        if: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' }}
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

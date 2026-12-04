@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from drevalpy.data._join import Join
+from drevalpy.types.enums import Join
 
 
 def concat_cmd(

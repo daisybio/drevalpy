@@ -206,7 +206,8 @@ column is a zoo preset; check yours with ``drevalpy list zoo-presets``.
        nearest-neighbour regressor per drug.
    * - ``DrugGNN``
      - ``DrugGNN``
-     -
+     - Trains in 32-bit precision. The ``precision`` and ``log_every_n_steps`` hyperparameters,
+       which 1.x read but its ``hyperparameters.yaml`` never set, are gone.
    * - ``DIPK`` (class ``DIPKModel``)
      - ``DIPK``
      -

@@ -16,7 +16,7 @@ from drevalpy.models.zoo import (
     zoo_registry,
 )
 from drevalpy.registry.predictor import predictor_registry
-from drevalpy.types.enums import ModelScope
+from drevalpy.types.enums import EarlyStopping, ModelScope
 
 LITERATURE_ZOO_NAMES = [
     "DrugGNN",
@@ -240,7 +240,7 @@ def test_random_forest_ae_molgnet_zoo_entry_has_its_defaults() -> None:
     assert config.drug_featurizer is not None
     assert config.drug_featurizer.name == "molgnetPooled"
     spec = ModelSpec.from_name("RandomForestAEMolGNet")
-    assert spec.requires_early_stopping
+    assert spec.early_stopping is EarlyStopping.REQUIRED
     assert dict(spec.hyperparameters) == {
         "sample_featurizer.aeGeneExpression.epochs_autoencoder": 2000,
         "sample_featurizer.aeGeneExpression.lr_autoencoder": 1e-4,

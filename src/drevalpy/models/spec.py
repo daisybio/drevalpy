@@ -135,25 +135,16 @@ class ModelSpec:
         return cls(data["name"], ModelConfig.model_validate(data["config"]), data["hyperparameters"])
 
     @property
-    def requires_early_stopping(self) -> bool:
-        """Whether any configured component requires a stopping holdout."""
-        return any(cls.requires_early_stopping for cls in self._component_classes())
-
-    @property
-    def supports_early_stopping(self) -> bool:
-        """Whether this recipe uses optional or required early stopping."""
-        from drevalpy.registry.predictor import predictor_registry
-
-        return (
-            predictor_registry.get(self.config.predictor.name).supports_early_stopping or self.requires_early_stopping
-        )
-
-    @property
     def early_stopping(self) -> EarlyStopping:
-        """Whether the recipe stops early: required, optional, or not at all."""
-        if self.requires_early_stopping:
+        """Whether the recipe stops early, from the early-stopping flags of its components.
+
+        ``REQUIRED`` if any component requires a stopping holdout, ``OPTIONAL`` if the predictor
+        supports one, else ``NONE``; see :class:`~drevalpy.plugin.Predictor` for what each level means.
+        """
+        classes = self._component_classes()
+        if any(cls.requires_early_stopping for cls in classes):
             return EarlyStopping.REQUIRED
-        return EarlyStopping.OPTIONAL if self.supports_early_stopping else EarlyStopping.NONE
+        return EarlyStopping.OPTIONAL if classes[0].supports_early_stopping else EarlyStopping.NONE
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""

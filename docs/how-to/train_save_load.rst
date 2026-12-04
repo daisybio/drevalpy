@@ -127,8 +127,8 @@ when several components share a name; see :doc:`/reference/hyperparameters`. A n
 component has raises ``ValueError``.
 
 Predictors that stop training early, such as the neural networks, also need an
-``early_stopping_scope`` that does not overlap the training scope. ``spec.requires_early_stopping``
-says whether a model does. ``drevalpy.run`` and ``drevalpy.final_model`` cut it themselves, from
+``early_stopping_scope`` that does not overlap the training scope. ``spec.early_stopping``
+says whether a model does: ``REQUIRED``, ``OPTIONAL`` (it stops early when given one) or ``NONE``. ``drevalpy.run`` and ``drevalpy.final_model`` cut it themselves, from
 whole groups of the validation set along the split mode (whole tissues under LTO, for example).
 
 Score the predictions
