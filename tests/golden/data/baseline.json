@@ -19,7 +19,7 @@
     "seed": 0,
     "uns_payloads": ["drug_graphs", "pathways_gmt", "sparsego", "bpe_codes"]
   },
-  "drevalpy_commit": "f3c5ac7670b59d6a4793e4b9b7c2f2cc6d9e97ff",
+  "drevalpy_commit": "c7bf7e28b1fbb826e3d6f0545be7f8f501d0338a",
   "hpo": {
     "metric": "RMSE",
     "model": "ElasticNet",
@@ -55,17 +55,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.6980985278985754,
-        "MAE": 0.6296663508422095,
-        "MSE": 0.659955285366518,
-        "Pearson": 0.8554574949764563,
-        "RMSE": 0.8123763200429454,
-        "R^2": 0.7278882560277009,
-        "Spearman": 0.8791904947426727
+        "Kendall": 0.6722471906651437,
+        "MAE": 0.6662501108862641,
+        "MSE": 0.7214789443792374,
+        "Pearson": 0.8434825285699405,
+        "RMSE": 0.8493991666932794,
+        "R^2": 0.7025209159658503,
+        "Spearman": 0.8640313195163314
       },
       "model": "AdaBoostDecisionTree",
       "round_trip_exact": true,
-      "seconds": 3.4
+      "seconds": 3.8
     },
     "DIPK": {
       "artifacts": [
@@ -197,11 +197,11 @@
       "hyperparameter_tuning": false,
       "metrics": {
         "Kendall": 0.6894409937888198,
-        "MAE": 0.6435223761945963,
-        "MSE": 0.6656513419180691,
-        "Pearson": 0.8529665130017227,
-        "RMSE": 0.8158745871260294,
-        "R^2": 0.7255396667878307,
+        "MAE": 0.6436191184203262,
+        "MSE": 0.6658546805464958,
+        "Pearson": 0.8529457454369321,
+        "RMSE": 0.8159991915109327,
+        "R^2": 0.7254558265186108,
         "Spearman": 0.8737573786662145
       },
       "model": "ElasticNet",
@@ -239,16 +239,16 @@
       "hyperparameter_tuning": true,
       "metrics": {
         "Kendall": 0.692785475394171,
-        "MAE": 0.6338917984748664,
-        "MSE": 0.6475978706968748,
-        "Pearson": 0.85660077884391,
-        "RMSE": 0.804734658565713,
-        "R^2": 0.7329834461584657,
-        "Spearman": 0.8757918098731563
+        "MAE": 0.6369719604921081,
+        "MSE": 0.6527599276655358,
+        "Pearson": 0.8557773011016241,
+        "RMSE": 0.8079355962361949,
+        "R^2": 0.730855034801859,
+        "Spearman": 0.8751290784951373
       },
       "model": "ElasticNet",
       "round_trip_exact": true,
-      "seconds": 1.0
+      "seconds": 0.6
     },
     "EnsembleMF": {
       "artifacts": [],
@@ -299,17 +299,17 @@
       },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7118967988533205,
-        "MAE": 0.5815990775337686,
-        "MSE": 0.6062466720084726,
-        "Pearson": 0.8835513134969998,
-        "RMSE": 0.7786184380095764,
-        "R^2": 0.7500333085354252,
-        "Spearman": 0.8859639659078649
+        "Kendall": 0.6923076923076922,
+        "MAE": 0.5939910600225077,
+        "MSE": 0.6133035708048638,
+        "Pearson": 0.8675106637836058,
+        "RMSE": 0.7831370064074764,
+        "R^2": 0.7471236189229606,
+        "Spearman": 0.8745896459781453
       },
       "model": "EnsembleMF",
       "round_trip_exact": true,
-      "seconds": 4.0
+      "seconds": 3.0
     },
     "GradientBoosting": {
       "artifacts": [],
@@ -341,17 +341,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7290969899665551,
-        "MAE": 0.551307698029778,
-        "MSE": 0.5128088703846673,
-        "Pearson": 0.8914943999142233,
-        "RMSE": 0.7161067451048533,
-        "R^2": 0.7885594385878133,
-        "Spearman": 0.9005902932971657
+        "Kendall": 0.7338748208313426,
+        "MAE": 0.5493193785645694,
+        "MSE": 0.514111300930332,
+        "Pearson": 0.8915186176233514,
+        "RMSE": 0.7170155513866711,
+        "R^2": 0.7880224224368073,
+        "Spearman": 0.901098901098901
       },
       "model": "GradientBoosting",
       "round_trip_exact": true,
-      "seconds": 2.5
+      "seconds": 5.7
     },
     "KNNRegressor": {
       "artifacts": [],
@@ -375,13 +375,13 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.04108934543717152,
-        "MAE": 1.3338088359925921,
-        "MSE": 2.803174337743668,
-        "Pearson": 0.10779344932656135,
-        "RMSE": 1.674268299211231,
-        "R^2": -0.15580051348206436,
-        "Spearman": 0.06670468381548325
+        "Kendall": 0.13282369804108934,
+        "MAE": 1.2475549482054986,
+        "MSE": 2.488118631246359,
+        "Pearson": 0.2303815907655989,
+        "RMSE": 1.5773771366564049,
+        "R^2": -0.02589723117742193,
+        "Spearman": 0.1970161675631521
       },
       "model": "KNNRegressor",
       "round_trip_exact": true,
@@ -509,17 +509,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7415193502150024,
-        "MAE": 0.5264988979584322,
-        "MSE": 0.48679910378340024,
-        "Pearson": 0.8965540138676031,
-        "RMSE": 0.6977098994448913,
-        "R^2": 0.7992837453811934,
-        "Spearman": 0.9062466285467687
+        "Kendall": 0.7343526039178213,
+        "MAE": 0.5412282648377016,
+        "MSE": 0.5047616696913632,
+        "Pearson": 0.8931236108181697,
+        "RMSE": 0.7104658117681407,
+        "R^2": 0.7918774479489081,
+        "Spearman": 0.9032566311668696
       },
       "model": "MultiViewLightGBM",
       "round_trip_exact": true,
-      "seconds": 51.1
+      "seconds": 1.7
     },
     "MultiViewNeuralNetwork": {
       "artifacts": [],
@@ -549,17 +549,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7037744863831821,
-        "MAE": 0.666670963411098,
-        "MSE": 0.7778436407115842,
-        "Pearson": 0.8328704923319281,
-        "RMSE": 0.881954443671318,
-        "R^2": 0.6792807114284385,
-        "Spearman": 0.8851625233111908
+        "Kendall": 0.7071189679885331,
+        "MAE": 0.6541969221409248,
+        "MSE": 0.7111169942273766,
+        "Pearson": 0.8572341035814011,
+        "RMSE": 0.8432775309631916,
+        "R^2": 0.706793339248605,
+        "Spearman": 0.8891851486521892
       },
       "model": "MultiViewNeuralNetwork",
       "round_trip_exact": true,
-      "seconds": 6.8
+      "seconds": 5.5
     },
     "MultiViewRandomForest": {
       "artifacts": [],
@@ -591,21 +591,22 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7080745341614907,
-        "MAE": 0.6085834676495415,
-        "MSE": 0.5847353041660787,
-        "Pearson": 0.8750282611984453,
-        "RMSE": 0.7646798703811148,
-        "R^2": 0.7589028425002492,
-        "Spearman": 0.8855324198942712
+        "Kendall": 0.694696607740086,
+        "MAE": 0.6347812079135643,
+        "MSE": 0.6014404252722632,
+        "Pearson": 0.8706682160458866,
+        "RMSE": 0.775525902386415,
+        "R^2": 0.7520150127665305,
+        "Spearman": 0.8746975324815437
       },
       "model": "MultiViewRandomForest",
       "round_trip_exact": false,
-      "seconds": 1.7
+      "seconds": 1.5
     },
     "MultiViewXGBoost": {
       "artifacts": [],
       "best_hyperparameter_values": [
+        "-1",
         "0.0",
         "0.1",
         "0.1",
@@ -628,6 +629,7 @@
         "predictor.xgboost.learning_rate": "0.1",
         "predictor.xgboost.max_depth": "10",
         "predictor.xgboost.n_estimators": "100",
+        "predictor.xgboost.n_jobs": "-1",
         "predictor.xgboost.random_state": "42",
         "predictor.xgboost.reg_alpha": "0.0",
         "predictor.xgboost.reg_lambda": "0.1",
@@ -637,17 +639,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7290969899665551,
-        "MAE": 0.5282055524218342,
-        "MSE": 0.5456289959390687,
-        "Pearson": 0.8822696083504961,
-        "RMSE": 0.7386670399706953,
-        "R^2": 0.7750270951093636,
-        "Spearman": 0.8973691105528413
+        "Kendall": 0.7181079789775441,
+        "MAE": 0.5884681426636551,
+        "MSE": 0.5907806049619573,
+        "Pearson": 0.8734748824716522,
+        "RMSE": 0.7686225373757637,
+        "R^2": 0.7564102534129596,
+        "Spearman": 0.8919131359524066
       },
       "model": "MultiViewXGBoost",
       "round_trip_exact": true,
-      "seconds": 18.9
+      "seconds": 19.5
     },
     "NaiveDrugMeanPredictor": {
       "artifacts": [],
@@ -935,17 +937,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7023411371237458,
-        "MAE": 0.6166170328460153,
-        "MSE": 0.5943270760167741,
-        "Pearson": 0.8736664101438228,
-        "RMSE": 0.7709261157963025,
-        "R^2": 0.7549479779451034,
-        "Spearman": 0.8809703620362805
+        "Kendall": 0.6980410893454371,
+        "MAE": 0.6316257413414791,
+        "MSE": 0.6087661180622852,
+        "Pearson": 0.8696764400244994,
+        "RMSE": 0.7802346557685612,
+        "R^2": 0.74899449442976,
+        "Spearman": 0.8770710355563089
       },
       "model": "RandomForest",
       "round_trip_exact": false,
-      "seconds": 1.6
+      "seconds": 1.1
     },
     "RandomForestAEMolGNet": {
       "artifacts": ["MolGNet.pt"],
@@ -1006,11 +1008,11 @@
       "hyperparameter_tuning": false,
       "metrics": {
         "Kendall": 0.6894409937888198,
-        "MAE": 0.6435223761945963,
-        "MSE": 0.6656513419180691,
-        "Pearson": 0.8529665130017227,
-        "RMSE": 0.8158745871260294,
-        "R^2": 0.7255396667878307,
+        "MAE": 0.6436191184203262,
+        "MSE": 0.6658546805464958,
+        "Pearson": 0.8529457454369321,
+        "RMSE": 0.8159991915109327,
+        "R^2": 0.7254558265186108,
         "Spearman": 0.8737573786662145
       },
       "model": "Ridge",
@@ -1085,17 +1087,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.252269469660774,
-        "MAE": 1.2776402889320386,
-        "MSE": 2.419555574941775,
-        "Pearson": 0.39293418644031347,
-        "RMSE": 1.5554920684277933,
-        "R^2": 0.0023725823035773974,
-        "Spearman": 0.3846616216882697
+        "Kendall": 0.28475871954132825,
+        "MAE": 1.2774285509513408,
+        "MSE": 2.418714339659306,
+        "Pearson": 0.426906684961145,
+        "RMSE": 1.5552216368284315,
+        "R^2": 0.002719439135971058,
+        "Spearman": 0.42704560516622225
       },
       "model": "SVR",
       "round_trip_exact": true,
-      "seconds": 0.2
+      "seconds": 0.4
     },
     "SimpleNeuralNetwork": {
       "artifacts": [],
@@ -1125,17 +1127,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.6932632584806497,
-        "MAE": 0.7684482843817576,
-        "MSE": 0.9367389498702295,
-        "Pearson": 0.8294581855309985,
-        "RMSE": 0.9678527521633803,
-        "R^2": 0.6137652429673229,
-        "Spearman": 0.8826040719448852
+        "Kendall": 0.703491892765089,
+        "MAE": 0.7656037194411391,
+        "MSE": 0.9039488386528077,
+        "Pearson": 0.8359911800395454,
+        "RMSE": 0.9507622408640384,
+        "R^2": 0.6272852109807058,
+        "Spearman": 0.8761978172757058
       },
       "model": "SimpleNeuralNetwork",
       "round_trip_exact": true,
-      "seconds": 6.0
+      "seconds": 4.5
     },
     "SingleDrugElasticNet": {
       "artifacts": [],
@@ -1294,7 +1296,6 @@
         "2",
         "20000",
         "2048",
-        "2048",
         "30",
         "400",
         "6",
@@ -1309,7 +1310,6 @@
         "drug_featurizer.fingerprints.use_counts": "False",
         "predictor.sparsego.batch_size": "20000",
         "predictor.sparsego.decay_rate": "0.002",
-        "predictor.sparsego.drug_dim": "2048",
         "predictor.sparsego.epochs": "400",
         "predictor.sparsego.learning_rate": "0.1",
         "predictor.sparsego.momentum": "0.9",
@@ -1327,17 +1327,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.7228858098423316,
-        "MAE": 0.6097980203997829,
-        "MSE": 0.5883749774790253,
-        "Pearson": 0.8853876894595898,
-        "RMSE": 0.7670560458525996,
-        "R^2": 0.7574021380212703,
-        "Spearman": 0.8918668988795215
+        "Kendall": 0.48568336935416806,
+        "MAE": 1.057434899246563,
+        "MSE": 1.7291197277395416,
+        "Pearson": 0.5750052893423001,
+        "RMSE": 1.3149599719153209,
+        "R^2": 0.287052024455255,
+        "Spearman": 0.5916315173585666
       },
       "model": "SparseGO",
       "round_trip_exact": true,
-      "seconds": 13.0
+      "seconds": 22.7
     },
     "SuperFELTR": {
       "artifacts": [],
