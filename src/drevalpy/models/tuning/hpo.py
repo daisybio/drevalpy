@@ -263,17 +263,23 @@ def _tune(
         target = metrics.get(tuning.metric, float("nan"))
         return target if np.isfinite(target) else float("nan")
 
-    study = _run_study(objective, tuning, sampler_seed)
+    study = _run_study(objective, tuning, sampler_seed, drug_id)
     _report_trial_failures(study, failures, drug_id)
     return _best_values(study, space), trials
 
 
-def _run_study(objective: Callable[[optuna.Trial], float], tuning: Tuning, sampler_seed: int) -> optuna.Study:
+def _run_study(
+    objective: Callable[[optuna.Trial], float], tuning: Tuning, sampler_seed: int, drug_id: str | None
+) -> optuna.Study:
     """Run a seeded TPE study in the direction of the metric.
+
+    Each scored trial is logged at INFO by drevalpy rather than by Optuna, whose own INFO lines are held back
+    during the study, so the trials honour the ``drevalpy`` log level and format.
 
     :param objective: Function Optuna calls once per trial; it returns the score.
     :param tuning: The search: its metric and number of trials.
     :param sampler_seed: Seed of the Optuna sampler.
+    :param drug_id: The drug the study tunes, named in the trial lines; ``None`` for a multi-drug model.
     :returns: Completed Optuna study.
     """
     import optuna
@@ -281,7 +287,20 @@ def _run_study(objective: Callable[[optuna.Trial], float], tuning: Tuning, sampl
     direction = "minimize" if tuning.metric.direction == "min" else "maximize"
     sampler = optuna.samplers.TPESampler(seed=sampler_seed)
     study = optuna.create_study(direction=direction, sampler=sampler)
-    study.optimize(objective, n_trials=tuning.n_trials)
+    of_drug = "" if drug_id is None else f" of drug {drug_id}"
+
+    def log_trial(study: optuna.Study, trial: optuna.trial.FrozenTrial) -> None:
+        if trial.state == optuna.trial.TrialState.COMPLETE:
+            best = study.best_trial
+            values = (tuning.metric.value, trial.value, best.value, best.number)
+            logger.info("Trial %d%s: %s %.4f (best %.4f, trial %d)", trial.number, of_drug, *values)
+
+    verbosity = optuna.logging.get_verbosity()
+    optuna.logging.set_verbosity(max(verbosity, optuna.logging.WARNING))
+    try:
+        study.optimize(objective, n_trials=tuning.n_trials, callbacks=[log_trial])
+    finally:
+        optuna.logging.set_verbosity(verbosity)
     return study
 
 
