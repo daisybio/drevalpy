@@ -7,6 +7,7 @@ training a model; see ``_fakes.py``.
 from __future__ import annotations
 
 import importlib
+import inspect
 from typing import Any
 
 import numpy as np
@@ -187,6 +188,13 @@ class TestNormalizationReference:
 
 
 class TestForwardedArguments:
+    def test_experiment_splits_with_the_defaults_of_split(self) -> None:
+        own = inspect.signature(experiment).parameters
+        shared = inspect.signature(split).parameters
+
+        for name in ("n_splits", "validation_ratio", "seed", "quality"):
+            assert own[name].default == shared[name].default, name
+
     @pytest.mark.slow
     def test_end_to_end_n_splits_sets_the_runs_per_model(self) -> None:
         result = experiment(
