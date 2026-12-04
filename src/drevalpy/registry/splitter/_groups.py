@@ -12,18 +12,14 @@ LStO    the study of its sample
 LPO     its (source sample, drug)
 ======  ==============================
 
-The source sample is the ``source_sample_id`` sample column that
-:func:`drevalpy.data.concat` writes, so a sample measured in two studies is one group;
-a dataset without that column uses the row ID. The splitters cut along these groups,
-the validators check them, and the early-stopping split draws whole groups.
+The source sample is the ``source_sample_id`` column that :func:`drevalpy.data.concat` writes, so
+a sample measured in two studies is one group; without that column it is the row ID. The
+splitters, the validators and the early-stopping split all use these groups. A mode is one
+:class:`LeakageGroups` entry of :data:`MODES` plus its name in :data:`Validation`.
 
-Everything that differs between the modes is one :class:`LeakageGroups` entry of
-:data:`MODES`, so adding a mode is one entry there plus its name in :data:`Validation`.
-
-Group IDs are numbered so the built-in folds of a dataset that is not concatenated
-are the folds the per-mode code produced: by first appearance in row-major order for
-LSO, LDO and LPO (row index, column index, flat pair index), and by sorted label for
-LTO and LStO.
+Group IDs are numbered by first appearance in row-major order for LSO, LDO and LPO and by sorted
+label for LTO and LStO, so a dataset that is not concatenated gets the folds of the earlier
+per-mode splitters.
 """
 
 from __future__ import annotations
