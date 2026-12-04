@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,6 +12,7 @@ from drevalpy.data._replicate_fits import KEY
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.randomization import Randomization
+from tests._round_trip import pickle_round_trip
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import (
     BUILTIN_MEASURE,
@@ -82,7 +81,7 @@ class TestPickle:
         test = make_randomization()
         dataset = synthetic_dataset.with_measure("AUC").with_randomization(test)
 
-        copy = pickle.loads(pickle.dumps(dataset))
+        copy = pickle_round_trip(dataset)
 
         assert (copy.name, copy.measure, copy.randomization) == (dataset.name, "AUC", test)
         assert set(copy.mdata.mod) == set(dataset.mdata.mod)
