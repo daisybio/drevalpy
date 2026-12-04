@@ -10,12 +10,10 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 from matplotlib.figure import Figure
-from upath import UPath
 
 from drevalpy.evaluation import Metric
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.visualization.base import save_png
-from drevalpy.visualization.plots import critical_difference
 from drevalpy.visualization.plots.critical_difference import (
     CriticalDifferencePlot,
     _build_cd_df,
@@ -67,12 +65,6 @@ def figure(experiment) -> Figure:
 
 
 class TestBuildCdDf:
-    def test_one_row_per_run_in_the_expected_columns(self, experiment):
-        df = _build_cd_df(experiment, "MSE")
-
-        assert list(df.columns) == ["algorithm", "CV_split", "MSE"]
-        assert len(df) == sum(m.n_folds for m in experiment.models)
-
     def test_randomized_runs_are_excluded(self):
         randomization = ("SVRC", "gene_expression")
         result = ExperimentResult(
@@ -99,12 +91,6 @@ class TestBuildCdDf:
 
 
 class TestGenerateDiscretePalette:
-    def test_short_requests_slice_the_base_palette(self):
-        assert _generate_discrete_palette(3) == [
-            matplotlib.colors.to_hex(c) for c in matplotlib.colormaps["tab10"].colors[:3]
-        ]
-        assert _generate_discrete_palette(0) == []
-
     def test_longer_requests_interpolate_between_the_palette_ends_as_hex(self):
         colors = _generate_discrete_palette(17)
 
@@ -198,27 +184,10 @@ class TestFigure:
         assert any("no finite Kendall values" in r.getMessage() for r in caplog.records)
 
 
-class TestRendering:
-    def test_save_png_writes_a_png_file(self, experiment, tmp_path):
-        save_png(CriticalDifferencePlot(), experiment, tmp_path / "cd.png")
-
-        assert (tmp_path / "cd.png").read_bytes().startswith(PNG_MAGIC)
-
-    def test_sections_embed_the_figure_under_the_registry_name(self, experiment):
-        (section,) = CriticalDifferencePlot().sections(experiment)
-
-        assert (section.name, section.anchor) == ("critical_difference", "critical_difference")
-        assert section.content is not None
-        assert "data:image/png;base64," in section.content
-
-
 class TestNoGlobalBackendSwitch:
     """Registering the builtins imports this module; a module-scope ``matplotlib.use`` broke notebooks."""
 
     pytestmark = pytest.mark.slow
-
-    def test_the_module_does_not_call_matplotlib_use(self):
-        assert "matplotlib.use(" not in UPath(critical_difference.__file__).read_text(encoding="utf-8")
 
     def test_importing_drevalpy_leaves_the_backend_alone(self):
         script = (

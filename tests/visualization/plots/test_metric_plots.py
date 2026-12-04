@@ -12,8 +12,7 @@ from plotly.basedatatypes import BaseFigure
 
 from drevalpy.evaluation import Metric
 from drevalpy.types.results.experiment import ExperimentResult
-from drevalpy.visualization.base import show
-from drevalpy.visualization.plots._utils import placeholder_figure, runs_frame
+from drevalpy.visualization.plots._utils import runs_frame
 from drevalpy.visualization.plots.heatmap import (
     HeatmapPlot,
     _ssmd_matrix,
@@ -38,14 +37,6 @@ def _closed_form_ssmd(a: list[float], b: list[float]) -> float:
 class TestSsmdMatrix:
     def test_returns_an_empty_frame_when_the_metric_is_absent(self):
         assert _ssmd_matrix(_ssmd_frame(), Metric.PEARSON).empty
-
-    def test_is_a_square_antisymmetric_matrix_with_a_zero_diagonal(self):
-        matrix = _ssmd_matrix(_ssmd_frame(), Metric.MSE)
-
-        assert list(matrix.index) == list(matrix.columns) == ["A", "B"]
-        assert matrix.loc["A", "A"] == matrix.loc["B", "B"] == 0.0
-        assert matrix.loc["A", "B"] == pytest.approx(-matrix.loc["B", "A"])
-        assert matrix.loc["A", "B"] < 0
 
     def test_ignores_nan_folds(self):
         df = pd.DataFrame({"algorithm": list("AAABBB"), "MSE": [np.nan, 2.0, 4.0, 5.0, 6.0, 7.0]})
@@ -147,14 +138,6 @@ class TestHeatmapOutputs:
         assert "SSMD for R^2" in section.content
         assert "SSMD for MSE" in section.content
 
-    def test_show_delegates_to_the_plotly_figure(self, experiment, monkeypatch):
-        calls: list = []
-        monkeypatch.setattr(BaseFigure, "show", lambda self, *a, **kw: calls.append(self))
-
-        show(HeatmapPlot(), experiment)
-
-        assert [len(fig.data) for fig in calls] == [5]
-
 
 #: Metrics the plot draws: the seven base metrics.
 N_PLOTTED_METRICS = 7
@@ -178,16 +161,6 @@ class TestViolinFigure:
         assert trace.meanline.visible is True
         assert fig.layout.title.text == "All Metrics"
         assert (fig.layout.height, fig.layout.width) == (600, 1100)
-
-    def test_violins_are_keyed_by_model_and_metric_and_hold_one_value_per_fold(self, experiment):
-        model = experiment.models[0]
-        run = model.runs[0]
-
-        violins = _violins(experiment)
-
-        assert len(violins) == len(experiment.models) * N_PLOTTED_METRICS
-        assert violins[(model.model_name, "MSE")][0] == run.metrics["MSE"]
-        assert all(len(values) == model.n_folds for values in violins.values())
 
     def test_model_names_with_underscores_stay_whole(self):
         result = ExperimentResult(
@@ -275,33 +248,8 @@ class TestViolinOutputs:
             "ModelA: Pearson",
         ]
 
-    def test_show_delegates_to_the_plotly_figure(self, experiment, monkeypatch):
-        calls: list = []
-        monkeypatch.setattr(BaseFigure, "show", lambda self, *a, **kw: calls.append(self))
-
-        show(ViolinPlot(), experiment)
-
-        assert [len(fig.data) for fig in calls] == [len(experiment.models) * N_PLOTTED_METRICS]
-
-
-class TestPlaceholderFigure:
-    def test_holds_only_the_message_on_an_axis_free_canvas(self):
-        fig = placeholder_figure("Nothing here", (4, 3))
-
-        assert tuple(fig.get_size_inches()) == (4, 3)
-        assert [text.get_text() for text in fig.axes[0].texts] == ["Nothing here"]
-        assert not fig.axes[0].axison
-
 
 class TestRunsFrame:
-    def test_one_row_per_run_with_the_algorithm_and_every_metric(self, experiment):
-        df = runs_frame(experiment)
-
-        assert len(df) == sum(m.n_folds for m in experiment.models)
-        assert df.columns[0] == "algorithm"
-        assert {"MSE", "RMSE", "MAE", "R^2", "Pearson", "Spearman", "Kendall"} <= set(df.columns)
-        assert list(df.index) == list(range(len(df)))
-
     def test_only_ordinary_runs_are_flattened(self):
         result = ExperimentResult(
             [

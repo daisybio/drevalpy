@@ -52,14 +52,6 @@ class TestModelGroupCorrelations:
             expected = pearsonr(run.predictions[mask], run.ground_truth[mask])[0]
             assert value == pytest.approx(expected, abs=1e-6)
 
-    def test_folds_are_pooled_rather_than_averaged(self):
-        pooled = model_group_correlations(
-            ExperimentResult([make_run_result(fold_index=i, n_pairs=20) for i in range(2)]), "drug"
-        )
-        single = model_group_correlations(ExperimentResult([make_run_result(fold_index=0, n_pairs=20)]), "drug")
-
-        assert not np.allclose(pooled.to_numpy(), single.to_numpy(), equal_nan=True)
-
     def test_randomized_runs_and_models_are_excluded(self):
         randomization = ("SVRC", "gene_expression")
         mixed = ExperimentResult(

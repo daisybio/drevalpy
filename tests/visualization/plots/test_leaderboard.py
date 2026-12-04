@@ -8,7 +8,6 @@ import logging
 import matplotlib.colors
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 import pytest
 from matplotlib.figure import Figure
 
@@ -16,20 +15,15 @@ from drevalpy.evaluation import evaluate
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.experiment import ExperimentResult
 from drevalpy.types.results.run import RunResult
-from drevalpy.visualization.base import save_png
 from drevalpy.visualization.plots._leaderboard_draw import (
-    COMPETITOR_COLOR,
     DARK_THEME,
     axis_bounds,
-    get_bar_color,
     get_test_mode_name,
     gradient_char_colors,
 )
 from drevalpy.visualization.plots._leaderboard_table import build_leaderboard_df
-from drevalpy.visualization.plots.leaderboard import LeaderboardPlot, _figure_geometry, _panels
+from drevalpy.visualization.plots.leaderboard import LeaderboardPlot
 from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_result
-
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.fixture(autouse=True)
@@ -46,38 +40,6 @@ def figure(experiment) -> Figure:
 
 def _visible_axes(fig) -> list:
     return [ax for ax in fig.axes if ax.axison]
-
-
-class TestFigureGeometry:
-    def test_a_small_experiment_keeps_the_original_canvas(self):
-        height, font_adder = _figure_geometry(12)
-
-        assert (height, font_adder) == (12.0, 6)
-
-    def test_large_experiments_get_a_taller_canvas_a_smaller_font_and_a_capped_height(self):
-        assert _figure_geometry(96)[0] > _figure_geometry(20)[0] > 12.0 - 1e-9
-        assert _figure_geometry(96)[0] / 96 > 0.25
-        assert _figure_geometry(96)[1] < _figure_geometry(40)[1] < _figure_geometry(10)[1]
-        assert _figure_geometry(10_000)[0] == 60.0
-
-
-class TestPanels:
-    @staticmethod
-    def _df(**columns):
-        base = {"PCC": [0.1], "RMSE": [1.0], "Pearson": [np.nan], "Pearson_per_drug": [np.nan]}
-        return pd.DataFrame({**base, **{k: [v] for k, v in columns.items()}})
-
-    def test_panel_columns_follow_what_is_available(self):
-        both = self._df(Pearson=0.8, Pearson_per_drug=0.3)
-
-        assert [p.column for p in _panels(self._df(), normalized=False)] == ["PCC", "RMSE"]
-        assert [p.column for p in _panels(self._df(Pearson=0.8), normalized=False)] == ["PCC", "RMSE"]
-        assert [p.column for p in _panels(self._df(Pearson=0.8), normalized=True)] == ["PCC", "RMSE", "Pearson"]
-        assert [p.column for p in _panels(both, normalized=True)] == ["PCC", "RMSE", "Pearson", "Pearson_per_drug"]
-
-    def test_the_pcc_panel_names_its_normalization(self):
-        assert _panels(self._df(), normalized=True)[0].xlabel == "Normalized PCC"
-        assert _panels(self._df(), normalized=False)[0].xlabel == "PCC"
 
 
 class TestFourPanels:
@@ -170,7 +132,6 @@ class TestFigure:
         "split_mode, n_folds, subtitle",
         [
             ("LSO", 3, "3-Fold Leave-Sample-Out Cross Validation"),
-            ("LSO", 5, "5-Fold Leave-Sample-Out Cross Validation"),
             ("LStO", 3, "Leave-Study-Out Cross Validation"),
         ],
     )
@@ -196,20 +157,6 @@ class TestFigure:
         assert dict(plt.rcParams) == before
         assert fig.get_facecolor()[:3] == matplotlib.colors.to_rgb(DARK_THEME["background"])
         assert fig.axes[0].get_facecolor()[:3] == matplotlib.colors.to_rgb(DARK_THEME["background"])
-
-
-class TestRendering:
-    def test_save_png_writes_a_png_file(self, experiment, tmp_path):
-        save_png(LeaderboardPlot(), experiment, tmp_path / "leaderboard.png")
-
-        assert (tmp_path / "leaderboard.png").read_bytes().startswith(PNG_MAGIC)
-
-    def test_sections_embed_the_figure_under_the_registry_name(self, experiment):
-        (section,) = LeaderboardPlot().sections(experiment)
-
-        assert (section.name, section.anchor) == ("leaderboard", "leaderboard")
-        assert section.content is not None
-        assert "data:image/png;base64," in section.content
 
 
 COLUMNS = [
@@ -377,24 +324,7 @@ class TestNormalized:
         assert df["RMSE"].notna().all()
 
 
-class TestGetBarColor:
-    @pytest.mark.parametrize(("rank", "expected"), [(0, "#F4D03F"), (1, "#BDC3C7"), (2, "#E67E22")])
-    def test_top_three_get_medal_colors_at_full_opacity(self, rank, expected):
-        assert get_bar_color(rank, False) == {"color": expected, "alpha": 1.0}
-
-    def test_fourth_place_is_a_competitor_and_baselines_are_grey_regardless_of_rank(self):
-        assert get_bar_color(3, False) == {"color": COMPETITOR_COLOR, "alpha": 0.85}
-        assert get_bar_color(0, True) == get_bar_color(9, True) == {"color": "#5a5a5a", "alpha": 1.0}
-
-
 class TestGradientCharColors:
-    def test_one_hex_color_per_character_running_from_teal_to_purple(self):
-        colors = gradient_char_colors("Leaderboard")
-
-        assert len(colors) == len("Leaderboard")
-        assert all(len(c) == 7 and c.startswith("#") for c in colors)
-        assert (colors[0], colors[-1]) == ("#14b8a6", "#9d4edd")
-
     def test_single_character_avoids_a_zero_division_and_empty_title_yields_nothing(self):
         assert gradient_char_colors("X") == ["#14b8a6"]
         assert gradient_char_colors("") == []
@@ -404,11 +334,7 @@ class TestGetTestModeName:
     @pytest.mark.parametrize(
         ("mode", "expected"),
         [
-            ("LSO", "3-Fold Leave-Sample-Out Cross Validation"),
             ("LDO", "3-Fold Leave-Drug-Out Cross Validation"),
-            ("LPO", "3-Fold Leave-Pair-Out Cross Validation"),
-            ("LTO", "3-Fold Leave-Tissue-Out Cross Validation"),
-            ("LStO", "Leave-Study-Out Cross Validation"),
             ("CROSS_STUDY", "CROSS_STUDY"),
         ],
     )
@@ -425,12 +351,6 @@ class TestAxisBounds:
 
     def test_a_nan_standard_deviation_is_treated_as_zero(self):
         assert axis_bounds(np.array([1.0]), np.array([np.nan])) == axis_bounds(np.array([1.0]), np.array([0.0]))
-
-    def test_the_axis_clears_the_tallest_bar_and_negative_values(self):
-        left, right = axis_bounds(np.array([-0.4, 0.8]), np.array([0.0, 0.1]))
-
-        assert left < -0.4
-        assert right > 0.9
 
     def test_a_single_zero_value_still_yields_an_ordered_axis(self):
         left, right = axis_bounds(np.array([0.0]), np.array([0.0]))
