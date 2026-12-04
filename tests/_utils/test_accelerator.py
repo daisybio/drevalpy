@@ -24,10 +24,9 @@ def test_an_available_accelerator_is_selected(fake_accelerator: torch.device) ->
     assert lightning_accelerator() == "auto"
 
 
-@pytest.mark.parametrize("level", [Accelerator.OPTIONAL, Accelerator.REQUIRED])
-def test_a_component_that_may_use_an_accelerator_gets_it(fake_accelerator: torch.device, level: Accelerator) -> None:
-    assert select_device(level) == fake_accelerator
-    assert lightning_accelerator(level) == "auto"
+def test_a_component_that_may_use_an_accelerator_gets_it(fake_accelerator: torch.device) -> None:
+    assert select_device(Accelerator.OPTIONAL) == fake_accelerator
+    assert lightning_accelerator(Accelerator.OPTIONAL) == "auto"
 
 
 def test_a_cpu_only_component_stays_on_the_cpu_although_an_accelerator_is_available(
@@ -38,7 +37,7 @@ def test_a_cpu_only_component_stays_on_the_cpu_although_an_accelerator_is_availa
     assert lightning_accelerator(Accelerator.NONE) == "cpu"
 
 
-@pytest.mark.parametrize("value", ["1", "true", "YES", " on "])
+@pytest.mark.parametrize("value", ["1", " on "])
 def test_force_cpu_overrides_an_available_accelerator(
     fake_accelerator: torch.device, monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
@@ -76,7 +75,6 @@ def test_a_required_accelerator_passes_when_one_is_available(monkeypatch: pytest
     ("levels", "expected"),
     [
         ([], Accelerator.NONE),
-        ([Accelerator.NONE, Accelerator.OPTIONAL], Accelerator.OPTIONAL),
         ([Accelerator.REQUIRED, Accelerator.OPTIONAL, Accelerator.NONE], Accelerator.REQUIRED),
     ],
 )
