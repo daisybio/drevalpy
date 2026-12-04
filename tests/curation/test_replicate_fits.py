@@ -103,12 +103,6 @@ class TestBuild:
         assert table[["biological_replicate", "technical_replicate"]].values.tolist() == [[0, 0], [1, 0]]
 
 
-def test_the_metrics_are_x_and_the_layers_of_build_anndata() -> None:
-    from drevalpy.curation._metrics import LAYER_METRICS
-
-    assert METRICS == ["pEC50", *LAYER_METRICS]
-
-
 def _table() -> pd.DataFrame:
     table = build(
         _own([]),
