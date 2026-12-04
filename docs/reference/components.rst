@@ -50,7 +50,8 @@ When a model is trained or predicts, a precomputable featurizer reads its view w
 holds it and either no settings are recorded for it, as for the views a dataset ships, or the
 recorded settings equal its own. Otherwise it computes its output, so a tuned setting such as
 ``n_bits`` of ``fingerprints`` never reads a view computed with another value. Only the default
-settings are stored; there is one view per featurizer.
+settings are stored; there is one view per featurizer. A shipped ``chemberta`` view holds the embeddings of the
+default checkpoint, so ``chemberta`` with another ``checkpoint`` computes its own.
 
 Sample featurizers
 ------------------

@@ -5,6 +5,7 @@ Only the real weight downloads are ``network``-marked; the loaders are exercised
 
 from __future__ import annotations
 
+import json
 import sys
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
@@ -12,14 +13,16 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 import pytest
 import torch
+import yaml
 
 from drevalpy.components.featurizers.drug import chemberta, smilesvec
-from drevalpy.components.featurizers.drug.chemberta import ChemBertaFeaturizer, load_chemberta
+from drevalpy.components.featurizers.drug.chemberta import ChemBertaCheckpoint, ChemBertaFeaturizer, load_chemberta
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturizer
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.shared.view import ViewDrugFeaturizer
 from drevalpy.data import artifacts
+from drevalpy.models.config.featurizer import FeaturizerConfig
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
@@ -172,8 +175,15 @@ class _TinyModel:
 
 @pytest.fixture
 def tiny_chemberta(monkeypatch: pytest.MonkeyPatch) -> tuple[_TinyTokenizer, _TinyModel]:
+    """Stand in for ``load_chemberta``; the checkpoints it is asked for are kept on the model as ``loaded``."""
     tokenizer, model = _TinyTokenizer(), _TinyModel()
-    monkeypatch.setattr(chemberta, "load_chemberta", lambda: (tokenizer, model))
+    model.loaded = []
+
+    def load(checkpoint: ChemBertaCheckpoint) -> tuple[_TinyTokenizer, _TinyModel]:
+        model.loaded.append(checkpoint)
+        return tokenizer, model
+
+    monkeypatch.setattr(chemberta, "load_chemberta", load)
     return tokenizer, model
 
 
@@ -186,6 +196,74 @@ def _smiles_lengths(source: FeatureSource, ids: np.ndarray) -> list[int]:
 def test_chemberta_rejects_an_unknown_pooling() -> None:
     with pytest.raises(ValueError, match="'not-a-strategy' is not a valid Pooling"):
         ChemBertaFeaturizer(pooling="not-a-strategy")
+
+
+def test_chemberta_defaults_to_the_zinc_checkpoint_without_tuning_it() -> None:
+    assert ChemBertaFeaturizer().settings == {
+        "checkpoint": ChemBertaCheckpoint.ZINC_BASE_V1,
+        "pooling": "mean",
+        "max_length": 256,
+    }
+    assert ChemBertaCheckpoint.ZINC_BASE_V1 == "seyonec/ChemBERTa-zinc-base-v1"
+    assert "checkpoint" not in ChemBertaFeaturizer.get_hyperparameter_space()
+
+
+def test_chemberta_rejects_an_unknown_checkpoint() -> None:
+    with pytest.raises(ValueError, match="'seyonec/no-such-model' is not a valid ChemBertaCheckpoint"):
+        ChemBertaFeaturizer(checkpoint="seyonec/no-such-model")
+
+
+def test_a_preset_selects_the_checkpoint_by_its_hub_model_id() -> None:
+    raw = yaml.safe_load("name: chemberta\noptions:\n  checkpoint: seyonec/PubChem10M_SMILES_BPE_450k\n")
+
+    featurizer = FeaturizerConfig.parse(raw, "drug").create_instance()
+
+    assert featurizer.settings["checkpoint"] is ChemBertaCheckpoint.PUBCHEM10M_BPE_450K
+    recorded = json.loads(json.dumps(featurizer.settings))
+    assert recorded["checkpoint"] == "seyonec/PubChem10M_SMILES_BPE_450k"
+    assert ChemBertaFeaturizer(**recorded).settings == featurizer.settings
+
+
+@pytest.mark.parametrize(
+    ("recorded", "reader", "reads"),
+    [
+        pytest.param(ChemBertaCheckpoint.ZINC_BASE_V1, ChemBertaCheckpoint.ZINC_BASE_V1, True, id="zinc-reads-zinc"),
+        pytest.param(
+            ChemBertaCheckpoint.ZINC_BASE_V1, ChemBertaCheckpoint.PUBCHEM10M_BPE_450K, False, id="pubchem-skips-zinc"
+        ),
+        pytest.param(
+            ChemBertaCheckpoint.PUBCHEM10M_BPE_450K, ChemBertaCheckpoint.ZINC_BASE_V1, False, id="zinc-skips-pubchem"
+        ),
+        pytest.param(
+            ChemBertaCheckpoint.PUBCHEM10M_BPE_450K,
+            ChemBertaCheckpoint.PUBCHEM10M_BPE_450K,
+            True,
+            id="pubchem-reads-pubchem",
+        ),
+        pytest.param(None, ChemBertaCheckpoint.ZINC_BASE_V1, True, id="zinc-reads-shipped"),
+        pytest.param(None, ChemBertaCheckpoint.PUBCHEM10M_BPE_450K, False, id="pubchem-skips-shipped"),
+    ],
+)
+def test_a_precomputed_view_is_read_only_with_its_own_checkpoint(recorded, reader, reads) -> None:
+    settings = (
+        None
+        if recorded is None
+        else {"chemberta": json.loads(json.dumps(ChemBertaFeaturizer(checkpoint=recorded).settings))}
+    )
+    source = MockFeatureSource({"d1": {"chemberta": [0.1, 0.2]}}, side=Side.DRUG, settings=settings)
+
+    assert ChemBertaFeaturizer(checkpoint=reader).reads_view(source) is reads
+
+
+@pytest.mark.parametrize("checkpoint", list(ChemBertaCheckpoint))
+def test_chemberta_embeds_with_the_configured_checkpoint(
+    tiny_chemberta, smiles_only: MockFeatureSource, checkpoint: ChemBertaCheckpoint
+) -> None:
+    _, model = tiny_chemberta
+
+    _fit_transform(ChemBertaFeaturizer(checkpoint=checkpoint.value), smiles_only, smiles_only.entity_ids()[:1])
+
+    assert model.loaded == [checkpoint]
 
 
 @pytest.mark.parametrize(
@@ -245,7 +323,13 @@ def stub_chemberta_weights(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterato
     transformers.AutoTokenizer = SimpleNamespace(from_pretrained=tokenizer_from_pretrained)
     transformers.AutoModel = SimpleNamespace(from_pretrained=model_from_pretrained)
     monkeypatch.setitem(sys.modules, "transformers", transformers)
-    monkeypatch.setattr(artifacts, "get_artifact_dir", lambda name, filenames: tmp_path)
+    calls.artifacts = []
+
+    def get_artifact_dir(name: str, filenames: object) -> object:
+        calls.artifacts.append(name)
+        return tmp_path
+
+    monkeypatch.setattr(artifacts, "get_artifact_dir", get_artifact_dir)
     calls.directory = str(tmp_path)
     load_chemberta.cache_clear()
     yield calls
@@ -255,13 +339,24 @@ def stub_chemberta_weights(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterato
 def test_load_chemberta_loads_the_local_artifact_once_and_puts_the_model_in_eval_mode(stub_chemberta_weights) -> None:
     calls = stub_chemberta_weights
 
-    first = load_chemberta()
-    second = load_chemberta()
+    first = load_chemberta(ChemBertaCheckpoint.ZINC_BASE_V1)
+    second = load_chemberta(ChemBertaCheckpoint.ZINC_BASE_V1)
 
     assert first == (calls.tokenizer_obj, calls.model_obj) == second
     assert calls.model_obj.evaluating
+    assert calls.artifacts == ["chemberta_zinc_base_v1_761d6a1"]
     assert calls.tokenizer == [(calls.directory, {"local_files_only": True})]
     assert calls.model == [(calls.directory, {"local_files_only": True})]
+
+
+def test_load_chemberta_fetches_each_checkpoint_from_its_pinned_artifact(stub_chemberta_weights) -> None:
+    calls = stub_chemberta_weights
+
+    for checkpoint in ChemBertaCheckpoint:
+        load_chemberta(checkpoint)
+        load_chemberta(checkpoint)
+
+    assert calls.artifacts == ["chemberta_zinc_base_v1_761d6a1", "pubchem10m_smiles_bpe_450k_c18fccd"]
 
 
 def test_load_chemberta_wraps_unexpected_failures_with_guidance(
@@ -273,7 +368,7 @@ def test_load_chemberta_wraps_unexpected_failures_with_guidance(
     monkeypatch.setattr(artifacts, "get_artifact_dir", broken)
 
     with pytest.raises(RuntimeError, match="Could not load ChemBERTa weights.*corrupt weights.*DREVALPY_ARTIFACTS_URI"):
-        load_chemberta()
+        load_chemberta(ChemBertaCheckpoint.ZINC_BASE_V1)
 
 
 def test_load_chemberta_lets_runtime_and_import_errors_through(
@@ -287,7 +382,7 @@ def test_load_chemberta_lets_runtime_and_import_errors_through(
     monkeypatch.setattr(artifacts, "get_artifact_dir", failing)
 
     with pytest.raises(type(error)) as raised:
-        load_chemberta()
+        load_chemberta(ChemBertaCheckpoint.ZINC_BASE_V1)
 
     assert raised.value is error
 
@@ -297,16 +392,17 @@ def test_load_chemberta_reports_missing_transformers(monkeypatch: pytest.MonkeyP
     block_imports(monkeypatch, "transformers")
 
     with pytest.raises(ImportError, match="transformers and torch are required"):
-        load_chemberta()
+        load_chemberta(ChemBertaCheckpoint.ZINC_BASE_V1)
 
     load_chemberta.cache_clear()
 
 
 @pytest.mark.network
-def test_chemberta_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None:
+@pytest.mark.parametrize("checkpoint", list(ChemBertaCheckpoint))
+def test_chemberta_embeds_dataset_smiles(smiles_only: MockFeatureSource, checkpoint: ChemBertaCheckpoint) -> None:
     ids = smiles_only.entity_ids()[:2]
 
-    matrix = _fit_transform(ChemBertaFeaturizer(max_length=64), smiles_only, ids).concatenate()
+    matrix = _fit_transform(ChemBertaFeaturizer(checkpoint=checkpoint, max_length=64), smiles_only, ids).concatenate()
 
     assert matrix.shape[0] == 2
     assert matrix.dtype == np.float32
