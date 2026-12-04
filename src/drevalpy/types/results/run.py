@@ -23,7 +23,7 @@ class TrialResult:
     """Output of a single HPO trial.
 
     A trial of a single-drug model, which is tuned per drug, names its drug in ``drug_id``, and its predictions are
-    those of the drug's validation pairs; a trial of a global model has ``drug_id=None``.
+    those of the drug's validation pairs; a trial of a multi-drug model has ``drug_id=None``.
     """
 
     hyperparameters: dict[str, Any]

@@ -4,7 +4,7 @@ An untuned run or an empty search space returns the model recipe itself without 
 tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given and is scored on the validation
 pairs with every metric, and the study optimizes the chosen metric.
 
-A global model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
+A multi-drug model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
 entries of the search space that are not fixed, each trial trained on the drug's training pairs and scored on its
 validation pairs alone, so the drugs with many pairs do not choose the values of the others. Every study runs
 ``Tuning.n_trials`` trials, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed
@@ -17,7 +17,7 @@ fits every drug as a model of its own (:mod:`drevalpy.models.drp_model`).
 A drug that cannot be scored keeps the recipe's values and gets no drug hyperparameters: one without an observed
 training or validation pair in the fold, and one on whose validation pairs no trial scored a finite value, such as a
 correlation over fewer than two pairs. These drugs are logged as a warning. When every trial of a drug raises, the run
-fails, as it does for a global model.
+fails, as it does for a multi-drug model.
 """
 
 from __future__ import annotations
@@ -290,7 +290,7 @@ def _report_trial_failures(study: optuna.Study, failures: list[Exception], drug_
 
     :param study: Completed Optuna study, used for the number of trials actually run.
     :param failures: Exceptions raised by the failed trials, in order.
-    :param drug_id: The drug the study tuned, named in the messages; ``None`` for a global model.
+    :param drug_id: The drug the study tuned, named in the messages; ``None`` for a multi-drug model.
     :raises HPOTrialsFailedError: Raised when every trial raised, chaining the first
         exception so the original cause heads the traceback.
     """
