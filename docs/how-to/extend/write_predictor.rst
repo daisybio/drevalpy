@@ -177,8 +177,9 @@ Three more decorator arguments describe a component. ``drevalpy list predictors 
    ``Accelerator.REQUIRED`` means it cannot run without one: ``DRPModel.train`` and ``predict``
    then raise ``DrEvalError`` on a machine without an accelerator. A model takes the strongest
    level of its predictor and featurizers. The level is only a declaration: pick the device
-   yourself with torch, for example ``torch.accelerator.current_accelerator()``. The built-in
-   components also honour ``DREVALPY_FORCE_CPU`` (:doc:`/reference/environment`).
+   yourself, or subclass ``DevicePicklingMixin``, which picks it as the built-in components
+   do and honours ``DREVALPY_FORCE_CPU`` (:doc:`/reference/environment`); see
+   :ref:`how-to/extend/write_predictor:Train a torch network`.
 ``license``
    The SPDX license of the code the component was ported from, such as ``"MIT"`` or
    ``"GPL-3.0-only"``; use ``"NOASSERTION"`` when that code has no license. Without it, the
@@ -210,6 +211,110 @@ Three more decorator arguments describe a component. ``drevalpy list predictors 
 
        def _predict(self, data):
            return np.full(len(data), self._mean)
+
+Train a torch network
+---------------------
+
+A predictor that trains a torch network of its own can use the training loops the built-in
+literature models share. All of them are on ``drevalpy.plugin``, and none imports torch before
+it is called, so a predictor module that imports them still loads without torch:
+
+``run_epoch(model, loader, batch_loss, optimizer, *, max_grad_norm=None) -> float``
+   One epoch over ``loader``. ``batch_loss(batch)`` returns the loss tensor of one batch and
+   moves the batch to the device itself. With an optimizer the model trains, each batch is
+   back-propagated, optionally clipped to ``max_grad_norm`` and stepped; with ``None`` the model
+   is evaluated without gradients. Returns the mean batch loss.
+``train_for_epochs(model, run, train, optimizer, scheduler=None)``
+   Runs ``FixedEpochRun(epochs)`` training epochs of ``train``, an ``Epoch(loader, batch_loss)``,
+   steps ``scheduler`` after each one and keeps the last weights.
+``train_with_early_stopping(model, run, train, validation, optimizer, device)``
+   Runs a training and a validation ``Epoch`` per epoch for at most ``run.epochs`` epochs.
+   ``run`` is an ``EarlyStoppingRun(epochs=..., model_name=..., patience=..., checkpoint_dir=...)``:
+   the best weights go to a fresh file below ``checkpoint_dir``, training stops after ``patience``
+   epochs without a lower validation loss, and the best weights are loaded onto ``device`` at the
+   end.
+``DevicePicklingMixin``
+   Put first among the bases. It selects the device into ``self._device`` on construction and
+   leaves it out of the pickle; after loading, it selects a device again and moves the modules
+   named in the class attribute ``device_modules`` (default ``("_model",)``) there, so a model
+   fitted on a GPU loads on a machine without one.
+
+The loops report every epoch through ``log_epoch`` (see the next section). This predictor fits
+a linear layer on the gene expression of each pair, with early stopping:
+
+.. code-block:: python
+
+   from dataclasses import replace
+
+   import numpy as np
+
+   from drevalpy import synthetic
+   from drevalpy.plugin import (
+       DevicePicklingMixin,
+       EarlyStoppingRun,
+       Epoch,
+       Inputs,
+       Predictor,
+       Side,
+       register_predictor,
+       train_with_early_stopping,
+   )
+   from drevalpy.testing import PREDICTOR_CHECKS, build_synthetic_input
+
+
+   def pair_loader(data, *, shuffle):
+       import torch
+
+       features = torch.as_tensor(data.pair_matrix(Side.SAMPLE, "gene_expression"))
+       response = torch.as_tensor(data.response, dtype=torch.float32)
+       pairs = torch.utils.data.TensorDataset(features, response)
+       return torch.utils.data.DataLoader(pairs, batch_size=64, shuffle=shuffle)
+
+
+   @register_predictor("torchLinear", description="A linear layer on gene expression, early-stopped.")
+   class TorchLinear(DevicePicklingMixin, Predictor):
+       sample_inputs = Inputs.blocks("gene_expression")
+       drug_inputs = Inputs.none()
+       requires_early_stopping = True
+       fixed_hyperparameters = {"epochs": 5, "patience": 2}
+
+       def _fit(self, data):
+           import torch
+
+           width = data.sample.blocks["gene_expression"].values.shape[1]
+           self._model = torch.nn.Linear(width, 1).to(self._device)
+
+           def batch_loss(batch):
+               features, response = (tensor.to(self._device) for tensor in batch)
+               return torch.nn.functional.mse_loss(self._model(features).squeeze(-1), response)
+
+           train_with_early_stopping(
+               self._model,
+               EarlyStoppingRun(
+                   epochs=self._hyperparameters["epochs"],
+                   patience=self._hyperparameters["patience"],
+                   model_name="torchLinear",
+                   checkpoint_dir=data.training_context.checkpoint_dir,
+               ),
+               Epoch(pair_loader(data, shuffle=True), batch_loss),
+               Epoch(pair_loader(data.stopping, shuffle=False), batch_loss),
+               torch.optim.Adam(self._model.parameters(), lr=1e-2),
+               self._device,
+           )
+
+       def _predict(self, data):
+           import torch
+
+           features = torch.as_tensor(data.pair_matrix(Side.SAMPLE, "gene_expression")).to(self._device)
+           self._model.eval()
+           with torch.no_grad():
+               return self._model(features).squeeze(-1).cpu().numpy()
+
+
+   data = build_synthetic_input(synthetic(), sample_block_names=("gene_expression",))
+   held_out = np.random.default_rng(0).random(len(data)) < 0.2
+   for check in PREDICTOR_CHECKS:
+       check(TorchLinear, replace(data[~held_out], stopping=data[held_out]))
 
 Fit one model per drug
 ----------------------
@@ -248,10 +353,13 @@ tabular foundation model does. This example fits one ridge regression per drug:
   same version directory. ``run_lightning_fit`` never uses it: it reports every epoch through
   ``log_epoch`` (next bullet).
 - **Report epochs with ``log_epoch``.** A training loop of your own calls
-  ``drevalpy.execution._training_log.log_epoch(epoch, max_epochs, {"train_loss": ...})`` once per
-  epoch, as the built-in models do. It writes the debug log line and the W&B row, under the drug's
-  name, and what it logs in a worker reaches the parent's log and W&B run. Do not call ``print``,
-  ``wandb.log`` or a progress bar: a worker's output would be lost or interleaved.
+  ``log_epoch(epoch, max_epochs, {"train_loss": ...})`` from ``drevalpy.plugin`` once per epoch,
+  as the built-in models and the loops above do. It writes the debug log line and the W&B row,
+  under the drug's name, and what it logs in a worker reaches the parent's log and W&B run. A
+  predictor that trains several networks one after the other, such as an autoencoder and then a
+  regressor, wraps each in ``with fit_scope("autoencoder"):`` so its curves get keys of their
+  own. Do not call ``print``, ``wandb.log`` or a progress bar: a worker's output would be lost or
+  interleaved.
 - **Return the fitted model instead of storing it on ``self``.** A worker fits a copy of the
   predictor, so an attribute that ``_fit_drug`` sets is lost. The base class collects the
   returned models in the parent predictor and saves them with it.

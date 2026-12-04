@@ -11,7 +11,8 @@
 
 ``pharmaformer``, ``paccmann`` and ``dipk`` use the early-stopping loop and none of them use Lightning;
 ``precily`` and ``sparsego`` run only :func:`train_for_epochs`, and ``paccmann`` also does when it has no
-early-stopping pairs.
+early-stopping pairs. :mod:`drevalpy.plugin` re-exports every public name here, so a plugin predictor
+trains the same way.
 
 ``torch`` is imported inside the entry points: every caller lives in a ``predictor.py``
 that ``drevalpy.registry`` imports on ``import drevalpy``. See

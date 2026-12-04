@@ -2,7 +2,8 @@
 
 Every training loop calls :func:`log_epoch` once per epoch: the Lightning predictors through the
 callback ``run_lightning_fit`` attaches, the hand-written torch loops, the gene-expression
-autoencoders and the EnsembleMF members. Each call writes
+autoencoders, the EnsembleMF members and, through :mod:`drevalpy.plugin`, the loops of plugin
+predictors. Each call writes
 
 * one DEBUG line to the ``drevalpy`` logger, such as ``1003: epoch 3/100, train_loss 0.5123, val_loss 0.6011``
   (shown with ``drevalpy --verbose``), and

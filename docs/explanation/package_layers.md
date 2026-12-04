@@ -102,7 +102,7 @@ reporting:
   {py:func}`~drevalpy.execution._randomization.randomization` and
   {py:func}`~drevalpy.execution._robustness.robustness`. Training loops in `components/`
   report each epoch through `execution._training_log.log_epoch`, which writes the log line and the
-  W&B row.
+  W&B row; plugins call it as `drevalpy.plugin.log_epoch`.
 - **`visualization/`** builds plots and the MultiQC HTML report:
   {py:class}`~drevalpy.visualization.base.Plot`,
   {py:class}`~drevalpy.visualization.requirements.PlotRequirement`,

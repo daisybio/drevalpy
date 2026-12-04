@@ -83,7 +83,10 @@ Replace the demo components with yours, one module per kind, as the demo does:
 - :doc:`write_featurizer` for sample and drug featurizers;
 - :doc:`write_predictor` for predictors. A model that fits one model per drug subclasses
   ``SingleDrugPredictor``, which routes the pairs and fits the drugs in parallel; see
-  :ref:`how-to/extend/write_predictor:Fit one model per drug`;
+  :ref:`how-to/extend/write_predictor:Fit one model per drug`. A torch network trains with the
+  loops the built-in models use (``train_with_early_stopping``, ``train_for_epochs``,
+  ``run_epoch``, ``DevicePicklingMixin``) and reports its epochs with ``log_epoch``, all from
+  ``drevalpy.plugin``; see :ref:`how-to/extend/write_predictor:Train a torch network`;
 - :doc:`write_splitter` for split modes;
 - :doc:`write_visualization` for plots.
 
