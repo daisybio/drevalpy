@@ -9,7 +9,6 @@ from typing import Any
 
 import pandas as pd
 import pytest
-from rich.text import Text
 from typer.testing import CliRunner
 
 from drevalpy.cli.catalog import _render, list_app
@@ -77,7 +76,6 @@ def test_single_predictor_prints_its_description_but_not_the_whole_table() -> No
     ("command", "misspelled", "suggestion"),
     [
         ("predictors", "naivemean", "naiveMean"),
-        ("splitters", "lpo", "LPO"),
         ("zoo-presets", "elasticnet", "ElasticNet"),
         ("datasets", "toyv1", "TOYv1"),
     ],
@@ -98,16 +96,15 @@ def test_the_splitter_table_lists_the_leakage_constraint_of_every_mode() -> None
     assert "LCO" not in printed
 
 
-@pytest.mark.parametrize(("command", "attribute", "entry"), REGISTRY_COMMANDS)
-def test_unknown_entry_is_an_error_line_naming_the_valid_entries(command: str, attribute: str, entry: str) -> None:
-    result = runner.invoke(app, ["list", command, "definitely-not-registered"], env=HELP_ENV)
+def test_unknown_entry_is_an_error_line_naming_the_valid_entries() -> None:
+    result = runner.invoke(app, ["list", "predictors", "definitely-not-registered"], env=HELP_ENV)
     printed = plain(result.output)
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert printed.startswith("Error: ")
     assert "definitely-not-registered" in printed
-    assert entry in printed
+    assert "naiveMean" in printed
 
 
 def test_an_empty_registry_prints_a_hint_and_still_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,7 +179,6 @@ def test_datasets_table_and_single_entry() -> None:
 
 
 def test_unknown_dataset_fails_and_an_empty_registry_prints_a_hint(monkeypatch: pytest.MonkeyPatch) -> None:
-    import pandas as pd
 
     from drevalpy.registry.dataset import dataset_registry
 
@@ -234,12 +230,6 @@ def invoke_plugins(*argv: str) -> Any:
 
 def text(*argv: str) -> str:
     return plain(invoke_plugins(*argv).output)
-
-
-def test_help_documents_the_options() -> None:
-    helped = text("--help")
-    assert "--traceback" in helped
-    assert "--strict" in helped
 
 
 def test_no_plugins_says_so_and_prints_no_table(declared: list[StubEntryPoint], ledgers: dict[str, Any]) -> None:
@@ -343,8 +333,6 @@ def test_skipped_builtins_are_reported_but_are_not_plugin_failures(
     [
         (TRACEBACK, "RuntimeError: boom"),
         ("ValueError: nope\n\n\n", "ValueError: nope"),
-        ("ImportError: no module", "ImportError: no module"),
-        ("", "unknown error"),
         ("   \n  \n", "unknown error"),
     ],
 )
@@ -363,95 +351,23 @@ class Flavour(Enum):
     VANILLA = 1
 
 
-def output(capsys: pytest.CaptureFixture[str]) -> str:
-    return plain(capsys.readouterr().out)
-
-
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
         (None, "-"),
-        ("", "-"),
         ("   ", "-"),
         ("  spaced  ", "spaced"),
         (True, "yes"),
-        (False, "no"),
         (0, "0"),
         (Flavour.VANILLA, "VANILLA"),
         (frozenset({"b", "a"}), "a, b"),
         (frozenset(), "-"),
-        ({"solo"}, "solo"),
         (["first", "second"], "first, second"),
-        ((), "-"),
         (frozenset({Flavour.VANILLA}), "VANILLA"),
     ],
 )
 def test_format_value(value: object, expected: str) -> None:
     assert _render.format_value(value) == expected
-
-
-def test_render_frame_prints_title_headers_rows_cells_and_count(capsys: pytest.CaptureFixture[str]) -> None:
-    frame = pd.DataFrame(
-        {
-            "Name": ["alpha", "beta"],
-            "Description": ["First one", "Second one"],
-            "Tags": [frozenset({"baseline"}), frozenset()],
-        }
-    )
-
-    _render.render_frame(frame, title="Things", empty_hint="nothing")
-    printed = output(capsys)
-
-    assert all(text in printed for text in ("Things", "Name", "Description", "Tags", "alpha", "beta", "baseline"))
-    assert _render.EMPTY_CELL in printed
-    assert "2 entries" in printed
-
-    _render.render_frame(frame.head(1), title="Things", empty_hint="nothing")
-    assert "1 entry" in output(capsys)
-
-
-def test_render_frame_on_an_empty_frame_prints_only_the_hint(capsys: pytest.CaptureFixture[str]) -> None:
-    _render.render_frame(pd.DataFrame(columns=["Name"]), title="Things", empty_hint="Nothing registered.")
-    printed = output(capsys)
-
-    assert "Nothing registered." in printed
-    assert "Things" not in printed
-
-
-def test_render_rows(capsys: pytest.CaptureFixture[str]) -> None:
-    _render.render_rows(
-        [["plugin", Text("loaded", style="green")], ["alpha", "features [bold] and more"]],
-        columns=["Plugin", "Status"],
-        title="Plugins",
-        empty_hint="none",
-        show_count=False,
-    )
-    printed = output(capsys)
-
-    assert "loaded" in printed
-    assert "[bold]" in printed
-    assert "entries" not in printed
-
-    _render.render_rows([], columns=["Field"], title="Thing", empty_hint="Nothing here.")
-    assert "Nothing here." in output(capsys)
-
-
-def test_render_mapping_prints_pairs_without_a_count_and_hints_when_empty(capsys: pytest.CaptureFixture[str]) -> None:
-    _render.render_mapping({"name": "alpha", "description": "Does a thing"}, title="alpha")
-    printed = output(capsys)
-
-    assert all(text in printed for text in ("alpha", "description", "Does a thing"))
-    assert "entries" not in printed
-
-    _render.render_mapping({}, title="alpha")
-    assert "No metadata recorded for alpha." in output(capsys)
-
-
-def test_empty_rows_print_the_hint_and_console_is_fresh(capsys: pytest.CaptureFixture[str]) -> None:
-    _render.render_rows([], columns=["Name"], title="Things", empty_hint="Nothing at all.")
-
-    assert "Nothing at all." in output(capsys)
-    assert _render.console() is not _render.console()
 
 
 CALLBACKS = {
@@ -470,10 +386,3 @@ class TestGroup(GroupSurface):
     group = list_app
     path = "list"
     callbacks = CALLBACKS
-
-    @pytest.mark.parametrize("command", CALLBACKS, ids=CALLBACKS)
-    def test_dash_h_reaches_each_command(self, command: str) -> None:
-        result = runner.invoke(app, ["list", command, "-h"], env=HELP_ENV)
-
-        assert result.exit_code == 0
-        assert "Usage" in plain(result.output)

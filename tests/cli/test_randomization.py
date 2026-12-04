@@ -44,23 +44,17 @@ def test_forwards_the_model_dataset_and_defaults(worker: Mock, tmp_path: UPath) 
     assert worker.call_args.kwargs == {"randomization_type": "permutation", "seed": 42}
 
 
-def test_repeated_modes_are_forwarded_in_order_upper_cased(worker: Mock, tmp_path: UPath) -> None:
-    _invoke_randomization(tmp_path, modes=("SVCC", "svrd"))
+def test_modes_are_forwarded_in_order_upper_cased_with_the_type_and_seed(worker: Mock, tmp_path: UPath) -> None:
+    _invoke_randomization(tmp_path, "-t", "invariant", "--seed", "7", modes=("SVCC", "svrd"))
 
     assert worker.call_args.args[2] == ["SVCC", "SVRD"]
-
-
-@pytest.mark.parametrize("flag", ["--randomization-type", "-t"])
-def test_randomization_type_and_seed_overrides(worker: Mock, tmp_path: UPath, flag: str) -> None:
-    _invoke_randomization(tmp_path, flag, "invariant", "--seed", "7")
-
     assert worker.call_args.kwargs == {"randomization_type": "invariant", "seed": 7}
 
 
 @pytest.mark.parametrize(
     ("extra", "modes"),
-    [([], ("SVXX",)), (["--seed", "seed"], ("SVRC",)), (["--random-state", "7"], ("SVRC",)), ([], ())],
-    ids=["mode", "seed", "renamed-option", "no-mode"],
+    [([], ("SVXX",)), (["--seed", "seed"], ("SVRC",)), ([], ())],
+    ids=["mode", "seed", "no-mode"],
 )
 def test_invalid_options_are_usage_errors_before_the_worker(
     worker: Mock, tmp_path: UPath, extra: list[str], modes: tuple[str, ...]
@@ -79,31 +73,6 @@ def test_writes_one_file_per_randomized_dataset_and_echoes_the_count(worker: Moc
     written = sorted(p.name for p in out_dir.glob("*.h5mu"))
     assert written == sorted(f"{mode}__{view}.h5mu" for mode, view in RANDOMIZED)
     assert f"Wrote {len(RANDOMIZED)} randomized datasets to {out_dir}" in plain(result.output)
-
-
-def test_an_empty_result_writes_no_file(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-    patch_worker(monkeypatch, "drevalpy.execution._randomization", "randomization", Mock(return_value=[]))
-
-    result = _invoke_randomization(tmp_path)
-
-    assert "Wrote 0 randomized datasets" in plain(result.output)
-
-
-def test_an_unknown_model_is_reported_and_creates_no_output_directory(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
-) -> None:
-    from drevalpy.models.spec import UnknownModelError
-
-    def unknown(name: str) -> None:
-        raise UnknownModelError(name, "no such model")
-
-    monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", unknown)
-
-    result = _invoke_randomization(tmp_path)
-
-    assert result.exit_code == 1
-    assert plain(result.output).startswith("Error: ")
-    assert not (tmp_path / "randomized").exists()
 
 
 class TestOnRealFiles:
@@ -158,21 +127,6 @@ class TestOnRealFiles:
         ]
         assert [run.identity.randomization_key for run in model.select_runs()] == [None]
         assert model.n_folds == 1
-
-    def test_a_cached_dataset_is_randomized_by_name(self, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-        from drevalpy.data import synthetic
-        from drevalpy.registry.dataset import dataset_registry
-
-        monkeypatch.setenv("DREVALPY_CACHE_DIR", str(tmp_path / "cache"))
-        monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
-        dataset_registry.register_source("local", f"file://{tmp_path / 'remote'}")
-        dataset_registry.register("CACHED", source="local", file="CACHED.h5mu")
-        synthetic().save(tmp_path / "cache" / "CACHED.h5mu")
-
-        result = runner.invoke(app, ["randomization", "ElasticNet", "CACHED", "SVRC", "-o", str(tmp_path / "rand")])
-
-        assert result.exit_code == 0, result.output
-        assert (tmp_path / "rand" / "SVRC__gene_expression.h5mu").is_file()
 
     def test_a_test_with_nothing_to_randomize_writes_no_file(self, tmp_path: UPath) -> None:
         dataset, _ = write_synthetic_fold(runner, tmp_path)

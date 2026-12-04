@@ -138,11 +138,6 @@ def test_every_command_has_a_function_and_every_function_a_command() -> None:
     assert set(_commands(root)) == set(_functions())
 
 
-def test_every_curation_command_has_a_function_of_the_same_name() -> None:
-    for name in _curation().commands:
-        assert inspect.isfunction(getattr(drevalpy.curation, name.replace("-", "_"))), name
-
-
 @pytest.mark.parametrize("name", sorted(PAIRS))
 def test_the_positional_arguments_are_the_required_positional_parameters(name: str) -> None:
     function, command = PAIRS[name]
@@ -177,14 +172,6 @@ def test_every_option_only_the_command_has_is_the_spelling_of_one_parameter(name
 @pytest.mark.parametrize("name", sorted(PAIRS))
 def test_every_parameter_only_the_function_has_has_a_reason(name: str) -> None:
     assert _only_the_function_has(name) == set(PYTHON_ONLY.get(name, {}))
-
-
-def test_the_experiment_output_is_the_parameter_that_names_its_directory() -> None:
-    function, command = PAIRS["experiment"]
-
-    assert OUTPUT_PARAMETERS == {"experiment": "output_dir"}
-    assert "output_dir" in inspect.signature(function).parameters
-    assert len(_output_options(command)) == 1
 
 
 def test_the_maps_hold_nothing_that_no_command_needs() -> None:

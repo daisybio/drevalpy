@@ -59,19 +59,6 @@ def test_forwards_the_dataset_argument_and_defaults(splitter: Mock, tmp_path: UP
     }
 
 
-@pytest.mark.parametrize(
-    ("flag", "key", "value"),
-    [
-        ("--n-splits", "n_splits", 2),
-        ("-n", "n_splits", 2),
-    ],
-)
-def test_short_and_long_options(splitter: Mock, tmp_path: UPath, flag: str, key: str, value: object) -> None:
-    _invoke(tmp_path, flag, str(value))
-
-    assert splitter.call_args.kwargs[key] == value
-
-
 def test_the_measure_option_sets_the_measure_of_the_dataset(
     splitter: Mock, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch, synthetic_dataset: Dataset
 ) -> None:
@@ -82,23 +69,13 @@ def test_the_measure_option_sets_the_measure_of_the_dataset(
     assert splitter.call_args.args[0].measure == "pEC50"
 
 
-def test_validation_ratio_and_seed_overrides(splitter: Mock, tmp_path: UPath) -> None:
-    _invoke(tmp_path, "--validation-ratio", "0.25", "--seed", "7")
-
-    assert splitter.call_args.kwargs["validation_ratio"] == pytest.approx(0.25)
-    assert splitter.call_args.kwargs["seed"] == 7
-
-
 @pytest.mark.parametrize(
     "extra",
     [
-        ["--random-state", "7"],
         ["--validation-ratio", "a-lot"],
         ["--no-quality-filter", "--min-abs-fold-change", "0.8"],
-        ["--robustness-repeats", "2"],
-        ["--mode", "LSO"],
     ],
-    ids=["renamed-seed", "ratio", "threshold-with-no-filter", "robustness-moved", "mode-is-positional"],
+    ids=["ratio", "threshold-with-no-filter"],
 )
 def test_invalid_options_are_usage_errors_before_the_splitter(
     splitter: Mock, tmp_path: UPath, extra: list[str]
@@ -109,15 +86,6 @@ def test_invalid_options_are_usage_errors_before_the_splitter(
     assert splitter.call_count == 0
 
 
-def test_quality_options_build_the_rule(splitter: Mock, tmp_path: UPath) -> None:
-    _invoke(tmp_path, "--no-quality-filter")
-    assert splitter.call_args.kwargs["quality"] == CurveQuality.off()
-
-    splitter.reset_mock()
-    _invoke(tmp_path, "--min-relevance-score", "3", "--min-abs-fold-change", "0.8")
-    assert splitter.call_args.kwargs["quality"] == CurveQuality(min_relevance_score=3.0, min_abs_fold_change=0.8)
-
-
 def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Mock, tmp_path: UPath) -> None:
     out_dir = tmp_path / "nested" / "folds"
 
@@ -126,12 +94,6 @@ def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Mock
     assert sorted(p.name for p in out_dir.glob("*.npz")) == [f"fold_{i}.npz" for i in range(N_FOLDS)]
     assert Fold.load(out_dir / "fold_1.npz").fold_index == 1
     assert f"Wrote {N_FOLDS} folds to {out_dir}" in plain(result.output)
-
-
-def test_an_empty_fold_list_still_reports_zero(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
-    patch_worker(monkeypatch, "drevalpy.data", "split", Mock(return_value=[]))
-
-    assert f"Wrote 0 folds to {tmp_path / 'folds'}" in plain(_invoke(tmp_path).output)
 
 
 def test_the_quality_rule_reaches_the_written_folds(

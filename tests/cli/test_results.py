@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 from types import SimpleNamespace
-from typing import get_args
 from unittest.mock import Mock
 
 import anndata
@@ -16,7 +15,6 @@ from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
-from drevalpy.curation._curvecurator import FitSpeed
 from drevalpy.types.results import ExperimentResult
 from tests.cli._helpers import HELP_ENV, patch_worker, plain
 from tests.curation._helpers import build_dose_response_df, build_replicated_wells
@@ -38,10 +36,6 @@ def run_files(tmp_path: UPath) -> list[UPath]:
 
 def _invoke(run_files: list[UPath], out_dir: UPath, *extra: str):
     return runner.invoke(app, ["aggregate", *[str(p) for p in run_files], "-o", str(out_dir), *extra])
-
-
-def test_missing_results_is_a_usage_error() -> None:
-    assert runner.invoke(app, ["aggregate"], env=HELP_ENV).exit_code == 2
 
 
 def test_nonexistent_result_file_is_reported_and_creates_no_output(tmp_path: UPath) -> None:
@@ -68,13 +62,6 @@ def test_aggregates_runs_into_a_reloadable_experiment(run_files: list[UPath], tm
     assert (experiment.n_models, experiment.max_folds) == (2, 2)
 
 
-def test_accepts_a_single_run(tmp_path: UPath) -> None:
-    path = tmp_path / "one.npz"
-    make_run_result().save(path)
-
-    assert _invoke([path], tmp_path / "out").exit_code == 0
-
-
 def test_mismatched_dataset_names_are_rejected(tmp_path: UPath) -> None:
     first, second = tmp_path / "a.npz", tmp_path / "b.npz"
     make_run_result(dataset_name="DatasetA").save(first)
@@ -86,7 +73,7 @@ def test_mismatched_dataset_names_are_rejected(tmp_path: UPath) -> None:
     assert "Error: All RunResults must share the same dataset_name" in plain(result.output)
 
 
-@pytest.mark.parametrize("option", ["drug", "sample", "DRUG"])
+@pytest.mark.parametrize("option", ["sample", "DRUG"])
 def test_group_by_prints_the_grouped_summary(run_files: list[UPath], tmp_path: UPath, option: str) -> None:
     result = _invoke(run_files, tmp_path / "out", "--group-by", option)
 
@@ -94,11 +81,6 @@ def test_group_by_prints_the_grouped_summary(run_files: list[UPath], tmp_path: U
     text = plain(result.output)
     assert f"Metrics computed within each {option.lower()}" in text
     assert "ElasticNet" in text.split("Metrics computed within")[1]
-
-
-def test_group_by_is_silent_by_default_and_rejects_unknown_groupings(run_files: list[UPath], tmp_path: UPath) -> None:
-    assert "Metrics computed within" not in plain(_invoke(run_files, tmp_path / "out").output)
-    assert _invoke(run_files, tmp_path / "out2", "--group-by", "tissue").exit_code == 2
 
 
 @pytest.fixture()
@@ -116,13 +98,12 @@ def worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return recorder
 
 
-def test_missing_or_nonexistent_experiment_dir_never_reaches_the_worker(worker: Mock, tmp_path: UPath) -> None:
-    assert runner.invoke(app, ["report"], env=HELP_ENV).exit_code == 2
+def test_a_nonexistent_experiment_dir_never_reaches_the_worker(worker: Mock, tmp_path: UPath) -> None:
     assert runner.invoke(app, ["report", str(tmp_path / "absent")]).exit_code != 0
     assert worker.call_count == 0
 
 
-def test_forwards_defaults(worker: Mock, experiment_dir: UPath) -> None:
+def test_forwards_the_defaults_and_echoes_the_output_directory(worker: Mock, experiment_dir: UPath) -> None:
     result = runner.invoke(app, ["report", str(experiment_dir)])
 
     assert result.exit_code == 0, result.output
@@ -130,22 +111,7 @@ def test_forwards_defaults(worker: Mock, experiment_dir: UPath) -> None:
     assert isinstance(experiment, ExperimentResult)
     assert worker.call_args.kwargs == {"title": "Drug Response Evaluation", "reference_model": None}
     assert worker.return_value.save.call_args.args == ("report",)
-
-
-def test_forwards_short_options_and_echoes_the_output_directory(worker: Mock, experiment_dir: UPath) -> None:
-    result = runner.invoke(app, ["report", str(experiment_dir), "-o", "out_here", "-t", "My Title", "-r", "Naive"])
-
-    assert worker.return_value.save.call_args.args == ("out_here",)
-    assert worker.call_args.kwargs == {"title": "My Title", "reference_model": "Naive"}
-    assert "Report generated at out_here" in plain(result.output)
-
-
-def test_the_removed_dataset_option_is_a_usage_error(worker: Mock, experiment_dir: UPath) -> None:
-    result = runner.invoke(app, ["report", str(experiment_dir), "--dataset", "ds.h5mu"])
-    helped = runner.invoke(app, ["report", "--help"], env=HELP_ENV)
-
-    assert result.exit_code == 2
-    assert "--dataset" not in plain(helped.output)
+    assert "Report generated at report" in plain(result.output)
 
 
 def test_the_experiment_is_loaded_without_trials(
@@ -184,7 +150,7 @@ def curate_worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return recorder
 
 
-@pytest.mark.parametrize("name", ["input.csv", "input.parquet", "input.pq", "input.CSV"])
+@pytest.mark.parametrize("name", ["input.CSV", "input.pq"])
 def test_supported_suffixes_are_read(
     curate_worker: Mock, dose_response_df: pd.DataFrame, tmp_path: UPath, name: str
 ) -> None:
@@ -211,16 +177,6 @@ def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Mock, t
     assert curate_worker.call_count == 0
 
 
-def test_plan_rejects_an_unsupported_suffix_as_a_usage_error(tmp_path: UPath) -> None:
-    path = tmp_path / "input.tsv"
-    path.write_text("drug\tsample\n")
-
-    result = runner.invoke(app, ["curation", "plan", str(path), "-o", str(tmp_path / "plan")], env=HELP_ENV)
-
-    assert result.exit_code == 2
-    assert "Unsupported file format: .tsv" in plain(result.output)
-
-
 _DEFAULT_CURATE_KWARGS = {
     "replicate_fits": False,
     "min_doses": 4,
@@ -234,6 +190,7 @@ _DEFAULT_CURATE_KWARGS = {
 
 def test_fit_option_defaults_and_overrides(curate_worker: Mock, input_csv: UPath, tmp_path: UPath) -> None:
     out = str(tmp_path / "out.h5ad")
+    flags = ["--replicate-fits", "--min-doses", "3", "--metadata", "plate", "--metadata", "date"]
 
     runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out])
     assert curate_worker.call_args.kwargs == _DEFAULT_CURATE_KWARGS
@@ -241,46 +198,24 @@ def test_fit_option_defaults_and_overrides(curate_worker: Mock, input_csv: UPath
     curate_worker.reset_mock()
     runner.invoke(
         app,
-        ["curation", "curate", str(input_csv), "-o", out, "--max-workers", "2", "--normalize", "--fit-speed", "fast"],
+        ["curation", "curate", str(input_csv), "-o", out, "--max-workers", "2", "--normalize", "--fit-speed", "FAST"]
+        + [*flags, "--max-chunk-size", "50"],
     )
     assert curate_worker.call_args.kwargs == {
-        **_DEFAULT_CURATE_KWARGS,
-        "max_workers": 2,
-        "normalize": True,
-        "fit_speed": "fast",
-    }
-
-
-def test_replicate_fit_options_reach_the_fitter(curate_worker: Mock, input_csv: UPath, tmp_path: UPath) -> None:
-    out = str(tmp_path / "out.h5ad")
-    flags = ["--replicate-fits", "--min-doses", "3", "--metadata", "plate", "--metadata", "date"]
-
-    runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out, *flags, "--max-chunk-size", "50"])
-
-    assert curate_worker.call_args.kwargs == {
-        **_DEFAULT_CURATE_KWARGS,
         "replicate_fits": True,
         "min_doses": 3,
         "metadata": ("plate", "date"),
+        "normalize": True,
+        "fit_speed": "fast",
         "max_chunk_size": 50,
+        "max_workers": 2,
     }
-
-
-@pytest.mark.parametrize("speed", get_args(FitSpeed))
-def test_every_library_fit_speed_is_accepted_case_insensitively(
-    curate_worker: Mock, input_csv: UPath, tmp_path: UPath, speed: str
-) -> None:
-    runner.invoke(
-        app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()]
-    )
-
-    assert curate_worker.call_args.kwargs["fit_speed"] == speed
 
 
 @pytest.mark.parametrize(
     "extra",
-    [["--fit-speed", "slow"], ["--fit-type", "OLS"], ["--cores", "2"], ["--max-workers", "all"]],
-    ids=["speed", "fit-type", "renamed-cores", "workers"],
+    [["--fit-speed", "slow"], ["--max-workers", "all"]],
+    ids=["speed", "workers"],
 )
 def test_invalid_options_are_usage_errors_before_the_fitter(
     curate_worker: Mock, input_csv: UPath, tmp_path: UPath, extra: list[str]

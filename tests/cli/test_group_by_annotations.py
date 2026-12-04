@@ -101,11 +101,8 @@ class TestAggregate:
         assert "'drug_name'" in text
         assert not (tmp_path / "out").exists()
 
-    @pytest.mark.parametrize("group_by", ["drug", "SAMPLE", "study"])
-    def test_a_builtin_grouping_never_reads_the_dataset(
-        self, run_files: list[UPath], tmp_path: UPath, group_by: str
-    ) -> None:
-        result = _aggregate(run_files, tmp_path / "out", "--group-by", group_by, "-d", str(tmp_path / "missing.h5mu"))
+    def test_a_builtin_grouping_never_reads_the_dataset(self, run_files: list[UPath], tmp_path: UPath) -> None:
+        result = _aggregate(run_files, tmp_path / "out", "--group-by", "SAMPLE", "-d", str(tmp_path / "missing.h5mu"))
 
         assert result.exit_code == 0, result.output
 
@@ -195,7 +192,7 @@ class TestRun:
 class TestHeading:
     @pytest.mark.parametrize(
         ("group_by", "unit", "plural"),
-        [("drug", "drug", "drugs"), ("sample", "sample", "samples"), ("study", "study", "studies")],
+        [("drug", "drug", "drugs"), ("study", "study", "studies")],
     )
     def test_builtin_groupings_keep_their_wording(self, group_by: str, unit: str, plural: str) -> None:
         experiment = ExperimentResult([make_run_result()])

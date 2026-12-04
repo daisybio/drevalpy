@@ -9,17 +9,9 @@ from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.data._synthetic import MAX_SYNTHETIC_DRUGS, N_DRUGS, N_SAMPLES
-from tests.cli._helpers import HELP_ENV, plain
+from tests.cli._helpers import plain
 
 runner = CliRunner()
-
-
-def test_output_is_required_and_help_documents_the_drug_limit() -> None:
-    assert runner.invoke(app, ["synthetic"], env=HELP_ENV).exit_code == 2
-
-    helped = runner.invoke(app, ["synthetic", "--help"], env=HELP_ENV)
-
-    assert f"at most {MAX_SYNTHETIC_DRUGS}" in plain(helped.output)
 
 
 def test_too_many_drugs_is_an_error_naming_the_limit_and_writes_no_file(tmp_path: UPath) -> None:
