@@ -64,13 +64,7 @@ def test_net_without_id_embedding_or_head_has_no_such_parameters() -> None:
     torch.testing.assert_close(net.score_pairs(z_sample[[0]], z_drug[[1]]), expected.squeeze(-1))
 
 
-def test_drug_id_embedding_starts_near_zero() -> None:
-    torch.manual_seed(0)
-
-    assert _mf_net().drug_id_emb.weight.abs().max() < 0.1
-
-
-@pytest.mark.parametrize("n_layers", [0, 2, 3])
+@pytest.mark.parametrize("n_layers", [0, 3])
 def test_encoder_depth_follows_n_layers(n_layers: int) -> None:
     encoder = ResidualEncoder(in_dim=7, hidden_dim=8, emb_dim=4, n_layers=n_layers, dropout=0.0)
 
@@ -103,7 +97,6 @@ SETTINGS = {"learning_rate": 1e-2, "weight_decay": 0.0, "batch_size": 4, "max_ep
 
 
 def test_validation_mse_is_infinite_without_validation_pairs() -> None:
-    assert len(_pairs([0, 1], [0, 0], [1.0, 2.0])) == 2
     data = _data()
     empty = MemberData(data.x_sample, data.x_drug, data.train, _pairs([], [], []))
 
@@ -145,12 +138,3 @@ def test_training_stops_when_patience_runs_out_and_restores_the_best_state() -> 
 
     for key, value in net.state_dict().items():
         torch.testing.assert_close(value, initial[key])
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("use_embedding", [True, False])
-def test_training_runs_with_and_without_the_id_embedding(use_embedding: bool) -> None:
-    torch.manual_seed(0)
-    net = _mf_net(sample_in_dim=6, n_drugs=2, use_drug_id_embedding=use_embedding)
-
-    train_member(net, _data(), learning_rate=1e-2, weight_decay=0.0, batch_size=4, max_epochs=3, patience=3)

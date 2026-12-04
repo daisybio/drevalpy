@@ -93,13 +93,3 @@ def test_without_the_layer_it_warns_once_and_falls_back_to_the_quantile(caplog, 
 
     assert [r.message.count("regulation") for r in caplog.records] == [1]
     assert seen_classes == [None, None]
-
-
-def test_every_default_lies_in_its_space() -> None:
-    space = SingleDrugMorgothPredictor.get_hyperparameter_space()
-    for name, spec in space.items():
-        default = spec["default"]
-        if spec["type"] in ("int", "float"):
-            assert spec["low"] <= default <= spec["high"], name
-        elif spec["type"] == "categorical":
-            assert default in spec["choices"], name

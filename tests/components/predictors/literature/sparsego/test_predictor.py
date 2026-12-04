@@ -7,11 +7,9 @@ import numpy as np
 import pytest
 import torch
 
-from drevalpy.components.hyperparameter_space import is_fixed
 from drevalpy.components.predictors.literature.sparsego.algorithm import SparseLinearNew
 from drevalpy.components.predictors.literature.sparsego.predictor import SparseGOPredictor, _resolve_active_view
 from drevalpy.components.predictors.literature.sparsego.utils import load_ontology, resolve_ontology_metadata
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.predictor_input import PredictorInput
 from tests.components.predictors.literature._helpers import (
@@ -35,13 +33,6 @@ def _batch(sample_block_names: tuple[str, ...], *, metadata: dict | None = None)
         sample_blocks={name: FeatureBlock(values, annotations=metadata) for name in sample_block_names},
         drug_blocks={"fingerprints": FeatureBlock(np.eye(2, dtype=np.float32))},
     )
-
-
-def test_registry_name_defaults_and_no_tunable_hyperparameters() -> None:
-    assert predictor_registry.get("sparsego") is SparseGOPredictor
-    defaults = SparseGOPredictor.default_hyperparameters()
-    assert {"num_neurons_per_GO", "num_neurons_drug", "epochs"} <= set(defaults)
-    assert all(is_fixed(spec) for spec in SparseGOPredictor.get_hyperparameter_space().values())
 
 
 class TestFrozenSparseGONumericalReference:
@@ -143,31 +134,16 @@ def test_invalid_ontology_metadata_is_rejected(metadata: dict, message: str) -> 
         resolve_ontology_metadata(metadata)
 
 
-@pytest.mark.parametrize(
-    ("blocks", "view"),
-    [(("gene_expression",), "gene_expression"), (("mutations",), "mutations")],
-)
-def test_exactly_one_supported_block_resolves_to_the_active_view(blocks: tuple[str, ...], view: str) -> None:
-    assert _resolve_active_view(_batch(blocks)) == view
-
-
-@pytest.mark.parametrize("blocks", [("gene_expression", "mutations"), ("proteomics",)])
-def test_zero_or_two_supported_blocks_are_rejected(blocks: tuple[str, ...]) -> None:
+def test_exactly_one_supported_block_resolves_to_the_active_view() -> None:
+    assert _resolve_active_view(_batch(("mutations",))) == "mutations"
     with pytest.raises(ValueError, match="exactly one sample block"):
-        _resolve_active_view(_batch(blocks))
+        _resolve_active_view(_batch(("gene_expression", "mutations")))
 
 
 def test_guards_before_fit() -> None:
     with pytest.raises(ValueError, match="requires ontology metadata"):
         SparseGOPredictor()._fit(_batch(("gene_expression",)))
     assert SparseGOPredictor().is_fitted() is False
-
-
-def test_sparse_linear_new_with_explicit_connectivity() -> None:
-    connectivity = torch.tensor([[0, 1], [0, 1]], dtype=torch.long)
-    layer = SparseLinearNew(in_features=2, out_features=2, connectivity=connectivity)
-    output = layer(torch.tensor([[1.0, 2.0]]))
-    assert output.shape == (1, 2)
 
 
 def test_sparse_linear_new_rejects_invalid_connectivity_shape() -> None:

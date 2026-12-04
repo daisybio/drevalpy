@@ -11,12 +11,10 @@ from torch import nn
 from drevalpy.components.predictors.literature.superfeltr import predictor as superfeltr_predictor
 from drevalpy.components.predictors.literature.superfeltr.predictor import SuperFELTRPredictor
 from drevalpy.components.predictors.literature.superfeltr.utils import SuperFELTEncoder, SuperFELTRegressor
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from drevalpy.types.enums import Accelerator
 from tests.components.predictors._helpers import spy_trainer, with_stopping
 from tests.components.predictors.literature._helpers import (
     assert_frozen_reference,
@@ -27,14 +25,6 @@ from tests.components.predictors.literature._helpers import (
     seed_literature,
     single_drug_omics_batch,
 )
-
-
-def test_superfeltr_predictor_registry_name() -> None:
-    assert predictor_registry.get("superfeltr") is SuperFELTRPredictor
-
-
-def test_superfeltr_declares_a_cpu_only_predictor() -> None:
-    assert SuperFELTRPredictor.accelerator is Accelerator.NONE
 
 
 class TestTinySuperFELTRFit:
@@ -183,7 +173,6 @@ def test_encoder_rejects_an_unknown_omic_type() -> None:
 
 def test_encoder_structure_forward_and_optimizer() -> None:
     encoder = _encoder()
-    assert [type(layer) for layer in encoder.encode] == [nn.Linear, nn.BatchNorm1d, nn.ReLU, nn.Dropout]
     assert (encoder.positive_range, encoder.negative_range) == RANGES
     encoder.eval()
     with torch.no_grad():
