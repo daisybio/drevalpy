@@ -52,10 +52,12 @@ before pushing, not only the files you touched last.
 
 Name things in code, tests and docs with the terms in `GLOSSARY.md`; when a concept has no
 term yet, add one there rather than inventing a synonym. Write "sample" for the biological
-source and "pair" for one sample-drug measurement. `tests/test_terminology_policy.py` fails
-on any "cell line" under `src/` or `tests/` that its hand-written `ALLOWLIST` does not cover
-with a reason, and on allowlist entries that no longer match; allowlist only text about data
-that really are cell lines.
+source, "pair" for one sample-drug measurement and "concentration" for what a curve is measured
+over. `tests/test_terminology_policy.py` holds one policy per retired term ("cell line",
+"dose"): it fails on any match under `src/` or `tests/` that the policy's hand-written allowlist
+does not cover with a reason, and on allowlist entries that no longer match. Allowlist only
+text about data that really are cell lines, and names an upstream tool or a published file
+owns.
 
 ## Platforms
 
