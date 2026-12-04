@@ -3,7 +3,7 @@ Where the datasets come from
 
 A drug response model is only as comparable as its data. This page explains what
 the built-in datasets are, how their responses are defined, and why DrEvalPy
-refits dose-response curves instead of using each study's published numbers. The
+refits concentration-response curves instead of using each study's published numbers. The
 lists of datasets with their sizes and file names are in :doc:`/reference/datasets`,
 the full lifecycle from raw wells to a loaded dataset is in :doc:`dataset_lifecycle`,
 and loading your own data is covered in :doc:`/how-to/bring_your_own_data`.
@@ -54,7 +54,7 @@ How a response is defined
 -------------------------
 
 A drug screen measures cell viability at several concentrations of a drug. A
-*response* is a summary of the resulting dose-response curve, and different
+*response* is a summary of the resulting concentration-response curve, and different
 summaries disagree. Published values are also computed with different curve
 fitting procedures in different studies, so two screens can disagree on the same
 drug and sample for reasons that have nothing to do with biology.
@@ -100,11 +100,11 @@ same response measures and quality metrics. The input is one row per well: the
 drug, the sample, the concentration and the measured intensity. Optional columns
 place each well in the replicate hierarchy of its pair. An experiment is one
 independently seeded culture, so different experiments are biological replicates;
-a replicate is one dose series within an experiment, such as a plate, so the
+a replicate is one concentration series within an experiment, such as a plate, so the
 series of one experiment are technical replicates. The response of a pair is one
 curve fitted to all of its series together. Fitting every series on its own as
 well shows how far the replicates agree, and whether cultures differ more than
-plates do. A series with too few doses is fitted neither way, since a curve
+plates do. A series with too few concentrations is fitted neither way, since a curve
 through it would rest on too little data. If you
 already have fitted responses, you provide a table of sample, drug and the measure
 directly. Leave-tissue-out splits also need a tissue for each sample. A dataset

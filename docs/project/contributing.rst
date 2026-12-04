@@ -70,7 +70,7 @@ of tests without the expensive ones below; it is also what the commit hook runs:
 The remaining tests carry markers and are deselected by default:
 
 ``slow``
-   The extended tier: tests that spawn a fresh interpreter, fit dose-response
+   The extended tier: tests that spawn a fresh interpreter, fit concentration-response
    curves, or train models. A test belongs here if it costs 0.2s or more.
 
 ``network``

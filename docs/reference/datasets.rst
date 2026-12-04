@@ -89,8 +89,8 @@ deleted and downloaded again; a cached file that matches is used without network
 The cache directory is set by ``DREVALPY_CACHE_DIR``; see :doc:`environment`. A cached file for a
 registered dataset is deleted and downloaded again if it cannot be parsed or fails its SHA-256
 check. Direct paths are always taken at face value and never deleted. DrEvalPy has no loader for CSV
-or other formats; ``drevalpy curation curate`` fits dose-response curves and writes an ``.h5ad`` file
-instead.
+or other formats; ``drevalpy curation curate`` fits concentration-response curves and writes an
+``.h5ad`` file instead.
 
 ``drevalpy load NAME -o FILE`` writes a loaded dataset to an ``.h5mu`` file.
 ``drevalpy.synthetic`` and ``drevalpy synthetic`` build a small simulated dataset that
@@ -122,13 +122,13 @@ The file must have a modality named ``response``; without it loading raises ``Ke
      - The pEC50 of each sample and drug. ``uns["x_column"]`` names the measure ``X`` holds.
        Models train on the ``LN_IC50`` layer by default, and on ``X`` for a dataset without one
    * - ``layers``
-     - The other dose-response summaries and quality metrics, listed below
+     - The other concentration-response summaries and quality metrics, listed below
    * - ``varm``
      - Drug features, such as precomputed drug views
    * - ``obsm["pathway_features"]``
      - Pathway features of the samples
    * - ``uns["replicate_fits"]``
-     - Optional. The curve fitted to each dose series on its own, one row per series; see
+     - Optional. The curve fitted to each concentration series on its own, one row per series; see
        `Replicate-fits table`_
 
 Layers written by ``drevalpy curation curate``:
@@ -156,7 +156,7 @@ Replicate-fits table
 ~~~~~~~~~~~~~~~~~~~~
 
 ``drevalpy curation curate --replicate-fits`` and ``curate(..., replicate_fits=True)`` write
-``uns["replicate_fits"]``: a table with one row per dose series of a pair, a series being the
+``uns["replicate_fits"]``: a table with one row per concentration series of a pair, a series being the
 wells of one ``replicate`` label within one ``experiment`` of the input. ``drevalpy curation collect``
 writes the same table for a plan made with ``--replicate-fits``. Text columns are categoricals and the metrics are
 ``float32``. The columns, in order:
@@ -175,9 +175,9 @@ writes the same table for a plan made with ``--replicate-fits``. Text columns ar
      - The ``sample`` and ``drug`` labels of the input table, kept when a pipeline later
        renames the IDs
    * - ``replicate``
-     - ``0..n-1`` per pair: first the series with at least ``min_doses`` doses, then the
-       shorter ones, each group in the order of ``biological_replicate`` and then
-       ``technical_replicate``
+     - ``0..n-1`` per pair: first the series with at least ``min_concentrations``
+       concentrations, then the shorter ones, each group in the order of
+       ``biological_replicate`` and then ``technical_replicate``
    * - ``series_key``
      - The input's ``replicate`` label. A series split into repeat blocks by ``position`` gets
        the suffix ``#k``, ``k`` being the block
@@ -188,14 +188,15 @@ writes the same table for a plan made with ``--replicate-fits``. Text columns ar
    * - ``technical_replicate``
      - ``0..k-1`` per experiment, one per series, in sorted order of ``series_key``
    * - ``n_doses``
-     - The number of distinct doses of the series
+     - The number of distinct concentrations of the series
    * - ``source``
      - ``replicate``: the series' own fit. ``pooled``: the pair has a single series that could
        be fitted, and the row carries the pooled fit of the pair, which is fitted to that series
    * - ``status``
      - ``fitted``; ``fit_failed``, when CurveCurator could not fit the curve; or
-       ``too_few_doses``, when the series has fewer than ``min_doses`` distinct doses and was
-       fitted neither alone nor in the pooled curve. The metrics are ``NaN`` unless ``fitted``
+       ``too_few_doses``, when the series has fewer than ``min_concentrations`` distinct
+       concentrations and was fitted neither alone nor in the pooled curve. The metrics are
+       ``NaN`` unless ``fitted``
    * - ``pEC50`` and the layer names
      - The metrics of the fit: ``pEC50``, then the layers in the order ``EC50``, ``IC50``,
        ``LN_IC50``, ``AUC``, ``fold_change``, ``slope``, ``front``, ``back``, ``R2``,
