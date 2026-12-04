@@ -57,7 +57,7 @@ class FeedForwardNetwork(LossSteps, pl.LightningModule):
         return self.fully_connected_layers[-1](hidden).squeeze(dim=-1)
 
     def _loss_and_log(self, batch: Sequence[torch.Tensor], key: str) -> torch.Tensor:
-        """Compute the MSE loss of one batch and log it under *key*, per step and per epoch.
+        """Compute the MSE loss of one batch and log its epoch mean under *key*.
 
         :param batch: Feature tensors followed by the response tensor.
         :param key: ``"train_loss"`` or ``"val_loss"``.
@@ -65,7 +65,7 @@ class FeedForwardNetwork(LossSteps, pl.LightningModule):
         """
         features, response = self._unpack_batch(batch)
         loss = self.loss(self(features), response)
-        self.log(key, loss, on_step=True, on_epoch=True, prog_bar=True)
+        self.log(key, loss, on_step=False, on_epoch=True, prog_bar=True)
         return loss
 
     @staticmethod
