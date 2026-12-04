@@ -135,17 +135,6 @@ def set_randomizations(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
     monkeypatch.setattr(RUN_MODULE, "randomization", fake_randomization)
 
 
-def spy_randomization(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    seen: list[dict[str, Any]] = []
-
-    def spy(model, ds, modes, **kwargs):
-        seen.append({"model": model.name, "modes": modes, **kwargs})
-        return []
-
-    monkeypatch.setattr(RUN_MODULE, "randomization", spy)
-    return seen
-
-
 def broken_randomization(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(*args, **kwargs):
         raise KeyError("no such view")
