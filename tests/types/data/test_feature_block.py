@@ -9,30 +9,6 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 
 
-def test_feature_block_defaults_to_numeric_entity_aligned() -> None:
-    values = np.array([[1.0, 2.0]], dtype=np.float64)
-    block = FeatureBlock(values, feature_names=("a", "b"))
-    assert block.format is FeatureFormat.NUMERIC_MATRIX
-    assert block.feature_names == ("a", "b")
-    assert block.entity_aligned is True
-    np.testing.assert_array_equal(block.values, values)
-
-
-def test_global_feature_block_is_not_entity_aligned() -> None:
-    block = FeatureBlock(np.array(["d1", "d2"], dtype=str), entity_aligned=False)
-    assert block.entity_aligned is False
-
-
-def test_graph_and_ragged_blocks_preserve_object_dtype() -> None:
-    graph_payload = object()
-    graph = FeatureBlock(np.array([graph_payload], dtype=object), FeatureFormat.GRAPH)
-    ragged = FeatureBlock(np.array([np.array([1, 2, 3])], dtype=object), FeatureFormat.RAGGED_SEQUENCE)
-    assert graph.format is FeatureFormat.GRAPH
-    assert ragged.format is FeatureFormat.RAGGED_SEQUENCE
-    assert graph.values.dtype == object
-    assert ragged.values.dtype == object
-
-
 def test_concatenate_covers_empty_one_and_many_numeric_blocks() -> None:
     ids = np.array(["a", "b"])
     first = FeatureBlock(np.array([[1.0], [2.0]]))

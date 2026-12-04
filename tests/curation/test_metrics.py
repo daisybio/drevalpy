@@ -55,19 +55,16 @@ class TestColumns:
         assert not [column for column in metrics.columns if column.startswith(("Curve ", "Signal "))]
         assert "Name" not in metrics.columns
 
-    @pytest.mark.parametrize(
-        ("source", "renamed"),
-        [
+    def test_each_per_curve_error_survives_under_its_snake_case_name(
+        self, fitted_df: pd.DataFrame, metrics: pd.DataFrame
+    ) -> None:
+        for source, renamed in (
             ("pEC50 Error", "pec50_error"),
             ("Curve Slope Error", "slope_error"),
             ("Curve Front Error", "front_error"),
             ("Curve Back Error", "back_error"),
-        ],
-    )
-    def test_each_per_curve_error_survives_under_its_snake_case_name(
-        self, fitted_df: pd.DataFrame, metrics: pd.DataFrame, source: str, renamed: str
-    ) -> None:
-        np.testing.assert_allclose(metrics[renamed].to_numpy(), fitted_df[source].to_numpy())
+        ):
+            np.testing.assert_allclose(metrics[renamed].to_numpy(), fitted_df[source].to_numpy(), err_msg=renamed)
 
     def test_a_missing_error_column_is_an_error_not_a_silent_drop(self, fitted_df: pd.DataFrame) -> None:
         with pytest.raises(KeyError, match="pEC50 Error"):
@@ -182,11 +179,9 @@ class TestBuildAnndata:
         assert set(np.unique(adata.layers["regulation"])) == {-1.0, 0.0}
         assert metrics_df["regulation"].tolist() == ["down", "not", "down", "not"]
 
-    @pytest.mark.parametrize("metric", ["pec50_error", "slope_error", "front_error", "back_error"])
-    def test_per_curve_error_values_round_trip_through_the_pivot(
-        self, metrics_df: pd.DataFrame, adata, metric: str
-    ) -> None:
-        expected = metrics_df.pivot(index="sample", columns="drug", values=metric).to_numpy()
+    def test_per_curve_error_values_round_trip_through_the_pivot(self, metrics_df: pd.DataFrame, adata) -> None:
+        for metric in ("pec50_error", "slope_error", "front_error", "back_error"):
+            expected = metrics_df.pivot(index="sample", columns="drug", values=metric).to_numpy()
 
-        np.testing.assert_allclose(adata.layers[metric], expected.astype(np.float32))
-        np.testing.assert_array_equal(np.isnan(adata.layers[metric]), np.isnan(adata.X))
+            np.testing.assert_allclose(adata.layers[metric], expected.astype(np.float32), err_msg=metric)
+            np.testing.assert_array_equal(np.isnan(adata.layers[metric]), np.isnan(adata.X))

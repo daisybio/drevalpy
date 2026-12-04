@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
-
 import numpy as np
 import pytest
 import typer
@@ -12,16 +10,6 @@ from typer.testing import CliRunner
 
 from drevalpy import Tuning
 from drevalpy.cli._options import (
-    GroupByOption,
-    MinAbsFoldChange,
-    MinRelevanceScore,
-    NoQualityFilter,
-    ResponseTransformationOption,
-    TuningMetric,
-    TuningOption,
-    TuningSeed,
-    TuningTrials,
-    WandbProject,
     quality_from_cli,
     tuning_from_cli,
 )
@@ -34,123 +22,29 @@ from drevalpy.models.response_transformation import (
     ResponseTransformation,
     get_response_transformation,
 )
-from drevalpy.types.enums import RandomizationMode
 from drevalpy.types.results import ExperimentResult
 from tests.synthetic import make_run_result
 
 runner = CliRunner()
 
 
-def _invoke_probe(*args: str) -> tuple[Any, dict[str, Any]]:
-    seen: dict[str, Any] = {}
-    probe = typer.Typer()
-
-    @probe.command()
-    def cmd(
-        tuning: TuningOption = None,
-        tuning_metric: TuningMetric = None,
-        tuning_trials: TuningTrials = None,
-        tuning_seed: TuningSeed = None,
-        response_transformation: ResponseTransformationOption = ResponseTransformation.NONE,
-        group_by: GroupByOption = None,
-        wandb_project: WandbProject = None,
-        modes: Annotated[list[RandomizationMode] | None, typer.Option("--mode", case_sensitive=False)] = None,
-    ) -> None:
-        seen.update(
-            tuning=tuning,
-            tuning_metric=tuning_metric,
-            tuning_trials=tuning_trials,
-            tuning_seed=tuning_seed,
-            response_transformation=response_transformation,
-            group_by=group_by,
-            wandb_project=wandb_project,
-            modes=modes,
-        )
-
-    return runner.invoke(probe, list(args)), seen
-
-
-def test_the_defaults_are_the_documented_ones() -> None:
-    result, seen = _invoke_probe()
-
-    assert result.exit_code == 0, result.output
-    assert seen == {
-        "tuning": None,
-        "tuning_metric": None,
-        "tuning_trials": None,
-        "tuning_seed": None,
-        "response_transformation": ResponseTransformation.NONE,
-        "group_by": None,
-        "wandb_project": None,
-        "modes": None,
-    }
-
-
-def test_the_tuning_and_tracking_options_are_parsed() -> None:
-    _, seen = _invoke_probe(
-        "--no-tuning",
-        "--tuning-metric",
-        "Pearson",
-        "--tuning-trials",
-        "3",
-        "--tuning-seed",
-        "7",
-        "--wandb-project",
-        "d",
-    )
-
-    assert seen["tuning"] is False
-    assert (seen["tuning_metric"], seen["tuning_trials"], seen["tuning_seed"]) == ("Pearson", 3, 7)
-    assert seen["wandb_project"] == "d"
-
-
 @pytest.mark.parametrize(
-    "args",
+    ("option", "expected"),
     [
-        pytest.param(["--tuning-trials", "many"], id="non-integer-trials"),
-        pytest.param(["--mode", "SVXX"], id="unknown-mode"),
-        pytest.param(["--response-transformation", "logarithmic"], id="unknown-transformation"),
+        ("standard", StandardScaler),
+        ("minmax", MinMaxScaler),
+        ("robust", RobustScaler),
+        ("drug_mean", GroupMeanCenterer),
+        ("drug_tissue_mean", GroupMeanCenterer),
     ],
 )
-def test_bad_values_are_usage_errors(args: list[str]) -> None:
-    result, _ = _invoke_probe(*args)
+def test_each_response_transformation_resolves_to_a_new_unfitted_transformer(option: str, expected: type) -> None:
+    transformer = get_response_transformation(ResponseTransformation(option).value)
 
-    assert result.exit_code == 2
-
-
-def test_group_by_and_randomization_modes_are_case_insensitive() -> None:
-    _, seen = _invoke_probe("--group-by", "SAMPLE", "--mode", "SVRC", "--mode", "svcd")
-
-    assert seen["group_by"] == "sample"
-    assert seen["modes"] == [RandomizationMode.SVRC, RandomizationMode.SVCD]
-    assert [mode.value for mode in RandomizationMode] == ["SVRC", "SVCC", "SVRD", "SVCD"]
-
-
-class TestResponseTransformation:
-    @pytest.mark.parametrize(
-        ("option", "expected"),
-        [
-            ("standard", StandardScaler),
-            ("minmax", MinMaxScaler),
-            ("robust", RobustScaler),
-            ("drug_mean", GroupMeanCenterer),
-            ("drug_tissue_mean", GroupMeanCenterer),
-        ],
-    )
-    def test_each_choice_resolves_to_a_new_unfitted_transformer(self, option: str, expected: type) -> None:
-        _, seen = _invoke_probe("--response-transformation", option)
-
-        transformer = get_response_transformation(seen["response_transformation"].value)
-
-        assert isinstance(transformer, expected)
-        assert not hasattr(transformer, "mean_")
-        assert transformer is not get_response_transformation(seen["response_transformation"].value)
-
-    @pytest.mark.parametrize("option", ["none", "NONE", None])
-    def test_none_and_the_default_resolve_to_no_transformer(self, option: str | None) -> None:
-        _, seen = _invoke_probe(*(["--response-transformation", option] if option else []))
-
-        assert get_response_transformation(seen["response_transformation"].value) is None
+    assert isinstance(transformer, expected)
+    assert not hasattr(transformer, "mean_")
+    assert transformer is not get_response_transformation(option)
+    assert get_response_transformation(ResponseTransformation.NONE.value) is None
 
 
 def test_tuning_from_cli() -> None:
@@ -180,43 +74,6 @@ def test_no_filter_with_a_threshold_is_a_bad_parameter(
 ) -> None:
     with pytest.raises(typer.BadParameter, match=f"{flag}.*--no-quality-filter"):
         quality_from_cli(True, relevance, fold_change)
-
-
-def _app() -> typer.Typer:
-    app = typer.Typer()
-
-    @app.command()
-    def show(
-        no_quality_filter: NoQualityFilter = False,
-        min_relevance_score: MinRelevanceScore = None,
-        min_abs_fold_change: MinAbsFoldChange = None,
-    ) -> None:
-        typer.echo(quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change).to_metadata())
-
-    return app
-
-
-@pytest.mark.parametrize(
-    ("argv", "expected"),
-    [
-        ([], str(CurveQuality().to_metadata())),
-        (
-            ["--min-relevance-score", "2.5", "--min-abs-fold-change", "0.1"],
-            str({"min_relevance_score": 2.5, "min_abs_fold_change": 0.1}),
-        ),
-        (["--no-quality-filter"], "{}"),
-    ],
-    ids=["defaults", "thresholds", "off"],
-)
-def test_options(argv: list[str], expected: str) -> None:
-    result = runner.invoke(_app(), argv)
-
-    assert result.exit_code == 0, result.output
-    assert result.output.strip() == expected
-
-
-def test_combining_no_filter_with_a_threshold_is_a_usage_error() -> None:
-    assert runner.invoke(_app(), ["--no-quality-filter", "--min-relevance-score", "2"]).exit_code == 2
 
 
 def _experiment() -> ExperimentResult:

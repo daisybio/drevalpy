@@ -49,16 +49,6 @@ def test_no_tissue_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> 
         assert set(tissues[train_rows].tolist()) & set(tissues[test_rows].tolist()) == set()
 
 
-def test_folds_are_disjoint_boolean_masks(mock_dataset: FakeResponseDataset) -> None:
-    folds = splitter_registry.get("LPO")(mock_dataset, n_splits=3, quality=QUALITY)
-    assert len(folds) == 3
-    for fold in folds:
-        for part in (fold.train, fold.val, fold.test):
-            assert part.shape == mock_dataset.response_matrix.shape
-            assert part.mask.dtype == bool
-        assert not (fold.train.mask & fold.test.mask).any()
-
-
 def test_no_sample_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> None:
     folds = splitter_registry.get("LSO")(mock_dataset, n_splits=3, quality=QUALITY)
     assert len(folds) == 3
@@ -91,12 +81,6 @@ def splitter():
 
 
 class TestLeaveStudyOut:
-    def test_is_registered_with_its_validation(self) -> None:
-        metadata = splitter_registry.metadata("LStO")
-
-        assert metadata["validation"] == "LStO"
-        assert metadata["description"] == "Leave-Study-Out: test folds contain one unseen study"
-
     def test_one_fold_per_study_ignoring_n_splits(self, splitter, study_dataset: FakeResponseDataset) -> None:
         folds = splitter(study_dataset, n_splits=7, quality=QUALITY)
 

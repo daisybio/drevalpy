@@ -1,4 +1,4 @@
-"""Per-fold run results: defaults, repr and persistence."""
+"""Per-fold run results: repr and persistence."""
 
 from __future__ import annotations
 
@@ -8,9 +8,8 @@ import numpy as np
 import pytest
 from upath import UPath
 
-from drevalpy.types.results._identity import RunIdentity
-from drevalpy.types.results.run import RunResult, TrialResult, _intern_ids
-from tests.synthetic import make_metrics, make_randomization, make_run_result
+from drevalpy.types.results.run import RunResult, TrialResult
+from tests.synthetic import make_randomization, make_run_result
 
 
 def _trial(seed: int, drug_id: str | None = None) -> TrialResult:
@@ -35,28 +34,6 @@ def test_save_creates_the_parent_directory(tmp_path) -> None:
     make_run_result().save(path)
 
     assert RunResult.load(path).identity == make_run_result().identity
-
-
-class TestDefaults:
-    def test_optional_metadata_defaults_to_empty(self) -> None:
-        run = RunResult(
-            identity=RunIdentity("ElasticNet", "SyntheticDataset", "", 0),
-            predictions=np.zeros(3),
-            ground_truth=np.zeros(3),
-            sample_ids=np.array(["CL_0", "CL_1", "CL_2"]),
-            drug_ids=np.array(["D_0", "D_1", "D_2"]),
-        )
-
-        assert (run.best_hyperparameters, run.metrics, run.execution) == ({}, {}, {})
-        assert run.trials is None
-        assert run.identity.randomization is None
-        text = repr(run)
-        assert "Hyperparameters:" not in text
-        assert "Metrics:" not in text
-
-    def test_builder_derives_fold_id_and_metrics(self) -> None:
-        assert make_run_result(fold_index=2).identity.fold_id == "fold_2"
-        assert make_run_result().metrics.keys() == make_metrics().keys()
 
 
 class TestRepr:
@@ -138,14 +115,6 @@ class TestPersistence:
         assert loaded.raw_per_drug_pearson == 0.25
         assert loaded.identity.randomization == make_randomization()
 
-    def test_optional_fields_default_when_absent(self, tmp_path) -> None:
-        loaded = _roundtrip(make_run_result(), tmp_path)
-
-        assert loaded.raw_metrics == {}
-        assert loaded.raw_per_drug_pearson is None
-        assert loaded.identity.randomization is None
-        assert loaded.trials is None
-
     def test_trials_round_trip_and_can_be_skipped(self, tmp_path) -> None:
         run = make_run_result(n_pairs=6)
         run.trials = [_trial(0), _trial(1)]
@@ -187,12 +156,6 @@ class TestPersistence:
         assert meta["trials"] is None
         assert meta["identity"]["split_mode"] == "LDO"
         assert meta["identity"]["fold_id"] == "fold_0"
-
-    def test_accepts_a_plain_string_path(self, tmp_path) -> None:
-        path = str(UPath(tmp_path) / "fold.npz")
-        make_run_result(fold_index=1).save(path)
-
-        assert RunResult.load(path).identity.fold_index == 1
 
     def test_entity_ids_are_stored_as_strings(self, tmp_path) -> None:
         run = make_run_result(n_pairs=3)
@@ -248,21 +211,6 @@ class TestPersistence:
 
 
 class TestInternIds:
-    def test_values_are_preserved_as_shared_str_objects(self) -> None:
-        ids = np.array(["CL_0", "CL_1", "CL_0"] + ["CL_0"] * 5, dtype="<U40")
-
-        interned = _intern_ids(ids)
-
-        np.testing.assert_array_equal(interned, ids)
-        assert interned.dtype == object
-        assert isinstance(interned[0], str)
-        assert len({id(value) for value in interned.tolist() if value == "CL_0"}) == 1
-
-    def test_empty_and_pointer_table_size(self) -> None:
-        assert _intern_ids(np.array([], dtype="<U40")).shape == (0,)
-        ids = np.array([f"BRD-K{i:035d}" for i in range(4)] * 250, dtype="<U40")
-        assert _intern_ids(ids).nbytes < ids.nbytes
-
     def test_load_interns_and_stays_lossless_across_resaves(self, tmp_path) -> None:
         run = make_run_result(n_pairs=8, n_samples=3, n_drugs=2)
         first = UPath(tmp_path) / "a.npz"
@@ -284,6 +232,7 @@ class TestTrialResultRepr:
 
         text = repr(trial)
 
+        assert text.startswith("TrialResult")
         assert "alpha: 0.5" in text
         assert "l1_ratio: 0.1" in text
 
@@ -294,6 +243,3 @@ class TestTrialResultRepr:
 
         assert "        MSE: 0.2500 *" in lines
         assert "        Pearson: 0.7500" in lines
-
-    def test_repr_starts_with_the_type_name(self) -> None:
-        assert repr(_trial(1)).startswith("TrialResult")

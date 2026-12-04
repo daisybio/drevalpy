@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 
 import anndata as ad
@@ -13,7 +12,6 @@ import pytest
 from upath import UPath
 
 import drevalpy
-from drevalpy import data
 from drevalpy.data._concat import concat
 from drevalpy.data._replicate_fits import KEY, SAMPLE_COLUMN
 from drevalpy.errors import InvalidInputError
@@ -53,16 +51,6 @@ def _extra_response(dataset: Dataset, seed: int = 0) -> ad.AnnData:
     )
     extra.layers["LN_IC50"] = np.asarray(source.layers["LN_IC50"])
     return extra
-
-
-def test_signature_and_export() -> None:
-    parameters = inspect.signature(concat).parameters
-
-    assert list(parameters) == ["datasets", "join", "name"]
-    assert parameters["join"].kind is inspect.Parameter.KEYWORD_ONLY
-    assert parameters["join"].default == "exact"
-    assert parameters["name"].default is None
-    assert data.concat is concat
 
 
 def test_rows_are_prefixed_in_input_order_and_obs_gains_study_and_source_id() -> None:

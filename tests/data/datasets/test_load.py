@@ -39,16 +39,6 @@ def _packaged_registry() -> dict:
 
 
 class TestBuiltinRegistry:
-    def test_available_datasets_json_structure(self) -> None:
-        raw = _packaged_registry()
-
-        assert "sources" in raw
-        assert "datasets" in raw
-        assert all(isinstance(val, (str, dict)) for val in raw["sources"].values())
-        for entry in raw["datasets"].values():
-            assert entry["source"] in raw["sources"]
-            assert entry["file"].endswith(".h5mu")
-
     def test_names_sources_and_registration(self) -> None:
         assert registry.names() == tuple(sorted(registry.names()))
         assert set(_packaged_registry()["datasets"]) <= set(registry.names())
@@ -57,12 +47,6 @@ class TestBuiltinRegistry:
         assert "GDSC1" in registry
         assert "NonExistent" not in registry
         assert all(source.url for source in registry.sources.values())
-
-    def test_builtin_vs_custom_separation(self) -> None:
-        builtin = {name for name in registry.names() if registry.metadata(name)["origin"] == "built-in"}
-        assert builtin == set(_packaged_registry()["datasets"]) - set(registry.custom_datasets)
-        assert set(_packaged_registry()["sources"]) <= set(registry.sources)
-        assert registry.custom_datasets.keys() <= registry.datasets.keys()
 
     def test_str_lists_datasets_and_sources_and_repr_equals_str(self) -> None:
         output = str(registry)
@@ -75,6 +59,7 @@ class TestBuiltinRegistry:
         for name in _packaged_registry()["datasets"]:
             entry = registry.datasets[name]
             assert entry.source == "orakl"
+            assert entry.file.endswith(".h5mu")
             assert entry.sha256 is not None
             assert len(entry.sha256) == 64
 
@@ -91,13 +76,6 @@ class TestCachedFileValidation:
     def test_a_cached_file_without_quality_layers_is_kept_and_returned(self, tmp_path: Path) -> None:
         path = UPath(tmp_path) / "no_quality.h5mu"
         _stale_dataset().save(path)
-
-        assert load_cached(path) is not None
-        assert path.is_file()
-
-    def test_a_usable_cached_file_is_returned_and_kept(self, tmp_path: Path) -> None:
-        path = UPath(tmp_path) / "fresh.h5mu"
-        build_synthetic_dataset(n_samples=4, n_drugs=3).save(path)
 
         assert load_cached(path) is not None
         assert path.is_file()

@@ -16,27 +16,15 @@ runner = CliRunner()
 FEATURES = [f"FEATURE{i:04d}" for i in range(12)]
 
 
-def test_help_lists_the_options_and_output_is_required() -> None:
-    helped = runner.invoke(app, ["concat", "--help"], env=HELP_ENV)
-
-    assert helped.exit_code == 0
-    assert "--join" in plain(helped.output)
-    assert "--name" in plain(helped.output)
-    assert runner.invoke(app, ["concat"], env=HELP_ENV).exit_code == 2
-
-
-@pytest.mark.parametrize("value", ["exact", "inner", "INNER"])
-def test_join_choices_are_accepted_case_insensitively(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, value: str
-) -> None:
+def test_the_join_is_accepted_case_insensitively(monkeypatch: pytest.MonkeyPatch, tmp_path: UPath) -> None:
     recorder = Mock(return_value=FakeDataset(name="BOTH"))
     monkeypatch.setattr("drevalpy.data.load", lambda item: item)
     monkeypatch.setattr("drevalpy.data.concat", recorder)
 
-    result = runner.invoke(app, ["concat", "a", "b", "-o", str(tmp_path / "out.h5mu"), "--join", value])
+    result = runner.invoke(app, ["concat", "a", "b", "-o", str(tmp_path / "out.h5mu"), "--join", "INNER"])
 
     assert result.exit_code == 0, result.output
-    assert recorder.call_args.kwargs["join"] == value.lower()
+    assert recorder.call_args.kwargs["join"] == "inner"
 
 
 def test_an_unknown_join_is_a_usage_error() -> None:

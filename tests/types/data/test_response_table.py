@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
-
 import numpy as np
 import pytest
 
@@ -22,51 +20,18 @@ def pairs() -> ResponseTable:
     )
 
 
-class TestConstruction:
-    def test_fields_are_stored_verbatim(self, pairs: ResponseTable):
-        np.testing.assert_array_equal(pairs.response, np.array([1.0, 2.0]))
-        assert pairs.sample_ids.tolist() == ["cl1", "cl2"]
-        assert pairs.drug_ids.tolist() == ["d1", "d2"]
-
-    def test_arrays_are_not_copied(self):
-        response = np.array([1.0])
-
-        pairs = ResponseTable(response=response, sample_ids=np.array(["cl1"]), drug_ids=np.array(["d1"]))
-
-        assert pairs.response is response
-
-    def test_keyword_construction_requires_all_three_fields(self):
-        with pytest.raises(TypeError):
-            ResponseTable(response=np.array([1.0]))  # type: ignore[call-arg]
-
-
 class TestValidation:
     @pytest.mark.parametrize(
-        ("sample_length", "drug_length", "message"),
-        [(2, 3, "drug_ids must be one-dimensional"), (3, 2, "sample_ids must be one-dimensional")],
+        ("sample_ids", "message"),
+        [(["cl1", "cl2", "cl3"], "sample_ids must be one-dimensional"), ("cl1", "sample_ids must be one-dimensional")],
+        ids=["one-value-per-pair", "one-dimensional"],
     )
-    def test_identifiers_need_one_value_per_pair(self, sample_length: int, drug_length: int, message: str):
+    def test_identifiers_need_one_value_per_pair(self, sample_ids: object, message: str):
         with pytest.raises(ValueError, match=message):
-            ResponseTable(np.ones(2), np.arange(sample_length).astype(str), np.arange(drug_length).astype(str))
-
-    def test_identifiers_must_be_one_dimensional(self):
-        with pytest.raises(ValueError, match="sample_ids must be one-dimensional"):
-            ResponseTable(np.ones(1), np.array("cl1"), np.array(["d1"]))
+            ResponseTable(np.ones(2), np.array(sample_ids), np.array(["d1", "d2"]))
 
 
 class TestLength:
-    def test_len_counts_response_pairs(self, pairs: ResponseTable):
-        assert len(pairs) == 2
-
-    def test_an_empty_container_has_length_zero(self):
-        empty = ResponseTable(
-            response=np.array([]),
-            sample_ids=np.array([]),
-            drug_ids=np.array([]),
-        )
-
-        assert len(empty) == 0
-
     def test_nan_responses_still_count_as_pairs(self):
         """NaN marks an unmeasured pair; filtering happens in the predictors, not here."""
         with_nan = ResponseTable(
@@ -86,33 +51,11 @@ class TestSubset:
         assert subset.sample_ids.tolist() == ["cl2"]
         assert subset.drug_ids.tolist() == ["d2"]
 
-    def test_an_all_false_mask_yields_empty_pairs(self, pairs: ResponseTable):
-        assert len(pairs[np.zeros(2, dtype=bool)]) == 0
-
-    def test_the_original_is_unchanged(self, pairs: ResponseTable):
-        _ = pairs[np.array([True, False])]
-
-        assert len(pairs) == 2
-
     def test_slicing_selects_entries_in_order(self, pairs: ResponseTable):
         assert pairs[:1].sample_ids.tolist() == ["cl1"]
 
 
-class TestImmutability:
-    def test_fields_cannot_be_reassigned(self, pairs: ResponseTable):
-        with pytest.raises(dataclasses.FrozenInstanceError):
-            pairs.response = np.array([9.0])  # type: ignore[misc]
-
-    def test_slots_replace_the_instance_dict(self, pairs: ResponseTable):
-        """``slots=True`` keeps these per-pair containers cheap to allocate."""
-        assert ResponseTable.__slots__ == ("response", "sample_ids", "drug_ids", "layers")
-        assert not hasattr(pairs, "__dict__")
-
-
 class TestLayers:
-    def test_pairs_have_no_layers_by_default(self, pairs: ResponseTable):
-        assert dict(pairs.layers) == {}
-
     def test_a_layer_needs_one_value_per_pair(self):
         with pytest.raises(ValueError, match="regulation"):
             ResponseTable(

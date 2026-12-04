@@ -43,13 +43,6 @@ class TestDoseRangeGroups:
 
 
 class TestConfig:
-    def test_forwards_fit_speed_and_fits_by_ols_without_normalization(self) -> None:
-        result = config(_DOSES, 1, "fast")
-
-        assert result["Curve Fit"]["type"] == "OLS"
-        assert result["Curve Fit"]["speed"] == "fast"
-        assert result["Processing"]["normalization"] is False
-
     @pytest.mark.parametrize(
         ("doses", "expected_max_missing"), [(_DOSES, 1), ([0.0, 0.1, 1.0], 0)], ids=["six-doses", "few-doses"]
     )

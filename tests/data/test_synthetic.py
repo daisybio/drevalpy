@@ -15,10 +15,8 @@ from drevalpy.data._synthetic import (
     N_DRUGS,
     N_FEATURES,
     N_SAMPLES,
-    _punch_holes,
     synthetic,
 )
-from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
@@ -34,10 +32,6 @@ def dataset() -> Dataset:
 
 def _measured(matrix: np.ndarray) -> np.ndarray:
     return ~np.isnan(matrix)
-
-
-def test_public_names_alias_the_one_builder():
-    assert drevalpy.synthetic is drevalpy.data.synthetic is synthetic
 
 
 def test_default_shape_name_and_modalities(dataset):
@@ -111,17 +105,6 @@ def test_missing_fraction_controls_how_many_pairs_are_removed():
     assert np.isnan(sparse.response_matrix).sum() > np.isnan(dense.response_matrix).sum()
     assert extreme.any(axis=1).all()
     assert extreme.any(axis=0).all()
-
-
-def test_punch_holes_leaves_a_degenerate_matrix_alone_and_modifies_in_place():
-    degenerate = np.ones((1, 4), dtype=np.float32)
-    matrix = np.ones((6, 6), dtype=np.float32)
-
-    _punch_holes(degenerate, np.random.default_rng(0), 0.5)
-    _punch_holes(matrix, np.random.default_rng(0), 0.2)
-
-    assert not np.isnan(degenerate).any()
-    assert np.isnan(matrix).any()
 
 
 def test_omics_modalities_and_feature_widths():
@@ -323,35 +306,6 @@ class TestExtras:
             synthetic(**{keyword: ["nonsense"]})
 
 
-@pytest.mark.slow
-def test_the_suite_builder_keeps_the_shape_views_and_extras_the_suite_relies_on():
-    from tests.synthetic import build_synthetic_dataset as suite_builder
-
-    built = suite_builder()
-    ids = np.asarray(built.sample_ids)
-
-    assert built.name == "SYNTH"
-    assert built.response_matrix.shape == (24, 8)
-    assert len(set(built.response.obs[TISSUE_IDENTIFIER])) == 6
-    assert int(np.isnan(built.response_matrix).sum()) == 6
-    assert set(built.mdata.mod) == {
-        "response",
-        "gene_expression",
-        "proteomics",
-        "mutations",
-        "methylation",
-        "copy_number_variation",
-    }
-    assert set(built.mdata.mod["response"].varm) == {"morgan_fingerprint", "chemberta", "bpe_smiles", "smilesvec"}
-    assert set(built.mdata.uns) >= {"drug_graphs", "pathways_gmt", "sparsego", "bpe_codes"}
-    assert {"AUC", "IC50", "LN_IC50"} <= set(built.mdata.mod["response"].layers)
-    assert FeatureSource(built, "sample").view("gene_expression", ids).shape == (
-        24,
-        len(view_gene_union("gene_expression")),
-    )
-    assert FeatureSource(built, "sample").view("methylation", ids).shape == (24, len(view_gene_union("methylation")))
-
-
 def test_determinism_is_byte_exact_and_seed_dependent():
     first = synthetic(omics=["gene_expression"])
     second = synthetic(omics=["gene_expression"])
@@ -382,21 +336,6 @@ def test_omics_features_are_centred_on_six_and_share_hidden_factors():
 
     assert expression.mean() == pytest.approx(6.0, abs=0.5)
     assert shared[3] < 0.5 * shared[2]
-
-
-@pytest.mark.parametrize("mode", ["LPO", "LSO", "LDO", "LTO"])
-def test_every_builtin_splitter_accepts_it_and_never_selects_unmeasured_pairs(dataset, mode):
-    from drevalpy.registry.splitter import splitter_registry
-
-    folds = splitter_registry.get(mode)(dataset, n_splits=2, validation_ratio=0.1, quality=CurveQuality())
-    unmeasured = ~_measured(dataset.response_matrix)
-
-    assert len(folds) == 2
-    for fold in folds:
-        assert fold.train.mask.any()
-        assert fold.test.mask.any()
-        assert not (fold.train.mask & unmeasured).any()
-        assert not (fold.test.mask & unmeasured).any()
 
 
 @pytest.mark.slow

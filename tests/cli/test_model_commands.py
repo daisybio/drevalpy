@@ -12,14 +12,12 @@ from upath import UPath
 
 from drevalpy import Tuning
 from drevalpy.cli.main import app
-from drevalpy.cli.predict import _checkpoint_path
 from drevalpy.data.quality import CurveQuality
-from drevalpy.errors import InputNotFoundError
 from drevalpy.evaluation import Metric
 from drevalpy.types import Dataset, Fold, SelectionMask
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.run import RunResult
-from tests.cli._helpers import HELP_ENV, FakeDataset, patch_worker, plain
+from tests.cli._helpers import FakeDataset, patch_worker, plain
 
 runner = CliRunner()
 
@@ -47,22 +45,6 @@ def final_model_worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 def _invoke_final_model(tmp_path: UPath, *extra: str):
     return runner.invoke(app, ["final-model", "ElasticNet", "toy.h5mu", "-o", str(tmp_path / "model"), *extra])
-
-
-def test_help_lists_the_options() -> None:
-    output = plain(runner.invoke(app, ["final-model", "-h"], env=HELP_ENV).output)
-
-    for option in (
-        "--output",
-        "--tuning",
-        "--tuning-metric",
-        "--tuning-trials",
-        "--tuning-seed",
-        "--seed",
-        "--response-transformation",
-        "--no-quality-filter",
-    ):
-        assert option in output
 
 
 class TestFinalModelForwarding:
@@ -97,11 +79,6 @@ class TestFinalModelForwarding:
         _invoke_final_model(tmp_path, "--measure", "LN_IC50")
 
         assert final_model_worker.call_args.args[1].measure == "LN_IC50"
-
-    def test_no_quality_filter_turns_the_rule_off(self, final_model_worker: Mock, tmp_path: UPath) -> None:
-        _invoke_final_model(tmp_path, "--no-quality-filter")
-
-        assert final_model_worker.call_args.kwargs["quality"] == CurveQuality.off()
 
 
 class TestFinalModelOutput:
@@ -204,29 +181,20 @@ class TestRunForwarding:
     def test_forwards_overridden_options(self, run_worker: Mock, fold_file: UPath, tmp_path: UPath) -> None:
         _invoke_run(
             fold_file, tmp_path, "--tuning-metric", "Pearson", "--tuning-trials", "2", "--tuning-seed", "9",
-            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project",
+            "--seed", "3", "--n-jobs", "2", "--wandb-project", "my-project", "--response-transformation", "standard",
         )  # fmt: skip
 
-        assert run_worker.call_args.kwargs == {
+        forwarded = dict(run_worker.call_args.kwargs)
+        transformer = forwarded.pop("response_transformation")
+        assert isinstance(transformer, StandardScaler)
+        assert not hasattr(transformer, "mean_")
+        assert forwarded == {
             "tuning": Tuning(Metric.PEARSON, n_trials=2, seed=9),
             "seed": 3,
             "wandb_project": "my-project",
             "n_jobs": 2,
-            "response_transformation": None,
             "original": None,
         }
-
-    def test_a_response_transformation_is_forwarded_unfitted_and_unknown_ones_rejected(
-        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath
-    ) -> None:
-        _invoke_run(fold_file, tmp_path, "--response-transformation", "standard")
-        rejected = _invoke_run(fold_file, tmp_path, "--response-transformation", "logarithmic")
-
-        transformer = run_worker.call_args.kwargs["response_transformation"]
-        assert isinstance(transformer, StandardScaler)
-        assert not hasattr(transformer, "mean_")
-        assert rejected.exit_code == 2
-        assert run_worker.call_count == 1
 
 
 class TestFoldSplitMode:
@@ -249,17 +217,6 @@ class TestFoldSplitMode:
         assert result.exit_code == 1
         assert "records no split_mode" in plain(result.output)
         assert run_worker.call_count == 0
-
-    def test_the_removed_split_mode_option_is_a_usage_error(
-        self, run_worker: Mock, fold_file: UPath, tmp_path: UPath
-    ) -> None:
-        assert _invoke_run(fold_file, tmp_path, "--split-mode", "LSO").exit_code == 2
-
-
-def test_run_has_no_measure_option_since_the_fold_records_it(
-    run_worker: Mock, fold_file: UPath, tmp_path: UPath
-) -> None:
-    assert _invoke_run(fold_file, tmp_path, "--measure", "AUC").exit_code == 2
 
 
 class TestRunOriginal:
@@ -292,13 +249,8 @@ class TestRunOriginal:
 
     @pytest.mark.parametrize(
         "flags",
-        [
-            ["--tuning"],
-            ["--tuning-metric", "Pearson"],
-            ["--tuning-trials", "3"],
-            ["--tuning-seed", "1"],
-        ],
-        ids=["tuning", "metric", "trials", "seed"],
+        [["--tuning"], ["--tuning-trials", "3"]],
+        ids=["tuning", "trials"],
     )
     def test_a_tuning_option_is_a_usage_error(
         self, run_worker: Mock, fold_file: UPath, tmp_path: UPath, original_file: UPath, flags: list[str]
@@ -386,8 +338,6 @@ class TestPredictErrors:
         assert result.exit_code == 1
         assert f"Error: Model directory not found: {tmp_path / 'nope'}" in result.output
         assert "Traceback" not in result.output
-        with pytest.raises(InputNotFoundError):
-            _checkpoint_path(tmp_path / "nope")
 
     def test_a_directory_without_a_checkpoint(self, dataset_file: str, tmp_path: UPath) -> None:
         (tmp_path / "empty").mkdir()

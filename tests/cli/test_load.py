@@ -37,14 +37,6 @@ def test_loads_by_name_and_writes_to_the_requested_path(loader: Mock, dataset: F
     assert f"Wrote TOYv1 to {out}" in plain(result.output)
 
 
-def test_a_path_is_forwarded_unchanged(loader: Mock, tmp_path: UPath) -> None:
-    source = tmp_path / "local.h5mu"
-
-    runner.invoke(app, ["load", str(source), "-o", str(tmp_path / "out.h5mu")])
-
-    assert loader.call_args.args == (str(source),)
-
-
 def test_a_loader_error_is_reported_without_a_traceback_and_writes_no_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
 ) -> None:

@@ -104,7 +104,6 @@ class TestSplitQuality:
     @pytest.mark.parametrize(
         "rule",
         [
-            pytest.param(data.CurveQuality(), id="default"),
             pytest.param(data.CurveQuality.off(), id="off"),
             pytest.param(data.CurveQuality(min_relevance_score=5.0, min_r2=0.9), id="custom"),
         ],

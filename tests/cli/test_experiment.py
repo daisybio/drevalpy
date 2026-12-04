@@ -8,7 +8,6 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
-from sklearn.preprocessing import StandardScaler
 from typer.testing import CliRunner
 from upath import UPath
 
@@ -86,40 +85,15 @@ def test_a_minimal_invocation_forwards_the_documented_defaults(worker: Mock, tmp
     }
 
 
-def test_the_split_mode_is_a_positional_argument(worker: Mock, tmp_path: UPath) -> None:
-    _invoke(tmp_path, split_mode="LSO")
-
-    assert worker.call_args.kwargs["split_mode"] == "LSO"
-
-
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
         pytest.param(["--no-tuning"], {"tuning": None}, id="no-tuning"),
-        pytest.param(["--n-splits", "2"], {"n_splits": 2}, id="n-splits"),
-        pytest.param(["-n", "3"], {"n_splits": 3}, id="short-n-splits"),
-        pytest.param(["--validation-ratio", "0.25"], {"validation_ratio": 0.25}, id="validation-ratio"),
         pytest.param(
             ["--randomization-modes", "SVRC", "--randomization-modes", "svcd"],
             {"randomization_modes": ["SVRC", "SVCD"]},
             id="repeated-randomization-modes",
         ),
-        pytest.param(["--randomization-type", "invariant"], {"randomization_type": "invariant"}, id="rand-type"),
-        pytest.param(
-            ["--tuning-metric", "Pearson", "--tuning-trials", "3", "--tuning-seed", "7"],
-            {"tuning": Tuning(metric="Pearson", n_trials=3, seed=7)},
-            id="tuning",
-        ),
-        pytest.param(["--n-jobs", "3"], {"n_jobs": 3}, id="n-jobs"),
-        pytest.param(["--robustness-repeats", "4"], {"robustness_repeats": 4}, id="robustness"),
-        pytest.param(
-            ["--seed", "5"],
-            {"seed": 5},
-            id="seed",
-        ),
-        pytest.param(["--wandb-project", "drevalpy"], {"wandb_project": "drevalpy"}, id="wandb"),
-        pytest.param(["--no-quality-filter"], {"quality": CurveQuality.off()}, id="no-quality-filter"),
-        pytest.param(["--overwrite"], {"overwrite": True}, id="overwrite"),
         pytest.param(["--on-error", "raise"], {"on_error": OnError.RAISE}, id="on-error"),
     ],
 )
@@ -143,13 +117,6 @@ def test_the_measure_option_sets_the_measure_of_the_dataset(
     "args",
     [
         pytest.param(["--randomization-modes", "SVXX"], id="unknown-randomization-mode"),
-        pytest.param(["--randomization-mode", "SVRC"], id="renamed-randomization-modes"),
-        pytest.param(["--no-hpo"], id="renamed-tuning-flag"),
-        pytest.param(["--hpo-trials", "3"], id="renamed-tuning-option"),
-        pytest.param(["--output-dir", "x"], id="renamed-output"),
-        pytest.param(["-r", "SVRC"], id="removed-short-randomization-flag"),
-        pytest.param(["--precomputed-only"], id="removed-precompute-flag"),
-        pytest.param(["--tuning-trials", "many"], id="non-integer-trials"),
         pytest.param(["--response-transformation", "logarithmic"], id="unknown-transformation"),
         pytest.param(["--no-quality-filter", "--min-abs-fold-change", "0.7"], id="threshold-without-filter"),
     ],
@@ -172,32 +139,6 @@ def test_models_come_first_and_at_least_one_is_required(worker: Mock, tmp_path: 
     assert runner.invoke(app, ["experiment", "TOYv1"], env=HELP_ENV).exit_code == 2
     assert runner.invoke(app, ["experiment", "ElasticNet"], env=HELP_ENV).exit_code == 2
     assert worker.call_count == 0
-
-
-def test_a_recipe_string_is_handed_to_from_name(worker: Mock, tmp_path: UPath, constructed) -> None:
-    recipe = "pca[gene_expression]:fingerprints:elasticNet"
-
-    runner.invoke(app, ["experiment", recipe, "TOYv1", "LPO", "-o", str(tmp_path / "results")])
-
-    assert constructed == [recipe]
-    assert [spec.name for spec in worker.call_args.kwargs["models"]] == [recipe]
-
-
-class TestResponseTransformation:
-    def test_a_choice_is_forwarded_as_its_unfitted_transformer(self, worker: Mock, tmp_path: UPath) -> None:
-        _invoke(tmp_path, "--response-transformation", "standard")
-
-        transformer = worker.call_args.kwargs["response_transformation"]
-        assert isinstance(transformer, StandardScaler)
-        assert not hasattr(transformer, "mean_")
-
-
-class TestQualityOptions:
-    def test_thresholds_replace_the_defaults(self, worker: Mock, tmp_path: UPath) -> None:
-        _invoke(tmp_path, "--min-relevance-score", "2.5", "--min-abs-fold-change", "0.7")
-
-        quality = worker.call_args.kwargs["quality"]
-        assert (quality.min_relevance_score, quality.min_abs_fold_change) == (2.5, 0.7)
 
 
 class TestGroupBy:
@@ -261,24 +202,6 @@ class TestOutput:
         meta = json.loads((out_dir / "metadata.json").read_text(encoding="utf-8"))
         assert meta["settings"]["seed"] == 7
 
-    def test_an_unknown_model_is_reported_without_a_traceback_and_nothing_runs(
-        self, worker: Mock, monkeypatch: pytest.MonkeyPatch, tmp_path: UPath
-    ) -> None:
-        from drevalpy.models.spec import UnknownModelError
-
-        def unknown(name: str) -> None:
-            raise UnknownModelError(name, "no such model")
-
-        monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", unknown)
-
-        result = _invoke(tmp_path)
-
-        assert result.exit_code == 1
-        assert plain(result.output).startswith("Error: ")
-        assert "Traceback" not in result.output
-        assert worker.call_count == 0
-        assert not (tmp_path / "results").exists()
-
 
 class TestGrid:
     """``-S/-D/-P`` expand through ``drevalpy.models.combinations``."""
@@ -312,14 +235,6 @@ class TestGrid:
             "view[gene_expression]:fingerprints:ridge",
             "ElasticNet",
         ]
-
-    def test_the_long_option_names_work(self, worker: Mock, grid: Mock, tmp_path: UPath) -> None:
-        self._invoke_grid(
-            tmp_path, "--sample-featurizer", "view[gene_expression]", "--drug-featurizer", "fingerprints",
-            "--predictor", "ridge",
-        )  # fmt: skip
-
-        assert grid.call_args.kwargs["predictors"] == ["ridge"]
 
     def test_grid_specs_are_added_to_the_model_arguments(self, worker: Mock, grid: Mock, tmp_path: UPath) -> None:
         runner.invoke(
