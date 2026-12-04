@@ -8,35 +8,37 @@ import pytest
 
 from drevalpy.curation._curvecurator import (
     PRE_NORM_SIGNAL_QUALITY,
+    concentration_range_groups,
     config,
-    dose_range_groups,
     fit,
     normalize,
     threshold,
 )
 from tests.curation._helpers import build_normalizable_df
 
-_DOSES = [0.0, 0.001, 0.01, 0.1, 1.0, 10.0]
+_CONCENTRATIONS = [0.0, 0.001, 0.01, 0.1, 1.0, 10.0]
 
 
 def _raw_columns(df: pd.DataFrame) -> list[str]:
     return [column for column in df.columns if str(column).startswith("Raw")]
 
 
-class TestDoseRangeGroups:
-    def test_returns_a_wide_frame_with_its_doses_and_replicates(self, dose_response_df: pd.DataFrame) -> None:
-        [(wide, doses, n_replicates)] = dose_range_groups(dose_response_df)
+class TestConcentrationRangeGroups:
+    def test_returns_a_wide_frame_with_its_concentrations_and_replicates(
+        self, concentration_response_df: pd.DataFrame
+    ) -> None:
+        [(wide, concentrations, n_replicates)] = concentration_range_groups(concentration_response_df)
 
-        assert len(_raw_columns(wide)) == len(doses)
-        assert doses == _DOSES
+        assert len(_raw_columns(wide)) == len(concentrations)
+        assert concentrations == _CONCENTRATIONS
         assert n_replicates == 1
         assert all(len(name.split("|")) == 2 for name in wide["Name"])
 
-    def test_replicates_are_counted(self, dose_response_df_with_replicates: pd.DataFrame) -> None:
-        assert dose_range_groups(dose_response_df_with_replicates)[0][2] == 2
+    def test_replicates_are_counted(self, concentration_response_df_with_replicates: pd.DataFrame) -> None:
+        assert concentration_range_groups(concentration_response_df_with_replicates)[0][2] == 2
 
-    def test_each_dose_range_is_a_group(self) -> None:
-        groups = dose_range_groups(build_normalizable_df())
+    def test_each_concentration_range_is_a_group(self) -> None:
+        groups = concentration_range_groups(build_normalizable_df())
 
         assert len(groups) == 2
         assert groups[0][1] != groups[1][1]
@@ -44,13 +46,17 @@ class TestDoseRangeGroups:
 
 class TestConfig:
     @pytest.mark.parametrize(
-        ("doses", "expected_max_missing"), [(_DOSES, 1), ([0.0, 0.1, 1.0], 0)], ids=["six-doses", "few-doses"]
+        ("concentrations", "expected_max_missing"),
+        [(_CONCENTRATIONS, 1), ([0.0, 0.1, 1.0], 0)],
+        ids=["six-concentrations", "few-concentrations"],
     )
-    def test_max_missing_scales_with_dose_count(self, doses: list[float], expected_max_missing: int) -> None:
-        assert config(doses, 1, "fast")["Processing"]["max_missing"] == expected_max_missing
+    def test_max_missing_scales_with_concentration_count(
+        self, concentrations: list[float], expected_max_missing: int
+    ) -> None:
+        assert config(concentrations, 1, "fast")["Processing"]["max_missing"] == expected_max_missing
 
     def test_experiments_controls_and_curve_curator_defaults(self) -> None:
-        result = config(_DOSES + _DOSES, 2, "fast")
+        result = config(_CONCENTRATIONS + _CONCENTRATIONS, 2, "fast")
 
         assert len(result["Experiment"]["experiments"]) == 12
         assert len(result["Experiment"]["control_experiment"]) == 2
@@ -59,8 +65,8 @@ class TestConfig:
 
 @pytest.fixture()
 def group() -> tuple[pd.DataFrame, dict]:
-    frame, doses, n_replicates = dose_range_groups(build_normalizable_df())[0]
-    return frame, config(doses, n_replicates, "fast")
+    frame, concentrations, n_replicates = concentration_range_groups(build_normalizable_df())[0]
+    return frame, config(concentrations, n_replicates, "fast")
 
 
 class TestNormalize:
@@ -114,14 +120,14 @@ class TestFit:
     ) -> None:
         _pipeline_returns(monkeypatch, SystemExit(None))
 
-        assert fit(self._FRAME, config(_DOSES, 1, "fast")).empty
+        assert fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast")).empty
 
     @pytest.mark.parametrize("code", [-1, 0])
     def test_an_exit_code_is_a_failure(self, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
         _pipeline_returns(monkeypatch, SystemExit(code))
 
         with pytest.raises(RuntimeError, match=f"exited with code {code}") as info:
-            fit(self._FRAME, config(_DOSES, 1, "fast"))
+            fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast"))
 
         assert isinstance(info.value.__cause__, SystemExit)
 
@@ -132,7 +138,7 @@ class TestFit:
             monkeypatch, pd.DataFrame({"Signal Quality": [0.0, 0.0], PRE_NORM_SIGNAL_QUALITY: [3.0, 4.0]})
         )
 
-        result = fit(self._FRAME, config(_DOSES, 1, "fast"))
+        result = fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast"))
 
         assert result.columns.tolist() == ["Signal Quality"]
         assert result["Signal Quality"].tolist() == [3.0, 4.0]
@@ -142,8 +148,8 @@ class TestFit:
 class TestThreshold:
     @pytest.fixture(scope="class")
     def fitted(self) -> tuple[pd.DataFrame, dict]:
-        frame, doses, n_replicates = dose_range_groups(build_normalizable_df())[0]
-        group_config = config(doses, n_replicates, "fast")
+        frame, concentrations, n_replicates = concentration_range_groups(build_normalizable_df())[0]
+        group_config = config(concentrations, n_replicates, "fast")
         return fit(frame, group_config), group_config
 
     def test_keeps_every_curve_and_adds_the_columns_the_metrics_read(self, fitted: tuple[pd.DataFrame, dict]) -> None:

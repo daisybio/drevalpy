@@ -1,10 +1,11 @@
 """CurveCurator's input, its config and the calls into it.
 
 CurveCurator fits a wide frame: one row per curve, labelled ``<sample>|<drug>`` in ``Name``, and
-one ``Raw <i>`` column per dose, the untreated controls (dose 0, intensity 1) first. Its config
-lists the doses of those columns, so the curves of one frame share one dose range:
-:func:`dose_range_groups` pivots a long viability table into one frame per group, and
-:func:`config` is the config of a group. A chunk of :mod:`drevalpy.curation._plan` is a slice of
+one ``Raw <i>`` column per concentration, the untreated controls (concentration 0, intensity 1)
+first. Its config lists the concentrations of those columns (under CurveCurator's key ``doses``),
+so the curves of one frame share one concentration range: :func:`concentration_range_groups`
+pivots a long viability table into one frame per group, and :func:`config` is the config of a
+group. A chunk of :mod:`drevalpy.curation._plan` is a slice of
 such a frame.
 
 **Normalization.** CurveCurator's normalization factors are column medians over the rows it is
@@ -63,25 +64,26 @@ class Status(StrEnum):
 
     FITTED = "fitted"
     FIT_FAILED = "fit_failed"
+    #: Named after the value that the published datasets carry in ``uns["replicate_fits"]``.
     TOO_FEW_DOSES = "too_few_doses"
 
 
-def dose_range_groups(viability: pd.DataFrame) -> list[tuple[pd.DataFrame, list[float], int]]:
-    """Group a viability table by dose range and pivot each group to CurveCurator's wide frame.
+def concentration_range_groups(viability: pd.DataFrame) -> list[tuple[pd.DataFrame, list[float], int]]:
+    """Group a viability table by concentration range and pivot each group to CurveCurator's wide frame.
 
-    Pairs are grouped by their highest dose, their lowest dose and their number of replicates,
+    Pairs are grouped by their highest concentration, their lowest concentration and their number of replicates,
     each only when it varies.
 
     :param viability: Long table with ``sample``, ``drug``, ``concentration``, ``intensity`` and
-        optionally an integer ``replicate`` per pair; one intensity per dose and replicate.
-    :returns: For each group, its wide frame, the dose of each ``Raw`` column and its number of
+        optionally an integer ``replicate`` per pair; one intensity per concentration and replicate.
+    :returns: For each group, its wide frame, the concentration of each ``Raw`` column and its number of
         replicates (the number of control columns).
     """
     df = viability.copy()
     has_replicate = "replicate" in df.columns
-    df["mindose"] = df.groupby(["sample", "drug"])["concentration"].transform("min")
-    df["maxdose"] = df.groupby(["sample", "drug"])["concentration"].transform("max")
-    groupby = [column for column in ("maxdose", "mindose") if df[column].nunique() > 1]
+    df["min_concentration"] = df.groupby(["sample", "drug"])["concentration"].transform("min")
+    df["max_concentration"] = df.groupby(["sample", "drug"])["concentration"].transform("max")
+    groupby = [column for column in ("max_concentration", "min_concentration") if df[column].nunique() > 1]
     if has_replicate:
         df["nreplicates"] = df.groupby(["sample", "drug"])["replicate"].transform("nunique")
         if df["nreplicates"].nunique() > 1:
@@ -102,19 +104,20 @@ def _wide(group: pd.DataFrame, has_replicate: bool) -> tuple[pd.DataFrame, list[
         controls = pd.DataFrame({0.0: 1.0}, index=wide.index)
     wide = pd.concat([controls, wide], axis=1)
     columns = wide.columns.sort_values()
-    doses = columns.get_level_values(0).to_list()
+    concentrations = columns.get_level_values(0).to_list()
     wide = wide[columns]
     wide.insert(0, "Name", [LABEL_SEPARATOR.join(map(str, labels)) for labels in wide.index.tolist()])
-    wide.columns = ["Name"] + [f"Raw {i}" for i in range(len(doses))]
-    return wide.reset_index(drop=True), doses, n_replicates
+    wide.columns = ["Name"] + [f"Raw {i}" for i in range(len(concentrations))]
+    return wide.reset_index(drop=True), concentrations, n_replicates
 
 
-def config(doses: list[float], n_replicates: int, fit_speed: FitSpeed) -> dict:
+def config(concentrations: list[float], n_replicates: int, fit_speed: FitSpeed) -> dict:
     """Return the CurveCurator config of a group, equivalent to a parsed TOML file.
 
     Normalization is off: :func:`normalize` normalizes a group before it is split.
 
-    :param doses: The dose of each ``Raw`` column, controls (dose 0) included.
+    :param concentrations: The concentration of each ``Raw`` column, controls (concentration 0)
+        included.
     :param n_replicates: Number of control columns.
     :param fit_speed: Fitting thoroughness.
     :returns: The config, with CurveCurator's defaults filled in.
@@ -126,8 +129,8 @@ def config(doses: list[float], n_replicates: int, fit_speed: FitSpeed) -> dict:
             "__file__": {"Path": "/tmp/dummy.toml"},  # noqa: S108
             "Meta": {"id": "drevalpy", "description": "drevalpy curation", "condition": "", "treatment_time": "72 h"},
             "Experiment": {
-                "experiments": list(range(len(doses))),
-                "doses": doses,
+                "experiments": list(range(len(concentrations))),
+                "doses": concentrations,
                 "dose_scale": "1e-06",
                 "dose_unit": "uM",
                 "control_experiment": list(range(n_replicates)),
@@ -145,7 +148,7 @@ def config(doses: list[float], n_replicates: int, fit_speed: FitSpeed) -> dict:
             },
             "Processing": {
                 "available_cores": 1,
-                "max_missing": max(len(doses) - 5, 0),
+                "max_missing": max(len(concentrations) - 5, 0),
                 "imputation": False,
                 "normalization": False,
             },
@@ -174,10 +177,10 @@ def normalize(frame: pd.DataFrame, group_config: dict) -> pd.DataFrame:
     experiments = np.array(group_config["Experiment"]["experiments"])
     raw = toolbox.build_col_names("Raw {}", experiments)
     normalized = toolbox.build_col_names("Normalized {}", experiments)
-    doses = np.array(group_config["Experiment"]["doses"], dtype=float)
+    concentrations = np.array(group_config["Experiment"]["doses"], dtype=float)
     controls = toolbox.build_col_names("Raw {}", np.array(group_config["Experiment"]["control_experiment"]))
 
-    work = quantification.filter_nans(frame, raw[doses != 0.0], group_config["Processing"]["max_missing"])
+    work = quantification.filter_nans(frame, raw[concentrations != 0.0], group_config["Processing"]["max_missing"])
     signal_quality = np.log2(work[controls].mean(axis=1))
     work, factors = quantification.normalize_values(work, raw, normalized)
     work[raw] = work[normalized].to_numpy()
@@ -193,7 +196,7 @@ def fit(frame: pd.DataFrame, group_config: dict) -> pd.DataFrame:
     CurveCurator ends a run with a bare ``exit()`` (``SystemExit(None)``) when missing values
     leave no curve to fit; that is a legitimate empty result.
 
-    :param frame: Curves of one group, as :func:`dose_range_groups` returns them.
+    :param frame: Curves of one group, as :func:`concentration_range_groups` returns them.
     :param group_config: The group's :func:`config`.
     :returns: The fitted curves, or an empty frame if CurveCurator dropped every curve.
     :raises RuntimeError: If CurveCurator exits with a code other than ``None``.

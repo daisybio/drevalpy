@@ -1,6 +1,6 @@
 """The replicate-fits table: every replicate's own curve fit, stored as ``uns["replicate_fits"]``.
 
-One row per dose series (replicate, see :mod:`drevalpy.curation._series`) of a pair, placed in
+One row per concentration series (replicate, see :mod:`drevalpy.curation._series`) of a pair, placed in
 the pair's replicate hierarchy by ``biological_replicate`` (one per experiment) and
 ``technical_replicate`` (one per series of that experiment):
 
@@ -9,6 +9,9 @@ the pair's replicate hierarchy by ``biological_replicate`` (one per experiment) 
   so every fitted pair appears (``source = "pooled"``);
 * series too short to fit are kept with ``status = "too_few_doses"`` and NaN metrics, and fits
   CurveCurator dropped with ``status = "fit_failed"``.
+
+``n_doses`` (the number of distinct concentrations of a series) and the status
+``too_few_doses`` keep the names the published datasets carry, so they read the same.
 
 Each series is fitted on its own by tagging its sample label with ``__rep_<replicate>`` and
 fitting the tagged rows the same way as the pooled fit; CurveCurator treats labels as opaque, so

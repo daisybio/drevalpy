@@ -1,6 +1,6 @@
 """The per-replicate curve fits stored in ``response.uns["replicate_fits"]``.
 
-The curation pipeline writes one row per replicate dose series of a (sample, drug)
+The curation pipeline writes one row per replicate concentration series of a (sample, drug)
 pair: the canonical IDs in :data:`SAMPLE_COLUMN` and ``pubchem_id``, the fit
 status and metrics, and dataset-specific metadata. Text columns are categoricals.
 This module is the one place that knows that format; :func:`drevalpy.data.concat`

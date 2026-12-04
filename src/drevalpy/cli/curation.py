@@ -1,11 +1,11 @@
-"""``drevalpy curation`` command group: dose-response curve curation, one command per :mod:`drevalpy.curation` function.
+"""``drevalpy curation`` command group: curve curation, one command per :mod:`drevalpy.curation` function.
 
 Each command reads its file arguments, calls the function of the same name with the same parameters
-and writes what it returns to ``--output``: ``curate`` reads a well-level dose-response table and
-writes the AnnData a full curation produces - see :mod:`drevalpy.curation`. The ``.h5ad`` is the only output: because
-:func:`drevalpy.curation.curate` keys ``obs_names``/``var_names`` from the ``sample``/``drug``
-columns it was given, a pipeline can curate on native identifiers and remap the indices in a
-later, cheap stage.
+and writes what it returns to ``--output``: ``curate`` reads a well-level concentration-response
+table and writes the AnnData a full curation produces - see :mod:`drevalpy.curation`. The
+``.h5ad`` is the only output: because :func:`drevalpy.curation.curate` keys
+``obs_names``/``var_names`` from the ``sample``/``drug`` columns it was given, a pipeline can
+curate on native identifiers and remap the indices in a later, cheap stage.
 
 ``plan``, ``fit-chunk`` and ``collect`` run the same curation as separate steps, so a workflow
 manager can fit the chunks as parallel jobs on a cluster. ``plan`` writes each chunk to
@@ -23,7 +23,7 @@ import typer
 
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED, FitSpeed
 from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE
-from drevalpy.curation._series import DEFAULT_MIN_DOSES
+from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -33,20 +33,24 @@ if TYPE_CHECKING:
 
 curation_app = typer.Typer(
     name="curation",
-    help="Fit dose-response curves, in one process or as separate steps.",
+    help="Fit concentration-response curves, in one process or as separate steps.",
     no_args_is_help=True,
 )
 
 _Table = Annotated[
-    str, typer.Argument(metavar="TABLE", help="Path to a CSV or Parquet file with well-level dose-response data.")
+    str,
+    typer.Argument(metavar="TABLE", help="Path to a CSV or Parquet file with well-level concentration-response data."),
 ]
 _Normalize = Annotated[bool, typer.Option("--normalize", help="Apply normalization before fitting.")]
 _FitSpeedOption = Annotated[FitSpeed, typer.Option("--fit-speed", case_sensitive=False, help="Fitting thoroughness.")]
 _ReplicateFits = Annotated[
     bool, typer.Option("--replicate-fits", help='Also fit every replicate on its own, into uns["replicate_fits"].')
 ]
-_MinDoses = Annotated[
-    int, typer.Option("--min-doses", min=1, help="Minimum number of distinct doses for a series to be fitted.")
+_MinConcentrations = Annotated[
+    int,
+    typer.Option(
+        "--min-concentrations", min=1, help="Minimum number of distinct concentrations for a series to be fitted."
+    ),
 ]
 _Metadata = Annotated[
     list[str] | None,
@@ -58,7 +62,7 @@ _MaxChunkSize = Annotated[
 
 
 def _read_table(path: str) -> pd.DataFrame:
-    """Read a long-form dose-response table from CSV or Parquet.
+    """Read a long-form concentration-response table from CSV or Parquet.
 
     :param path: Path to a ``.csv``, ``.parquet`` or ``.pq`` file.
     :returns: The parsed frame.
@@ -110,11 +114,11 @@ def curate_cmd(
     normalize: _Normalize = False,
     fit_speed: _FitSpeedOption = DEFAULT_FIT_SPEED,
     replicate_fits: _ReplicateFits = False,
-    min_doses: _MinDoses = DEFAULT_MIN_DOSES,
+    min_concentrations: _MinConcentrations = DEFAULT_MIN_CONCENTRATIONS,
     metadata: _Metadata = None,
     max_chunk_size: _MaxChunkSize = DEFAULT_MAX_CHUNK_SIZE,
 ) -> None:
-    """Fit dose-response curves from a CSV/Parquet file and write AnnData to .h5ad."""
+    """Fit concentration-response curves from a CSV/Parquet file and write AnnData to .h5ad."""
     from upath import UPath
 
     from drevalpy.curation import curate
@@ -122,7 +126,7 @@ def curate_cmd(
     adata = curate(
         _read_table(table),
         replicate_fits=replicate_fits,
-        min_doses=min_doses,
+        min_concentrations=min_concentrations,
         metadata=tuple(metadata or ()),
         normalize=normalize,
         fit_speed=fit_speed,
@@ -142,7 +146,7 @@ def plan_cmd(
     normalize: _Normalize = False,
     fit_speed: _FitSpeedOption = DEFAULT_FIT_SPEED,
     replicate_fits: _ReplicateFits = False,
-    min_doses: _MinDoses = DEFAULT_MIN_DOSES,
+    min_concentrations: _MinConcentrations = DEFAULT_MIN_CONCENTRATIONS,
     metadata: _Metadata = None,
     max_chunk_size: _MaxChunkSize = DEFAULT_MAX_CHUNK_SIZE,
 ) -> None:
@@ -154,7 +158,7 @@ def plan_cmd(
     work = plan(
         _read_table(table),
         replicate_fits=replicate_fits,
-        min_doses=min_doses,
+        min_concentrations=min_concentrations,
         metadata=tuple(metadata or ()),
         normalize=normalize,
         fit_speed=fit_speed,

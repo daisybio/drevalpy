@@ -1,7 +1,7 @@
-"""Dose-response curve fitting via CurveCurator, returning AnnData.
+"""Concentration-response curve fitting via CurveCurator, returning AnnData.
 
 :func:`curate` is the single entry point. It groups the well-level measurements into numbered
-dose series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair with CurveCurator
+concentration series (:mod:`drevalpy.curation._series`), fits one pooled curve per pair with CurveCurator
 (:mod:`drevalpy.curation._curvecurator`), optionally fits every series on its own
 (:mod:`drevalpy.curation._replicate_fits`), and pivots the metrics into an
 :class:`~anndata.AnnData` (:mod:`drevalpy.curation._metrics`). The fits run in chunks, here in
@@ -10,7 +10,7 @@ table into chunks, :func:`fit_chunk` fits one chunk and :func:`collect` assemble
 ``curate(table)`` is ``collect(plan(table), ...)`` over the fitted chunks
 (:mod:`drevalpy.curation._plan`).
 
-Fitting is identifier-agnostic - CurveCurator groups by dose range and treats
+Fitting is identifier-agnostic - CurveCurator groups by concentration range and treats
 ``sample``/``drug`` purely as labels - and :func:`curate` keys the returned
 ``obs_names``/``var_names`` from whatever those two columns held. A pipeline can
 therefore curate on *native* identifiers, persist the ``.h5ad``, and resolve
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED
 from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, collect, fit_chunk, plan
-from drevalpy.curation._series import DEFAULT_MIN_DOSES
+from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,16 +47,16 @@ def curate(
     table: pd.DataFrame,
     *,
     replicate_fits: bool = False,
-    min_doses: int = DEFAULT_MIN_DOSES,
+    min_concentrations: int = DEFAULT_MIN_CONCENTRATIONS,
     metadata: Sequence[str] = (),
     normalize: bool = False,
     fit_speed: FitSpeed = DEFAULT_FIT_SPEED,
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
     max_workers: int = 4,
 ) -> anndata.AnnData:
-    """Fit dose-response curves and return an AnnData of curve metrics.
+    """Fit concentration-response curves and return an AnnData of curve metrics.
 
-    The wells of each pair are grouped into dose series (one per ``replicate`` value), and
+    The wells of each pair are grouped into concentration series (one per ``replicate`` value), and
     the series of each pair are fitted together as one pooled curve. With *replicate_fits*,
     every series is also fitted on its own, which shows how well the replicates of a pair
     agree. See :mod:`drevalpy.curation._series` for how series are formed and numbered.
@@ -68,19 +68,19 @@ def curate(
         (in µM) and ``intensity`` (viability relative to the untreated control). Optional:
         ``experiment`` (one independently seeded culture: series of one experiment are
         technical replicates, different experiments of a pair biological replicates),
-        ``replicate`` (one dose series, such as a plate, within its experiment) and
-        ``position`` (well order, which splits a series whose every dose was measured
+        ``replicate`` (one concentration series, such as a plate, within its experiment) and
+        ``position`` (well order, which splits a series whose every concentration was measured
         several times into one series per block). The ``sample`` and ``drug`` values are
         opaque labels, so native identifiers are fine - they become the
         ``obs_names``/``var_names`` of the result.
     :param replicate_fits: Whether to also fit every series on its own and store the
         replicate-fits table in ``uns["replicate_fits"]``.
-    :param min_doses: Minimum number of distinct doses for a series to be fitted at all;
+    :param min_concentrations: Minimum number of distinct concentrations for a series to be fitted at all;
         shorter series are left out of the pooled fit and listed as ``too_few_doses``.
     :param metadata: Further columns of *table* to keep per series in the replicate-fits table,
         lowercased. Values that differ within one series are ``;``-joined.
     :param normalize: Whether to apply median-centric normalization before fitting. Factors are
-        computed once per dose-range group, not per chunk.
+        computed once per concentration-range group, not per chunk.
     :param fit_speed: Fitting thoroughness; the default is the only level that gives reproducible
         pEC50 values, see :data:`~drevalpy.curation._curvecurator.FitSpeed`.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
@@ -99,7 +99,7 @@ def curate(
     work = plan(
         table,
         replicate_fits=replicate_fits,
-        min_doses=min_doses,
+        min_concentrations=min_concentrations,
         metadata=metadata,
         normalize=normalize,
         fit_speed=fit_speed,

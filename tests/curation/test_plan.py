@@ -12,7 +12,12 @@ from drevalpy.curation._curvecurator import PRE_NORM_SIGNAL_QUALITY, STATUS_COLU
 from drevalpy.curation._plan import Plan, split
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
-from tests.curation._helpers import build_dose_response_df, build_normalizable_df, build_replicated_wells, fit_table
+from tests.curation._helpers import (
+    build_concentration_response_df,
+    build_normalizable_df,
+    build_replicated_wells,
+    fit_table,
+)
 
 
 def _viability(n_pairs: int = 6) -> pd.DataFrame:
@@ -21,14 +26,16 @@ def _viability(n_pairs: int = 6) -> pd.DataFrame:
     rows = []
     for pair in range(n_pairs):
         ec50 = 10 ** rng.uniform(-2, 1)
-        for dose in [1e-3, 1e-2, 1e-1, 1.0, 10.0]:
-            response = 1 / (1 + (dose / ec50) ** 1.5) + rng.normal(0, 0.02)
-            rows.append({"sample": f"CL{pair}", "drug": f"D{pair % 2}", "concentration": dose, "intensity": response})
+        for concentration in [1e-3, 1e-2, 1e-1, 1.0, 10.0]:
+            response = 1 / (1 + (concentration / ec50) ** 1.5) + rng.normal(0, 0.02)
+            rows.append(
+                {"sample": f"CL{pair}", "drug": f"D{pair % 2}", "concentration": concentration, "intensity": response}
+            )
     return pd.DataFrame(rows)
 
 
 def _two_groups() -> pd.DataFrame:
-    """DrugY tops out two decades above DrugX, giving two dose-range groups."""
+    """DrugY tops out two decades above DrugX, giving two concentration-range groups."""
     frame = _viability(4)
     frame.loc[(frame["drug"] == "D1") & (frame["concentration"] == 10.0), "concentration"] = 100.0
     return frame
@@ -53,7 +60,7 @@ class TestPlan:
         assert work.series is not None
 
     def test_without_replicate_fits_there_is_only_the_pooled_fit_and_no_series_table(self) -> None:
-        work = plan(build_dose_response_df(), fit_speed="fast")
+        work = plan(build_concentration_response_df(), fit_speed="fast")
 
         assert {chunk.attrs["fit"] for chunk in work.chunks.values()} == {POOLED}
         assert work.series is None
@@ -75,16 +82,16 @@ class TestSplit:
         assert chunks["replicate-00000"].attrs == {
             "fit": REPLICATE,
             "group": 0,
-            "doses": [0.0, 0.001, 0.01, 0.1, 1.0, 10.0],
+            "concentrations": [0.0, 0.001, 0.01, 0.1, 1.0, 10.0],
             "n_replicates": 1,
             "fit_speed": "fast",
         }
 
-    def test_each_dose_range_group_has_its_doses_and_index(self) -> None:
+    def test_each_concentration_range_group_has_its_concentrations_and_index(self) -> None:
         first, second = split(_two_groups(), POOLED, "fast", False, 2000).values()
 
         assert (first.attrs["group"], second.attrs["group"]) == (0, 1)
-        assert first.attrs["doses"] != second.attrs["doses"]
+        assert first.attrs["concentrations"] != second.attrs["concentrations"]
 
     def test_chunks_are_prenormalized_when_the_group_is_normalized(self) -> None:
         normalized = split(build_normalizable_df(), POOLED, "fast", True, 2)
