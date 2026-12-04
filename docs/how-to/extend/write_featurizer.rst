@@ -57,6 +57,8 @@ training entities, ``fit``:
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
        ``FeatureBlock``. Keep the order of ``ids``, which may be empty. A matrix predictor reads
        ``result.concatenate()``, all entity-aligned numeric blocks side by side in insertion order.
+       A featurizer that learns in ``fit`` raises ``NotFittedError`` (from ``drevalpy.plugin``)
+       when ``transform`` runs before it.
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,

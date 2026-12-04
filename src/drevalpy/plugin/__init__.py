@@ -43,7 +43,7 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.data.quality import CurveQuality
 from drevalpy.data.splitters import observed_mask
-from drevalpy.errors import DrEvalError, InvalidInputError, UnknownNameError
+from drevalpy.errors import DrEvalError, InvalidInputError, NotFittedError, UnknownNameError
 from drevalpy.execution._training_log import fit_scope, log_epoch
 from drevalpy.registry import load_extensions
 from drevalpy.registry._component import LiteratureReference
@@ -89,6 +89,7 @@ __all__ = [
     "MatrixPredictor",
     "ModelResult",
     "ModelScope",
+    "NotFittedError",
     "Plot",
     "PlotRequirement",
     "PrecomputableFeaturizer",

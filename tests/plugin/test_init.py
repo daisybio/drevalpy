@@ -42,6 +42,7 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "PredictorInput": "drevalpy.types.data.predictor_input",
     "ModelResult": "drevalpy.types.results.model",
     "ModelScope": "drevalpy.types.enums",
+    "NotFittedError": "drevalpy.errors",
     "Plot": "drevalpy.visualization.base",
     "PlotRequirement": "drevalpy.visualization.requirements",
     "PredictionMode": "drevalpy.types.enums",
