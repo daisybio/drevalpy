@@ -12,6 +12,7 @@ from drevalpy.data._replicate_fits import KEY
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.randomization import Randomization
+from tests._round_trip import pickle_round_trip
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import (
     BUILTIN_MEASURE,
@@ -73,6 +74,19 @@ class TestWithRandomization:
         assert randomized.measure == synthetic_dataset.measure
         assert randomized.randomization == test
         assert synthetic_dataset.randomization is None
+
+
+class TestPickle:
+    def test_a_dataset_survives_pickling_as_a_worker_process_receives_it(self, synthetic_dataset: Dataset):
+        test = make_randomization()
+        dataset = synthetic_dataset.with_measure("AUC").with_randomization(test)
+
+        copy = pickle_round_trip(dataset)
+
+        assert (copy.name, copy.measure, copy.randomization) == (dataset.name, "AUC", test)
+        assert set(copy.mdata.mod) == set(dataset.mdata.mod)
+        np.testing.assert_array_equal(copy.response_matrix, dataset.response_matrix)
+        np.testing.assert_array_equal(copy.sample_meta.index, dataset.sample_meta.index)
 
 
 class TestRandomizationRoundTrip:

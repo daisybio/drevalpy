@@ -161,6 +161,17 @@ A search-space entry of type `fixed`: a setting with a key and a default that
 tuning never draws, such as a solver's `random_state`.
 _Avoid_: non-tunable hyperparameter
 
+**Per-drug tuning**:
+How a single-drug model is tuned: one search per drug, trained on the drug's
+training pairs and scored on its validation pairs alone.
+_Avoid_: drug-wise tuning, per-drug HPO
+
+**Drug hyperparameters**:
+The values per-drug tuning chose for one drug of a single-drug model, which
+that drug is fitted with instead of the model's hyperparameters
+(`drug_hyperparameters`).
+_Avoid_: per-drug hyperparameters, drug-specific hyperparameters
+
 **Zoo preset**:
 A model spec shipped with DrEvalPy or loaded from a zoo file, selected by its
 zoo name.

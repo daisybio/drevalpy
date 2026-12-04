@@ -279,8 +279,9 @@ Train single-drug models in parallel
 ------------------------------------
 
 A single-drug model, such as ``SingleDrugElasticNet``, ``SingleDrugRandomForest``, ``MOLIR`` or
-``SuperFELTR``, fits one separate model per drug. ``--n-jobs`` (default 1) fits these per-drug
-models in parallel worker processes; ``-1`` uses all CPUs. Every other model ignores it. The
+``SuperFELTR``, fits one separate model per drug and is tuned per drug. ``--n-jobs`` (default 1)
+fits these per-drug models, and runs their tuning searches, in parallel worker processes; ``-1``
+uses all CPUs. Every other model ignores it. The
 workers run single-threaded, so ``--n-jobs`` is the only knob for the number of CPUs in use, and
 a forest with its own ``n_jobs`` hyperparameter does not oversubscribe the machine. The built-in
 single-drug models run on the CPU even when torch finds a GPU, and ``drevalpy describe`` reports

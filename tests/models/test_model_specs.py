@@ -72,6 +72,34 @@ def test_dump_and_load_round_trip() -> None:
     assert ModelSpec.load(dumped) == spec
 
 
+class TestDrugHyperparameters:
+    ALPHA = "predictor.singleDrugElasticNet.alpha"
+
+    def test_a_drug_uses_its_own_values_and_every_other_drug_the_spec_values(self) -> None:
+        spec = ModelSpec.from_name("SingleDrugElasticNet").with_drug_hyperparameters({"d1": {"alpha": 0.2}})
+
+        assert spec.drug_hyperparameters == {"d1": {self.ALPHA: 0.2}}
+        assert spec.for_drug("d1").hyperparameters[self.ALPHA] == 0.2
+        assert spec.for_drug("d1").drug_hyperparameters == {}
+        assert spec.for_drug("d2").hyperparameters == spec.hyperparameters
+        assert spec.hyperparameters[self.ALPHA] == 1.0
+
+    def test_they_round_trip_through_dump_and_load(self) -> None:
+        spec = ModelSpec.from_name("SingleDrugElasticNet").with_drug_hyperparameters({"d1": {"alpha": 0.2}})
+
+        assert spec.dump()["drug_hyperparameters"] == {"d1": {self.ALPHA: 0.2}}
+        assert ModelSpec.load(spec.dump()) == spec
+
+    def test_only_a_single_drug_model_has_them_and_their_keys_are_checked(self) -> None:
+        with pytest.raises(ValueError, match="not a single-drug model"):
+            ModelSpec.from_name("ElasticNet").with_drug_hyperparameters({"d1": {"alpha": 0.2}})
+        with pytest.raises(ValueError, match="not a single-drug model"):
+            ModelSpec("custom", zoo.get("ElasticNet"), {}, {"d1": {"predictor.elasticNet.alpha": 0.2}})
+        with pytest.raises(ValueError, match="Unknown hyperparameter 'nope'"):
+            ModelSpec.from_name("SingleDrugElasticNet").with_drug_hyperparameters({"d1": {"nope": 1}})
+        assert ModelSpec.from_name("ElasticNet").with_drug_hyperparameters({}) == ModelSpec.from_name("ElasticNet")
+
+
 def test_check_values_false_takes_values_outside_the_space_but_not_unknown_keys() -> None:
     spec = ModelSpec.from_name("RandomForest")
 

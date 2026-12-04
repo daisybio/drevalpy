@@ -41,7 +41,6 @@ from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
-from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Dataset, Fold
@@ -118,7 +117,7 @@ def _settings(
 ) -> dict[str, Any]:
     r"""Return the arguments of ``experiment`` that decide its results, as the JSON that ``metadata.json`` records.
 
-    :param models: The models, recorded by name, configuration and hyperparameters.
+    :param models: The models, recorded as :meth:`ModelSpec.dump <drevalpy.models.spec.ModelSpec.dump>` writes them.
     :param dataset: The dataset, recorded by its name and measure only.
     :param response_transformation: Recorded by its class name and ``get_params``.
     :param quality: Recorded by ``to_metadata``.
@@ -133,14 +132,7 @@ def _settings(
             "params": response_transformation.get_params(deep=False),
         }
     settings = {
-        "models": [
-            {
-                "name": model.name,
-                "config": model.config.model_dump(mode="json"),
-                "hyperparameters": thaw_value(model.hyperparameters),
-            }
-            for model in models
-        ],
+        "models": [model.dump() for model in models],
         "dataset": {"name": dataset.name, "measure": dataset.measure},
         "response_transformation": transformation,
         "quality": quality.to_metadata(),

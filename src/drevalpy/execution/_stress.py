@@ -17,12 +17,13 @@ from drevalpy.types.results import RunResult
 def stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
     """Return *model* with the best hyperparameters of *original*, after checking it is the original run of *fold*.
 
-    The hyperparameters are taken as they were selected, without validating their values again.
+    The hyperparameters, and the drug hyperparameters of a single-drug model tuned per drug, are taken as they were
+    selected, without validating their values again.
 
     :param model: The model of the stress-test run.
     :param original: A run of the same model on the original fold, not on a randomized dataset or a robustness copy.
     :param fold: The fold of the stress-test run: the original fold or a robustness copy of it.
-    :returns: *model* with the hyperparameters of *original*.
+    :returns: *model* with the hyperparameters and drug hyperparameters of *original*.
     :raises InvalidInputError: If *original* is of another model, fold index, fold or split mode than *model* and
         *fold*, or is itself a randomized or robustness run; the message names the field.
     """
@@ -41,4 +42,6 @@ def stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
                 f"original run does not match: its {field} is {actual!r}, expected {value!r}; "
                 "a stress-test run needs the original run of the same model and fold"
             )
-    return model.with_hyperparameters(original.best_hyperparameters, check_values=False)
+    return model.with_hyperparameters(original.best_hyperparameters, check_values=False).with_drug_hyperparameters(
+        original.drug_hyperparameters, check_values=False
+    )

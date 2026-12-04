@@ -154,7 +154,7 @@ class TestLoadArchive:
         assert caught.value.__cause__ is not None
 
     def test_rejects_another_version_and_says_how_to_recover(self, tmp_path) -> None:
-        assert FORMAT_VERSION == 3
+        assert FORMAT_VERSION == 4
         payload = elastic_net_payload({})
         payload["version"] = 5
         archive = write_archive(UPath(tmp_path) / "elastic_net.zip", payload)

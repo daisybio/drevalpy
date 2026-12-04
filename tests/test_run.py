@@ -169,6 +169,17 @@ class TestStressTestRuns:
             )
 
     @pytest.mark.slow
+    def test_a_single_drug_model_reuses_the_drug_hyperparameters_of_the_original(self, synthetic_dataset) -> None:
+        fold = split(synthetic_dataset, "LPO", n_splits=2)[0]
+        original = run("SingleDrugElasticNet", synthetic_dataset, fold, tuning=Tuning(n_trials=1))
+
+        result = run("SingleDrugElasticNet", synthetic_dataset, robustness(fold, 1)[0], original=original, tuning=None)
+
+        assert original.drug_hyperparameters
+        assert result.drug_hyperparameters == original.drug_hyperparameters
+        assert result.best_hyperparameters == original.best_hyperparameters
+
+    @pytest.mark.slow
     def test_a_robustness_run_matches_the_one_of_an_experiment(self, synthetic_dataset) -> None:
         tuning = Tuning(n_trials=2)
         experiment = drevalpy.experiment(

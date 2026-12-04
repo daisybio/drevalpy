@@ -16,7 +16,7 @@ so only the handful of runtime uses need a function-local import. See
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from upath import UPath as Path
@@ -28,6 +28,8 @@ from ._anndata import layer_names, to_dense
 from ._mudata import no_pull_on_update
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import mudata as md
     import pandas as pd
 
@@ -259,14 +261,19 @@ class Dataset:
         :param randomization: The test, with the views, type and seed the model randomizes by.
         :returns: The copy.
         """
-        import mudata as md
+        uns = {**self._mdata.uns, "randomization": randomization.to_json()}
+        return _assemble(dict(self._mdata.mod), self._mdata.obs.copy(), uns, self.name, self._measure)
 
-        with no_pull_on_update():
-            mdata = md.MuData(dict(self._mdata.mod))
-        mdata.obs = self._mdata.obs.copy()
-        mdata.uns.update(self._mdata.uns)
-        mdata.uns["randomization"] = randomization.to_json()
-        return Dataset(mdata, name=self.name, measure=self._measure)
+    def __reduce__(self) -> tuple[Callable[..., Dataset], tuple[Any, ...]]:
+        """Pickle the dataset through its modalities, ``obs`` and ``uns``, as a worker process receives it.
+
+        A MuData itself does not survive pickling: its backing-file manager holds a weak reference that is
+        dead for a MuData in memory.
+
+        :returns: The function that rebuilds the dataset, and its arguments.
+        """
+        mdata = self._mdata
+        return _assemble, (dict(mdata.mod), mdata.obs, dict(mdata.uns), self.name, self._measure)
 
     # ------------------------------------------------------------------
     # Dunder methods
@@ -295,3 +302,24 @@ class Dataset:
             lines.append(f"        {mod}: {shape[0]} × {shape[1]}")
 
         return "\n".join(lines)
+
+
+def _assemble(
+    modalities: dict[str, Any], obs: pd.DataFrame, uns: dict[str, Any], name: str, measure: str | None
+) -> Dataset:
+    """Build a dataset on a new MuData that shares *modalities*.
+
+    :param modalities: The AnnData of every modality, by name.
+    :param obs: The MuData's ``obs``.
+    :param uns: The MuData's ``uns``.
+    :param name: Dataset name.
+    :param measure: The response measure to train on, as for :class:`Dataset`.
+    :returns: The dataset.
+    """
+    import mudata as md
+
+    with no_pull_on_update():
+        mdata = md.MuData(modalities)
+    mdata.obs = obs
+    mdata.uns.update(uns)
+    return Dataset(mdata, name=name, measure=measure)
