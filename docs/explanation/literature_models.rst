@@ -79,10 +79,16 @@ for samples and drugs and regularizes them with similarity matrices.
   solution. The regularization defaults are the local ones.
 - Samples and drugs are factorized in sorted identifier order, as in drevalpy 1.6.1,
   so a seeded fit starts from the same initial factors for the same entities.
-- The published method predicts only for samples and drugs represented in the
-  fitted factors. Here, a sample or a drug that was not seen in training receives
-  the training mean response: if *either* the sample or the drug is unknown, the
-  prediction is the mean. Known pairs are predicted by the factorization.
+- The model is transductive, like the published method, which factorizes every
+  sample and drug of its similarity matrices. A sample or a drug without a training
+  response gets its factors from its similarity to the others: when a prediction
+  asks for one, the model factorizes again over the training entities and the new
+  ones of that call, with the responses of the training pairs only. The prediction
+  for a new entity therefore depends on which other new entities are predicted with
+  it. Pairs of training entities alone are predicted from the factors of the fit.
+  The drug similarity weight ``lambda_d`` defaults to 0, as in DrEvalPy 1.6.1, so a
+  drug without a training response gets zero factors and each of its pairs is
+  predicted as 0; under ``LDO``, set ``lambda_d`` above 0.
 - The model does not support early stopping.
 
 MOLIR
@@ -108,11 +114,21 @@ It is a single-drug model: one network is trained for each drug.
   position.
 - The triplet loss that shapes the encoders is weighted by gamma, and triplets are
   drawn from the NumPy random stream, which is seeded for each fit.
+- The width of each encoder is tuned over 64 and 16, the grid of DrEvalPy 1.6.1;
+  the other settings are fixed.
 - Training uses Adagrad as in the published model, but with one shared learning
   rate for all parameter groups, where the published code exposes separate rates.
   The published class-weighted sampling is removed because the response is
   continuous. Early stopping and best-weights selection on the early-stopping scope
   are added.
+- The regression head keeps the published dropout on its single output, and the
+  concatenated embedding is normalized over the mini-batch, so its scale depends on
+  how many pairs are scored together. Both shrink the predictions towards zero, and
+  on the few pairs of one drug the fit does not reach the drug's mean response. MOLIR
+  therefore scores well below the other single-drug models in RMSE and R² on
+  responses far from zero, such as ``LN_IC50``, and less so in correlation. A per-drug
+  response transformation, ``--response-transformation drug_mean``, centres each
+  drug's responses and closes most of the gap; DrEvalPy 1.6.1 behaves the same way.
 
 SuperFELTR
 ----------
@@ -130,6 +146,8 @@ SuperFELTR (Super.FELT) trains one encoder per omics type, then a classifier.
 - The alignment of equally wide inputs by feature name and the seeded triplets are
   shared with MOLIR.
 - Early stopping and best-weights selection use the early-stopping scope.
+- The regression head keeps the published dropout on its single output, which
+  shrinks the predictions as in MOLIR; ``drug_mean`` helps here too.
 
 PharmaFormer
 ------------

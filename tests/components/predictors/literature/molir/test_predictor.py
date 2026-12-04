@@ -132,6 +132,13 @@ def test_molir_declares_a_cpu_only_predictor() -> None:
     assert MOLIRPredictor.accelerator is Accelerator.NONE
 
 
+def test_encoder_widths_are_tuned_over_the_1_6_1_grid() -> None:
+    space = MOLIRPredictor.get_hyperparameter_space()
+
+    for name in ("h_dim1", "h_dim2", "h_dim3"):
+        assert space[name] == {"type": "categorical", "choices": [64, 16], "default": 64}
+
+
 def test_generate_triplets_indices_picks_near_and_far_pairs() -> None:
     y = np.array([0.0, 0.05, 5.0])
 
