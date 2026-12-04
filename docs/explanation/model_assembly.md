@@ -69,7 +69,7 @@ fitted weights cleanly separated:
 import tempfile
 from upath import UPath
 
-from drevalpy.models.config.io import from_yaml
+from drevalpy.models.config import from_yaml
 from drevalpy.models.spec import ModelSpec
 
 # Every accepted spelling resolves into the same ModelConfig.
@@ -114,13 +114,11 @@ print("predictor:", raw["predictor"])
 
 ## Catching mismatches before loading data
 
-When {class}`~drevalpy.models.config.model.ModelConfig` is built,
-{func}`~drevalpy.models.config.validation.validate` checks that the chosen featurizers and
-predictor actually fit together:
+When {class}`~drevalpy.models.config.model.ModelConfig` is built, one validation pass checks that the
+chosen featurizers and predictor fit together:
 
-1. Each featurizer and predictor entry is normalized
-   ({func}`~drevalpy.models.config._parse.normalize_featurizer` and
-   {func}`~drevalpy.models.config._parse.normalize_predictor`).
+1. Each featurizer and predictor entry is read into its canonical fields and checked against the
+   constructor of its registered class (options, views and search-space keys).
 2. Every leaf featurizer declares which feature blocks it produces at default hyperparameters via
    {meth}`~drevalpy.components.featurizers.featurizer.Featurizer.output_blocks`.
 3. The predictor declares what it reads from each side via

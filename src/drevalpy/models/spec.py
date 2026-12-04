@@ -80,7 +80,7 @@ class ModelSpec:
             on the error says why the recipe reading failed.
         """
         from drevalpy.models import zoo
-        from drevalpy.models.config.io import from_recipe
+        from drevalpy.models.config.model import from_recipe
 
         try:
             return cls(name, zoo.get(name))

@@ -18,7 +18,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
 from drevalpy.data import synthetic
-from drevalpy.models.config._constructor import requires_explicit_view
+from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import Predictor
 from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names

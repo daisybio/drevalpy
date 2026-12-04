@@ -9,9 +9,9 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "FeaturizerConfig": "drevalpy.models.config.featurizer",
     "ModelConfig": "drevalpy.models.config.model",
     "PredictorConfig": "drevalpy.models.config.predictor",
-    "from_dict": "drevalpy.models.config.io",
-    "from_recipe": "drevalpy.models.config.io",
-    "from_yaml": "drevalpy.models.config.io",
+    "from_dict": "drevalpy.models.config.model",
+    "from_recipe": "drevalpy.models.config.model",
+    "from_yaml": "drevalpy.models.config.model",
 }
 
 

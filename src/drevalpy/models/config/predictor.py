@@ -1,14 +1,14 @@
-"""Declarative predictor configuration schema."""
+"""``PredictorConfig``: the predictor of a model and the search space it is tuned over."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from drevalpy.components.hyperparameter_space import effective_space, validate_hyperparameter_space
-from drevalpy.models.config._parse import normalize_predictor
+from drevalpy.models.config._parse import DEFAULTS, component_fields, fold_defaults
 from drevalpy.models.config.immutable import FrozenMapping, thaw_value
 from drevalpy.registry.predictor import predictor_registry
 
@@ -17,37 +17,44 @@ if TYPE_CHECKING:
 
 
 class PredictorConfig(BaseModel):
-    """Immutable template for a predictor in a model stack."""
+    """A registered predictor by ``name``, and the ``hyperparameter_space`` that replaces its own.
+
+    Reads a bare name, or a mapping that may also carry ``defaults``. The config is deeply frozen.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str
     hyperparameter_space: FrozenMapping | None = None
 
-    @field_validator("name", mode="before")
-    @classmethod
-    def _coerce_name(cls, value: object) -> object:
-        return str(value) if value is not None else value
-
     @model_validator(mode="before")
     @classmethod
-    def _normalize_recipe_input(cls, data: object) -> object:
-        """Accept a recipe string or a ``defaults`` mapping in place of the canonical fields.
+    def _normalize(cls, data: object) -> object:
+        """Read a bare name, and fold ``defaults`` into the search space.
 
-        :param data: A recipe string such as ``"elasticNet"`` or a mapping of fields.
-        :returns: Canonical field mapping, or *data* unchanged for any other type.
+        :param data: A predictor name, a mapping of fields or a config.
+        :returns: Canonical field mapping, or *data* unchanged if it is a config.
         """
-        if isinstance(data, (str, dict)):
-            return normalize_predictor(data)
-        return data
+        if isinstance(data, PredictorConfig):
+            return data
+        if isinstance(data, str):
+            return {"name": data}
+        fields = component_fields(
+            data, cls, "predictor", "hyperparameters go under 'defaults' or 'hyperparameter_space'"
+        )
+        if DEFAULTS in fields:
+            fold_defaults(fields, predictor_registry.get(fields["name"]), f"predictor {fields['name']!r}")
+        return fields
 
     @model_validator(mode="after")
-    def _validate_hyperparameter_space(self) -> PredictorConfig:
-        if self.hyperparameter_space is not None:
-            validate_hyperparameter_space(
-                self.hyperparameter_space,
-                context=f"PredictorConfig({self.name!r}).hyperparameter_space",
-            )
+    def _check_space(self) -> PredictorConfig:
+        """Check the declared search space.
+
+        :returns: This config, unchanged.
+        """
+        validate_hyperparameter_space(
+            self.hyperparameter_space, context=f"PredictorConfig({self.name!r}).hyperparameter_space"
+        )
         return self
 
     @property
@@ -56,11 +63,9 @@ class PredictorConfig(BaseModel):
         return effective_space(self.hyperparameter_space, predictor_registry.get(self.name))
 
     def create_instance(self, hyperparameters: Mapping[str, Any] | None = None) -> Predictor:
-        """Instantiate the configured predictor from the registry.
+        """Build the registered predictor.
 
         :param hyperparameters: Concrete constructor values for this predictor.
         :returns: Predictor instance for this config.
         """
-        cls = predictor_registry.get(self.name)
-        hp = thaw_value(dict(hyperparameters or {}))
-        return cls(hyperparameters=hp)
+        return predictor_registry.get(self.name)(hyperparameters=thaw_value(dict(hyperparameters or {})))

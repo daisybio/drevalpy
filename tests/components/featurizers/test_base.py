@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from drevalpy.components.featurizers.featurizer import Featurizer
-from drevalpy.models.config._constructor import requires_explicit_view
+from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.dataset import Dataset
