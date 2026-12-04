@@ -83,14 +83,16 @@ class DIPKGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return the tunable autoencoder settings.
+        """Return the autoencoder settings: the learning rate and batch size are tuned.
+
+        Epochs and patience are fixed, as for ``aeGeneExpression``: early stopping decides when training ends.
 
         :returns: Hyperparameter search space mapping.
         """
         return {
-            "epochs_autoencoder": {"type": "int", "low": 1, "high": 2000, "default": 1000},
+            "epochs_autoencoder": {"type": "fixed", "default": 1000},
             "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
-            "patience_autoencoder": {"type": "int", "low": 1, "high": 20, "default": 3},
+            "patience_autoencoder": {"type": "fixed", "default": 3},
             "batch_size_autoencoder": {
                 "type": "categorical",
                 "choices": [32, 64, 128, 256, 512, 1024],
