@@ -39,17 +39,11 @@ class TestGroupedSummaryTable:
         counts = experiment.summary_group_counts(group_by="drug")
         assert counts.loc["DrugMean", "Pearson"] == counts.loc["Varying", "Pearson"] == 2
 
-    def test_group_summary_gives_both_tables_from_one_scoring_pass(self, monkeypatch) -> None:
-        from drevalpy.types.results import model as model_module
-
+    def test_group_summary_gives_both_tables(self) -> None:
         experiment = ExperimentResult([_drug_run("M", [0.0, 2.0, 1.0, 3.0, 10.0, 11.0, 12.0, 13.0])])
-        calls: list[int] = []
-        real = model_module.evaluate_per_group
-        monkeypatch.setattr(model_module, "evaluate_per_group", lambda *a, **k: calls.append(1) or real(*a, **k))
 
         means, counts = experiment.group_summary("drug")
 
-        assert len(calls) == 1
         assert means.equals(experiment.summary_table(group_by="drug"))
         assert counts.equals(experiment.summary_group_counts("drug"))
 

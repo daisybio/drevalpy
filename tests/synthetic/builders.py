@@ -29,7 +29,6 @@ __all__ = [
     "BPE_LENGTH",
     "BUILTIN_MEASURE",
     "CHEMBERTA_DIM",
-    "CNV_MODALITY",
     "DATASET_NAME",
     "FINGERPRINT_BITS",
     "N_DRUGS",
@@ -63,9 +62,6 @@ RESPONSE_LAYERS: Final = (BUILTIN_MEASURE, "AUC", "IC50")
 
 DATASET_NAME: Final = "SYNTH"
 SEED: Final = 20240612
-
-#: Modality key copy-number data is stored under.
-CNV_MODALITY: Final = stored_view_name("copy_number_variation_gistic")
 
 #: Every omics view the fixture carries, by public name.
 OMICS_VIEWS: Final = ("gene_expression", "methylation", "mutations", "proteomics", "copy_number_variation_gistic")

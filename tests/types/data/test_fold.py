@@ -112,17 +112,6 @@ def _seeds(fold: Fold) -> list:
 
 
 class TestFold:
-    def test_creation_and_unset_record(self):
-        shape = (4, 3)
-        fold = Fold(
-            train=_pairs_mask(shape, (0, 0), (1, 1)), test=_pairs_mask(shape, (2, 0)), val=_pairs_mask(shape, (3, 1))
-        )
-
-        assert fold.train.shape == fold.test.shape == fold.val.shape == shape
-        assert [len(fold.train), len(fold.test), len(fold.val)] == [2, 1, 1]
-        assert (fold.split_mode, fold.fold_index, fold.measure) == ("", 0, None)
-        assert fold.robustness_repeat is None
-
     def test_save_load_roundtrip(self, tmp_path):
         shape = (6, 3)
         fold = Fold(

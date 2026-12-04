@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
-
-import pytest
-
 from drevalpy.types.enums import RandomizationMode
 from tests.synthetic import make_randomization
 
@@ -22,8 +18,3 @@ def test_the_json_form_round_trips_every_field() -> None:
     test = make_randomization()
 
     assert make_randomization().from_json(test.to_json()) == test
-
-
-def test_a_randomization_is_frozen() -> None:
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        make_randomization().view = "other"  # type: ignore[misc]

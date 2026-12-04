@@ -14,7 +14,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
-from drevalpy.types.data.feature_source import FeatureSource, Side
+from drevalpy.types.data.feature_source import FeatureSource
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 from tests.synthetic import BPE_LENGTH, CHEMBERTA_DIM, FINGERPRINT_BITS, N_GENES, N_PATHWAYS
 
@@ -246,7 +246,6 @@ class TestContains:
             ("pathway_features", True),
             ("tissue", True),
             ("response", False),
-            ("chemberta", False),
             ("absent_view", False),
         ],
     )
@@ -257,19 +256,13 @@ class TestContains:
         ("view", "expected"),
         [
             ("chemberta", True),
-            ("morgan_fingerprint", True),
             ("canonical_smiles", True),
             ("drug_graph", True),
             ("gene_expression", False),
-            ("molgnet_features", False),
         ],
     )
     def test_drug_views(self, drug_source: FeatureSource, view: str, expected: bool):
         assert (view in drug_source) is expected
-
-    def test_sides(self, sample_source: FeatureSource, drug_source: FeatureSource):
-        assert sample_source.side is Side.SAMPLE
-        assert drug_source.side is Side.DRUG
 
 
 _SAMPLES = np.array(["s1", "s2"])

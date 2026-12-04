@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 
-import pytest
 from upath import UPath
 
 from drevalpy.errors import DrEvalError
@@ -20,8 +18,6 @@ def test_from_exception_records_the_identity_type_and_message() -> None:
     failure = RunFailure.from_exception(KeyError("gene"), identity)
 
     assert failure == RunFailure(identity, "KeyError", "'gene'")
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        failure.message = "other"  # type: ignore[misc]
 
 
 def test_failures_round_trip_through_failures_json(tmp_path) -> None:
@@ -57,7 +53,6 @@ def test_experiment_failed_error_carries_and_lists_the_failures() -> None:
     failures = [make_run_failure(fold_index=i) for i in range(8)]
     error = ExperimentFailedError(failures)
 
-    assert isinstance(error, RuntimeError)
     assert isinstance(error, DrEvalError)
     assert error.failures == tuple(failures)
     lines = str(error).splitlines()

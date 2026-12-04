@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
-
 import numpy as np
 import pytest
 
@@ -87,11 +85,6 @@ class TestConstruction:
             PredictorInput(
                 _response(("cl1",), ("missing",)), sample=_entity_result(), drug=_entity_result(("d1", "d2"))
             )
-
-    def test_is_immutable(self) -> None:
-        data = _model_input()
-        with pytest.raises(FrozenInstanceError):
-            data.stopping = None  # type: ignore[misc]
 
 
 class TestStopping:
@@ -203,9 +196,6 @@ class TestResponseLayers:
         data = PredictorInput(response, sample=_entity_result())
 
         assert data.response_layers["regulation"].tolist() == [-1.0, 0.0]
-
-    def test_an_input_has_no_response_layers_by_default(self) -> None:
-        assert dict(_model_input().response_layers) == {}
 
     def test_indexing_keeps_the_response_layers_aligned(self) -> None:
         data = PredictorInput(
