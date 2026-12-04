@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from drevalpy import Tuning, experiment, run, split, synthetic
+from drevalpy.data import CurveQuality
 from drevalpy.errors import InvalidInputError
 from drevalpy.models import ModelSpec
 from drevalpy.models.response_transformation import get_response_transformation
@@ -194,6 +195,7 @@ class TestForwardedArguments:
             "LPO",
             n_splits=2,
             tuning=None,
+            quality=CurveQuality.off(),
         )
 
         assert [m.n_folds for m in result.models] == [2]
