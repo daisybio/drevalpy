@@ -13,7 +13,7 @@ from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_
 from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 if TYPE_CHECKING:
@@ -47,14 +47,14 @@ class MOLIROmicsFeaturizer(Featurizer):
         self._selected_names: tuple[str, ...] | None = None
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Declare one block per omics view.
 
         :param config: Unused.
         :returns: The ``gene_expression``, ``mutations`` and ``copy_number_variation_gistic`` blocks.
         """
         _ = config
-        return tuple(BlockSpec(view) for view in _VIEWS)
+        return dict.fromkeys(_VIEWS, FeatureFormat.NUMERIC_MATRIX)
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:

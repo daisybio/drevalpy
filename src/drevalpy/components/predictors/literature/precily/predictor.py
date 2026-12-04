@@ -28,7 +28,6 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -60,8 +59,8 @@ _REFERENCE = LiteratureReference(
 class PrecilyPredictor(DevicePicklingMixin, Predictor):
     """Registered Precily predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("pathways"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("smilesvec"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("pathways")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("smilesvec")
 
     fixed_hyperparameters = {
         "learning_rate": 1.0e-3,

@@ -70,7 +70,7 @@ def test_featurizers_with_input_views_need_no_explicit_view() -> None:
 
 #: Built-in sample featurizers and their output format; the drug ones follow.
 _FORMATS = [
-    ("landmarkGenes", FeatureFormat.NUMERIC_MATRIX),
+    ("geneList", FeatureFormat.NUMERIC_MATRIX),
     ("pathways", FeatureFormat.NUMERIC_MATRIX),
     ("dipkGeneExpression", FeatureFormat.NUMERIC_MATRIX),
     ("pharmaFormerGeneExpression", FeatureFormat.NUMERIC_MATRIX),
@@ -94,7 +94,7 @@ def _side(name: str) -> Side:
 def test_literature_featurizer_output_formats(name: str, expected_format: FeatureFormat) -> None:
     blocks = get_featurizer(name, _side(name)).output_blocks(_config(name, _side(name)))
     assert blocks
-    assert {block.format for block in blocks} == {expected_format}
+    assert set(blocks.values()) == {expected_format}
 
 
 #: Featurizers whose views the synthetic fixture deliberately does not carry: ``bionic``

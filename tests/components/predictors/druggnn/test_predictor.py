@@ -62,7 +62,7 @@ TINY = {"epochs": 1, "batch_size": 2, "num_workers": 0}
 def test_registry_name_contract_and_defaults() -> None:
     cls = predictor_registry.get("drugGNN")
     assert cls is DrugGNNPredictor
-    assert [(spec.name, spec.format) for spec in cls.drug_inputs.specs] == [("drug_graph", FeatureFormat.GRAPH)]
+    assert cls.drug_inputs.specs == ("drug_graph",)
     assert cls.supports_early_stopping is True
     defaults = DrugGNNPredictor.default_hyperparameters()
     for name, spec in DrugGNNPredictor.get_hyperparameter_space().items():

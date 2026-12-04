@@ -10,7 +10,7 @@ import numpy as np
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 #: Name of the featurizer and of the block it emits.
@@ -66,14 +66,14 @@ class OneHotFeaturizer(Featurizer):
         self._encoder = OneHotCategoryEncoder()
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the ``oneHot`` block.
 
         :param config: Unused construction kwargs.
         :returns: One numeric ``oneHot`` block.
         """
         _ = config
-        return (BlockSpec(ONE_HOT),)
+        return {ONE_HOT: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn the category order from the training entity IDs.

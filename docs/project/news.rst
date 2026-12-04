@@ -90,10 +90,10 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``FeaturizerResult`` is ``FeaturizerOutput``, and ``build_synthetic_batch`` in
   ``drevalpy.testing`` is ``build_synthetic_input``. The three data modules moved out of
   ``drevalpy.types.data.batch`` to ``drevalpy.types.data`` (``feature_block``,
-  ``predictor_input``, ``response_table``), and ``BlockSpec`` moved next to
-  ``FeatureFormat`` in ``drevalpy.types.data.feature_format`` with
-  ``FeatureFormat.NUMERIC_MATRIX`` as its default format. ``FeaturizerOutput`` no longer takes a
-  ``projection`` argument (``matrix`` concatenates entity-aligned numeric blocks in order),
+  ``predictor_input``, ``response_table``). ``BlockSpec`` is removed: a featurizer's
+  ``output_blocks`` returns a mapping from block name to ``FeatureFormat``, and
+  ``Inputs.blocks(...)`` takes block names. ``FeaturizerOutput`` no longer takes a
+  ``projection`` argument (``concatenate()`` puts the entity-aligned numeric blocks side by side in order),
   ``PredictorInput.early_stopping_response`` is ``stopping``, a ``PredictorInput`` of its own over the same entity tables, and ``graph_feature_block``,
   ``numeric_feature_block``, ``ragged_feature_block``, ``global_feature_block`` and
   ``merge_feature_blocks`` are removed in favour of ``FeatureBlock(values, ...)``.
@@ -246,7 +246,7 @@ Defaults and results that changed
 - **A missing gene is an error.** If a dataset lacks genes of a list, the featurizer raises an
   ``InvalidInputError`` that names the list, the view and the number of missing genes, instead of silently
   keeping a smaller selection. ``gene_list=None`` keeps the whole
-  view (``landmarkGenes`` always reads a list). ``PDX_Bruna`` and ``BeatAML2`` lack genes of several lists; see :doc:`/how-to/bring_your_own_data`.
+  view (``geneList`` always reads a list). ``PDX_Bruna`` and ``BeatAML2`` lack genes of several lists; see :doc:`/how-to/bring_your_own_data`.
 - **Default hyperparameters follow 1.6.1** for the sklearn, boosted-tree, neural-network, ``PharmaFormer`` and
   ``SparseGO`` presets, and ``GradientBoosting`` is seeded with ``random_state=42``. The values are in
   :doc:`/reference/hyperparameters`.

@@ -29,19 +29,19 @@ def test_observed_pairs_cover_exactly_the_measured_entries(synthetic_dataset):
 
 def test_input_shape(model_input, synthetic_dataset):
     assert len(model_input) == int((~np.isnan(synthetic_dataset.response_matrix)).sum())
-    assert model_input.sample.matrix.shape == (len(synthetic_dataset.sample_ids), N_SAMPLE_FEATURES)
-    assert model_input.drug.matrix.shape == (len(synthetic_dataset.drug_ids), N_DRUG_FEATURES)
-    assert model_input.sample_pair_idx.max() < model_input.sample.matrix.shape[0]
-    assert model_input.drug_pair_idx.max() < model_input.drug.matrix.shape[0]
+    assert model_input.sample.concatenate().shape == (len(synthetic_dataset.sample_ids), N_SAMPLE_FEATURES)
+    assert model_input.drug.concatenate().shape == (len(synthetic_dataset.drug_ids), N_DRUG_FEATURES)
+    assert model_input.sample_pair_idx.max() < model_input.sample.concatenate().shape[0]
+    assert model_input.drug_pair_idx.max() < model_input.drug.concatenate().shape[0]
     assert model_input.to_feature_matrix().shape == (len(model_input), N_SAMPLE_FEATURES + N_DRUG_FEATURES)
-    assert np.isfinite(model_input.sample.matrix).all()
-    assert np.isfinite(model_input.drug.matrix).all()
+    assert np.isfinite(model_input.sample.concatenate()).all()
+    assert np.isfinite(model_input.drug.concatenate()).all()
     assert set(model_input.sample.blocks) == set(model_input.drug.blocks) == {"features"}
 
 
 def test_feature_widths_are_configurable(synthetic_dataset):
     narrow = build_synthetic_input(synthetic_dataset, n_sample_features=3, n_drug_features=2)
-    assert (narrow.sample.matrix.shape[1], narrow.drug.matrix.shape[1]) == (3, 2)
+    assert (narrow.sample.concatenate().shape[1], narrow.drug.concatenate().shape[1]) == (3, 2)
 
 
 def test_drug_free_input(synthetic_dataset):
@@ -55,8 +55,8 @@ def test_requested_blocks_hold_the_feature_matrix(synthetic_dataset):
     with_blocks = build_synthetic_input(
         synthetic_dataset, sample_block_names=["oneHot"], drug_block_names=["fingerprints"]
     )
-    np.testing.assert_array_equal(with_blocks.sample.blocks["oneHot"].values, with_blocks.sample.matrix)
-    np.testing.assert_array_equal(with_blocks.drug.blocks["fingerprints"].values, with_blocks.drug.matrix)
+    np.testing.assert_array_equal(with_blocks.sample.blocks["oneHot"].values, with_blocks.sample.concatenate())
+    np.testing.assert_array_equal(with_blocks.drug.blocks["fingerprints"].values, with_blocks.drug.concatenate())
 
 
 def test_response_is_a_finite_signal_a_linear_model_can_recover(model_input, synthetic_dataset):
@@ -69,10 +69,10 @@ def test_response_is_a_finite_signal_a_linear_model_can_recover(model_input, syn
 
 def test_seed_determines_the_features(synthetic_dataset):
     first, second = build_synthetic_input(synthetic_dataset), build_synthetic_input(synthetic_dataset)
-    np.testing.assert_array_equal(first.sample.matrix, second.sample.matrix)
+    np.testing.assert_array_equal(first.sample.concatenate(), second.sample.concatenate())
     np.testing.assert_array_equal(first.response, second.response)
     other = build_synthetic_input(synthetic_dataset, seed=2)
-    assert not np.array_equal(first.sample.matrix, other.sample.matrix)
+    assert not np.array_equal(first.sample.concatenate(), other.sample.concatenate())
 
 
 def test_an_input_carries_the_requested_response_layers(synthetic_dataset):

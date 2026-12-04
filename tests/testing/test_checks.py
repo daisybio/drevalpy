@@ -48,7 +48,7 @@ from drevalpy.testing.plugins import (
 )
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import ModelScope
@@ -69,8 +69,8 @@ class GoodFeaturizer(Featurizer):
         self._offset = 0.0
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return (BlockSpec(BLOCK, FeatureFormat.NUMERIC_MATRIX),)
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source, entities):
         self._offset = float(len(entities.train))
@@ -100,8 +100,16 @@ class MisdeclaredBlocksFeaturizer(GoodFeaturizer):
     """Defect: ``output_blocks`` names a block the featurizer does not emit."""
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return (BlockSpec("other", FeatureFormat.NUMERIC_MATRIX),)
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {"other": FeatureFormat.NUMERIC_MATRIX}
+
+
+class MisdeclaredFormatFeaturizer(GoodFeaturizer):
+    """Defect: ``output_blocks`` declares a graph block the featurizer emits as a numeric matrix."""
+
+    @classmethod
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.GRAPH}
 
 
 class MisalignedBlockFeaturizer(GoodFeaturizer):
@@ -116,8 +124,8 @@ class EmptyBlocksFeaturizer(GoodFeaturizer):
     """Defect: produces no blocks at all."""
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return ()
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {}
 
     def transform(self, source, ids):
         return FeaturizerOutput(np.asarray(ids), {})
@@ -277,6 +285,7 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
         (check_featurizer_instantiates, RequiresAnArgumentFeaturizer, ConformanceError, "could not be constructed"),
         (check_featurizer_instantiates, dict, ConformanceError, "not a Featurizer"),
         (check_featurizer_fit_transform, MisdeclaredBlocksFeaturizer, ConformanceError, "output_blocks declares"),
+        (check_featurizer_fit_transform, MisdeclaredFormatFeaturizer, ConformanceError, "output_blocks declares"),
         (check_featurizer_fit_transform, MisalignedBlockFeaturizer, ValueError, "must preserve requested entity order"),
         (check_featurizer_fit_transform, EmptyBlocksFeaturizer, ConformanceError, "returned no blocks"),
         (check_featurizer_pickle_round_trip, ForgetfulStateFeaturizer, ConformanceError, "different features"),
@@ -351,7 +360,7 @@ _BUILTIN_FEATURIZERS = [
 #: Featurizers whose checks take 0.2s or more: they read a shipped gene list, fit a model or pickle a large block.
 _SLOW_FEATURIZERS = frozenset(
     {
-        ("sample", "landmarkGenes"),
+        ("sample", "geneList"),
         ("sample", "pathways"),
         ("sample", "pca"),
         ("sample", "superfeltrOmics"),
@@ -420,7 +429,7 @@ def _library_dataset() -> Dataset:
 def _predictor_input(cls: type[Predictor], name: str) -> PredictorInput:
     """Build the input *cls* reads: blocks named as it declares them, a holdout where it needs one."""
     block_names = {
-        side: tuple((spec[0] if isinstance(spec, tuple) else spec).name for spec in predictor_inputs(cls, side).specs)
+        side: tuple(spec[0] if isinstance(spec, tuple) else spec for spec in predictor_inputs(cls, side).specs)
         for side in Side
     }
     drug_free = predictor_inputs(cls, Side.DRUG).kind == "none"
@@ -512,8 +521,8 @@ def fake_plugin_package(monkeypatch):
     @register(registry_name, side="sample", description="Registered by the fake plugin package.", tags=("fake",))
     class FakeFeaturizer(Featurizer):
         @classmethod
-        def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-            return (BlockSpec("fake", FeatureFormat.NUMERIC_MATRIX),)
+        def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+            return {"fake": FeatureFormat.NUMERIC_MATRIX}
 
         def transform(self, source, ids):
             values = np.zeros((len(ids), 1), dtype=np.float32)

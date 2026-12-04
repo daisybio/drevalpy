@@ -191,7 +191,7 @@ def _output_format(cls: type[Any]) -> str:
         blocks = cls.output_blocks({})
     except Exception:  # noqa: BLE001 - a config-dependent featurizer has no default-config blocks
         return ""
-    return ", ".join(dict.fromkeys(block.format.value for block in blocks))
+    return ", ".join(dict.fromkeys(block_format.value for block_format in blocks.values()))
 
 
 def featurizer_component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, Any]:

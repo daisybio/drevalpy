@@ -244,7 +244,7 @@ datasets with different gene columns give the same feature order.
 
 The featurizers ``scaledGeneExpression``, ``pharmaFormerGeneExpression`` and ``dipkGeneExpression``
 take ``gene_list: <name>``; ``None``, the default, keeps the whole view. ``molirOmics`` and
-``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name. ``landmarkGenes`` takes
+``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name. ``geneList`` takes
 ``gene_list`` (default ``landmark_genes``, always a list; ``landmark_genes_reduced`` is the reduced one).
 
 A list that names genes the view lacks is an error, not a smaller selection::

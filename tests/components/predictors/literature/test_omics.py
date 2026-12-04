@@ -99,7 +99,7 @@ def test_a_same_width_reordering_is_aligned_to_the_training_columns() -> None:
 @pytest.mark.parametrize("predictor_cls", [MOLIRPredictor, SuperFELTRPredictor])
 def test_the_shell_is_shared_and_routes_by_drug_id(predictor_cls: type[SingleDrugOmicsPredictor]) -> None:
     assert issubclass(predictor_cls, SingleDrugOmicsPredictor)
-    assert tuple(spec.name for spec in predictor_cls.sample_inputs.specs) == OMIC_BLOCK_NAMES
+    assert predictor_cls.sample_inputs.specs == OMIC_BLOCK_NAMES
     assert predictor_cls.drug_inputs.kind == "none"
     assert predictor_cls().is_fitted() is False
 

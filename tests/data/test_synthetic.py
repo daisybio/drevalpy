@@ -215,13 +215,13 @@ class TestOmicsViews:
             view_gene_union("gene_expression")
         )
 
-    def test_the_landmark_featurizer_selects_the_whole_landmark_list(self):
-        from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer
+    def test_the_gene_list_featurizer_selects_the_whole_landmark_list(self):
+        from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 
         built = synthetic()
         ids = np.asarray(built.sample_ids)
         source = FeatureSource(built, "sample")
-        featurizer = LandmarkGenesFeaturizer().fit(source, FitEntities(ids))
+        featurizer = GeneListFeaturizer().fit(source, FitEntities(ids))
 
         result = featurizer.transform(source, ids)
 

@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from drevalpy.plugin import (
-    BlockSpec,
+    FeatureFormat,
     FeatureSource,
     Featurizer,
     FeaturizerOutput,
@@ -41,10 +41,10 @@ class ToyDrugHashFeaturizer(Featurizer):
     """
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Declare the one numeric block, whatever the config."""
         _ = config
-        return (BlockSpec(BLOCK),)
+        return {BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one row of hashed bytes per drug."""

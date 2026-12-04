@@ -19,7 +19,6 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -57,8 +56,8 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
     """Ensemble of two-tower matrix-factorization networks consuming PredictorInput directly."""
 
     device_modules: ClassVar[tuple[str, ...]] = ("_nets",)
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
     supports_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {

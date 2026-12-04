@@ -65,7 +65,7 @@ def test_molgnet_returns_one_ragged_tensor_per_drug() -> None:
     assert block.values.shape == (2,)
     np.testing.assert_allclose(block.values[0], _D1)
     np.testing.assert_allclose(block.values[1], _D2)
-    assert MolGNetDrugFeaturizer.output_blocks({})[0].format is FeatureFormat.RAGGED_SEQUENCE
+    assert MolGNetDrugFeaturizer.output_blocks({}) == {"molgnet_features": FeatureFormat.RAGGED_SEQUENCE}
 
 
 def test_molgnet_reads_drugs_it_was_not_fitted_on() -> None:
@@ -162,9 +162,10 @@ def test_molgnet_featurizers_pickle() -> None:
     for featurizer in (MolGNetDrugFeaturizer(), MolGNetPooledFeaturizer(pooling="max")):
         fitted = featurizer.fit(source, FitEntities(_IDS))
         restored = pickle_round_trip(fitted)
+        (block,) = fitted.output_blocks({})
         np.testing.assert_array_equal(
-            restored.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
-            fitted.transform(source, _IDS).blocks[fitted.output_blocks({})[0].name].values[1],
+            restored.transform(source, _IDS).blocks[block].values[1],
+            fitted.transform(source, _IDS).blocks[block].values[1],
         )
 
 
@@ -307,12 +308,12 @@ def test_pooled_transform_pools_every_drug(pooling: str, width: int) -> None:
     source = _ragged_source()
     featurizer = MolGNetPooledFeaturizer(pooling=pooling).fit(source, FitEntities(_IDS))
 
-    matrix = featurizer.transform(source, _IDS).matrix
+    matrix = featurizer.transform(source, _IDS).concatenate()
 
     assert matrix.shape == (2, width)
     assert matrix.dtype == np.float32
     np.testing.assert_array_equal(matrix[1], pool_molgnet(_D2, pooling))
-    assert featurizer.transform(source, np.array([], dtype=str)).matrix.shape[0] == 0
+    assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape[0] == 0
 
 
 def test_pooled_transform_emits_one_named_numeric_block() -> None:
@@ -323,7 +324,7 @@ def test_pooled_transform_emits_one_named_numeric_block() -> None:
     assert set(blocks) == {"molgnet_pooled"}
     assert blocks["molgnet_pooled"].format is FeatureFormat.NUMERIC_MATRIX
     assert blocks["molgnet_pooled"].feature_names == molgnet_feature_names(6, "mean_max")
-    assert MolGNetPooledFeaturizer.output_blocks({})[0].name == "molgnet_pooled"
+    assert list(MolGNetPooledFeaturizer.output_blocks({})) == ["molgnet_pooled"]
 
 
 def test_equal_atom_counts_still_pool_per_drug_and_unfitted_drugs_are_read() -> None:
@@ -333,7 +334,7 @@ def test_equal_atom_counts_still_pool_per_drug_and_unfitted_drugs_are_read() -> 
     )
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(np.array(["a", "b"])))
 
-    matrix = featurizer.transform(source, np.array(["a", "b", "c"])).matrix
+    matrix = featurizer.transform(source, np.array(["a", "b", "c"])).concatenate()
 
     np.testing.assert_array_equal(matrix[:2], np.stack([_D1.mean(axis=0), (_D1 + 10).mean(axis=0)]))
     np.testing.assert_array_equal(matrix[2], _D2.mean(axis=0))
@@ -345,7 +346,7 @@ def test_pooled_computes_a_missing_view_from_the_smiles(monkeypatch: pytest.Monk
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(_IDS))
     assert calls == []
 
-    np.testing.assert_array_equal(featurizer.transform(source, np.array(["d1"])).matrix[0], _D1.mean(axis=0))
+    np.testing.assert_array_equal(featurizer.transform(source, np.array(["d1"])).concatenate()[0], _D1.mean(axis=0))
     assert calls == ["CCO"]
 
 

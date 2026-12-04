@@ -1,4 +1,4 @@
-"""ModelConfig construction-time validation against the registries, and output block-spec resolution."""
+"""ModelConfig construction-time validation against the registries, and output block resolution."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.enums import ModelScope, PredictionMode
 from tests.models.config._stubs import (
     register_block_predictor_stub,
@@ -37,8 +37,8 @@ def _dense_model_config(**overrides) -> ModelConfig:
     return ModelConfig(**slots)
 
 
-def _numeric(name: str) -> tuple[BlockSpec, ...]:
-    return (BlockSpec(name, FeatureFormat.NUMERIC_MATRIX),)
+def _numeric(name: str) -> dict[str, FeatureFormat]:
+    return {name: FeatureFormat.NUMERIC_MATRIX}
 
 
 def test_valid_dense_config_passes() -> None:
@@ -94,12 +94,12 @@ def test_graph_format_match_passes_for_block_predictor() -> None:
 
 
 def test_block_schema_reports_missing_named_block() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("wrong_name"))
-    register_featurizer_stub("drugBlocks", side="drug", output_block_specs=_numeric("fingerprints"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("wrong_name"))
+    register_featurizer_stub("drugBlocks", side="drug", output_blocks=_numeric("fingerprints"))
     register_block_predictor_stub(
         "blockPred",
-        sample_blocks=_numeric("gene_expression"),
-        drug_blocks=_numeric("fingerprints"),
+        sample_blocks=("gene_expression",),
+        drug_blocks=("fingerprints",),
     )
 
     with pytest.raises(
@@ -114,7 +114,7 @@ def test_block_schema_reports_missing_named_block() -> None:
 
 
 def test_matrix_inputs_accept_any_numeric_blocks() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("wrong_name"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("wrong_name"))
     register_featurizer_stub("denseDrug", side="drug")
     register_matrix_predictor_stub("densePred")
 
@@ -122,9 +122,9 @@ def test_matrix_inputs_accept_any_numeric_blocks() -> None:
 
 
 def test_block_inputs_accept_a_featurizer_emitting_them() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("gene_expression"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("gene_expression"))
     register_featurizer_stub("denseDrug", side="drug")
-    register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(*_numeric("gene_expression"))
+    register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks("gene_expression")
 
     assert (
         _dense_model_config(
@@ -135,11 +135,9 @@ def test_block_inputs_accept_a_featurizer_emitting_them() -> None:
 
 
 def test_block_inputs_name_the_missing_block_and_what_is_emitted() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("wrong_name"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("wrong_name"))
     register_featurizer_stub("denseDrug", side="drug")
-    register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(
-        *_numeric("gene_expression"), *_numeric("tissue")
-    )
+    register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks("gene_expression", "tissue")
 
     with pytest.raises(
         (ValueError, ValidationError),
@@ -153,9 +151,9 @@ def test_block_inputs_name_the_missing_block_and_what_is_emitted() -> None:
 
 
 def test_block_alternatives_need_one_of_them() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("tissue"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("tissue"))
     register_featurizer_stub("denseDrug", side="drug")
-    alternatives = (*_numeric("gene_expression"), *_numeric("tissue"))
+    alternatives = ("gene_expression", "tissue")
     register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(alternatives)
 
     assert (
@@ -167,9 +165,9 @@ def test_block_alternatives_need_one_of_them() -> None:
 
 
 def test_block_alternatives_fail_when_none_of_them_is_emitted() -> None:
-    register_featurizer_stub("cellBlocks", side="sample", output_block_specs=_numeric("methylation"))
+    register_featurizer_stub("cellBlocks", side="sample", output_blocks=_numeric("methylation"))
     register_featurizer_stub("denseDrug", side="drug")
-    alternatives = (*_numeric("gene_expression"), *_numeric("tissue"))
+    alternatives = ("gene_expression", "tissue")
     register_block_predictor_stub("blockPred").sample_inputs = Inputs.blocks(alternatives)
 
     with pytest.raises(
@@ -230,7 +228,7 @@ def test_none_inputs_forbid_a_featurizer() -> None:
         )
 
 
-def test_builtin_featurizer_declares_output_block_specs() -> None:
+def test_builtin_featurizer_declares_its_output_blocks() -> None:
     from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 
     assert FingerprintsFeaturizer.output_blocks({}) == _numeric("fingerprints")
@@ -273,19 +271,15 @@ def test_view_fallback_emits_named_block() -> None:
 
     config = FeaturizerConfig(name="viewCell", side="sample", view="gene_expression")
 
-    assert config.output_blocks() == (BlockSpec("gene_expression", FeatureFormat.NUMERIC_MATRIX),)
+    assert config.output_blocks() == _numeric("gene_expression")
 
 
-def test_declared_output_block_specs_win() -> None:
-    register_featurizer_stub(
-        "declaredDrug",
-        side="drug",
-        output_block_specs=(BlockSpec("fingerprints", FeatureFormat.NUMERIC_MATRIX),),
-    )
+def test_declared_output_blocks_win() -> None:
+    register_featurizer_stub("declaredDrug", side="drug", output_blocks=_numeric("fingerprints"))
 
     config = FeaturizerConfig(name="declaredDrug", side="drug", view="ignored")
 
-    assert config.output_blocks() == (BlockSpec("fingerprints", FeatureFormat.NUMERIC_MATRIX),)
+    assert config.output_blocks() == _numeric("fingerprints")
 
 
 def test_nested_concat_flattens_child_blocks() -> None:
@@ -309,10 +303,10 @@ def test_nested_concat_flattens_child_blocks() -> None:
         },
         "sample",
     )
-    assert config.output_blocks() == (
-        BlockSpec("gene_expression", FeatureFormat.NUMERIC_MATRIX),
-        BlockSpec("mutations", FeatureFormat.NUMERIC_MATRIX),
-    )
+    assert list(config.output_blocks().items()) == [
+        ("gene_expression", FeatureFormat.NUMERIC_MATRIX),
+        ("mutations", FeatureFormat.NUMERIC_MATRIX),
+    ]
 
 
 def test_sparsego_expression_and_mutations_block_names() -> None:
@@ -325,4 +319,4 @@ def test_sparsego_expression_and_mutations_block_names() -> None:
                 "input_type": {"type": "categorical", "choices": ["expression", "mutations"], "default": default}
             },
         )
-        assert config.output_blocks() == (BlockSpec(block, FeatureFormat.NUMERIC_MATRIX),)
+        assert config.output_blocks() == _numeric(block)

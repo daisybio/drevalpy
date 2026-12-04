@@ -33,7 +33,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import view_genes
 from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 
 if TYPE_CHECKING:
@@ -104,14 +104,14 @@ class AutoencoderGeneExpressionFeaturizer(Featurizer):
         self._encoder: GeneExpressionEncoder | None = None
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Publish under the canonical gene-expression block name, whatever view is read.
 
         :param config: Unused.
         :returns: The ``gene_expression`` block.
         """
         _ = config
-        return (BlockSpec(BLOCK),)
+        return {BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     @abstractmethod
     def _preprocess(self, source: FeatureSource, matrix: np.ndarray) -> np.ndarray:

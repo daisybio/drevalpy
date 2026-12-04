@@ -418,8 +418,8 @@ class TestRandomizedDataset:
 
         drug = _build_components(spec, randomized.randomization)[1]
         assert isinstance(drug, RandomizedFeaturizer)
-        permuted = prepare_features(drug, source, ids, train_pair_ids=ids).matrix
-        real = prepare_features(FingerprintsFeaturizer(n_bits=512), source, ids, train_pair_ids=ids).matrix
+        permuted = prepare_features(drug, source, ids, train_pair_ids=ids).concatenate()
+        real = prepare_features(FingerprintsFeaturizer(n_bits=512), source, ids, train_pair_ids=ids).concatenate()
 
         assert permuted.shape == real.shape == (len(ids), 512)
         assert sorted(map(tuple, permuted.tolist())) == sorted(map(tuple, real.tolist()))

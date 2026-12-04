@@ -23,7 +23,6 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -71,13 +70,8 @@ _REFERENCE = LiteratureReference(
 class SparseGOPredictor(DevicePicklingMixin, Predictor):
     """SparseGO predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(
-        (
-            BlockSpec("gene_expression"),
-            BlockSpec("mutations"),
-        ),
-    )
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks(("gene_expression", "mutations"))
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
 
     fixed_hyperparameters = {
         "num_neurons_per_GO": 6,

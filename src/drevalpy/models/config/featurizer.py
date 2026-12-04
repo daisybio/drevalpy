@@ -18,7 +18,7 @@ from drevalpy.types.data.feature_source import Side
 
 if TYPE_CHECKING:
     from drevalpy.components.featurizers.featurizer import Featurizer
-    from drevalpy.types.data.feature_format import BlockSpec
+    from drevalpy.types.data.feature_format import FeatureFormat
 
 
 class FeaturizerConfig(BaseModel):
@@ -239,12 +239,16 @@ class FeaturizerConfig(BaseModel):
         """
         return [view for leaf in self.leaves() for view in leaf.featurizer_class.views(leaf.leaf_kwargs())]
 
-    def output_blocks(self) -> tuple[BlockSpec, ...]:
+    def output_blocks(self) -> dict[str, FeatureFormat]:
         """Return the blocks this tree emits, at default hyperparameters: the leaves' blocks in order.
 
-        :returns: Block specs emitted by the featurizer tree.
+        :returns: Format of each emitted block, by block name.
         """
-        return tuple(spec for leaf in self.leaves() for spec in leaf.featurizer_class.output_blocks(leaf.leaf_kwargs()))
+        return {
+            name: block_format
+            for leaf in self.leaves()
+            for name, block_format in leaf.featurizer_class.output_blocks(leaf.leaf_kwargs()).items()
+        }
 
     def create_instance(self, hyperparameters: Mapping[str, Any] | None = None) -> Featurizer:
         """Instantiate the configured featurizer from the registry.

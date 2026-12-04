@@ -66,8 +66,8 @@ def test_a_sample_view_is_written_with_its_settings_and_read_only_at_those_setti
     other = prepare_features(cls(scale=2.0), source, ids, train_pair_ids=ids)
     assert cls.computed == [2.0]
     expected = FeatureSource(dataset, "sample").view("gene_expression", ids)[:, :1]
-    np.testing.assert_allclose(read.matrix, expected, rtol=1e-6)
-    np.testing.assert_allclose(other.matrix, expected * 2.0, rtol=1e-6)
+    np.testing.assert_allclose(read.concatenate(), expected, rtol=1e-6)
+    np.testing.assert_allclose(other.concatenate(), expected * 2.0, rtol=1e-6)
 
 
 @pytest.mark.slow

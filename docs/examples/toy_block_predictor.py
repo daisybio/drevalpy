@@ -14,7 +14,6 @@ import numpy as np
 from sklearn.linear_model import Ridge
 
 from drevalpy.plugin import (
-    BlockSpec,
     Inputs,
     Predictor,
     PredictorInput,
@@ -32,7 +31,7 @@ BLOCK = "gene_expression"
 class ToyBlockRidgePredictor(Predictor):
     """Read one named block instead of the flattened design matrix."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec(BLOCK))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BLOCK)
     drug_inputs: ClassVar[Inputs] = Inputs.matrix()
 
     #: Set by ``_fit``. ``predict`` raises ``NotFittedError`` before ``fit``, so ``_predict``

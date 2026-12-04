@@ -9,27 +9,19 @@ import pytest
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import InputKind, Inputs, predictor_inputs
 from drevalpy.registry.predictor import predictor_registry
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
-
-_NUMERIC = FeatureFormat.NUMERIC_MATRIX
-
-
-def _blocks(*names: str) -> Inputs:
-    return Inputs.blocks(*(BlockSpec(name, _NUMERIC) for name in names))
-
 
 _NONE = Inputs.none()
 _MATRIX = Inputs.matrix()
-_OMICS = _blocks("gene_expression", "mutations", "copy_number_variation_gistic")
+_OMICS = Inputs.blocks("gene_expression", "mutations", "copy_number_variation_gistic")
 
 #: ``(sample_inputs, drug_inputs)`` of every built-in predictor.
 EXPECTED: dict[str, tuple[Inputs, Inputs]] = {
     "naiveMean": (_NONE, _NONE),
     "naiveDrugMean": (Inputs.blocks(), Inputs.blocks()),
     "naiveSampleMean": (Inputs.blocks(), Inputs.blocks()),
-    "naiveMeanEffects": (_blocks("oneHot"), _blocks("oneHot")),
-    "naiveTissueMean": (_blocks("tissue"), Inputs.blocks()),
-    "naiveTissueDrugMean": (_blocks("tissue"), _blocks("oneHot")),
+    "naiveMeanEffects": (Inputs.blocks("oneHot"), Inputs.blocks("oneHot")),
+    "naiveTissueMean": (Inputs.blocks("tissue"), Inputs.blocks()),
+    "naiveTissueDrugMean": (Inputs.blocks("tissue"), Inputs.blocks("oneHot")),
     **{
         name: (_MATRIX, _MATRIX)
         for name in (
@@ -54,25 +46,25 @@ EXPECTED: dict[str, tuple[Inputs, Inputs]] = {
     "molir": (_OMICS, _NONE),
     "superfeltr": (_OMICS, _NONE),
     "dipk": (
-        _blocks("gene_expression", "bionic_features"),
-        Inputs.blocks(BlockSpec("molgnet_features", FeatureFormat.RAGGED_SEQUENCE)),
+        Inputs.blocks("gene_expression", "bionic_features"),
+        Inputs.blocks("molgnet_features"),
     ),
-    "drugGNN": (_blocks("gene_expression"), Inputs.blocks(BlockSpec("drug_graph", FeatureFormat.GRAPH))),
-    "ensembleMF": (_blocks("gene_expression"), _blocks("fingerprints")),
-    "srmf": (_blocks("gene_expression"), _blocks("fingerprints")),
-    "paccMann": (_blocks("gene_expression"), _blocks("smiles_tokens", "smiles_token_variants")),
-    "pharmaFormer": (_blocks("gene_expression"), _blocks("bpe_smiles")),
-    "precily": (_blocks("pathways"), _blocks("smilesvec")),
+    "drugGNN": (Inputs.blocks("gene_expression"), Inputs.blocks("drug_graph")),
+    "ensembleMF": (Inputs.blocks("gene_expression"), Inputs.blocks("fingerprints")),
+    "srmf": (Inputs.blocks("gene_expression"), Inputs.blocks("fingerprints")),
+    "paccMann": (Inputs.blocks("gene_expression"), Inputs.blocks("smiles_tokens", "smiles_token_variants")),
+    "pharmaFormer": (Inputs.blocks("gene_expression"), Inputs.blocks("bpe_smiles")),
+    "precily": (Inputs.blocks("pathways"), Inputs.blocks("smilesvec")),
     "sparsego": (
-        Inputs.blocks((BlockSpec("gene_expression", _NUMERIC), BlockSpec("mutations", _NUMERIC))),
-        _blocks("fingerprints"),
+        Inputs.blocks(("gene_expression", "mutations")),
+        Inputs.blocks("fingerprints"),
     ),
 }
 
 
 def test_constructors() -> None:
-    spec = BlockSpec("gene_expression", _NUMERIC)
-    either = (BlockSpec("a", _NUMERIC), BlockSpec("b", _NUMERIC))
+    spec = "gene_expression"
+    either = ("a", "b")
 
     assert Inputs.none() == Inputs(InputKind.NONE)
     assert Inputs.matrix() == Inputs(InputKind.MATRIX)

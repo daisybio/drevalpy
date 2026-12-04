@@ -11,7 +11,7 @@ from drevalpy.registry._component import featurizer_component_metadata
 from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import Side
 from tests.registry._helpers import empty_component_registries
 
@@ -23,8 +23,8 @@ def _clear_registries() -> None:
 
 class _Probe(Featurizer):
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return (BlockSpec("probe", FeatureFormat.NUMERIC_MATRIX),)
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {"probe": FeatureFormat.NUMERIC_MATRIX}
 
     def transform(self, source, ids) -> FeaturizerOutput:
         values = np.zeros((len(ids), 1), dtype=np.float32)

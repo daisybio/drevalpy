@@ -20,11 +20,11 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.abstract.feature_free import FeatureFreePredictor
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
-from drevalpy.components.predictors.inputs import Inputs
+from drevalpy.components.predictors.inputs import Inputs, InputSpec
 from drevalpy.registry.featurizer import register as register_featurizer
 from drevalpy.registry.predictor import register as register_predictor
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.enums import PredictionMode
 
 REGRESSION_ONLY = frozenset({PredictionMode.REGRESSION})
@@ -35,28 +35,29 @@ def register_featurizer_stub(
     *,
     side: str,
     output_format: FeatureFormat = FeatureFormat.NUMERIC_MATRIX,
-    output_block_specs: tuple[BlockSpec, ...] | None = None,
+    output_blocks: dict[str, FeatureFormat] | None = None,
 ) -> type:
     """Register a featurizer for one side that declares its output blocks and computes nothing.
 
     :param name: Registry name.
     :param side: ``"sample"`` or ``"drug"``.
-    :param output_format: Format of the one block emitted when *output_block_specs* is omitted;
+    :param output_format: Format of the one block emitted when *output_blocks* is omitted;
         the block is named after the configured view, else after *name*.
-    :param output_block_specs: Declared block specs, emitted whatever the config.
+    :param output_blocks: Declared blocks, by name, emitted whatever the config.
     :returns: The registered stub class.
     """
+    declared = output_blocks
 
     class Stub(Featurizer):
         def __init__(self, view: str | None = None, **kwargs) -> None:
             self._view = view
 
         @classmethod
-        def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-            if output_block_specs is not None:
-                return output_block_specs
+        def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+            if declared is not None:
+                return declared
             view = config.get("view")
-            return (BlockSpec(view if isinstance(view, str) else name, output_format),)
+            return {view if isinstance(view, str) else name: output_format}
 
         def transform(self, source, ids) -> FeaturizerOutput:
             return FeaturizerOutput(ids, {})
@@ -87,8 +88,8 @@ def register_matrix_predictor_stub(name: str = "densePred") -> type:
 def register_block_predictor_stub(
     name: str = "blockPred",
     *,
-    sample_blocks: tuple[BlockSpec, ...] = (),
-    drug_blocks: tuple[BlockSpec, ...] = (),
+    sample_blocks: tuple[InputSpec, ...] = (),
+    drug_blocks: tuple[InputSpec, ...] = (),
 ) -> type:
     """Register a regression-only block predictor that predicts zeros.
 

@@ -27,7 +27,6 @@ from drevalpy.components.predictors.literature._torch_training import (
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_block import FeatureBlock
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -95,11 +94,8 @@ _REFERENCE = LiteratureReference(
 class PaccMannPredictor(DevicePicklingMixin, Predictor):
     """Registered PaccMann predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(
-        BlockSpec(TOKENS_BLOCK),
-        BlockSpec(VARIANTS_BLOCK),
-    )
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks(TOKENS_BLOCK, VARIANTS_BLOCK)
     supports_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {

@@ -108,7 +108,7 @@ def test_view_matrix_reads_the_fitted_columns_and_dense_result_wraps_one_block()
     np.testing.assert_allclose(values, matrix[::-1][:, [3, 0]])
     assert list(result.blocks) == ["v"]
     assert result.blocks["v"].feature_names == ("g3", "g0")
-    assert result.matrix.dtype == np.float32
+    assert result.concatenate().dtype == np.float32
 
 
 def test_a_fitted_encoder_pickles_with_its_vocabulary() -> None:

@@ -25,7 +25,7 @@ import numpy as np
 
 from drevalpy.components.hyperparameter_space import TunableComponent
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.enums import Accelerator
 
@@ -70,7 +70,7 @@ class Featurizer(TunableComponent, ABC):
     artifact_license: ClassVar[str | None] = None
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the blocks the featurizer emits under *config*.
 
         The default is one numeric block named after the configured ``view``, or after
@@ -79,14 +79,14 @@ class Featurizer(TunableComponent, ABC):
 
         :param config: Construction kwargs of the featurizer: its options, the defaults of its
             hyperparameter space and, when the config sets one, ``view``.
-        :returns: Specs of the emitted blocks.
+        :returns: Format of each emitted block, by block name.
         """
         view = config.get("view")
         if not isinstance(view, str):
             view = cls.input_views[0] if cls.input_views else None
         if view is None:
-            return ()
-        return (BlockSpec(view),)
+            return {}
+        return {view: FeatureFormat.NUMERIC_MATRIX}
 
     @classmethod
     def views(cls, config: Mapping[str, Any]) -> tuple[str, ...]:

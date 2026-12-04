@@ -15,7 +15,7 @@ from drevalpy.components.featurizers._dense import (
 )
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 from tests._feature_source import MockFeatureSource
 
@@ -50,12 +50,12 @@ def test_an_unregistered_featurizer_has_no_side() -> None:
 @pytest.mark.parametrize(
     ("cls", "config", "expected"),
     [
-        (_PassThrough, {}, (BlockSpec("expr", FeatureFormat.NUMERIC_MATRIX),)),
-        (_PassThrough, {"view": "other"}, (BlockSpec("other", FeatureFormat.NUMERIC_MATRIX),)),
-        (_IdOnly, {}, ()),
+        (_PassThrough, {}, {"expr": FeatureFormat.NUMERIC_MATRIX}),
+        (_PassThrough, {"view": "other"}, {"other": FeatureFormat.NUMERIC_MATRIX}),
+        (_IdOnly, {}, {}),
     ],
 )
-def test_output_blocks_default_to_the_view(cls: type[Featurizer], config: dict[str, Any], expected: tuple) -> None:
+def test_output_blocks_default_to_the_view(cls: type[Featurizer], config: dict[str, Any], expected: dict) -> None:
     assert cls.output_blocks(config) == expected
 
 
@@ -108,8 +108,8 @@ def test_fit_transform_aligns_to_fitted_names_and_emits_one_float32_block() -> N
 
     assert list(result.blocks) == ["expr"]
     assert result.blocks["expr"].feature_names == ("g0", "g1")
-    assert result.matrix.dtype == np.float32
-    np.testing.assert_array_equal(result.matrix, [[6.0, 5.0], [2.0, 1.0]])
+    assert result.concatenate().dtype == np.float32
+    np.testing.assert_array_equal(result.concatenate(), [[6.0, 5.0], [2.0, 1.0]])
     np.testing.assert_array_equal(result.entity_ids, ids)
 
 
@@ -183,7 +183,7 @@ class TestPrecomputableFeaturizer:
         result = featurizer.transform(source, self.IDS[:1])
 
         assert result.blocks["cached"].feature_names == ("c0", "c1")
-        np.testing.assert_array_equal(result.matrix, [[1.0, 2.0]])
+        np.testing.assert_array_equal(result.concatenate(), [[1.0, 2.0]])
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, False]
 
     @pytest.mark.parametrize(
@@ -195,7 +195,7 @@ class TestPrecomputableFeaturizer:
 
         result = featurizer.transform(source, self.IDS)
 
-        np.testing.assert_array_equal(result.matrix, [[20.0, 40.0], [20.0, 40.0]])
+        np.testing.assert_array_equal(result.concatenate(), [[20.0, 40.0], [20.0, 40.0]])
         assert result.blocks["cached"].feature_names is None
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, True]
 
@@ -206,4 +206,4 @@ class TestPrecomputableFeaturizer:
         source = _RecordedSource(None)
 
         assert list(_Named().fit(source, FitEntities(self.IDS)).transform(source, self.IDS).blocks) == ["scaled"]
-        assert _Named.output_blocks({}) == (BlockSpec("scaled", FeatureFormat.NUMERIC_MATRIX),)
+        assert _Named.output_blocks({}) == {"scaled": FeatureFormat.NUMERIC_MATRIX}

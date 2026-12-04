@@ -276,7 +276,7 @@ ported without change of architecture.
 - The expression is the ``gene_list_paccmann_network_prop`` list with a scaler
   fitted on the training *pairs*, so a sample counts once for every drug it was
   measured with. That is what 1.6.1 did, and the ``fit_on_pairs`` option of
-  ``landmarkGenes`` keeps it. The list has 1,955 genes here, not 1,957: the
+  ``geneList`` keeps it. The list has 1,955 genes here, not 1,957: the
   re-curated cell-line screens no longer measure ``PRRC2B`` and ``S100A7L2``. The
   features are float32, where 1.6.1 used double precision.
 - The predictor stops on the early-stopping scope and restores the weights of its

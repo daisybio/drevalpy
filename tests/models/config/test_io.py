@@ -67,7 +67,7 @@ def test_external_extension_resolved_through_spec(tmp_path: Path) -> None:
     (ext_dir / "components.py").write_text(
         """
 import numpy as np
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -79,7 +79,7 @@ from drevalpy.registry.featurizer import register as register_featurizer
 class ResolverSampleFeaturizer(Featurizer):
     @classmethod
     def output_blocks(cls, config):
-        return (BlockSpec("ext", FeatureFormat.NUMERIC_MATRIX),)
+        return {"ext": FeatureFormat.NUMERIC_MATRIX}
 
     def transform(self, source, ids):
         values = np.ones((len(ids), 1), dtype=np.float32)

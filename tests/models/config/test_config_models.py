@@ -21,7 +21,7 @@ def test_view_validation() -> None:
         FeaturizerConfig(name="denseSample", side="sample", view="   ")
     assert FeaturizerConfig(name="denseSample", side="sample", view="gene_expression").view == "gene_expression"
     with pytest.raises(ValidationError):
-        FeaturizerConfig(name="landmarkGenes", side="sample", views=["gene_expression"])  # type: ignore[call-arg]
+        FeaturizerConfig(name="geneList", side="sample", views=["gene_expression"])  # type: ignore[call-arg]
 
 
 def test_defaults_move_the_space_default() -> None:
@@ -315,7 +315,7 @@ def test_a_shared_zoo_config_is_deeply_frozen() -> None:
 def test_mapping_fields_are_deeply_frozen_views() -> None:
     featurizer = FeaturizerConfig.parse(
         {
-            "name": "landmarkGenes",
+            "name": "geneList",
             "options": {"gene_list": {"allow_missing": True, "nested": {"inner": [1, {"deep": 2}]}}},
         },
         "sample",
@@ -343,7 +343,7 @@ def test_mapping_fields_are_deeply_frozen_views() -> None:
 
 def test_frozen_mappings_dump_plain_containers() -> None:
     featurizer = FeaturizerConfig.parse(
-        {"name": "landmarkGenes", "options": {"gene_list": {"nested": {"inner": [1, {"deep": 2}]}}}}, "sample"
+        {"name": "geneList", "options": {"gene_list": {"nested": {"inner": [1, {"deep": 2}]}}}}, "sample"
     )
 
     dumped = featurizer.model_dump(mode="python")
@@ -497,7 +497,7 @@ def test_id_only_featurizers_resolve_to_empty_views(name: str) -> None:
     ("featurizer", "views"),
     [
         (FeaturizerConfig.parse("view[mutations]+pca[methylation]", "sample"), ["mutations", "methylation"]),
-        (FeaturizerConfig.parse("landmarkGenes", "sample"), ["gene_expression"]),
+        (FeaturizerConfig.parse("geneList", "sample"), ["gene_expression"]),
         (
             FeaturizerConfig.parse("molirOmics", "sample"),
             ["gene_expression", "mutations", "copy_number_variation_gistic"],

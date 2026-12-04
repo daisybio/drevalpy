@@ -56,7 +56,7 @@ def _license_cell(cls: type[Any]) -> str:
 
 
 def _output_formats(cls: type[Any], config: dict[str, Any]) -> str:
-    formats = dict.fromkeys(spec.format.value for spec in cls.output_blocks(config))
+    formats = dict.fromkeys(block_format.value for block_format in cls.output_blocks(config).values())
     return ", ".join(f"``{fmt}``" for fmt in formats) or "Those of its children"
 
 
@@ -87,7 +87,7 @@ def _inputs_cell(inputs: Inputs) -> str:
         return "Blocks: any"
     parts = []
     for spec in inputs.specs:
-        names = [option.name for option in spec] if isinstance(spec, tuple) else [spec.name]
+        names = spec if isinstance(spec, tuple) else (spec,)
         parts.append(" or ".join(f"``{name}``" for name in names))
     return "Blocks: " + ", ".join(parts)
 
