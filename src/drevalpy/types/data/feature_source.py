@@ -200,14 +200,20 @@ class FeatureSource:
 
         Requires a drug source (raises ``ValueError`` on a sample source).
 
+        A drug whose SMILES is empty or blank is as missing as an unknown one: curated datasets
+        store an empty string for a drug without a public structure (the ``GDSC_<n>`` IDs of GDSC).
+
         :param ids: Drug IDs.
-        :returns: One SMILES string per ID (NaN for unknown drugs), or ``None`` when the dataset has none.
+        :returns: One SMILES string per ID (NaN for unknown drugs and empty SMILES), or ``None`` when
+            the dataset has none.
         """
         self._require_side(Side.DRUG)
         var = self._dataset.response.var
         if SMILES_COLUMN not in var.columns:
             return None
-        return var[SMILES_COLUMN].reindex(np.asarray(ids, dtype=str)).to_numpy()
+        smiles = var[SMILES_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
+        blank = smiles.map(lambda value: isinstance(value, str) and not value.strip()).astype(bool)
+        return smiles.mask(blank).to_numpy(dtype=object, na_value=np.nan)
 
     def graphs(self, ids: np.ndarray) -> list[dict[str, np.ndarray] | None] | None:
         """Return the stored graph of every drug in *ids*.

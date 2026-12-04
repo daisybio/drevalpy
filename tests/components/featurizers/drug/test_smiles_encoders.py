@@ -274,12 +274,18 @@ def test_transform_truncates_long_sequences_and_pads_short_ones(
     assert np.any(padded.transform(drug_source, drug_ids).concatenate()[0] == 0.0)
 
 
-def test_transform_leaves_unknown_drugs_as_zero_rows(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
+def test_transform_gives_drugs_without_a_smiles_nan_rows(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, _ = _fitted(drug_source, drug_ids, max_length=16)
+    source = MockFeatureSource(
+        {}, side=Side.DRUG, smiles={"ok": "CCO", "empty": "", "missing": None, "nan": float("nan")}
+    )
 
-    matrix = featurizer.transform(drug_source, np.array(["not-a-drug"])).concatenate()
+    matrix = featurizer.transform(source, source.entity_ids()).concatenate()
+    unknown = featurizer.transform(drug_source, np.array(["not-a-drug"])).concatenate()
 
-    np.testing.assert_allclose(matrix, np.zeros((1, 16), dtype=np.float32))
+    assert not np.isnan(matrix[0]).any()
+    assert np.isnan(matrix[1:]).all()
+    assert np.isnan(unknown).all()
 
 
 def test_a_fitted_bpe_featurizer_pickles(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
