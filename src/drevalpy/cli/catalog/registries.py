@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 EntryName = Annotated[
     str | None,
     typer.Argument(
-        metavar="[NAME]",
+        metavar="NAME",
         help="Show the metadata of a single entry instead of the whole table.",
     ),
 ]

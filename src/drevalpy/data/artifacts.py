@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from upath import UPath as Path
 
 from drevalpy.data._paths import get_default_data_dir
-from drevalpy.data._transfer import download_file, download_files
+from drevalpy.data._transfer import download_file
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ def get_artifact_dir(name: str, filenames: Iterable[str]) -> Path:
         return local_dir
 
     logger.info("Downloading artifact directory %s ...", name)
-    download_files(_remote_root() / name, local_dir, name, expected)
+    for filename in expected:
+        download_file(_remote_root() / name / filename, local_dir / filename, f"{name}/{filename}")
     logger.info("Cached artifact at %s", local_dir)
     return local_dir

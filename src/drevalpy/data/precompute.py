@@ -21,6 +21,7 @@ import numpy as np
 
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 
@@ -44,14 +45,13 @@ def _store_view(
         mdata.mod["response"].varm[view] = matrix
     else:
         import anndata as ad
-        import mudata as md
         import pandas as pd
 
         columns = [str(column) for column in range(matrix.shape[1])]
         mdata.mod[view] = ad.AnnData(
             matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=columns)
         )
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             mdata.update()
     record = precomputed_views(mdata)
     record.setdefault(side, {})[view] = settings

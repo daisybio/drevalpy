@@ -18,6 +18,7 @@ from drevalpy.data._concat import concat
 from drevalpy.data._replicate_fits import KEY, SAMPLE_COLUMN
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import make_randomization
 
@@ -36,8 +37,8 @@ def _second() -> Dataset:
 
 
 def _rebuilt(dataset: Dataset, **extra: ad.AnnData) -> Dataset:
-    md.set_options(pull_on_update=False)
-    mdata = md.MuData({**dataset.mdata.mod, **extra})
+    with no_pull_on_update():
+        mdata = md.MuData({**dataset.mdata.mod, **extra})
     mdata.obs = dataset.mdata.obs.reindex(mdata.obs_names)
     return Dataset(mdata, name=dataset.name)
 

@@ -206,8 +206,7 @@ gene_expr = ad.AnnData(
 # Drug metadata: canonical SMILES (used by chemical featurizers).
 adata.var["canonical_smiles"] = ["CC(=O)Oc1ccccc1C(=O)O", "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", "C"]
 
-with md.set_options(pull_on_update=False):
-    mdata = md.MuData({"response": adata, "gene_expression": gene_expr})
+mdata = md.MuData({"response": adata, "gene_expression": gene_expr})
 
 print(f"MuData: {mdata}")
 print(f"response.X shape: {mdata.mod['response'].X.shape}")

@@ -25,6 +25,7 @@ from drevalpy.errors import UnknownNameError
 from drevalpy.types.randomization import Randomization
 
 from ._anndata import layer_names, to_dense
+from ._mudata import no_pull_on_update
 
 if TYPE_CHECKING:
     import mudata as md
@@ -91,7 +92,7 @@ class Dataset:
         import mudata as md
 
         resolved = Path(path)
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             mdata = md.read_h5mu(resolved)
 
         stored_name = mdata.uns.get("dataset_name")
@@ -104,12 +105,10 @@ class Dataset:
 
         :param path: Output file path.
         """
-        import mudata as md
-
         resolved = Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
 
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             self._mdata.write(str(resolved))
 
     @property
@@ -262,7 +261,7 @@ class Dataset:
         """
         import mudata as md
 
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             mdata = md.MuData(dict(self._mdata.mod))
         mdata.obs = self._mdata.obs.copy()
         mdata.uns.update(self._mdata.uns)

@@ -10,7 +10,7 @@ import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
-from drevalpy.data._msigdb import get_precily_gmt
+from drevalpy.components.featurizers.sample._msigdb import get_precily_gmt
 from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
@@ -32,8 +32,7 @@ class PathwaysSampleFeaturizer(Featurizer):
     samples in the expression matrix, so they must be computed per-split.
 
     The gene sets come from ``mdata.uns["pathways_gmt"]`` when the dataset carries them, and
-    otherwise from the MSigDB C2 CP v6.1 file that ``drevalpy.data._msigdb.get_precily_gmt``
-    downloads into the cache on first use.
+    otherwise from the MSigDB C2 CP v6.1 file, which is downloaded into the cache on first use.
     """
 
     input_views: ClassVar[tuple[str, ...]] = ("pathways",)

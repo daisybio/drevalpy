@@ -370,8 +370,7 @@ works the same after the CLI and the Python route above.
              "CC(=O)NC1=CC=C(C=C1)O",
          ]
 
-         with md.set_options(pull_on_update=False):
-             mdata = md.MuData({"response": response})
+         mdata = md.MuData({"response": response})
          mdata.obs = response.obs.copy()
          Dataset(mdata, name="MyScreen").save("my_screen.h5mu")
 
@@ -394,14 +393,12 @@ works the same after the CLI and the Python route above.
              "CC(=O)NC1=CC=C(C=C1)O",
          ]
 
-         with md.set_options(pull_on_update=False):
-             mdata = md.MuData({"response": response})
+         mdata = md.MuData({"response": response})
          mdata.obs = response.obs.copy()
          Dataset(mdata, name="MyScreen").save("my_screen.h5mu")
 
 Each list holds one value per row of the AnnData, in the order of ``response.obs_names`` and
 ``response.var_names``. In your own data, fill the columns from your metadata tables. The
-``set_options`` call makes ``MuData`` keep the global annotations under their plain names. The
 name you give the ``Dataset`` is what results and reports show as the dataset name. The ``.h5mu``
 file layout is in :doc:`/reference/datasets`.
 

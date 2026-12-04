@@ -470,7 +470,7 @@ Other changes since 1.6.0
 - A dataset is one ``.h5mu`` file. A model is a featurizer and a predictor, chosen by a zoo
   preset or a recipe such as ``pca[gene_expression]:elasticNet``.
 - MultiQC is a regular dependency, so ``drevalpy report`` works without an extra. PyTorch
-  comes with the ``cpu``, ``cu126`` or ``cu130`` extra.
+  comes with the ``cpu``, ``cu126`` or ``cu132`` extra.
 - Datasets that you download by name are checked against a pinned ``sha256``. ``TOYv1`` is republished and
   holds every gene of the shipped gene lists, so every preset runs on it.
 - Precily downloads the MSigDB C2 CP v6.1 gene sets on first use when a dataset has no

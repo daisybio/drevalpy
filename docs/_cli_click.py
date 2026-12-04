@@ -43,7 +43,7 @@ def _param_body(param) -> str:
     help_text = (getattr(param, "help", None) or "").strip()
     if help_text:
         parts.append(help_text)
-    choices = getattr(param.type, "choices", None)
+    choices = param.type_descriptor.choices
     if choices:
         parts.append("Choices: " + ", ".join(f"``{choice}``" for choice in choices) + ".")
     if getattr(param, "multiple", False) and getattr(param, "opts", None):
