@@ -9,8 +9,9 @@ import pytest
 
 import drevalpy.curation as curation
 from drevalpy.curation import curate
-from drevalpy.curation._anndata import build_anndata
-from drevalpy.curation._fit import Source, Status
+from drevalpy.curation._curvecurator import Status
+from drevalpy.curation._metrics import build_anndata
+from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
 from tests.curation._helpers import build_dose_response_df, build_replicated_wells, fit_table
@@ -19,11 +20,8 @@ from tests.curation._helpers import build_dose_response_df, build_replicated_wel
 class TestCurationSurface(DeclaredSurface):
     barrel = curation
     origins = {
-        "Chunk": "drevalpy.curation._fit",
-        "FitSpeed": "drevalpy.curation._fit",
-        "Plan": "drevalpy.curation._plan",
         "collect": "drevalpy.curation._plan",
-        "fit_chunk": "drevalpy.curation._fit",
+        "fit_chunk": "drevalpy.curation._plan",
         "plan": "drevalpy.curation._plan",
     }
     unpinned_names = ("curate",)
@@ -32,7 +30,7 @@ class TestCurationSurface(DeclaredSurface):
 
 class TestFitOptionValidation:
     def test_an_unsupported_speed_is_rejected_before_any_fitting(self, dose_response_df: pd.DataFrame) -> None:
-        with pytest.raises(InvalidInputError, match="fit_speed='turbo'"):
+        with pytest.raises(InvalidInputError, match=r"fit_speed='turbo'.*'fast', 'standard', 'exhaustive'"):
             curate(dose_response_df, max_workers=1, fit_speed="turbo")
 
 
@@ -70,11 +68,10 @@ class TestCurate:
     def test_curate_is_exactly_series_fit_and_build(
         self, curated_adata: anndata.AnnData, dose_response_df: pd.DataFrame
     ) -> None:
-        from drevalpy.curation._fit import FitOptions
         from drevalpy.curation._series import number_series
 
         viability = number_series(dose_response_df, min_doses=4)[0]
-        fits = fit_table(viability, FitOptions(fit_speed="fast"))
+        fits = fit_table(viability)
         composed = build_anndata(fits.drop(columns="status"))
 
         np.testing.assert_array_equal(composed.X, curated_adata.X)
@@ -140,7 +137,7 @@ class TestReplicateFits:
             [3, 1, 1],
         ]
         assert pair["experiment"].astype(str).tolist() == ["day1", "day1", "day2", "day2"]
-        assert set(pair["source"]) == {Source.REPLICATE}
+        assert set(pair["source"]) == {REPLICATE}
         assert set(pair["status"]) == {Status.FITTED}
         assert np.isfinite(pair["pEC50"]).all()
 
@@ -149,7 +146,7 @@ class TestReplicateFits:
         pair = table[(table["native_sample"] == "CL_B") & (table["native_drug"] == "DrugX")]
 
         fittable = pair[pair["status"] != Status.TOO_FEW_DOSES]
-        assert fittable["source"].astype(str).tolist() == [Source.POOLED]
+        assert fittable["source"].astype(str).tolist() == [POOLED]
         assert fittable["pEC50"].iloc[0] == pytest.approx(float(np.asarray(curated["CL_B", "DrugX"].X)[0, 0]))
         short = pair[pair["status"] == Status.TOO_FEW_DOSES]
         assert short["n_doses"].tolist() == [2]

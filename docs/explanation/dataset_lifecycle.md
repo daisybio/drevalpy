@@ -147,10 +147,10 @@ curation into three stages:
 
 1. **Plan** ({py:func}`~drevalpy.curation.plan`): checks the columns of the well table,
    numbers dose series, groups wells by dose range, runs any group-wide normalization once (so results never depend on chunk size), and
-   splits each group into chunks of at most `max_chunk_size` curves. Each
-   {py:class}`~drevalpy.curation.Chunk` is self-contained — identical curves and fit options
-   produce identical chunk files, so content-addressed workflow caches only refit chunks that
-   actually changed.
+   splits each group into chunks of at most `max_chunk_size` curves. A chunk is a
+   {py:class}`~pandas.DataFrame` in CurveCurator's input format whose `attrs` hold its dose range
+   and fit options, so it is self-contained — identical curves and fit options produce identical
+   chunk files, and content-addressed workflow caches only refit chunks that actually changed.
 2. **Fit** ({py:func}`~drevalpy.curation.fit_chunk`): runs CurveCurator on a
    single chunk on one core. Failures are turned into clean rows rather than crashes: a dropped
    curve gets `status = "fit_failed"` with `NaN` metrics, and even a chunk where CurveCurator
@@ -162,9 +162,8 @@ curation into three stages:
 
 Locally, `curate()` runs all three stages in one process. On a cluster, you can drive them
 separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `drevalpy curation collect`
-({py:mod}`drevalpy.cli.curation`), which pass {py:meth}`Plan.save <drevalpy.curation.Plan.save>`,
-{py:meth}`Chunk.save <drevalpy.curation.Chunk.save>` and
-{py:func}`~drevalpy.curation._plan.write_fitted` files between jobs.
+({py:mod}`drevalpy.cli.curation`), which pass the chunks and their fits between jobs as Parquet
+files.
 
 ```{code-cell} ipython3
 :tags: [remove-stderr]
@@ -172,9 +171,9 @@ separately with `drevalpy curation plan`, `drevalpy curation fit-chunk`, and `dr
 from drevalpy.curation import plan
 
 work = plan(wells, fit_speed="fast")
-print(f"Planned {len(work.chunks)} chunks for {len(work.series)} series")
-print(f"Chunk 0: {len(work.chunks[0].frame)} curves, group {work.chunks[0].group}")
-print(f"Group info: {work.chunks[0].info}")
+name, chunk = next(iter(work.chunks.items()))
+print(f"Planned {len(work.chunks)} chunks")
+print(f"{name}: {len(chunk)} curves, group {chunk.attrs['group']}, doses {chunk.attrs['doses']}")
 ```
 
 ## Step 3: Assembling the `MuData` file

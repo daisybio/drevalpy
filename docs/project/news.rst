@@ -73,9 +73,8 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``get_drug_features``, ``get_sample_feature_names``, ``get_drug_feature_names``,
   ``get_drug_graphs``, ``get_uns``, ``subset_samples`` and ``subset_drugs`` are removed.
 - ``drevalpy.testing.build_synthetic_dataset`` is removed; use ``drevalpy.synthetic``.
-- ``LiteratureReference`` requires an ``http(s)`` ``repo_url``, a citation (``citation_text`` or
-  ``citation_doi``) and ``deviations``. Registered classes no longer carry ``description``,
-  ``tags`` or ``registry_name`` attributes; read them with ``registry.metadata(name)``.
+- Registered classes no longer carry ``description``, ``tags`` or ``registry_name`` attributes;
+  read them with ``registry.metadata(name)``.
 - **DrugGNN is not a literature model.** It is a simple GCN baseline inspired by GraphDRP, so its
   predictor moved out of the literature package to ``drevalpy.components.predictors.druggnn`` and has
   no ``reference``. The predictor ``drugGNN`` and the preset ``DrugGNN`` keep their names.
@@ -317,7 +316,7 @@ New commands and functions
   own`.
 - ``drevalpy curation plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps, and
   ``drevalpy.curation.plan``, ``fit_chunk`` and ``collect`` are the same steps in Python:
-  ``plan`` returns a ``Plan`` of ``Chunk`` objects, whose ``save`` writes one self-contained file per chunk,
+  ``plan`` writes one self-contained Parquet file per chunk,
   ``fit-chunk`` fits one chunk on one core, and ``collect`` assembles the same ``.h5ad`` as ``curate``. Equal chunks are equal files,
   so a workflow manager that caches by content refits only the chunks that changed. The Nextflow
   pipeline `drevalpy/curate <https://github.com/drevalpy/curate>`__ runs these steps on SLURM,
@@ -423,9 +422,9 @@ Components and imports
   is available. See :ref:`how-to/extend/write_predictor:Declare accelerator use and licenses`.
 - ``register_predictor`` and ``register_featurizer`` take ``license``, the SPDX license of the
   code a component was ported from, and ``artifact_license``, that of the files it downloads.
-  ``license`` is required with ``reference=``; without it, a component has the license of the
-  package that ships it. ``ModelSpec.licenses`` lists the licenses of a model, and
-  ``drevalpy list predictors NAME`` and the component tables show them.
+  Without ``license``, a component has the license of the package that ships it.
+  ``ModelSpec.licenses`` lists the licenses of a model, and ``drevalpy list predictors NAME`` and
+  the component tables show them.
 - A featurizer subclasses ``Featurizer``, declares the blocks it emits with ``output_blocks``, and is
   registered on one side with ``@register_featurizer(name, side=Side.SAMPLE)`` or ``side=Side.DRUG``.
   Each side has its own featurizer registry; ``oneHot``, ``constant``, ``concatFeaturizers`` and ``view``

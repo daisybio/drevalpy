@@ -1,12 +1,17 @@
-"""Extract and rename curve metrics from curve_curator output, derive IC50/EC50."""
+"""The curve metrics: renamed from CurveCurator's output, the derived ones, and the AnnData they are pivoted into."""
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
 from drevalpy.curation._series import split_names
 from drevalpy.types.data.dataset._dataset import X_MEASURE
+
+if TYPE_CHECKING:
+    import anndata
 
 _COLUMN_RENAME = {
     "pEC50": "pEC50",
@@ -42,6 +47,9 @@ DERIVED_METRICS = ("EC50", "IC50", "LN_IC50")
 
 #: The curve metrics stored as layers: every fitted metric except the measure ``X`` holds, and the derived ones.
 LAYER_METRICS = (*DERIVED_METRICS, *(metric for metric in _COLUMN_RENAME.values() if metric != X_MEASURE))
+
+#: How the ``regulation`` layer encodes CurveCurator's ``Curve Regulation``.
+REGULATION_ENCODING = {"up": 1, "down": -1, "not": 0}
 
 _KEEP_COLUMNS = [*_LABEL_COLUMNS, *_COLUMN_RENAME.values(), *DERIVED_METRICS]
 
@@ -97,3 +105,39 @@ def _require_metric_columns(fitted_df: pd.DataFrame) -> None:
     missing = [column for column in _COLUMN_RENAME if column not in fitted_df.columns]
     if missing:
         raise KeyError(f"curve_curator output is missing expected metric column(s): {missing}")
+
+
+def _pivot_metric(df: pd.DataFrame, metric: str, samples: pd.Index, drugs: pd.Index) -> np.ndarray:
+    """Pivot a single metric column into a (samples x drugs) matrix."""
+    pivoted = pd.pivot_table(df, values=metric, index="sample", columns="drug", aggfunc="first")
+    return pivoted.reindex(index=samples, columns=drugs).values
+
+
+def build_anndata(df: pd.DataFrame) -> anndata.AnnData:
+    """Convert a flat metrics DataFrame into an AnnData with (samples x drugs) shape.
+
+    :param df: DataFrame with columns: sample, drug, pEC50, and all other metric columns.
+
+    :returns: AnnData where X is the pEC50 matrix, and all other metrics are stored as layers.
+    """
+    import anndata
+
+    samples = pd.Index(sorted(df["sample"].unique()))
+    drugs = pd.Index(sorted(df["drug"].unique()))
+
+    x_matrix = _pivot_metric(df, X_MEASURE, samples, drugs)
+
+    work_df = df.copy()
+    work_df["regulation"] = work_df["regulation"].map(REGULATION_ENCODING).astype(float)
+
+    layers: dict[str, np.ndarray] = {}
+    for metric in LAYER_METRICS:
+        if metric in work_df.columns:
+            layers[metric] = _pivot_metric(work_df, metric, samples, drugs)
+
+    return anndata.AnnData(
+        X=x_matrix.astype(np.float32),
+        obs=pd.DataFrame(index=samples),
+        var=pd.DataFrame(index=drugs),
+        layers={k: v.astype(np.float32) for k, v in layers.items()},
+    )

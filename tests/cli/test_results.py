@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from types import SimpleNamespace
+from typing import get_args
 from unittest.mock import Mock
 
 import anndata
@@ -15,7 +16,7 @@ from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
-from drevalpy.curation import FitSpeed
+from drevalpy.curation._curvecurator import FitSpeed
 from drevalpy.types.results import ExperimentResult
 from tests.cli._helpers import HELP_ENV, patch_worker, plain
 from tests.curation._helpers import build_dose_response_df, build_replicated_wells
@@ -265,15 +266,15 @@ def test_replicate_fit_options_reach_the_fitter(curate_worker: Mock, input_csv: 
     }
 
 
-@pytest.mark.parametrize("speed", list(FitSpeed))
+@pytest.mark.parametrize("speed", get_args(FitSpeed))
 def test_every_library_fit_speed_is_accepted_case_insensitively(
-    curate_worker: Mock, input_csv: UPath, tmp_path: UPath, speed: FitSpeed
+    curate_worker: Mock, input_csv: UPath, tmp_path: UPath, speed: str
 ) -> None:
     runner.invoke(
         app, ["curation", "curate", str(input_csv), "-o", str(tmp_path / "out.h5ad"), "--fit-speed", speed.upper()]
     )
 
-    assert curate_worker.call_args.kwargs["fit_speed"] is speed
+    assert curate_worker.call_args.kwargs["fit_speed"] == speed
 
 
 @pytest.mark.parametrize(
@@ -382,3 +383,34 @@ def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
 
     assert result.exit_code == 1
     assert "pooled-00000" in result.output
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("flags", "has_series"), [([], False), (["--replicate-fits"], True)], ids=["pooled", "replicates"]
+)
+def test_plan_writes_the_series_table_only_with_replicate_fits(
+    tmp_path: UPath, flags: list[str], has_series: bool
+) -> None:
+    input_path = tmp_path / "input.parquet"
+    build_replicated_wells().drop(columns="plate_date").to_parquet(input_path)
+
+    result = runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / "plan"), *flags])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "plan" / "series.parquet").exists() is has_series
+    assert sorted(path.name for path in (tmp_path / "plan").iterdir()) == sorted(
+        ["chunks", *(["series.parquet"] if has_series else [])]
+    )
+
+
+@pytest.mark.slow
+def test_equal_chunks_are_equal_files(tmp_path: UPath) -> None:
+    input_path = tmp_path / "input.parquet"
+    build_dose_response_df().to_parquet(input_path)
+
+    for name in ("a", "b"):
+        runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / name), "--fit-speed", "fast"])
+
+    chunk = UPath("chunks") / "pooled-00000.parquet"
+    assert (tmp_path / "a" / chunk).read_bytes() == (tmp_path / "b" / chunk).read_bytes()

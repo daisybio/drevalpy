@@ -86,8 +86,9 @@ Then plan, fit and collect:
 
       Each step is a function of ``drevalpy.curation`` that takes and returns objects, where the
       commands of the CLI tab read and write the files: ``plan`` takes the table and returns a
-      ``Plan`` of ``Chunk`` objects, ``fit_chunk`` fits one chunk and ``collect`` assembles the
-      fits of a plan into the AnnData. ``curate`` runs all three in local processes:
+      plan whose ``chunks`` maps each chunk's name to a ``pandas.DataFrame``, ``fit_chunk`` fits
+      one chunk and ``collect`` assembles the fits of a plan into the AnnData. ``curate`` runs all
+      three in local processes:
 
       .. code-block:: python
 
@@ -100,17 +101,17 @@ Then plan, fit and collect:
 
          (3, 2)
 
-      The same curation as separate steps. ``Plan.save`` and ``Chunk.save`` write the files that
-      ``Plan.load`` and ``Chunk.load`` read in the jobs that fit the chunks:
+      The same curation as separate steps. A chunk keeps its dose range and fit options in its
+      ``attrs``, which ``DataFrame.to_parquet`` writes into the file, so a job can fit a chunk
+      read back with ``pandas.read_parquet``:
 
       .. code-block:: python
 
-         from drevalpy.curation import Chunk, Plan, collect, fit_chunk, plan
+         from drevalpy.curation import collect, fit_chunk, plan
 
-         plan(wells, max_chunk_size=2000).save("plan")
-         chunk = Chunk.load("plan/chunks/pooled-00000.parquet")
-         fitted = {chunk.name: fit_chunk(chunk)}
-         print(collect(Plan.load("plan"), fitted).shape)
+         work = plan(wells, max_chunk_size=2000)
+         fitted = {name: fit_chunk(chunk) for name, chunk in work.chunks.items()}
+         print(collect(work, fitted).shape)
 
       .. code-block:: text
 
@@ -118,14 +119,12 @@ Then plan, fit and collect:
 
 ``plan`` writes the directory ``plan/``:
 
-``plan.json``
-   The names of the chunks, under ``"chunks"``, and whether ``--replicate-fits`` is on. The fit
-   options are in each chunk file.
-``series.parquet``
-   The dose series of every pair, from which ``collect`` builds the replicate-fits table.
 ``chunks/<name>.parquet``
-   One file per chunk, such as ``pooled-00000.parquet``. With ``--replicate-fits`` there are
-   ``replicate-*`` chunks as well.
+   One file per chunk, such as ``pooled-00000.parquet``, holding its curves, their dose range and
+   the fit options. With ``--replicate-fits`` there are ``replicate-*`` chunks as well.
+``series.parquet``
+   Only with ``--replicate-fits``: the dose series of every pair, from which ``collect`` builds
+   the replicate-fits table.
 
 The tiny table above makes a single chunk. For your own screen, run one ``fit-chunk`` job per
 file in ``plan/chunks/``, each writing ``<name>.parquet`` into one directory, and run

@@ -11,7 +11,7 @@ Blocks train real models, so the whole file is extended tier.
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -36,7 +36,7 @@ def _page_id(page: Path) -> str:
 if TYPE_CHECKING:
     import pandas as pd
 
-    from drevalpy.curation import Chunk, Plan
+    from drevalpy.curation._plan import Plan
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def isolated_drevalpy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     def cheap_plan(table: pd.DataFrame, **options: Any) -> Plan:
         return plan(table, **{**options, "fit_speed": "fast"})
 
-    def serial_run_chunks(chunks: Sequence[Chunk], max_workers: int) -> dict[str, pd.DataFrame]:
+    def serial_run_chunks(chunks: Mapping[str, pd.DataFrame], max_workers: int) -> dict[str, pd.DataFrame]:
         return run_chunks(chunks, 1)
 
     monkeypatch.setattr(curation, "plan", cheap_plan)

@@ -85,8 +85,8 @@ def register(
     :param reference: Optional literature citation metadata.
     :param accelerator: ``"optional"`` when the featurizer uses a torch accelerator
         if there is one, ``"required"`` when it cannot run without one.
-    :param license: SPDX license of the code the featurizer was ported from; required with a
-        *reference*. Without one, the featurizer has the license of the package that ships it.
+    :param license: SPDX license of the code the featurizer was ported from. Without one, the
+        featurizer has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the featurizer downloads.
     :param replace: Replace a featurizer already registered under *name* on *side* instead of raising.
     :returns: Class decorator that registers and returns the decorated class.

@@ -7,7 +7,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from drevalpy.curation._anndata import REGULATION_ENCODING
+from drevalpy.curation._metrics import REGULATION_ENCODING
 from drevalpy.data import synthetic
 from drevalpy.data.quality import _RULES, CurveQuality
 from drevalpy.data.splitters import observed_mask
