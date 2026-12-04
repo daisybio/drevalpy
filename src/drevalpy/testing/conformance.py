@@ -32,7 +32,8 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import InputKind, predictor_inputs
 from drevalpy.data import synthetic
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.feature_block import FeaturizerOutput
+from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import ModelScope
@@ -219,16 +220,35 @@ def check_featurizer_pickle_round_trip(
         f"expected {sorted(expected.blocks)}",
     )
     for name, block in expected.blocks.items():
-        got = np.asarray(actual.blocks[name].values)
-        want = np.asarray(block.values)
-        same = got.shape == want.shape and (
-            np.allclose(got, want, equal_nan=True) if want.dtype.kind in "biufc" else bool(np.all(got == want))
-        )
         _require(
-            same,
+            _same_values(actual.blocks[name], block),
             f"{cls.__name__} loaded from a pickle produced different features in block {name!r}; "
             "check that every attribute transform reads is picklable",
         )
+
+
+def _same_values(got: FeatureBlock, want: FeatureBlock) -> bool:
+    """Return whether two blocks hold the same values.
+
+    Numeric values agree within float tolerance. A ragged block is compared entry by entry, each
+    entry exactly, since ``==`` on an object array of arrays has no single truth value; other
+    values are compared with ``==``.
+
+    :param got: Block of the loaded copy.
+    :param want: Block of the original.
+    :returns: ``True`` if the values agree.
+    """
+    got_values, want_values = np.asarray(got.values), np.asarray(want.values)
+    if got_values.shape != want_values.shape:
+        return False
+    if want_values.dtype.kind in "biufc":
+        return bool(np.allclose(got_values, want_values, equal_nan=True))
+    if want.format == FeatureFormat.RAGGED_SEQUENCE:
+        return all(
+            np.array_equal(got_entry, want_entry, equal_nan=np.asarray(want_entry).dtype.kind in "fc")
+            for got_entry, want_entry in zip(got_values, want_values, strict=True)
+        )
+    return bool(np.all(got_values == want_values))
 
 
 def _default_input(cls: type[Predictor]) -> PredictorInput:

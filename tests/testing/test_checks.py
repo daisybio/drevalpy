@@ -146,6 +146,24 @@ class UnpicklableFeaturizer(GoodFeaturizer):
         return super().fit(source, entities)
 
 
+class RaggedFeaturizer(GoodFeaturizer):
+    """Conforming featurizer whose block holds one numpy array per entity, of varying length."""
+
+    @classmethod
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.RAGGED_SEQUENCE}
+
+    def transform(self, source, ids):
+        values = np.empty(len(ids), dtype=object)
+        for row in range(len(ids)):
+            values[row] = np.full((row % 3 + 1, 2), self._offset + row, dtype=np.float32)
+        return FeaturizerOutput(ids, {BLOCK: FeatureBlock(values, format=FeatureFormat.RAGGED_SEQUENCE)})
+
+
+class ForgetfulRaggedFeaturizer(RaggedFeaturizer, ForgetfulStateFeaturizer):
+    """Defect: the ragged entries of the loaded copy differ, since its pickled state drops the offset."""
+
+
 class GoodPredictor(MatrixPredictor):
     """Conforming predictor: ordinary least squares with picklable state."""
 
@@ -262,6 +280,10 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
     assert isinstance(check_predictor_instantiates(GoodPredictor), GoodPredictor)
 
 
+def test_the_pickle_check_compares_a_ragged_block_of_arrays_entry_by_entry(synthetic_dataset):
+    check_featurizer_pickle_round_trip(RaggedFeaturizer, synthetic_dataset)
+
+
 @pytest.mark.parametrize(
     ("check", "cls", "error", "match"),
     [
@@ -272,6 +294,7 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
         (check_featurizer_fit_transform, MisalignedBlockFeaturizer, ValueError, "must preserve requested entity order"),
         (check_featurizer_fit_transform, EmptyBlocksFeaturizer, ConformanceError, "returned no blocks"),
         (check_featurizer_pickle_round_trip, ForgetfulStateFeaturizer, ConformanceError, "different features"),
+        (check_featurizer_pickle_round_trip, ForgetfulRaggedFeaturizer, ConformanceError, "different features"),
         (check_featurizer_pickle_round_trip, UnpicklableFeaturizer, ConformanceError, "could not be pickled"),
     ],
 )
