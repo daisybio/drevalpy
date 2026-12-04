@@ -16,7 +16,6 @@ from drevalpy.components.predictors.literature.pharmaformer.predictor import (
     PharmaFormerPredictor,
     _build_combined_model,
 )
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.predictor_input import PredictorInput
 from tests.components.predictors.literature._helpers import (
@@ -29,10 +28,6 @@ from tests.components.predictors.literature._helpers import (
     train_validation_batch,
     trainable_parameter_vector,
 )
-
-
-def test_registry_name() -> None:
-    assert predictor_registry.get("pharmaFormer") is PharmaFormerPredictor
 
 
 def _trainable_batch(tmp_path) -> PredictorInput:

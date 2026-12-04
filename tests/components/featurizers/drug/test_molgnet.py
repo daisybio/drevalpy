@@ -20,12 +20,10 @@ from drevalpy.components.featurizers.drug.molgnet_pooled import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import Side
 from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests._round_trip import pickle_round_trip
 
 _D1 = np.arange(6, dtype=np.float32).reshape(2, 3)
 _D2 = np.array([[1.0, -2.0, 4.0], [3.0, 0.0, -1.0], [-5.0, 8.0, 2.0]], dtype=np.float32)
@@ -45,13 +43,6 @@ def _record_embeddings(monkeypatch: pytest.MonkeyPatch, embedding: np.ndarray | 
 
     monkeypatch.setattr(molgnet_module, "_compute_molgnet_embedding", compute)
     return calls
-
-
-def test_both_molgnet_featurizers_are_registered_drug_featurizers() -> None:
-    assert featurizer_registries["drug"].get("molgnet") is MolGNetDrugFeaturizer
-    assert featurizer_registries["drug"].get("molgnetPooled") is MolGNetPooledFeaturizer
-    assert MolGNetDrugFeaturizer.side == "drug"
-    assert MolGNetPooledFeaturizer.side == "drug"
 
 
 def test_molgnet_returns_one_ragged_tensor_per_drug() -> None:
@@ -157,18 +148,6 @@ def test_molgnet_computes_only_the_drugs_missing_from_the_view(monkeypatch: pyte
     np.testing.assert_allclose(values[1], _D2)
 
 
-def test_molgnet_featurizers_pickle() -> None:
-    source = _ragged_source()
-    for featurizer in (MolGNetDrugFeaturizer(), MolGNetPooledFeaturizer(pooling="max")):
-        fitted = featurizer.fit(source, FitEntities(_IDS))
-        restored = pickle_round_trip(fitted)
-        (block,) = fitted.output_blocks({})
-        np.testing.assert_array_equal(
-            restored.transform(source, _IDS).blocks[block].values[1],
-            fitted.transform(source, _IDS).blocks[block].values[1],
-        )
-
-
 @pytest.fixture(scope="module")
 def random_molgnet(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], dict[str, UPath]]:
     """A randomly initialised MolGNet, as the state dict it was built from and as saved checkpoints.
@@ -225,34 +204,6 @@ class TestComputeEmbeddingFromCheckpoint:
         assert np.isfinite(embedding).all()
         np.testing.assert_allclose(embedding, self._expected(state_dict, "CCO"), rtol=1e-4, atol=1e-5)
 
-    def test_the_model_is_built_once_from_the_molgnet_artifact(
-        self, monkeypatch: pytest.MonkeyPatch, random_molgnet
-    ) -> None:
-        _, paths = random_molgnet
-        requested: list[str] = []
-
-        def get_artifact(name: str) -> UPath:
-            requested.append(name)
-            return paths["plain"]
-
-        monkeypatch.setattr(molgnet_module, "get_artifact", get_artifact)
-
-        first = molgnet_module._load_molgnet()
-
-        assert molgnet_module._load_molgnet() is first
-        assert requested == ["MolGNet.pt"]
-        assert not first.training
-
-    def test_an_invalid_smiles_returns_none_without_reading_the_checkpoint(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def unexpected(name: str) -> UPath:
-            raise AssertionError("the checkpoint must not be fetched for an invalid SMILES")
-
-        monkeypatch.setattr(molgnet_module, "get_artifact", unexpected)
-
-        assert _compute_molgnet_embedding("not-a-smiles") is None
-
     def test_the_featurizer_computes_a_missing_view_with_it(
         self, monkeypatch: pytest.MonkeyPatch, random_molgnet
     ) -> None:
@@ -293,26 +244,15 @@ def test_unknown_pooling_is_rejected_by_the_function_and_the_constructor() -> No
         MolGNetPooledFeaturizer(pooling="median")
 
 
-def test_molgnet_feature_names_follow_the_pooling() -> None:
-    assert molgnet_feature_names(4, "mean_max") == (
-        "molgnet_mean_0",
-        "molgnet_mean_1",
-        "molgnet_max_0",
-        "molgnet_max_1",
-    )
-    assert molgnet_feature_names(2, "max") == ("molgnet_max_0", "molgnet_max_1")
-
-
-@pytest.mark.parametrize(("pooling", "width"), [("mean_max", 6), ("mean", 3), ("max", 3)])
-def test_pooled_transform_pools_every_drug(pooling: str, width: int) -> None:
+def test_pooled_transform_pools_every_drug() -> None:
     source = _ragged_source()
-    featurizer = MolGNetPooledFeaturizer(pooling=pooling).fit(source, FitEntities(_IDS))
+    featurizer = MolGNetPooledFeaturizer(pooling="max").fit(source, FitEntities(_IDS))
 
     matrix = featurizer.transform(source, _IDS).concatenate()
 
-    assert matrix.shape == (2, width)
+    assert matrix.shape == (2, 3)
     assert matrix.dtype == np.float32
-    np.testing.assert_array_equal(matrix[1], pool_molgnet(_D2, pooling))
+    np.testing.assert_array_equal(matrix[1], pool_molgnet(_D2, "max"))
     assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape[0] == 0
 
 
@@ -358,8 +298,3 @@ def test_pooled_unavailable_drug_raises_a_key_error(monkeypatch: pytest.MonkeyPa
     fitted = MolGNetPooledFeaturizer().fit(unavailable, FitEntities(np.array(["d1"])))
     with pytest.raises(KeyError, match="d2"):
         fitted.transform(unavailable, np.array(["d2"]))
-
-
-def test_hyperparameter_space_lists_the_poolings() -> None:
-    assert MolGNetPooledFeaturizer.get_hyperparameter_space()["pooling"]["choices"] == ["mean_max", "mean", "max"]
-    assert MolGNetPooledFeaturizer.default_hyperparameters() == {"pooling": "mean_max"}

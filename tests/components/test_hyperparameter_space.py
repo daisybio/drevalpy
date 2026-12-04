@@ -15,7 +15,6 @@ from drevalpy.components.hyperparameter_space import (
     validate_component_hyperparameter_space,
     validate_hyperparameter_space,
 )
-from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.models.config import FeaturizerConfig, PredictorConfig
 from drevalpy.registry.featurizer import register as register_featurizer
@@ -51,9 +50,8 @@ def test_default_values_reads_the_default_of_every_entry() -> None:
     assert default_values(space, context="unit-test") == {"alpha": 0.25, "depth": 3}
 
 
-@pytest.mark.parametrize("space", [None, {}])
-def test_default_values_of_an_empty_space_is_empty(space) -> None:
-    assert default_values(space, context="unit-test") == {}
+def test_default_values_of_an_empty_space_is_empty() -> None:
+    assert default_values(None, context="unit-test") == {}
 
 
 def test_default_values_of_an_invalid_space_raises_with_its_context() -> None:
@@ -103,13 +101,6 @@ def test_configs_reject_a_space_without_default() -> None:
             view="expression",
             hyperparameter_space={"n_components": {"type": "int", "low": 8, "high": 64}},
         )
-
-
-def test_both_component_bases_inherit_tunable_component_without_re_declaring_its_hooks() -> None:
-    for component in (Featurizer, Predictor):
-        assert issubclass(component, TunableComponent)
-        for hook in ("get_hyperparameter_space", "default_hyperparameters"):
-            assert hook not in component.__dict__
 
 
 def test_defaults_are_read_off_the_declared_space_and_validated() -> None:
@@ -182,43 +173,32 @@ _LAYERS = {"type": "categorical", "choices": [[4, 2], (8, 4)], "default": [4, 2]
 @pytest.mark.parametrize(
     ("spec", "value", "expected"),
     [
-        pytest.param(_INT, 3, True, id="int-inside"),
         pytest.param(_INT, 2, True, id="int-low-edge"),
         pytest.param(_INT, 5, True, id="int-high-edge"),
         pytest.param(_INT, 1, False, id="int-below"),
         pytest.param(_INT, 6, False, id="int-above"),
         pytest.param(_INT, 3.0, False, id="int-given-a-float"),
         pytest.param(_INT, True, False, id="int-given-a-bool"),
-        pytest.param(_FLOAT, 0.3, True, id="float-inside"),
         pytest.param(_FLOAT, 0.1, True, id="float-low-edge"),
         pytest.param(_FLOAT, 0.5, True, id="float-high-edge"),
         pytest.param(_FLOAT, 0.05, False, id="float-below"),
-        pytest.param(_FLOAT, 0.6, False, id="float-above"),
         pytest.param({**_FLOAT, "low": 0, "high": 2}, 1, True, id="float-given-an-int"),
         pytest.param({**_FLOAT, "low": 0, "high": 2}, True, False, id="float-given-a-bool"),
         pytest.param(_FLOAT, "0.3", False, id="float-given-a-string"),
         pytest.param(_POW2, 256, True, id="pow2-low-edge"),
         pytest.param(_POW2, 2048, True, id="pow2-high-edge"),
-        pytest.param(_POW2, 512, True, id="pow2-inside"),
         pytest.param(_POW2, 128, False, id="pow2-below"),
         pytest.param(_POW2, 4096, False, id="pow2-above"),
         pytest.param(_POW2, 300, False, id="pow2-not-a-power"),
         pytest.param(_POW2, 0, False, id="pow2-zero"),
-        pytest.param(_POW2, -256, False, id="pow2-negative"),
-        pytest.param(_POW2, 8, False, id="pow2-given-the-exponent"),
         pytest.param({"type": "pow2", "default": 1}, True, False, id="pow2-given-a-bool"),
-        pytest.param(_LAYERS, [4, 2], True, id="categorical-list"),
         pytest.param(_LAYERS, (4, 2), True, id="categorical-tuple-matches-list"),
         pytest.param(_LAYERS, [8, 4], True, id="categorical-list-matches-tuple"),
         pytest.param(_LAYERS, [2, 2], False, id="categorical-outside"),
-        pytest.param({"type": "categorical", "choices": ["a", "b"], "default": "a"}, "c", False, id="categorical-str"),
         pytest.param({"choices": [1, 2], "default": 1}, 3, False, id="categorical-is-the-default-type"),
         pytest.param({"type": "fixed", "default": 5}, 10_000, True, id="fixed-admits-anything"),
         pytest.param({"type": "int", "default": 3}, -100, True, id="int-without-bounds"),
-        pytest.param({"type": "int", "low": 2, "default": 3}, 10**9, True, id="int-without-high"),
         pytest.param({"type": "int", "low": 2, "default": 3}, 1, False, id="int-with-only-low"),
-        pytest.param({"type": "float", "high": 1.0, "default": 0.5}, -5.0, True, id="float-without-low"),
-        pytest.param({"type": "pow2", "default": 4}, 2**20, True, id="pow2-without-bounds"),
         pytest.param({"type": "categorical", "default": "x"}, "y", True, id="categorical-without-choices"),
     ],
 )

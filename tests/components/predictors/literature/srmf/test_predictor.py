@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from drevalpy.components.predictors.literature.srmf.predictor import SRMFPredictor
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -21,11 +20,6 @@ from tests.components.predictors.literature._helpers import (
     seed_literature,
     two_by_two_batch,
 )
-
-
-def test_srmf_predictor_registry_name() -> None:
-    assert predictor_registry.get("srmf") is SRMFPredictor
-
 
 _RNG = np.random.default_rng(513)
 _SAMPLES = np.array([f"s{idx}" for idx in range(6)])

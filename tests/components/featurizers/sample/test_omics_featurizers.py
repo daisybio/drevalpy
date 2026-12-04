@@ -19,22 +19,28 @@ from tests._round_trip import pickle_round_trip
 from tests.components.featurizers.sample._helpers import use_gene_lists
 
 
-def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:
-    features = MockFeatureSource(
+def _three_views(n_samples: int = 3, *, named: bool = True) -> MockFeatureSource:
+    return MockFeatureSource(
         {
             f"cl{i}": {
                 "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
                 "mutations": np.array([i, 1], dtype=np.float32),
                 "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
             }
-            for i in range(3)
+            for i in range(n_samples)
         },
         meta_info={
             "gene_expression": ["a", "b", "c"],
             "mutations": ["m1", "m2"],
             "copy_number_variation_gistic": ["c1", "c2"],
-        },
+        }
+        if named
+        else None,
     )
+
+
+def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:
+    features = _three_views()
     featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert set(blocks) == {"gene_expression", "mutations", "copy_number_variation_gistic"}
@@ -47,21 +53,7 @@ def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None
 
 
 def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width() -> None:
-    features = MockFeatureSource(
-        {
-            f"cl{i}": {
-                "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
-                "mutations": np.array([i, 1], dtype=np.float32),
-                "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
-            }
-            for i in range(3)
-        },
-        meta_info={
-            "gene_expression": ["a", "b", "c"],
-            "mutations": ["m1", "m2"],
-            "copy_number_variation_gistic": ["c1", "c2"],
-        },
-    )
+    features = _three_views()
     featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
 
     blocks = featurizer.transform(features, np.array([], dtype=str)).blocks
@@ -76,17 +68,7 @@ def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width
 def test_molir_omics_unfitted_and_without_metadata() -> None:
     with pytest.raises(NotFittedError, match="must be fit before transform"):
         MOLIROmicsFeaturizer().transform(MockFeatureSource({}), np.array(["cl0"]))
-    assert set(MOLIROmicsFeaturizer.get_hyperparameter_space()) == {"n_gene_expression_features"}
-    features = MockFeatureSource(
-        {
-            f"cl{i}": {
-                "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
-                "mutations": np.array([i, 1], dtype=np.float32),
-                "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
-            }
-            for i in range(2)
-        }
-    )
+    features = _three_views(2, named=False)
 
     featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(features.entity_ids()))
 

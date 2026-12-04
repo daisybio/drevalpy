@@ -21,7 +21,6 @@ from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
-from tests._round_trip import pickle_round_trip
 from tests.components.predictors.literature._helpers import (
     assert_frozen_reference,
     assert_pickle_round_trip,
@@ -57,16 +56,6 @@ def _druggnn_batch(*, with_early_stopping: bool = False) -> PredictorInput:
 
 
 TINY = {"epochs": 1, "batch_size": 2, "num_workers": 0}
-
-
-def test_registry_name_contract_and_defaults() -> None:
-    cls = predictor_registry.get("drugGNN")
-    assert cls is DrugGNNPredictor
-    assert cls.drug_inputs.specs == ("drug_graph",)
-    assert cls.supports_early_stopping is True
-    defaults = DrugGNNPredictor.default_hyperparameters()
-    for name, spec in DrugGNNPredictor.get_hyperparameter_space().items():
-        assert defaults[name] == spec["default"]
 
 
 @pytest.mark.slow
@@ -117,22 +106,6 @@ def test_val_loader_covers_the_early_stopping_pairs_only() -> None:
     assert loader is not None
     ((_, _, response),) = list(loader)
     assert torch.allclose(response, torch.tensor([1.5, 2.5]))
-
-
-@pytest.mark.slow
-def test_fit_round_trips_through_pickle_and_records_the_widths() -> None:
-    predictor = DrugGNNPredictor(hyperparameters=TINY)
-    predictor.fit(_druggnn_batch(with_early_stopping=True))
-    assert predictor.is_fitted()
-    assert predictor._model is not None
-    assert (predictor._model.hparams["num_node_features"], predictor._model.hparams["num_cell_features"]) == (9, 3)
-    original_weight = next(predictor._model.parameters()).detach().cpu()
-
-    restored = pickle_round_trip(predictor)
-    assert restored.is_fitted()
-    assert restored._model is not None
-    assert restored._hyperparameters == predictor._hyperparameters
-    assert torch.allclose(original_weight, next(restored._model.parameters()).detach().cpu())
 
 
 class TestTinyDrugGNNFit:

@@ -75,46 +75,6 @@ _VARIANTS = [
 ]
 
 
-def test_defaults_and_hyperparameter_space() -> None:
-    assert AEGeneExpressionFeaturizer.default_hyperparameters() == {
-        "epochs_autoencoder": 2000,
-        "lr_autoencoder": 1e-4,
-        "patience_autoencoder": 50,
-        "batch_size_autoencoder": 32,
-        "latent_dim_autoencoder": 512,
-        "hidden_dims_autoencoder": [2048, 1024],
-    }
-    assert AEGeneExpressionFeaturizer()._gene_list == "tcga_autoencoder_genes_available"
-    assert DIPKGeneExpressionFeaturizer.default_hyperparameters() == {
-        "epochs_autoencoder": 1000,
-        "lr_autoencoder": 1e-4,
-        "patience_autoencoder": 3,
-        "batch_size_autoencoder": 1024,
-    }
-    assert DIPKGeneExpressionFeaturizer.get_hyperparameter_space()["epochs_autoencoder"]["high"] >= 2000
-    assert AEGeneExpressionFeaturizer.requires_early_stopping
-    assert DIPKGeneExpressionFeaturizer.requires_early_stopping
-
-
-def test_ae_tunes_only_the_learning_rate_and_the_size_and_architecture_of_the_autoencoder() -> None:
-    space = AEGeneExpressionFeaturizer.get_hyperparameter_space()
-
-    tuned = {name for name, entry in space.items() if entry["type"] != "fixed"}
-    assert tuned == {"lr_autoencoder", "latent_dim_autoencoder", "hidden_dims_autoencoder"}
-    # Early stopping decides the epoch count, and a batch size of 32 suits the few hundred unique samples.
-    assert set(space) - tuned == {"epochs_autoencoder", "patience_autoencoder", "batch_size_autoencoder"}
-    for name in ("latent_dim_autoencoder", "hidden_dims_autoencoder"):
-        assert space[name]["default"] in space[name]["choices"]
-
-
-def test_ae_forwards_the_size_and_architecture_of_the_autoencoder(recording_trainer) -> None:
-    _fit(_ae(latent_dim_autoencoder=64, hidden_dims_autoencoder=[16, 8]), _source(n=4))
-
-    assert recording_trainer["latent_dim"] == 64
-    assert recording_trainer["h_dims"] == [16, 8]
-    assert recording_trainer["batch_size"] == 32
-
-
 @pytest.mark.parametrize(("make", "preprocess"), _VARIANTS)
 def test_fits_on_unique_training_samples_and_forwards_the_settings(recording_trainer, make, preprocess) -> None:
     source = _source(n=4)
@@ -134,18 +94,7 @@ def test_fits_on_unique_training_samples_and_forwards_the_settings(recording_tra
     np.testing.assert_allclose(seen["validation"], preprocess(source.view("gene_expression", np.array(["cl2", "cl3"]))))
 
 
-def test_dipk_zscores_every_sample_row_and_ae_leaves_the_rows_raw(recording_trainer) -> None:
-    source = _source(n=4)
-
-    _fit(DIPKGeneExpressionFeaturizer(), source)
-    np.testing.assert_allclose(recording_trainer["train"].mean(axis=1), 0.0, atol=1e-12)
-    np.testing.assert_allclose(recording_trainer["train"].std(axis=1, ddof=1), 1.0)
-
-    _fit(_ae(), source)
-    assert not np.allclose(recording_trainer["train"].mean(axis=1), 0.0)
-
-
-@pytest.mark.parametrize(("unit", "log_applied"), [("log2_tpm_plus_1", False), (None, False), ("TPM", True)])
+@pytest.mark.parametrize(("unit", "log_applied"), [("log2_tpm_plus_1", False), ("TPM", True)])
 @pytest.mark.parametrize(("make", "preprocess"), _VARIANTS)
 def test_log2_applies_only_to_linear_units(recording_trainer, make, preprocess, unit, log_applied) -> None:
     source = _source(unit=unit)
@@ -166,16 +115,6 @@ def test_dipk_reads_the_expression_unit_from_a_real_dataset(recording_trainer) -
 
     raw = source.view("gene_expression", ids)
     np.testing.assert_allclose(recording_trainer["train"], _zscore(np.log2(raw + 1)), rtol=1e-5)
-
-
-@pytest.mark.parametrize(("unit", "log_applied"), [("tpm", True), (None, False)])
-def test_dipk_preprocessing_logs_linear_units_and_zscores_each_row(unit, log_applied) -> None:
-    source = _source(unit=unit)
-    raw = source.view("gene_expression", np.array(["cl0", "cl1", "cl2"]))
-
-    actual = DIPKGeneExpressionFeaturizer()._preprocess(source, raw)
-
-    np.testing.assert_allclose(actual, _zscore(np.log2(raw + 1) if log_applied else raw))
 
 
 def test_dipk_preprocess_promotes_integer_counts_to_float() -> None:

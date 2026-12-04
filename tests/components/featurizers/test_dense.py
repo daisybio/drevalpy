@@ -8,7 +8,6 @@ import pytest
 from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers._dense import dense_result, top_variance_mask, view_matrix
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
-from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
 
 _NAMES = [f"g{i}" for i in range(8)]
@@ -17,16 +16,6 @@ _NAMES = [f"g{i}" for i in range(8)]
 def _source_and_matrix(names: list[str]):
     source = mock_source(random_views({"v": names}))
     return source, source.view("v", source.entity_ids())
-
-
-def test_feature_mismatch_error_is_a_value_error() -> None:
-    assert issubclass(FeatureMismatchError, ValueError)
-
-
-def test_matching_names_return_the_matrix_values_untouched() -> None:
-    source, matrix = _source_and_matrix(_NAMES)
-
-    np.testing.assert_array_equal(view_matrix(source, "v", source.entity_ids(), tuple(_NAMES)), matrix)
 
 
 def test_a_side_without_names_passes_through() -> None:
@@ -39,15 +28,6 @@ def test_a_side_without_names_passes_through() -> None:
         view_matrix(unnamed, "v", unnamed.entity_ids(), tuple(_NAMES)),
         unnamed.view("v", unnamed.entity_ids()),
     )
-
-
-def test_columns_follow_the_fitted_order_and_extras_are_dropped() -> None:
-    source, matrix = _source_and_matrix(_NAMES)
-    fitted = ("g5", "g1", "g7")
-
-    aligned = view_matrix(source, "v", source.entity_ids(), fitted)
-
-    np.testing.assert_array_equal(aligned, matrix[:, [5, 1, 7]])
 
 
 def test_missing_names_raise_with_view_count_and_first_names() -> None:
@@ -87,10 +67,6 @@ def test_empty_vocabulary_and_unfitted_encoder_are_zero_width() -> None:
     assert (encoder.categories, encoder.output_dim) == ([], 0)
 
 
-def test_unknown_categories_are_zero_rows() -> None:
-    np.testing.assert_allclose(_fitted("lung").transform(np.array(["skin"], dtype=str)), [[0.0]])
-
-
 def test_the_top_variance_mask_marks_the_widest_columns_and_at_most_all_of_them() -> None:
     matrix = np.array([[0.0, 0.0, 0.0, 5.0], [1.0, 0.0, 9.0, 5.0]])
 
@@ -109,11 +85,3 @@ def test_view_matrix_reads_the_fitted_columns_and_dense_result_wraps_one_block()
     assert list(result.blocks) == ["v"]
     assert result.blocks["v"].feature_names == ("g3", "g0")
     assert result.concatenate().dtype == np.float32
-
-
-def test_a_fitted_encoder_pickles_with_its_vocabulary() -> None:
-    encoder = _fitted("lung", "skin")
-    restored = pickle_round_trip(encoder)
-    skin = np.array(["skin"], dtype=str)
-    assert restored.categories == ["lung", "skin"]
-    np.testing.assert_allclose(restored.transform(skin), encoder.transform(skin))

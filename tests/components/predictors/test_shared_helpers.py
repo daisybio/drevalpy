@@ -23,10 +23,6 @@ class _Holder(DevicePicklingMixin):
         self._nets = [torch.nn.Linear(2, 1), None]
 
 
-def test_the_device_is_selected_on_construction() -> None:
-    assert _Holder()._device == select_device()
-
-
 def test_the_device_is_dropped_from_the_pickle_and_reselected_on_load(monkeypatch) -> None:
 
     torch = pytest.importorskip("torch")

@@ -32,31 +32,6 @@ def _as_feature_blocks(blocks: dict[str, np.ndarray | FeatureBlock] | None) -> d
     return wrapped
 
 
-def _infer_n_pairs(
-    *,
-    n_pairs: int | None,
-    response: np.ndarray | None,
-    sample_pair_idx: np.ndarray | None,
-    drug_pair_idx: np.ndarray | None,
-    sample_features: np.ndarray | None,
-    drug_features: np.ndarray | None,
-) -> int:
-    if n_pairs is not None:
-        return n_pairs
-    if response is not None:
-        return len(response)
-    if sample_pair_idx is not None:
-        return len(sample_pair_idx)
-    if drug_pair_idx is not None:
-        return len(drug_pair_idx)
-    if sample_features is not None and sample_features.ndim == 2:
-        return int(sample_features.shape[0])
-    if drug_features is not None and drug_features.ndim == 2:
-        return int(drug_features.shape[0])
-    msg = "n_pairs, response, or features are required"
-    raise ValueError(msg)
-
-
 def naive_batch(
     *,
     n_pairs: int | None = None,
@@ -67,19 +42,15 @@ def naive_batch(
     drug_blocks: dict[str, np.ndarray | FeatureBlock] | None = None,
     sample_pair_idx: np.ndarray | None = None,
     drug_pair_idx: np.ndarray | None = None,
-    sample_ids: np.ndarray | None = None,
-    drug_ids: np.ndarray | None = None,
 ) -> PredictorInput:
-    """Build a matrix-native batch whose pair IDs are derived from the indexed entity rows."""
-    n_pairs = _infer_n_pairs(
-        n_pairs=n_pairs,
-        response=response,
-        sample_pair_idx=sample_pair_idx,
-        drug_pair_idx=drug_pair_idx,
-        sample_features=sample_features,
-        drug_features=drug_features,
-    )
+    """Build a matrix-native batch whose pair IDs are derived from the indexed entity rows.
 
+    The pair count is *n_pairs*, else the length of the first of *response*, *sample_pair_idx* and
+    *drug_pair_idx* that is given.
+    """
+    if n_pairs is None:
+        counted = next(array for array in (response, sample_pair_idx, drug_pair_idx) if array is not None)
+        n_pairs = len(counted)
     if sample_features is None:
         sample_features = np.ones((n_pairs, 1), dtype=np.float64)
     if drug_features is None:

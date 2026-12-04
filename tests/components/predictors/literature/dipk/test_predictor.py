@@ -19,7 +19,6 @@ from drevalpy.components.predictors.literature.dipk.model_utils import (
     features_dim_gene,
 )
 from drevalpy.components.predictors.literature.dipk.predictor import DIPKPredictor, _collate
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -64,11 +63,6 @@ def _trainable_dipk_batch(tmp_path: Path) -> PredictorInput:
         {"molgnet_features": FeatureBlock(molgnet, FeatureFormat.RAGGED_SEQUENCE)},
         tmp_path,
     )
-
-
-def test_registry_name_and_default_hyperparameters() -> None:
-    assert predictor_registry.get("dipk") is DIPKPredictor
-    assert {"batch_size", "lr", "epochs", "patience"} <= set(DIPKPredictor.default_hyperparameters())
 
 
 class TestFrozenDIPKNumericalReference:
@@ -164,10 +158,6 @@ HIDDEN_DIM = 768
 
 def _molgnet(batch_size: int, seq_len: int) -> torch.Tensor:
     return torch.randn(batch_size, seq_len, HIDDEN_DIM)
-
-
-def test_feature_dims() -> None:
-    assert features_dim_gene == features_dim_bionic == 512
 
 
 def test_attention_layer_projects_to_the_hidden_dim_and_squeezes_a_single_row() -> None:

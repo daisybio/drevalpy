@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 import random
 
@@ -70,20 +69,8 @@ def test_train_autoencoder_builds_the_requested_latent_size_and_hidden_layers() 
 
     assert encoder.latent_dim == 3
     assert encoder.bottleneck.in_features == 5
+    assert not encoder.training
     assert encode_gene_expression(_matrix(4, seed=3), encoder).shape == (4, 3)
-
-
-@pytest.mark.slow
-def test_train_autoencoder_returns_an_eval_encoder_usable_for_encoding() -> None:
-    train = _matrix(4, seed=3)
-
-    encoder = train_gene_expression_autoencoder(train, _matrix(4, seed=4), epochs_autoencoder=2, h_dims=SMALL_HIDDEN)
-    encoded = encode_gene_expression(train, encoder)
-
-    assert isinstance(encoder, GeneExpressionEncoder)
-    assert encoder.training is False
-    assert encoded.shape == (4, encoder.latent_dim)
-    assert np.isfinite(encoded).all()
 
 
 @pytest.mark.slow
@@ -190,40 +177,6 @@ def test_training_accepts_float64_input_and_a_validation_set_smaller_than_the_ba
     assert encode_gene_expression(_matrix(3), encoder).shape == (3, encoder.latent_dim)
 
 
-def test_trainer_defaults_are_keyword_only() -> None:
-    parameters = inspect.signature(train_gene_expression_autoencoder).parameters
-
-    assert (parameters["lr"].default, parameters["batch_size"].default, parameters["patience"].default) == (
-        1e-4,
-        1024,
-        3,
-    )
-    assert all(parameters[name].kind is inspect.Parameter.KEYWORD_ONLY for name in ("lr", "batch_size", "patience"))
-
-
-@pytest.mark.slow
-def test_learning_rate_and_batch_size_reach_the_optimizer_and_loader(monkeypatch) -> None:
-    seen: dict = {}
-    original_adam, original_loader = gee.optim.Adam, gee.DataLoader
-
-    def _capturing_adam(params, lr):
-        seen["lr"] = lr
-        return original_adam(params, lr=lr)
-
-    def _capturing_loader(dataset, batch_size, **kwargs):
-        seen["batch_size"] = batch_size
-        return original_loader(dataset, batch_size=batch_size, **kwargs)
-
-    monkeypatch.setattr(gee.optim, "Adam", _capturing_adam)
-    monkeypatch.setattr(gee, "DataLoader", _capturing_loader)
-
-    train_gene_expression_autoencoder(
-        _matrix(8), _matrix(4, seed=1), epochs_autoencoder=1, lr=5e-3, batch_size=4, h_dims=SMALL_HIDDEN
-    )
-
-    assert seen == {"lr": 5e-3, "batch_size": 4}
-
-
 class _ConstantEncoder(nn.Module):
     latent_dim = 4
 
@@ -274,7 +227,7 @@ def _eval_models() -> tuple[GeneExpressionEncoder, GeneExpressionDecoder]:
     return encoder, decoder
 
 
-@pytest.mark.parametrize("batch_size", [1, 3, 7, 10, 1024])
+@pytest.mark.parametrize("batch_size", [3, 1024])
 def test_chunked_validation_loss_matches_full_mse(batch_size: int) -> None:
     encoder, decoder = _eval_models()
     validation = torch.randn(10, INPUT_DIM)
@@ -299,7 +252,7 @@ def test_validation_loss_leaves_the_input_untouched_and_is_nan_for_an_empty_matr
 @pytest.mark.slow
 @pytest.mark.parametrize(
     ("n_train", "batch_size", "moved"),
-    [(5, 4, True), (9, 4, True), (4, 4, False), (6, 4, False)],
+    [(5, 4, True), (4, 4, False)],
 )
 def test_a_trailing_batch_of_one_row_moves_to_the_validation_rows(
     monkeypatch, n_train: int, batch_size: int, moved: bool

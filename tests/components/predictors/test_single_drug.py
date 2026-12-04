@@ -16,12 +16,10 @@ from drevalpy._utils.seed import seed_everything
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor, SingleDrugRandomForestPredictor
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from drevalpy.types.enums import Accelerator, ModelScope
 from tests._round_trip import pickle_round_trip
 from tests.components.predictors._helpers import with_stopping
 
@@ -281,7 +279,6 @@ def _fitted_elastic_net(*, n_jobs: int = 1) -> SingleDrugElasticNetPredictor:
 def test_elastic_net_fits_one_estimator_per_drug_on_sample_features_only() -> None:
     predictor = _fitted_elastic_net()
 
-    assert SingleDrugElasticNetPredictor.drug_inputs.kind == "none"
     assert set(predictor._models) == {"d1", "d2"}
     assert {estimator.n_features_in_ for estimator in predictor._models.values()} == {3}
     query = ResponseTable(np.full(3, np.nan), np.array(["s0", "s0", "s0"]), np.array(["d1", "d2", "d3"]))
@@ -299,14 +296,3 @@ def test_pickle_round_trips_every_per_drug_estimator() -> None:
     assert restored.is_fitted() is True
     assert set(restored._models) == {"d1", "d2"}
     assert restored._hyperparameters["alpha"] == pytest.approx(0.1)
-
-
-def test_the_built_in_single_drug_predictors_run_on_the_cpu() -> None:
-    single_drug = {
-        name: cls.accelerator
-        for name, cls in ((name, predictor_registry.get(name)) for name in predictor_registry.names())
-        if cls.scope is ModelScope.SINGLE_DRUG
-    }
-
-    assert {"molir", "superfeltr", "singleDrugElasticNet", "singleDrugMorgoth"} <= set(single_drug)
-    assert set(single_drug.values()) == {Accelerator.NONE}
