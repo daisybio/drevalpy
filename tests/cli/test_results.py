@@ -17,7 +17,7 @@ from upath import UPath
 from drevalpy.cli.main import app
 from drevalpy.types.results import ExperimentResult
 from tests.cli._helpers import HELP_ENV, patch_worker, plain
-from tests.curation._helpers import build_dose_response_df, build_replicated_wells
+from tests.curation._helpers import build_concentration_response_df, build_replicated_wells
 from tests.synthetic import DEFAULT_DATASET_NAME, make_experiment_result, make_run_result
 
 runner = CliRunner()
@@ -132,14 +132,14 @@ def test_the_experiment_is_loaded_without_trials(
 
 
 @pytest.fixture()
-def dose_response_df() -> pd.DataFrame:
-    return build_dose_response_df()
+def concentration_response_df() -> pd.DataFrame:
+    return build_concentration_response_df()
 
 
 @pytest.fixture()
-def input_csv(dose_response_df: pd.DataFrame, tmp_path: UPath) -> UPath:
+def input_csv(concentration_response_df: pd.DataFrame, tmp_path: UPath) -> UPath:
     path = tmp_path / "input.csv"
-    dose_response_df.to_csv(path, index=False)
+    concentration_response_df.to_csv(path, index=False)
     return path
 
 
@@ -152,18 +152,18 @@ def curate_worker(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 @pytest.mark.parametrize("name", ["input.CSV", "input.pq"])
 def test_supported_suffixes_are_read(
-    curate_worker: Mock, dose_response_df: pd.DataFrame, tmp_path: UPath, name: str
+    curate_worker: Mock, concentration_response_df: pd.DataFrame, tmp_path: UPath, name: str
 ) -> None:
     path = tmp_path / name
     if name.lower().endswith("csv"):
-        dose_response_df.to_csv(path, index=False)
+        concentration_response_df.to_csv(path, index=False)
     else:
-        dose_response_df.to_parquet(path)
+        concentration_response_df.to_parquet(path)
 
     result = runner.invoke(app, ["curation", "curate", str(path), "-o", str(tmp_path / "out.h5ad")])
 
     assert result.exit_code == 0, result.output
-    assert len(curate_worker.call_args.args[0]) == len(dose_response_df)
+    assert len(curate_worker.call_args.args[0]) == len(concentration_response_df)
 
 
 def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Mock, tmp_path: UPath) -> None:
@@ -179,7 +179,7 @@ def test_unsupported_suffix_is_rejected_before_the_fitter(curate_worker: Mock, t
 
 _DEFAULT_CURATE_KWARGS = {
     "replicate_fits": False,
-    "min_doses": 4,
+    "min_concentrations": 4,
     "metadata": (),
     "normalize": False,
     "fit_speed": "exhaustive",
@@ -190,7 +190,7 @@ _DEFAULT_CURATE_KWARGS = {
 
 def test_fit_option_defaults_and_overrides(curate_worker: Mock, input_csv: UPath, tmp_path: UPath) -> None:
     out = str(tmp_path / "out.h5ad")
-    flags = ["--replicate-fits", "--min-doses", "3", "--metadata", "plate", "--metadata", "date"]
+    flags = ["--replicate-fits", "--min-concentrations", "3", "--metadata", "plate", "--metadata", "date"]
 
     runner.invoke(app, ["curation", "curate", str(input_csv), "-o", out])
     assert curate_worker.call_args.kwargs == _DEFAULT_CURATE_KWARGS
@@ -203,7 +203,7 @@ def test_fit_option_defaults_and_overrides(curate_worker: Mock, input_csv: UPath
     )
     assert curate_worker.call_args.kwargs == {
         "replicate_fits": True,
-        "min_doses": 3,
+        "min_concentrations": 3,
         "metadata": ("plate", "date"),
         "normalize": True,
         "fit_speed": "fast",
@@ -229,7 +229,7 @@ def test_invalid_options_are_usage_errors_before_the_fitter(
 @pytest.mark.slow
 def test_csv_to_h5ad_round_trip_with_the_real_fitter(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.csv"
-    build_dose_response_df().to_csv(input_path, index=False)
+    build_concentration_response_df().to_csv(input_path, index=False)
     output_path = tmp_path / "output.h5ad"
     logger = logging.getLogger("drevalpy")
     handlers, level = list(logger.handlers), logger.level
@@ -307,7 +307,7 @@ def test_plan_fit_chunk_and_collect_give_the_same_curves_as_curate(tmp_path: UPa
 
 def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.parquet"
-    build_dose_response_df().to_parquet(input_path)
+    build_concentration_response_df().to_parquet(input_path)
     runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / "plan")])
     (tmp_path / "fitted").mkdir()
 
@@ -342,7 +342,7 @@ def test_plan_writes_the_series_table_only_with_replicate_fits(
 @pytest.mark.slow
 def test_equal_chunks_are_equal_files(tmp_path: UPath) -> None:
     input_path = tmp_path / "input.parquet"
-    build_dose_response_df().to_parquet(input_path)
+    build_concentration_response_df().to_parquet(input_path)
 
     for name in ("a", "b"):
         runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / name), "--fit-speed", "fast"])

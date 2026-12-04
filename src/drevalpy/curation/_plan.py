@@ -6,10 +6,10 @@ fitted chunks into the curve AnnData. :func:`drevalpy.curation.curate` runs the 
 local processes; ``drevalpy curation plan``, ``fit-chunk`` and ``collect``
 (:mod:`drevalpy.cli.curation`) run them as separate jobs, with Parquet files in between.
 
-A **chunk** is up to ``max_chunk_size`` curves of one dose-range group, in CurveCurator's wide
+A **chunk** is up to ``max_chunk_size`` curves of one concentration-range group, in CurveCurator's wide
 frame (:mod:`drevalpy.curation._curvecurator`). Its ``attrs`` hold what fitting and collecting it
 need and nothing else: the fit it belongs to (``"pooled"`` or ``"replicate"``), the index of its
-group within that fit, the group's doses and number of replicates, and the fit speed. pandas
+group within that fit, the group's concentrations and number of replicates, and the fit speed. pandas
 writes ``attrs`` into the Parquet file, so a chunk file is self-contained and equal chunks are
 equal files: a workflow manager that caches tasks by input content refits only the chunks whose
 curves or options changed.
@@ -33,7 +33,7 @@ from drevalpy.curation import _curvecurator
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED, STATUS_COLUMN, FitSpeed, Status
 from drevalpy.curation._metrics import build_anndata, postprocess
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE, replicate_table, tag_replicates, untag_replicates
-from drevalpy.curation._series import DEFAULT_MIN_DOSES, number_series, split_names, validate_columns
+from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS, number_series, split_names, validate_columns
 from drevalpy.errors import InvalidInputError
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ def plan(
     table: pd.DataFrame,
     *,
     replicate_fits: bool = False,
-    min_doses: int = DEFAULT_MIN_DOSES,
+    min_concentrations: int = DEFAULT_MIN_CONCENTRATIONS,
     metadata: Sequence[str] = (),
     normalize: bool = False,
     fit_speed: FitSpeed = DEFAULT_FIT_SPEED,
@@ -77,7 +77,7 @@ def plan(
 
     :param table: Well-level table.
     :param replicate_fits: Whether to also fit every series on its own.
-    :param min_doses: Minimum number of distinct doses for a series to be fitted.
+    :param min_concentrations: Minimum number of distinct concentrations for a series to be fitted.
     :param metadata: Columns of *table* to keep per series.
     :param normalize: Whether to apply median-centric normalization before fitting.
     :param fit_speed: Fitting thoroughness.
@@ -90,7 +90,7 @@ def plan(
             f"fit_speed={fit_speed!r} is not supported; expected one of {list(get_args(FitSpeed))}."
         )
     validate_columns(table, metadata)
-    viability, series = number_series(table, metadata=metadata, min_doses=min_doses)
+    viability, series = number_series(table, metadata=metadata, min_concentrations=min_concentrations)
     chunks = split(viability, POOLED, fit_speed, normalize, max_chunk_size)
     if replicate_fits:
         chunks |= split(tag_replicates(viability), REPLICATE, fit_speed, normalize, max_chunk_size)
@@ -103,10 +103,10 @@ def split(
 ) -> dict[str, pd.DataFrame]:
     """Split one fit's viability table into its chunks.
 
-    With *normalize*, each dose-range group is normalized first, once over all of its curves.
+    With *normalize*, each concentration-range group is normalized first, once over all of its curves.
 
     :param viability: Long table with ``sample``, ``drug``, ``concentration``, ``intensity`` and
-        optionally an integer ``replicate`` per pair, one measurement per dose and replicate.
+        optionally an integer ``replicate`` per pair, one measurement per concentration and replicate.
     :param fit: The fit the table is for, ``"pooled"`` or ``"replicate"``.
     :param fit_speed: Fitting thoroughness.
     :param normalize: Whether to median-normalize each group.
@@ -116,16 +116,16 @@ def split(
     if viability.empty:
         return {}
     chunks: dict[str, pd.DataFrame] = {}
-    for group, (frame, doses, n_replicates) in enumerate(_curvecurator.dose_range_groups(viability)):
+    for group, (frame, concentrations, n_replicates) in enumerate(_curvecurator.concentration_range_groups(viability)):
         if normalize:
-            frame = _curvecurator.normalize(frame, _curvecurator.config(doses, n_replicates, fit_speed))
+            frame = _curvecurator.normalize(frame, _curvecurator.config(concentrations, n_replicates, fit_speed))
         n_chunks = max(1, math.ceil(len(frame) / max_chunk_size))
         for rows in np.array_split(np.arange(len(frame)), n_chunks):
             chunk = frame.iloc[rows].reset_index(drop=True)
             chunk.attrs = {
                 "fit": fit,
                 "group": group,
-                "doses": doses,
+                "concentrations": concentrations,
                 "n_replicates": n_replicates,
                 "fit_speed": fit_speed,
             }
@@ -135,7 +135,7 @@ def split(
 
 def _config(chunk: pd.DataFrame) -> dict:
     """Return the CurveCurator config of the group *chunk* belongs to."""
-    return _curvecurator.config(chunk.attrs["doses"], chunk.attrs["n_replicates"], chunk.attrs["fit_speed"])
+    return _curvecurator.config(chunk.attrs["concentrations"], chunk.attrs["n_replicates"], chunk.attrs["fit_speed"])
 
 
 def fit_chunk(chunk: pd.DataFrame) -> pd.DataFrame:

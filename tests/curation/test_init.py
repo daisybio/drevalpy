@@ -14,7 +14,7 @@ from drevalpy.curation._metrics import build_anndata
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
-from tests.curation._helpers import build_dose_response_df, build_replicated_wells, fit_table
+from tests.curation._helpers import build_concentration_response_df, build_replicated_wells, fit_table
 
 
 class TestCurationSurface(DeclaredSurface):
@@ -29,9 +29,9 @@ class TestCurationSurface(DeclaredSurface):
 
 
 class TestFitOptionValidation:
-    def test_an_unsupported_speed_is_rejected_before_any_fitting(self, dose_response_df: pd.DataFrame) -> None:
+    def test_an_unsupported_speed_is_rejected_before_any_fitting(self, concentration_response_df: pd.DataFrame) -> None:
         with pytest.raises(InvalidInputError, match=r"fit_speed='turbo'.*'fast', 'standard', 'exhaustive'"):
-            curate(dose_response_df, max_workers=1, fit_speed="turbo")
+            curate(concentration_response_df, max_workers=1, fit_speed="turbo")
 
 
 @pytest.mark.slow
@@ -54,7 +54,7 @@ class TestCurate:
             assert layer.shape == curated_adata.shape, name
 
     def test_native_identifiers_survive_as_strings_without_changing_a_fit(self, curated_adata: anndata.AnnData) -> None:
-        native = build_dose_response_df()
+        native = build_concentration_response_df()
         native["sample"] = native["sample"].map({"CL_A": "ACH-1", "CL_B": "SIDM00400", "CL_C": "2004"})
         native["drug"] = native["drug"].map({"DrugX": "DRUG_1047", "DrugY": "BRD-K02251932"})
 
@@ -66,11 +66,11 @@ class TestCurate:
         np.testing.assert_array_equal(renamed.X, curated_adata.X)
 
     def test_curate_is_exactly_series_fit_and_build(
-        self, curated_adata: anndata.AnnData, dose_response_df: pd.DataFrame
+        self, curated_adata: anndata.AnnData, concentration_response_df: pd.DataFrame
     ) -> None:
         from drevalpy.curation._series import number_series
 
-        viability = number_series(dose_response_df, min_doses=4)[0]
+        viability = number_series(concentration_response_df, min_concentrations=4)[0]
         fits = fit_table(viability)
         composed = build_anndata(fits.drop(columns="status"))
 
@@ -97,18 +97,18 @@ class TestColumnValidation:
         ids=["required", "metadata", "unexpected", "known-as-metadata", "output-name", "case-duplicate"],
     )
     def test_a_table_curate_cannot_read_is_rejected_before_any_fitting(
-        self, dose_response_df: pd.DataFrame, drop: str | None, extra: dict, metadata: tuple, match: str
+        self, concentration_response_df: pd.DataFrame, drop: str | None, extra: dict, metadata: tuple, match: str
     ) -> None:
-        df = dose_response_df.drop(columns=[drop] if drop else []).assign(**extra)
+        df = concentration_response_df.drop(columns=[drop] if drop else []).assign(**extra)
 
         with pytest.raises(InvalidInputError, match=match):
             curate(df, metadata=metadata, max_workers=1, fit_speed="fast")
 
-    def test_a_label_with_the_curvecurator_separator_is_rejected(self, dose_response_df: pd.DataFrame) -> None:
-        dose_response_df.loc[0, "sample"] = "A|B"
+    def test_a_label_with_the_curvecurator_separator_is_rejected(self, concentration_response_df: pd.DataFrame) -> None:
+        concentration_response_df.loc[0, "sample"] = "A|B"
 
         with pytest.raises(InvalidInputError, match="contain '\\|'"):
-            curate(dose_response_df, max_workers=1, fit_speed="fast")
+            curate(concentration_response_df, max_workers=1, fit_speed="fast")
 
 
 @pytest.mark.slow

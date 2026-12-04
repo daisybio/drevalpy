@@ -12,7 +12,7 @@ kernelspec:
 # How a dataset is made, stored and loaded
 
 Before a model can train, raw well-level viability measurements have to be fitted into
-dose-response curves, combined with sample and drug features into an `.h5mu` file, registered so
+concentration-response curves, combined with sample and drug features into an `.h5mu` file, registered so
 they can be loaded by name, and filtered for curve quality.
 
 This page follows a dataset through that entire lifecycle — all offline on a small synthetic
@@ -25,10 +25,10 @@ for a step-by-step guide to packaging your own screen.
 ```text
 Well table (CSV / Parquet)
   │  drevalpy.curation.curate(table)
-  │  validates columns, numbers dose series, tags replicates
+  │  validates columns, numbers concentration series, tags replicates
   ▼
 drevalpy.curation.plan
-  │  splits into dose-range groups, normalizes group-wide, chunks into work units
+  │  splits into concentration-range groups, normalizes group-wide, chunks into work units
   ▼
 _plan.run_chunks (local) or drevalpy.curation.fit_chunk per chunk (cluster / workflow manager)
   │  CurveCurator fits each chunk independently
@@ -69,7 +69,7 @@ Splits & quality filtering
 
 ## Step 1: Turning well measurements into curves
 
-{py:func}`drevalpy.curation.curate` is the entry point for fitting dose-response curves. You pass
+{py:func}`drevalpy.curation.curate` is the entry point for fitting concentration-response curves. You pass
 it a long table with one row per well (`sample`, `drug`, `concentration` in µM, and `intensity` as
 viability), plus optional `experiment`, `replicate`, and `position` columns when your screen has
 replicates. It returns an {py:class}`~anndata.AnnData` of shape `(n_samples, n_drugs)` holding the
@@ -94,7 +94,7 @@ import pandas as pd
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
-# Build a small well table: 3 samples × 3 drugs, one dose series each.
+# Build a small well table: 3 samples × 3 drugs, one concentration series each.
 # Include one flat curve (drugC, no effect) and one unmeasured pair (S2 × drugC).
 rng = np.random.default_rng(42)
 concentrations = 10.0 ** np.arange(-3, 4)
@@ -146,9 +146,9 @@ parallelize on a cluster with Snakemake or Nextflow, {py:mod}`drevalpy.curation`
 curation into three stages:
 
 1. **Plan** ({py:func}`~drevalpy.curation.plan`): checks the columns of the well table,
-   numbers dose series, groups wells by dose range, runs any group-wide normalization once (so results never depend on chunk size), and
+   numbers concentration series, groups wells by concentration range, runs any group-wide normalization once (so results never depend on chunk size), and
    splits each group into chunks of at most `max_chunk_size` curves. A chunk is a
-   {py:class}`~pandas.DataFrame` in CurveCurator's input format whose `attrs` hold its dose range
+   {py:class}`~pandas.DataFrame` in CurveCurator's input format whose `attrs` hold its concentration range
    and fit options, so it is self-contained — identical curves and fit options produce identical
    chunk files, and content-addressed workflow caches only refit chunks that actually changed.
 2. **Fit** ({py:func}`~drevalpy.curation.fit_chunk`): runs CurveCurator on a
@@ -173,7 +173,7 @@ from drevalpy.curation import plan
 work = plan(wells, fit_speed="fast")
 name, chunk = next(iter(work.chunks.items()))
 print(f"Planned {len(work.chunks)} chunks")
-print(f"{name}: {len(chunk)} curves, group {chunk.attrs['group']}, doses {chunk.attrs['doses']}")
+print(f"{name}: {len(chunk)} curves, group {chunk.attrs['group']}, concentrations {chunk.attrs['concentrations']}")
 ```
 
 ## Step 3: Assembling the `MuData` file
@@ -330,7 +330,7 @@ with (
 ## Step 7: Filtering curve quality at split time
 
 Published screens store _every_ CurveCurator fit, including flat or noisy curves where no real
-dose-response effect occurred. Models should be evaluated on meaningful curves, yet DrEvalPy never
+concentration-response effect occurred. Models should be evaluated on meaningful curves, yet DrEvalPy never
 deletes failing pairs from the `.h5mu` file. Instead, {py:class}`drevalpy.data.quality.CurveQuality`
 defines thresholds over the response quality layers, and
 {py:func}`drevalpy.data.splitters.observed_mask` builds a boolean mask of pairs that both have a

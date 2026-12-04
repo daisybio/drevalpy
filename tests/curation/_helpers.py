@@ -14,8 +14,8 @@ def sigmoid(x: np.ndarray, top: float, bottom: float, ec50: float, slope: float)
     return bottom + (top - bottom) / (1 + (x / ec50) ** slope)
 
 
-def build_dose_response_df() -> pd.DataFrame:
-    """Artificial dose-response data: 3 samples x 2 drugs, as a plain function for session-scoped fixtures."""
+def build_concentration_response_df() -> pd.DataFrame:
+    """Artificial concentration-response data: 3 samples x 2 drugs, as a plain function for session-scoped fixtures."""
     concentrations = [0.001, 0.01, 0.1, 1.0, 10.0]
     samples = ["CL_A", "CL_B", "CL_C"]
     drugs = ["DrugX", "DrugY"]
@@ -55,7 +55,7 @@ def build_replicated_wells() -> pd.DataFrame:
     """Wells with a replicate hierarchy, for :func:`curate` with ``replicate_fits=True``.
 
     * CL_A x DrugX: two experiments (``day1``, ``day2``) of two plates each.
-    * CL_B x DrugX: one full plate and one plate with only two doses.
+    * CL_B x DrugX: one full plate and one plate with only two concentrations.
     * CL_A x DrugY: a single plate.
     """
     concentrations = np.array([0.001, 0.01, 0.1, 1.0, 10.0])
@@ -63,9 +63,11 @@ def build_replicated_wells() -> pd.DataFrame:
     rng = np.random.default_rng(7)
     rows: list[dict] = []
 
-    def plate(sample: str, drug: str, experiment: str, replicate: str, doses: np.ndarray, ec50: float) -> None:
-        intensity = np.clip(sigmoid(doses, 1.0, 0.1, ec50, 1.5) + rng.normal(0, 0.02, len(doses)), 0.01, 1.5)
-        for conc, value in zip(doses, intensity, strict=True):
+    def plate(sample: str, drug: str, experiment: str, replicate: str, concentrations: np.ndarray, ec50: float) -> None:
+        intensity = np.clip(
+            sigmoid(concentrations, 1.0, 0.1, ec50, 1.5) + rng.normal(0, 0.02, len(concentrations)), 0.01, 1.5
+        )
+        for conc, value in zip(concentrations, intensity, strict=True):
             rows.append(
                 {
                     "sample": sample,
@@ -105,10 +107,10 @@ def _viability_rows(samples: list[str], drug: str, scale: float) -> list[dict]:
 
 
 def build_normalizable_df() -> pd.DataFrame:
-    """Twelve curves across two dose-range groups, each on its own intensity scale."""
+    """Twelve curves across two concentration-range groups, each on its own intensity scale."""
     rows = _viability_rows([f"CL_{index}" for index in range(6)], "DrugX", scale=1.0)
     rows += _viability_rows([f"CL_{index}" for index in range(6)], "DrugY", scale=3.0)
     frame = pd.DataFrame(rows)
-    # Push DrugY into a second dose-range group so the fix is exercised per group.
+    # Push DrugY into a second concentration-range group so the fix is exercised per group.
     frame.loc[frame["drug"] == "DrugY", "concentration"] *= 10.0
     return frame

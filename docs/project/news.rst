@@ -115,14 +115,14 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - The ``SRMF`` hyperparameter ``n_features`` and the ``Precily`` hyperparameter ``seed`` are
   removed; neither was used.
 - **Curation reads the replicate hierarchy.** In ``curate``, the ``replicate`` column of the
-  input labels one dose series of a pair within its experiment, such as a plate, instead of
+  input labels one concentration series of a pair within its experiment, such as a plate, instead of
   numbering extra measurements of one curve; the pooled fit still uses every series. The new
   optional columns ``experiment`` (one independently seeded culture) and ``position`` (the well
-  order, which splits a series whose every dose repeats k times into k series) complete it. Any
+  order, which splits a series whose every concentration repeats k times into k series) complete it. Any
   other column raises ``InvalidInputError`` unless it is listed in ``metadata=``. See
-  :ref:`how-to/bring_your_own_data:Prepare the dose-response table`.
-- **Curation skips short series.** A series with fewer than ``min_doses`` distinct doses
-  (default 4) is fitted neither in the pooled curve nor on its own.
+  :ref:`how-to/bring_your_own_data:Prepare the concentration-response table`.
+- **Curation skips short series.** A series with fewer than ``min_concentrations`` distinct
+  concentrations (default 4) is fitted neither in the pooled curve nor on its own.
 - **Curation runs in local processes.** ``curate(executor=...)`` is removed: the chunks are
   fitted in ``max_workers`` local processes. Large screens run on a cluster through the
   Nextflow pipeline ``drevalpy/curate``; see :doc:`/how-to/curate_at_scale`.
@@ -309,11 +309,11 @@ New commands and functions
   ``--output FILE`` writes the same rows as TSV, so a workflow can send the models that use a GPU to
   GPU nodes; see :ref:`how-to/run_folds_in_parallel:Route models to GPU nodes`.
 - ``curate(..., replicate_fits=True)`` and ``drevalpy curation curate --replicate-fits`` also fit every
-  dose series on its own, into ``uns["replicate_fits"]``, to measure how well replicates agree
+  concentration series on its own, into ``uns["replicate_fits"]``, to measure how well replicates agree
   and to compare biological with technical variability. ``metadata=`` (``--metadata COL``,
-  repeatable) keeps further columns per series, and ``min_doses=`` (``--min-doses``) sets the
-  shortest series that is fitted. See :ref:`how-to/bring_your_own_data:Fit each replicate on its
-  own`.
+  repeatable) keeps further columns per series, and ``min_concentrations=``
+  (``--min-concentrations``) sets the shortest series that is fitted. See
+  :ref:`how-to/bring_your_own_data:Fit each replicate on its own`.
 - ``drevalpy curation plan``, ``fit-chunk`` and ``collect`` run a curation as separate steps, and
   ``drevalpy.curation.plan``, ``fit_chunk`` and ``collect`` are the same steps in Python:
   ``plan`` writes one self-contained Parquet file per chunk,
@@ -477,13 +477,13 @@ Other changes since 1.6.0
   ``uns["pathways_gmt"]``, and keeps them in the cache directory.
 - Datasets that you download by name are cached in the system cache directory, which
   ``DREVALPY_CACHE_DIR`` overrides, instead of a ``--path_data`` directory.
-- Curated datasets keep the curve fitted to each replicate dose series in
+- Curated datasets keep the curve fitted to each replicate concentration series in
   ``response.uns["replicate_fits"]``, one row per series, instead of the ``response_rr1`` and
   ``response_rr2`` modalities. ``concat`` carries the table along; see
   :ref:`reference/datasets:File layout`.
 - The built-in datasets are the gen6 files, each pinned by its sha256, and ``CCLE``,
-  ``PRISM_19Q4`` and ``PRISM_20Q2`` are registered. A replicate is one dose series on one plate,
-  and series with fewer than 4 doses are not fitted.
+  ``PRISM_19Q4`` and ``PRISM_20Q2`` are registered. A replicate is one concentration series on one plate,
+  and series with fewer than 4 concentrations are not fitted.
 - Extension files, zoo files and plugins add components, split modes, datasets and
   visualizations without editing DrEvalPy. See :doc:`/how-to/extend/index`.
 

@@ -20,18 +20,27 @@ One sample–drug combination with a measured response; the unit models train on
 and are scored on.
 _Avoid_: sample, observation, data point, instance
 
-**Dose series**:
-The wells of one pair measured over a range of doses in one go, such as on one
+**Concentration-response curve**:
+The curve fitted to the response of one pair over the drug concentrations it was
+measured at, whose summaries (`pEC50`, `LN_IC50`, `AUC`, ...) are the responses models
+predict. The measurements are drug concentrations in vitro, not doses given to a
+patient.
+_Avoid_: dose-response curve, dose (except in names CurveCurator or a published
+file owns)
+
+**Concentration series**:
+The wells of one pair measured over a range of concentrations in one go, such as on one
 plate; the input's `replicate` column labels it within its experiment. One curve is fitted to all series
 of a pair together, and with replicate fits to each series alone.
+_Avoid_: dose series
 
 **Biological replicate**:
-A dose series from another independently seeded culture of the sample, given by
+A concentration series from another independently seeded culture of the sample, given by
 the `experiment` column of the curation input (not an experiment in the
 evaluation sense).
 
 **Technical replicate**:
-A further dose series from the same culture, such as a second plate.
+A further concentration series from the same culture, such as a second plate.
 
 **Entity**:
 A sample or a drug: what one row of a view describes.

@@ -140,12 +140,18 @@ class TestSchema:
 class TestTagging:
     @staticmethod
     def _viability(sample: str = "A549", drug: str = "D1") -> pd.DataFrame:
-        doses = [0.01, 0.1, 1.0, 10.0, 100.0]
+        concentrations = [0.01, 0.1, 1.0, 10.0, 100.0]
         rows = [
-            {"sample": s, "drug": d, "concentration": dose, "intensity": 1 / (1 + dose), "replicate": r}
+            {
+                "sample": s,
+                "drug": d,
+                "concentration": concentration,
+                "intensity": 1 / (1 + concentration),
+                "replicate": r,
+            }
             for s, d, replicates in ((sample, drug, (0, 1)), ("HeLa", "D2", (0,)))
             for r in replicates
-            for dose in doses
+            for concentration in concentrations
         ]
         return pd.DataFrame(rows)
 

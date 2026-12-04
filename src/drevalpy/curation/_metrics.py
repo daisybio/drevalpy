@@ -67,7 +67,7 @@ def postprocess(groups: list[pd.DataFrame]) -> pd.DataFrame:
     Raises ``KeyError`` if a fitted frame is missing a metric curve_curator is expected to emit.
     Silently dropping one is what lost the per-curve errors for a year.
 
-    :param groups: Fitted DataFrames from curve_curator, one per dose-range group.
+    :param groups: Fitted DataFrames from curve_curator, one per concentration-range group.
 
     :returns: Single DataFrame with columns: sample, drug, plus all metric columns.
         All curves are preserved (no filtering). The label columns hold whatever
