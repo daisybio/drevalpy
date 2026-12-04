@@ -5,13 +5,8 @@ sample and drug features, metadata, and auxiliary model data backed by an
 .h5mu file. Its name and randomization live in ``mdata.uns`` only, so they
 survive ``save`` and ``load`` without a second copy.
 
-``mudata`` and ``pandas`` are imported lazily. This module is on the critical
-path of ``import drevalpy`` (the registration path reaches it through
-:mod:`drevalpy.types`), and ``mudata`` costs ~0.3s because it pulls in
-``anndata``, ``dask.array``, ``zarr`` and ``scipy.stats``. Every annotation
-referring to them is a string thanks to ``from __future__ import annotations``,
-so only the handful of runtime uses need a function-local import. See
-``tests/test_import_cost_policy.py``.
+``mudata`` and ``pandas`` are imported inside the functions that use them: this module is on the
+``import drevalpy`` path, and ``mudata`` alone costs about 0.3 s. See ``tests/test_import_cost_policy.py``.
 """
 
 from __future__ import annotations
@@ -43,20 +38,15 @@ DEFAULT_MEASURE = "LN_IC50"
 class Dataset:
     """Single entry point for all dataset access in drevalpy.
 
-    Wraps a MuData object containing a "response" modality (sample x drug
-    matrix with pEC50 as X) plus any number of sample feature modalities
-    (gene_expression, proteomics, etc.). Every other curve metric - ``LN_IC50``,
-    ``AUC``, ``IC50``, the goodness-of-fit columns - is a named layer; see
-    :func:`drevalpy.curation.curate`.
+    Wraps a MuData object with a ``response`` modality (sample x drug, pEC50 as ``X``, every other
+    curve metric such as ``LN_IC50`` or ``AUC`` a named layer; see :func:`drevalpy.curation.curate`)
+    and any number of sample views. Drug features are ``response.varm`` entries, drug graphs
+    ``mdata.uns["drug_graphs"]`` and other model data further ``mdata.uns`` keys; featurizers read
+    them through a :class:`~drevalpy.types.data.feature_source.FeatureSource`.
 
-    :attr:`measure` names the response that models are trained on and scored against, and
-    :attr:`response_matrix` returns it: :data:`DEFAULT_MEASURE` (``LN_IC50``) by default, or the
-    measure ``X`` holds when the dataset has no such layer, and any layer after :meth:`with_measure`.
-
-    Drug features are stored as ``response.varm`` entries, drug graphs in
-    ``mdata.uns["drug_graphs"]``, and model-specific auxiliary data in other
-    ``mdata.uns`` keys. Featurizers read the views through a
-    :class:`~drevalpy.types.data.feature_source.FeatureSource`.
+    :attr:`measure` names the response models train and are scored on, and :attr:`response_matrix`
+    returns it: :data:`DEFAULT_MEASURE` by default, the measure of ``X`` when the dataset lacks that
+    layer, and any layer after :meth:`with_measure`.
     """
 
     def __init__(

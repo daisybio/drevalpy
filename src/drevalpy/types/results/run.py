@@ -51,19 +51,16 @@ class TrialResult:
 class RunResult:
     """Output of a single Run.
 
-    ``raw_metrics`` and ``raw_per_drug_pearson`` are empty and ``None`` until
-    :meth:`~drevalpy.types.results.ExperimentResult.normalize` replaces ``predictions``,
-    ``ground_truth`` and ``metrics`` by their residuals against the reference model. They keep
-    what the leaderboard still needs from before that: the pooled ``metrics`` and the mean over
-    drugs of the per-drug Pearson, both of the unnormalized predictions.
+    After :meth:`~drevalpy.types.results.ExperimentResult.normalize` replaces ``predictions``,
+    ``ground_truth`` and ``metrics`` by their residuals against the reference model,
+    ``raw_metrics`` and ``raw_per_drug_pearson`` keep what the leaderboard needs of the unnormalized
+    predictions (pooled metrics, mean per-drug Pearson); before, they are empty and ``None``.
 
-    ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per drug also has
-    ``drug_hyperparameters``: per drug, the tuned values it was fitted with instead; a drug without an entry, which
-    could not be tuned, was fitted with ``best_hyperparameters``, the recipe's values.
-
-    ``execution`` records how the run was made: the ``config`` of the model, the ``scopes`` of the fold with their
-    counts and checksums, the ``hpo`` settings and the ``seed``. A run that was not fitted, such as a prediction file,
-    leaves it empty.
+    ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per
+    drug has ``drug_hyperparameters`` with each drug's tuned values; a drug without an entry could not
+    be tuned and used ``best_hyperparameters``. ``execution`` records how the run was made (model
+    ``config``, fold ``scopes`` with counts and checksums, ``hpo`` settings, ``seed``) and is empty for
+    a run that was not fitted, such as a prediction file.
     """
 
     identity: RunIdentity
