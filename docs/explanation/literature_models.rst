@@ -86,6 +86,9 @@ for samples and drugs and regularizes them with similarity matrices.
   ones of that call, with the responses of the training pairs only. The prediction
   for a new entity therefore depends on which other new entities are predicted with
   it. Pairs of training entities alone are predicted from the factors of the fit.
+  The drug similarity weight ``lambda_d`` defaults to 0, as in DrEvalPy 1.6.1, so a
+  drug without a training response gets zero factors and each of its pairs is
+  predicted as 0; under ``LDO``, set ``lambda_d`` above 0.
 - The model does not support early stopping.
 
 MOLIR
