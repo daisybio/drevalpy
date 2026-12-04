@@ -1,27 +1,16 @@
 """Randomized featurizer output, behind the randomization tests of :doc:`/reference/split_modes`.
 
-A randomization test leaves the data of its dataset as they are: the dataset only records the test as
-its :attr:`~drevalpy.types.data.dataset.Dataset.randomization`. A model trained on such a dataset wraps
-each leaf featurizer that reads one of the test's views in a :class:`RandomizedFeaturizer`; inside a
-concat, only the children that read such a view are wrapped. The randomization applies to what the
-featurizer emits, at its own settings and in every format, so a tuned ``fingerprints`` with
-``n_bits=512`` randomizes its 512-bit output. Randomizing the stored view instead would leave it at the
-settings it was precomputed with, or be bypassed when the featurizer computes its input from the SMILES,
-as it does for a drug without a stored graph. The featurizer is fitted on the real input: only
-``transform`` is randomized.
+A randomization test leaves the data as they are and only records itself as the dataset's
+:attr:`~drevalpy.types.data.dataset.Dataset.randomization`. A model trained on that dataset wraps each
+leaf featurizer that reads one of the test's views (inside a concat, only those children) in a
+:class:`RandomizedFeaturizer`, which is fitted on the real input and randomizes what ``transform``
+emits. Randomizing the output rather than the stored view keeps the featurizer's own settings (a
+tuned ``fingerprints`` with ``n_bits=512`` randomizes its 512 bits) and also covers output computed
+from the SMILES. The two randomization types are described on the reference page; their draws are
+seeded so an entity gets the same output in every ``transform`` of a fit and its predictions.
 
-- ``permutation`` gives every entity the output of a donor entity. The donors are one seeded
-  permutation of the entities in the response matrix that the featurizer can use, so an entity
-  has the same donor in every ``transform`` of a fit and of its predictions, and an unusable entity
-  keeps its own unusable output. Leaves that read the same views get the same permutation.
-- ``invariant`` replaces every row of an entity's output (one row of a matrix block, every atom of a
-  ragged block or a graph) with a Gaussian draw of that row's mean and standard deviation (at least
-  ``1e-8``), and rewires the bonds of a graph keeping the degree of every atom. Each entity's draws
-  are seeded from its ID, so they too are the same in every ``transform``.
-
-A leaf that reads several views, such as ``molirOmics`` and ``superfeltrOmics``, is randomized as a
-whole: its output is not split by view, so a test of one of its views randomizes the others too. The
-wrapper logs a warning when that happens.
+A leaf that reads several views, such as ``molirOmics``, is randomized as a whole, so a test of one
+of its views randomizes the others too; the wrapper logs a warning then.
 """
 
 from __future__ import annotations

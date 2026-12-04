@@ -187,17 +187,13 @@ def run_per_drug(
 ) -> dict[str, _Result]:
     """Run one task per drug, optionally in parallel worker processes.
 
-    The one way drevalpy works through drugs in parallel: a single-drug predictor fits its drugs
-    with it, and so do the per-drug models and the per-drug tuning of
-    :mod:`drevalpy.models.drp_model` and :mod:`drevalpy.models.tuning.hpo`.
-
-    With several drugs, every one is seeded from its id and a root seed drawn from the global RNG,
-    in the calling process as well as in a worker, and the global RNGs are left in the same state
-    afterwards. The results and everything that follows therefore do not depend on
-    ``n_jobs``. A lone drug has nothing to race with: it runs in the calling process with
-    the RNG state it finds. With ``n_jobs > 1`` a worker runs single-threaded, so a forest with
-    ``n_jobs=-1`` or a BLAS call does not start one thread per CPU in each of them. An error for
-    one drug is raised for the whole call. ``fit_one``, the tasks and the results must be picklable.
+    The one way drevalpy works through drugs in parallel, used by the single-drug predictors and by
+    :mod:`drevalpy.models.drp_model` and :mod:`drevalpy.models.tuning.hpo`. With several drugs, each
+    is seeded from its id and a root seed drawn from the global RNG, and the global RNGs are reseeded
+    from the root seed afterwards, so the results do not depend on ``n_jobs``; a lone drug runs in the
+    calling process with the RNG state it finds. Workers run single-threaded, so a forest with
+    ``n_jobs=-1`` or BLAS does not start one thread per CPU in each. An error for one drug is raised
+    for the whole call. ``fit_one``, the tasks and the results must be picklable.
 
     :param fit_one: Called as ``fit_one(drug_id, task)``; returns the result of the drug, such as its fitted model.
     :param tasks: ``(drug_id, task)`` per drug.

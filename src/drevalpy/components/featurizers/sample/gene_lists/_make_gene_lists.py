@@ -1,54 +1,22 @@
-"""Provenance record for the gene-list files shipped next to this module.
+"""Maintenance script that records how the shipped gene-list files were made; nothing imports it.
 
-This is a maintenance script, **not** part of the public API. Nothing in the package
-imports it: the name starts with an underscore, so neither the built-in component
-discovery in :mod:`drevalpy.registry._builtins` nor the recursive API docs pick it up.
-It exists so the origin of every shipped gene list stays reproducible.
+It reads ``<data-path>/<DATASET>/<omic>.csv`` tables (a sample-ID column, then one column per
+gene; not in the repository) and writes one-column ``Symbol`` Parquet files into
+``--output-dir`` (this directory by default):
 
-Only registered datasets are intersected (see
-``drevalpy/data/datasets/available_datasets.json``).
+* ``<omic>_intersection.parquet``: the genes of that omic in every dataset of :data:`OMIC_DATASETS`;
+* per curated list, the list restricted to the proteomics intersection and to the genes of the
+  :data:`REDUCED_OMICS` intersections, under the names of :data:`DERIVED_STEMS`.
 
-``CCLE`` was the sole proteomics source, and it is currently **not registered**: the
-CurveCurator-refit generation of the screens has no ``CCLE.h5mu`` yet. The shipped
-``proteomics``-derived Parquet files were generated while it still was, and they are kept
-as they are. :data:`OMIC_DATASETS` therefore lists no dataset for ``proteomics``, which makes
-re-running this script raise rather than silently write an empty intersection - see
-:func:`gene_intersection`. Put ``CCLE`` back in both places once the file is uploaded.
+The curated lists (``landmark_genes``, ``drug_target_genes_all_drugs``,
+``gene_list_paccmann_network_prop``) are inputs of unrecorded origin, read from this directory.
 
-Inputs
-------
-Per-dataset omics tables, as ``<data-path>/<DATASET>/<omic>.csv`` with a
-sample-ID first column and one column per gene (optional ``cellosaurus_id`` / ``cell_line_name``
-metadata columns are ignored). These raw downloads are not part of the
-repository; point ``--data-path`` at a local data directory.
+``CCLE``, the only proteomics source, is not registered yet (no ``CCLE.h5mu`` of the
+CurveCurator refit), so :data:`OMIC_DATASETS` lists no proteomics dataset and a rerun raises in
+:func:`gene_intersection`; the shipped proteomics files predate that. Add ``CCLE`` back once it is
+uploaded.
 
-Three curated lists are read back from this directory rather than derived:
-``landmark_genes.parquet``, ``drug_target_genes_all_drugs.parquet`` and
-``gene_list_paccmann_network_prop.parquet``. Their origin is not recorded, so this script
-does not claim to reproduce them - it only documents that everything else is derived
-from them.
-
-Outputs
--------
-Written into ``--output-dir`` (this directory by default):
-
-* ``gene_expression_intersection.parquet``, ``mutations_intersection.parquet``,
-  ``methylation_intersection.parquet``, ``proteomics_intersection.parquet``,
-  ``copy_number_variation_gistic_intersection.parquet`` - genes present in that omic across
-  every dataset listed in :data:`OMIC_DATASETS`.
-* ``landmark_genes_proteomics.parquet``, ``drug_target_genes_all_drugs_proteomics.parquet``,
-  ``gene_list_paccmann_network_prop_proteomics.parquet`` - each curated list restricted to the
-  proteomics intersection.
-* ``landmark_genes_reduced.parquet``, ``drug_target_genes_reduced.parquet``,
-  ``gene_list_paccmann_network_prop_reduced.parquet`` - each curated list restricted to the
-  genes shared by the copy-number, expression, mutation and proteomics intersections.
-
-Every output is a one-column ``Symbol`` Parquet file. Row order follows Python set
-iteration order, so it is not stable between runs (the set of symbols is).
-
-Usage
------
-``python _make_gene_lists.py --data-path /path/to/data``
+Usage: ``python _make_gene_lists.py --data-path /path/to/data``
 """
 
 from __future__ import annotations
