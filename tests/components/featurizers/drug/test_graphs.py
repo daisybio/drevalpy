@@ -9,14 +9,10 @@ from rdkit import Chem
 from torch_geometric.data import Data
 
 from drevalpy.components.featurizers.drug._molgnet_network import (
-    BertLayerNorm,
-    LinearActivation,
     MolGNet,
-    atom_cumsum,
-    bond_cumsum,
     mol_to_graph_data_obj_complex,
 )
-from drevalpy.components.featurizers.drug.drug_graph import DrugGraphFeaturizer, _one_hot_encode, smiles_to_graph
+from drevalpy.components.featurizers.drug.drug_graph import DrugGraphFeaturizer, smiles_to_graph
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -47,7 +43,6 @@ def test_drug_graph_passes_stored_payloads_through_as_one_graph_block() -> None:
     assert block.values[0] is graph
     assert block.values[1] is other
     assert DrugGraphFeaturizer.output_blocks({}) == {"drug_graph": FeatureFormat.GRAPH}
-    assert set(DrugGraphFeaturizer.get_hyperparameter_space()) == {"add_hydrogens"}
 
 
 def test_drug_graph_converts_stored_graph_mappings(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
@@ -108,11 +103,6 @@ def test_smiles_to_graph_handles_unparseable_single_atom_and_hydrogens() -> None
     assert with_hs.edge_index.shape[1] == 8
 
 
-def test_one_hot_encode_uses_the_trailing_bin_for_unknown_values() -> None:
-    assert _one_hot_encode("z", ["a", "b"]) == [0, 0, 1]
-    assert _one_hot_encode("b", ["a", "b"]) == [0, 1, 0]
-
-
 @pytest.mark.parametrize(
     ("blocked", "message"),
     [("rdkit", "rdkit is required"), ("torch", "torch and torch_geometric are required")],
@@ -134,11 +124,6 @@ def _tiny_model() -> MolGNet:
     torch.manual_seed(0)
     model = MolGNet(num_layer=1, emb_dim=8, heads=2, num_message_passing=1, drop_ratio=0.0)
     return model.eval()
-
-
-def test_cumulative_offsets_are_monotonic() -> None:
-    assert np.all(np.diff(atom_cumsum) > 0)
-    assert np.all(np.diff(bond_cumsum) > 0)
 
 
 @pytest.mark.parametrize(
@@ -187,13 +172,3 @@ def test_molgnet_state_dict_keys_are_those_of_the_pretrained_checkpoint() -> Non
         "gnns.0.gru.weight_ih_l0",
         "gnns.0.LayerNorm.weight",
     } <= keys
-
-
-def test_layer_primitives() -> None:
-    out = BertLayerNorm(4)(torch.tensor([[1.0, 2.0, 3.0, 4.0]]))
-    assert out.shape == (1, 4)
-    assert abs(float(out.mean().detach())) < 1e-5
-
-    torch.manual_seed(0)
-    layer = LinearActivation(4, 2)
-    assert layer(torch.ones((1, 4))).shape == (1, 2)

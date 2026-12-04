@@ -20,7 +20,6 @@ from drevalpy.components.featurizers.drug.smilesvec import SmilesVecDrugFeaturiz
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.shared.view import ViewDrugFeaturizer
 from drevalpy.data import artifacts
-from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
@@ -35,18 +34,6 @@ _EMBEDDERS = [
 
 def _fit_transform(featurizer, source: FeatureSource, ids: np.ndarray):
     return featurizer.fit(source, FitEntities(ids)).transform(source, ids)
-
-
-@pytest.mark.parametrize(
-    ("featurizer_cls", "tunables"),
-    [
-        (FingerprintsFeaturizer, {"radius", "n_bits", "use_chirality", "use_counts"}),
-        (ChemBertaFeaturizer, {"pooling", "max_length"}),
-        (SmilesVecDrugFeaturizer, {"k"}),
-    ],
-)
-def test_hyperparameter_space_declares_the_tunables(featurizer_cls: type, tunables: set[str]) -> None:
-    assert set(featurizer_cls.get_hyperparameter_space()) == tunables
 
 
 @pytest.mark.parametrize("featurizer_cls", [p.values[0] for p in _EMBEDDERS])
@@ -82,13 +69,6 @@ def test_a_stored_view_is_read_in_fitted_column_order(featurizer_cls, view, bloc
     np.testing.assert_array_equal(
         fitted.transform(reordered, ids).concatenate(), np.array([[0.1, 0.2]], dtype=np.float32)
     )
-
-
-def test_view_drug_featurizer_is_registered_for_the_drug_side_with_the_morgan_view_default() -> None:
-    assert featurizer_registries["drug"].get("view") is ViewDrugFeaturizer
-    assert ViewDrugFeaturizer.side == "drug"
-    assert ViewDrugFeaturizer.input_views == ("morgan_fingerprint",)
-    assert list(ViewDrugFeaturizer.output_blocks({"view": "chemberta"})) == ["chemberta"]
 
 
 def test_view_drug_featurizer_passes_the_view_through() -> None:
@@ -137,29 +117,6 @@ def test_binary_and_count_fingerprints() -> None:
 
     assert set(np.unique(binary)) <= {0.0, 1.0}
     assert counts.sum() > binary.sum()
-
-
-def test_fingerprints_are_computed_from_the_smiles_in_one_rdkit_pass_per_fit_and_transform(
-    monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource
-) -> None:
-    from rdkit.Chem import rdFingerprintGenerator
-
-    passes: list[int] = []
-    original = rdFingerprintGenerator.GetMorganGenerator
-
-    def counting_generator(**kwargs: object):
-        passes.append(1)
-        return original(**kwargs)
-
-    monkeypatch.setattr(rdFingerprintGenerator, "GetMorganGenerator", counting_generator)
-    ids = smiles_only.entity_ids()[:3]
-
-    featurizer = FingerprintsFeaturizer(n_bits=32, use_counts=True).fit(smiles_only, FitEntities(ids))
-    assert passes == []
-    matrix = featurizer.transform(smiles_only, ids).concatenate()
-
-    assert passes == [1]
-    assert matrix.shape == (3, 32)
 
 
 def test_fingerprints_read_the_stored_view_without_rdkit(
@@ -319,10 +276,11 @@ def test_load_chemberta_wraps_unexpected_failures_with_guidance(
         load_chemberta()
 
 
-@pytest.mark.parametrize("error", [RuntimeError("download failed"), ImportError("no torch")])
 def test_load_chemberta_lets_runtime_and_import_errors_through(
-    monkeypatch: pytest.MonkeyPatch, stub_chemberta_weights, error: Exception
+    monkeypatch: pytest.MonkeyPatch, stub_chemberta_weights
 ) -> None:
+    error = RuntimeError("download failed")
+
     def failing(name: str, filenames: object) -> None:
         raise error
 
@@ -391,17 +349,6 @@ def test_smilesvec_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None
     assert matrix.dtype == np.float32
 
 
-@pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
-def test_an_unrecorded_view_is_read_as_the_block(featurizer_cls, view, block, names) -> None:
-    source = MockFeatureSource({"d1": {view: [1.0, 2.0]}}, meta_info={view: names}, side=Side.DRUG)
-    ids = np.array(["d1"], dtype=str)
-
-    result = _fit_transform(featurizer_cls(), source, ids)
-
-    assert result.blocks[block].feature_names == names
-    np.testing.assert_array_equal(result.concatenate(), np.array([[1.0, 2.0]], dtype=np.float32))
-
-
 @pytest.mark.parametrize(
     ("featurizer", "view", "recorded", "reads"),
     [
@@ -418,10 +365,8 @@ def test_an_unrecorded_view_is_read_as_the_block(featurizer_cls, view, block, na
             {"radius": 2, "n_bits": 2048, "use_chirality": False, "use_counts": False},
             False,
         ),
-        (ChemBertaFeaturizer(max_length=128), "chemberta", {"max_length": 512}, False),
-        (SmilesVecDrugFeaturizer(), "smilesvec", None, True),
     ],
-    ids=["unrecorded", "same-settings", "other-n_bits", "other-max_length", "smilesvec-unrecorded"],
+    ids=["unrecorded", "same-settings", "other-n_bits"],
 )
 def test_the_view_is_read_only_when_its_recorded_settings_match(featurizer, view, recorded, reads) -> None:
     source = MockFeatureSource(

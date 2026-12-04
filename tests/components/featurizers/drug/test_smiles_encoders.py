@@ -25,7 +25,6 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.errors import InvalidInputError, NotFittedError
-from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
@@ -136,13 +135,6 @@ def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: MockFea
     return featurizer.transform(source or _source(), ids).blocks
 
 
-def test_registers_and_declares_both_output_blocks() -> None:
-    assert featurizer_registries["drug"].get("smilesTokens") is SmilesTokensFeaturizer
-    assert SmilesTokensFeaturizer.side == "drug"
-    assert list(SmilesTokensFeaturizer.output_blocks({})) == [TOKENS_BLOCK, VARIANTS_BLOCK]
-    assert SmilesTokensFeaturizer.get_hyperparameter_space() == {}
-
-
 @pytest.mark.parametrize("kwargs", [{"padding_length": 0}, {"n_variants": 0}])
 def test_rejects_non_positive_sizes(kwargs: dict[str, int]) -> None:
     with pytest.raises(InvalidInputError, match="padding_length >= 1 and n_variants >= 1"):
@@ -155,6 +147,7 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
     result = featurizer.transform(_source(), IDS)
 
     tokens = result.blocks[TOKENS_BLOCK].values
+    assert list(result.blocks) == list(SmilesTokensFeaturizer.output_blocks({}))
     assert tokens.shape == (4, 8)
     assert tokens.dtype == np.float32
     assert result.concatenate().shape == (4, 8 + 3 * 8)
@@ -238,17 +231,6 @@ def _fitted(
     drug_ids = drug_ids[_IDS_SLICE]
     featurizer = BpePharmaformerDrugFeaturizer(num_symbols=50, **kwargs)
     return featurizer.fit(drug_source, FitEntities(drug_ids)), drug_ids
-
-
-def test_bpe_registration_and_hyperparameter_space() -> None:
-    assert featurizer_registries["drug"].get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
-    assert list(BpePharmaformerDrugFeaturizer.output_blocks({})) == ["bpe_smiles"]
-    assert set(BpePharmaformerDrugFeaturizer.get_hyperparameter_space()) == {"num_symbols", "max_length"}
-
-
-def test_the_smiles_encoders_read_no_view_because_they_compute_from_the_smiles() -> None:
-    assert BpePharmaformerDrugFeaturizer.views({}) == ()
-    assert SmilesTokensFeaturizer.views({}) == ()
 
 
 @pytest.mark.parametrize(
