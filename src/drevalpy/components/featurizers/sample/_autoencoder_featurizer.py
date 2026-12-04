@@ -10,13 +10,13 @@ The encoder module defines ``torch.nn.Module`` subclasses and importing it impor
 ``drevalpy.registry`` imports the featurizer modules to register them on ``import drevalpy``. So the
 encoder is imported inside the methods that use it; see ``tests/test_import_cost_policy.py``.
 
-**Log scale.** 1.6.1 applied ``log2(x + 1)`` to the linear-TPM datasets only. Here the
+**Log scale.** DrEvalPy 1.7.0 applies ``log2(x + 1)`` to the linear-TPM datasets only. Here the
 decision is read from the view's ``expression_unit`` (``uns`` of the ``gene_expression``
 modality, written by the curation pipeline): a linear unit (``tpm``, ``rpkm``, ``fpkm``,
 ``cpm``) gets ``log2(x + 1)``, a log unit such as ``log2_tpm_plus_1`` does not, and a source
 that records no unit (a test mock, a user dataset) is taken as already on a log scale, which is
 what every curated v2 dataset provides. The decision is made per source on every call, so a model
-trained on one dataset and applied to another treats each by its own unit, as 1.6.1 did per
+trained on one dataset and applied to another treats each by its own unit, as 1.7.0 does per
 dataset name.
 """
 

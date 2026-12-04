@@ -1,6 +1,6 @@
 """Gene-expression autoencoder featurizer of RandomForest-AE-MolGNet.
 
-``aeGeneExpression`` follows ``RandomForestAEMolGNet`` of drevalpy 1.6.1, which differs from
+``aeGeneExpression`` follows ``RandomForestAEMolGNet`` of DrEvalPy 1.7.0, which differs from
 ``dipkGeneExpression`` in three ways: there is no per-sample z-score, the default gene list is
 ``tcga_autoencoder_genes_available``, and the autoencoder trains longer (2000 epochs, patience 50).
 A linear expression unit gets ``log2(x + 1)`` first, as for DIPK. The shared training and encoding

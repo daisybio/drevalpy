@@ -1,11 +1,9 @@
 """Top-level pipeline: :func:`experiment` runs, in one process, the steps a pipeline runs as separate jobs.
 
-Its body is those steps in order, each the public function of the same name as a ``drevalpy`` command: ``split``,
-``robustness``, per model ``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test
-and ``aggregate``. ``describe`` is no step of an experiment, because a pipeline uses it only to route its jobs to CPU
-or GPU nodes.
-
-What a workflow manager does for separate jobs, ``experiment`` does itself, each in one place:
+Its body calls, in order, the public function of each ``drevalpy`` command: ``split``, ``robustness``, per model
+``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test and ``aggregate``
+(``describe`` only routes pipeline jobs to CPU or GPU nodes). What a workflow manager does for separate jobs,
+``experiment`` does itself, each in one place:
 
 - **Resume** (Nextflow's ``-resume``): each run is ``store.load(identity) or store.save(run(...))``. With an
   ``output_dir``, the :class:`~drevalpy.types.results._store.RunStore` saves every run as soon as it finishes and

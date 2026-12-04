@@ -292,15 +292,15 @@ learns the response and a class, sensitive or resistant, at once, and
 ``impact_classification`` (lambda in the paper) sets the share of the classification in the
 split criterion. The prediction is the regression output. SingleDrugMorgoth fits one forest per
 drug, on the ``mrmr_k`` genes that mRMR selects as most relevant to the response of the drug.
-It is a port of the 1.x SingleDrugMorgoth, from the development branch of DrEvalPy 1.6, and
-the forest is the one of the ``morgoth`` package.
+It is a port of the SingleDrugMorgoth of DrEvalPy 1.7.0, and the forest is the one of the
+``morgoth`` package.
 
 - The class of a pair comes from the ``regulation`` response layer, the verdict of
   CurveCurator: 1 (sensitive) for a curve that goes down (-1), 0 for one that stays flat (0) or
   goes up (1). Pairs without a verdict are not trained on, and a drug left without any pair is
   predicted NaN. 1.x read the same verdicts as the strings ``"down"``, ``"not"`` and ``"up"``.
 - A dataset without a ``regulation`` layer gets a warning, and the class is then 1 for the
-  responses below the ``threshold_quantile`` quantile of the drug, as in 1.6.1. For pEC50, where
+  responses below the ``threshold_quantile`` quantile of the drug, as in 1.7.0. For pEC50, where
   a high value is sensitive, that class marks the resistant pairs.
 - The expression is the ``scaledGeneExpression`` featurizer with ``transform: arcsinh`` on the
   ``landmark_genes`` list. Its scaler is fitted on all training samples, not once per drug as in

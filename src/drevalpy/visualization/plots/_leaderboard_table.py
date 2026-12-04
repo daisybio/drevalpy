@@ -1,6 +1,6 @@
 """The leaderboard table: one row per model with the four ranked metrics.
 
-The columns follow the 1.6.1 ``create_leaderboard.load_results`` table:
+The columns follow the DrEvalPy 1.7.0 ``create_leaderboard.load_results`` table:
 
 * ``PCC``: the Pearson correlation of the predictions, normalized when the experiment was normalized
   against a reference model;
@@ -61,7 +61,7 @@ def build_leaderboard_df(result: ExperimentResult) -> pd.DataFrame:
     """Build the aggregated leaderboard table from an ExperimentResult.
 
     :param result: Experiment to rank. The reference model of a normalized experiment is included
-        as a baseline row, as in 1.6.1.
+        as a baseline row, as in DrEvalPy 1.7.0.
     :returns: One row per model with the mean and standard deviation of every metric over folds, the
         ``is_baseline`` flag (names starting with ``Naive``), sorted by ``PCC`` descending.
     """

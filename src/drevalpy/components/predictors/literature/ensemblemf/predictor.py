@@ -32,12 +32,12 @@ _REFERENCE = LiteratureReference(
     repo_url="https://github.com/daisybio/drevalpy",
     citation_doi="10.1038/s41467-026-72903-w",
     citation_text=(
-        "EnsembleMF was contributed to DrEvalPy 1.6.1 (pull request 458) and has no publication of its own; "
+        "EnsembleMF was contributed to DrEvalPy in pull request 458 and has no publication of its own; "
         "the DOI above is the DrEval paper (Bernett et al., Nature Communications 2026) that describes the "
         "framework."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 model with the same network and ensemble training. Features are float32 "
+        "Port of the DrEvalPy 1.7.0 model with the same network and ensemble training. Features are float32 "
         "from the dataset featurizers, ids without a feature row are not scored here but get NaN like every "
         "predictor, and the 10% early-stopping fallback split uses a generator seeded from the seed "
         "hyperparameter."

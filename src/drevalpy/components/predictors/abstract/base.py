@@ -34,29 +34,19 @@ def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:
 class Predictor(TunableComponent, ABC):
     """Train and predict drug response from a ``PredictorInput``.
 
-    Predictors take featurizer outputs and predict a response for each drug/sample pair in *data*.
-    Subclasses must be registered to the predictor registry using ``@register``,
-    so that they can be discovered and used in models.
-
-    ``sample_inputs`` and ``drug_inputs`` declare what each side's featurizer must emit
-    (see :mod:`drevalpy.components.predictors.inputs`). A fitted predictor is persisted by
-    pickling it, so fitted state lives in ordinary attributes.
+    A predictor maps featurizer outputs to a response for each pair in *data* and is registered with
+    ``@register``. ``sample_inputs`` and ``drug_inputs`` declare what each side's featurizer must emit
+    (see :mod:`drevalpy.components.predictors.inputs`). A fitted predictor is persisted by pickling,
+    so fitted state lives in ordinary attributes.
 
     ``fit`` and ``predict`` check what a subclass need not: ``predict`` before ``fit`` raises
-    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless at least one
-    early-stopping pair has features and a response (always set for a predictor that sets
-    ``requires_early_stopping``). A predictor reads its hyperparameters as the type of their declared default:
-    ``self._hyperparameters["epochs"]`` is already an ``int`` for an ``int`` default.
+    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless an early-stopping
+    pair has features and a response.
 
-    Early stopping costs pairs: for a model that stops early, the run cuts whole groups out of the
-    validation set as the stopping holdout, so tuning scores fewer pairs, and a predictor declares
-    whether it needs that. One that does not stop early (any scikit-learn one) sets neither flag
-    and keeps every validation pair for tuning. ``supports_early_stopping`` marks one that stops
-    early when it gets a holdout and trains its full epoch budget when none is usable.
-    ``requires_early_stopping`` marks one whose training loop picks its weights by the stopping
-    loss and has no fixed-budget path, so ``fit`` raises without a usable stopping pair.
-    :attr:`~drevalpy.models.ModelSpec.early_stopping` combines these with the featurizers'
-    ``requires_early_stopping`` into the model's level.
+    Early stopping costs pairs: the run cuts whole groups out of the validation set as the stopping
+    holdout, so tuning scores fewer pairs. A predictor that never stops early (any scikit-learn one)
+    sets neither flag below and keeps every validation pair; :attr:`~drevalpy.models.ModelSpec.early_stopping`
+    combines the flags with the featurizers' into the model's level.
     """
 
     sample_inputs: ClassVar[Inputs]
@@ -64,7 +54,8 @@ class Predictor(TunableComponent, ABC):
     #: Whether the fit stops early on ``data.stopping`` when there is one, and trains its full budget
     #: without. A predictor that requires early stopping uses it by definition and leaves this unset.
     supports_early_stopping: ClassVar[bool] = False
-    #: Whether ``fit`` raises unless ``data.stopping`` holds a usable pair.
+    #: Whether ``fit`` raises unless ``data.stopping`` holds a usable pair: its training loop picks the
+    #: weights by the stopping loss and has no fixed-budget path.
     requires_early_stopping: ClassVar[bool] = False
     supported_modes: ClassVar[frozenset[PredictionMode]] = frozenset({PredictionMode.REGRESSION})
     scope: ClassVar[ModelScope] = ModelScope.MULTI_DRUG

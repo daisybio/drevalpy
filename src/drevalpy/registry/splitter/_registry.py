@@ -5,22 +5,17 @@ A splitter is any callable with the signature::
     (dataset: Dataset, n_splits: int, validation_ratio: float, random_state: int,
      *, quality: CurveQuality) -> list[Fold]
 
-``quality`` is the curve-quality rule the caller asked for. A splitter receives the unfiltered
-dataset and decides which pairs to use, normally ``observed_mask(dataset, quality)``; it may
-deliberately ignore the rule. Registering a function without a ``quality`` parameter raises.
+It receives the unfiltered dataset and the caller's curve-quality rule and picks its pairs,
+normally ``observed_mask(dataset, quality)``; registering a function without ``quality`` raises.
+:func:`drevalpy.data.split` fills in the mode, position and split arguments of each fold.
 
-Register custom splitters with the ``@register`` decorator. :func:`drevalpy.data.split` records the
-mode, the position and the split arguments in each returned fold, so a splitter leaves those fields
-of its folds unset.
-
-``validation=`` is the leakage constraint the mode promises, a :class:`Validation`: a custom
-``MY_LSO`` that declares ``"LSO"`` promises that no sample is in two parts of a fold. The registry
-wraps the function so that ``validate_folds`` checks every fold it returns against that promise,
-with no way to bypass it; a splitter that leaks raises ``SplitValidationError`` when it splits,
-before anything trains on its folds, rather than inflating the scores. The run reads the same
-constraint to cut the early-stopping holdout along its groups and to reject a single-drug model
-under a mode that holds out drugs. ``prepare_fold`` checks each fold again before a run, because a
-fold handed to a run need not come from a registered splitter.
+``validation=`` is the leakage constraint the mode promises (a :class:`Validation`: a custom mode
+declaring ``"LSO"`` promises that no sample is in two parts of a fold). The registry wraps the
+function so that ``validate_folds`` checks every returned fold, with no way around it: a leaking
+splitter raises ``SplitValidationError`` before anything trains on it, instead of inflating scores.
+The run reads the same constraint to cut the early-stopping holdout along its groups and to reject a
+single-drug model under a mode that holds out drugs. ``prepare_fold`` checks each fold again, since
+a fold handed to a run need not come from a registered splitter.
 """
 
 from __future__ import annotations

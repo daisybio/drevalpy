@@ -5,7 +5,7 @@ using matrix factorization with similarity regularization. BMC Cancer 17, 513 (2
 https://doi.org/10.1186/s12885-017-3500-5.
 Matlab code adapted from https://github.com/linwang1982/SRMF.
 
-SRMF is transductive, as in drevalpy 1.6.1: the similarity matrices and the latent factors cover
+SRMF is transductive, as in DrEvalPy 1.7.0: the similarity matrices and the latent factors cover
 every entity whose features the model has seen, not only the entities with a training response.
 The fit factorizes the entities of the training batch. A prediction that asks for a sample or a
 drug outside them factorizes again, over the training entities and the new ones of that call, so
@@ -135,7 +135,7 @@ class SRMFPredictor(Predictor):
         counts = np.zeros_like(sums)
         np.add.at(sums, cells, data.response)
         np.add.at(counts, cells, 1.0)
-        # Duplicate pairs are averaged, as the grouped mean of drevalpy 1.6.1; unobserved cells stay NaN.
+        # Duplicate pairs are averaged, as the grouped mean of DrEvalPy 1.7.0; unobserved cells stay NaN.
         response = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
         self._training = _Entities(
             data.sample.entity_ids.astype(str),
@@ -154,7 +154,7 @@ class SRMFPredictor(Predictor):
         """
         import pandas as pd
 
-        # Sorted ids, as drevalpy 1.6.1 (np.unique): the seeded initial factors are drawn row by row.
+        # Sorted ids, as DrEvalPy 1.7.0 (np.unique): the seeded initial factors are drawn row by row.
         sample_order = np.argsort(entities.sample_ids, kind="stable")
         drug_order = np.argsort(entities.drug_ids, kind="stable")
         response = entities.response[np.ix_(sample_order, drug_order)]

@@ -1,6 +1,6 @@
 """DIPK gene-expression autoencoder featurizer.
 
-The featurizer follows drevalpy 1.6.1: the autoencoder is fitted on the *unique* samples
+The featurizer follows DrEvalPy 1.7.0: the autoencoder is fitted on the *unique* samples
 (and unique early-stopping samples), and every sample profile is z-scored on its own
 (``ddof=1``) after the gene selection and the log step, as the published DIPK preparation
 does. The shared training and encoding, and the rule for the log step, are in
@@ -24,7 +24,7 @@ from drevalpy.types.enums import Accelerator
 
 
 def _zscore_rows(matrix: np.ndarray) -> np.ndarray:
-    """Z-score every row on its own with the sample standard deviation, like 1.6.1.
+    """Z-score every row on its own with the sample standard deviation, like DrEvalPy 1.7.0.
 
     Rows are processed one at a time with 1-D reductions so the summation order, and with it the
     result, equals ``(x - np.mean(x)) / np.std(x, ddof=1)`` of the published preparation.

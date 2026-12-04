@@ -126,20 +126,12 @@ def concat(
 ) -> Dataset:
     """Concatenate datasets, one per study, into one :class:`~drevalpy.types.data.dataset.Dataset`.
 
-    The result is an ordinary dataset, so every function that takes one (``split``,
-    ``run``, ``aggregate``) works on it unchanged:
-
-    * Each row is one (study, sample) with the ID ``<study>::<sample_id>``, where the
-      study is the input's ``name``. ``obs`` gains the columns ``study`` and
-      ``source_sample_id``. A sample measured in two studies gives two rows, so no
-      measurement is lost.
-    * Sample views are stacked row-wise, view by view.
-    * Drug columns are the union of the drug IDs. Response layers are the union, with
-      NaN where a study did not measure a pair.
-    * ``uns["dataset_name"]`` is *name*, or the input names joined by ``+``.
-
-    The inputs are not modified. Drug views and embeddings stored in
-    ``response.obsm``/``varm`` are not carried over.
+    The result is an ordinary dataset, which ``split``, ``run`` and ``aggregate`` take unchanged.
+    Each row is one (study, sample), with the ID ``<study>::<sample_id>`` (the study is the input's
+    ``name``) and the ``obs`` columns ``study`` and ``source_sample_id``, so a sample measured in two
+    studies keeps both rows. Sample views are stacked row-wise; the drug IDs and response layers are
+    the union, with NaN where a study did not measure a pair. Drug views and the embeddings in
+    ``response.obsm``/``varm`` are not carried over. The inputs are not modified.
 
     Raises ``InvalidInputError`` if fewer than two datasets are given, names are not unique, an input
     is randomized, feature names or units differ between inputs, or one drug ID

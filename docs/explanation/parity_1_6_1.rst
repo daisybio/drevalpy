@@ -8,6 +8,9 @@ outputs were compared step by step. This page explains how that comparison works
 what its verdicts mean, and where 2.0 deliberately gives different results. The
 per-model changes to the literature models are in :doc:`literature_models`; the
 mapping from 1.6.1 model names to 2.0 presets is in :doc:`/how-to/migrate/index`.
+DrEvalPy 1.7.0 behaves as 1.6.1 for every model here except RandomForestAEMolGNet, whose
+autoencoder batch size went from 1024 to 32 (2.0 follows 1.7.0), and SingleDrugMorgoth,
+which 1.7.0 added.
 
 What is compared
 ----------------

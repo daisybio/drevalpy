@@ -15,7 +15,7 @@ FALLBACK_VALIDATION_FRACTION = 0.1
 
 
 def sorted_entities(result: FeaturizerOutput, block: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Order the entity rows of *block* by identifier, as the 1.6.1 model did.
+    """Order the entity rows of *block* by identifier, as the DrEvalPy 1.7.0 model does.
 
     :param result: Entity table holding *block*.
     :param block: Name of the numeric block to read.

@@ -136,7 +136,7 @@ def _aggregate_ppi_for_sample(
 ) -> np.ndarray:
     """Aggregate PPI vectors of top-expressed eligible genes for one sample.
 
-    Ties are broken by column order (stable sort), like the stable ``sorted`` of drevalpy 1.6.1, and
+    Ties are broken by column order (stable sort), like the stable ``sorted`` of DrEvalPy 1.7.0, and
     the PPI vectors are aggregated in float64 before the cast to float32.
     """
     sorted_indices = np.argsort(-expr_row, kind="stable")

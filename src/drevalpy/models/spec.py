@@ -40,16 +40,13 @@ class ModelSpec:
     """A public model name, its component configuration and one value per hyperparameter.
 
     Use :meth:`from_name` for a zoo preset or recipe, or supply a ``ModelConfig`` for a custom
-    model. ``hyperparameters`` is keyed by qualified keys
-    (:mod:`drevalpy.models.hyperparameters`) and always complete: a key left out takes the
-    default of its space entry. :meth:`with_hyperparameters` derives a spec with other values,
-    accepting short keys too. A spec holds no fitted state and can be reused across folds and
-    tuning trials.
+    model. ``hyperparameters`` is keyed by qualified keys (:mod:`drevalpy.models.hyperparameters`)
+    and always complete: a key left out takes its space entry's default. A spec holds no fitted
+    state and can be reused across folds and tuning trials.
 
-    A single-drug model may also hold ``drug_hyperparameters``, the drug hyperparameters: per drug
-    id, the values that drug uses instead of ``hyperparameters``, as per-drug tuning chooses them
-    (:mod:`drevalpy.models.tuning.hpo`). A drug without an entry uses ``hyperparameters``.
-    :meth:`with_drug_hyperparameters` sets them and :meth:`for_drug` returns the spec of one drug.
+    A single-drug model may also hold ``drug_hyperparameters``: per drug id, the values per-drug
+    tuning (:mod:`drevalpy.models.tuning.hpo`) chose instead of ``hyperparameters``; a drug without
+    an entry uses ``hyperparameters``.
     """
 
     name: str
