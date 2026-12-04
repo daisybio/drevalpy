@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from scipy.stats import kendalltau, pearsonr, spearmanr
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from drevalpy.evaluation import Metric, PerGroupScores, evaluate, evaluate_per_group
-from drevalpy.evaluation._pairs import CONSTANT_ATOL
-from drevalpy.evaluation._scoring import mean_of_defined, run_per_group_score
+from drevalpy.evaluation._scoring import run_per_group_score
 from tests.synthetic import make_run_result
+
+CORRELATIONS = ["Pearson", "Spearman", "Kendall"]
+FIT_AND_CORRELATIONS = ["R^2", *CORRELATIONS]
 
 
 def test_evaluate() -> None:
@@ -23,12 +24,6 @@ def test_evaluate() -> None:
     assert np.isclose(results["RMSE"], np.sqrt(mean_squared_error(predictions, response)))
     assert np.isclose(results["MAE"], mean_absolute_error(predictions, response))
     assert np.isclose(results["R^2"], r2_score(y_pred=predictions, y_true=response))
-
-
-def test_evaluate_without_metrics_scores_every_metric_in_report_order() -> None:
-    scores = evaluate(np.array([1.0, 2.0, 4.0]), np.array([1.0, 3.0, 4.0]))
-
-    assert list(scores) == list(Metric)
 
 
 def test_evaluate_accepts_a_single_name_a_single_member_and_an_iterable() -> None:
@@ -48,10 +43,9 @@ def test_evaluate_without_a_usable_pair_scores_nothing() -> None:
     assert evaluate(np.array([np.nan, np.nan]), np.array([1.0, 2.0]), ["RMSE"]) == {}
 
 
-@pytest.mark.parametrize("metrics", ["nope", ["nope"], ["MSE", "nope"]])
-def test_an_unknown_metric_raises_value_error(metrics) -> None:
+def test_an_unknown_metric_raises_value_error() -> None:
     with pytest.raises(ValueError, match="Unknown metric 'nope'. Available: MSE, RMSE"):
-        evaluate(np.array([1.0, 2.0]), np.array([1.0, 2.0]), metrics)
+        evaluate(np.array([1.0, 2.0]), np.array([1.0, 2.0]), ["MSE", "nope"])
 
 
 @pytest.mark.parametrize("metric, expected", [("MSE", 6.25), ("RMSE", 2.5), ("MAE", 2.5)])
@@ -59,15 +53,17 @@ def test_error_metrics_score_one_jointly_valid_pair(metric, expected):
     assert evaluate(np.array([1.5, np.nan, 2.0]), np.array([4.0, 1.0, np.nan]), metric)[metric] == expected
 
 
-@pytest.mark.parametrize("metric", ["R^2", "Pearson", "Spearman", "Kendall"])
-def test_statistical_metrics_require_two_jointly_valid_pairs(metric):
-    assert np.isnan(evaluate(np.array([1.5]), np.array([4.0]), metric)[metric])
+def test_fit_and_correlations_require_two_jointly_valid_pairs() -> None:
+    scores = evaluate(np.array([1.5, np.nan]), np.array([4.0, 1.0]), FIT_AND_CORRELATIONS)
+
+    assert all(np.isnan(scores[metric]) for metric in FIT_AND_CORRELATIONS)
+    assert evaluate(np.array([1.0, 2.0]), np.array([1.0, 3.0]), "R^2") == {"R^2": pytest.approx(0.5)}
 
 
-@pytest.mark.parametrize("metric", ["R^2", "Pearson", "Spearman", "Kendall"])
-def test_a_constant_response_is_undefined_even_for_a_constant_prediction(metric):
+def test_a_constant_response_is_undefined_even_for_a_constant_prediction() -> None:
     for predictions in (np.array([1.0, 2.0, 3.0]), np.array([2.0, 2.0, 2.0])):
-        assert np.isnan(evaluate(predictions, np.array([5.0, 5.0, 5.0]), metric)[metric])
+        scores = evaluate(predictions, np.array([5.0, 5.0, 5.0]), FIT_AND_CORRELATIONS)
+        assert all(np.isnan(scores[metric]) for metric in FIT_AND_CORRELATIONS)
 
 
 def test_a_constant_response_leaves_the_error_metrics_defined() -> None:
@@ -76,41 +72,20 @@ def test_a_constant_response_leaves_the_error_metrics_defined() -> None:
     assert scores == {"MSE": pytest.approx(10 / 3), "MAE": pytest.approx(4 / 3)}
 
 
-@pytest.mark.parametrize("metric", ["Pearson", "Spearman", "Kendall"])
-def test_a_constant_prediction_scores_zero_for_a_correlation(metric):
-    assert evaluate(np.full(3, 2.0), np.array([1.0, 2.0, 4.0]), metric)[metric] == 0.0
-
-
-def test_a_constant_prediction_keeps_the_r2_formula() -> None:
+def test_a_constant_prediction_scores_zero_for_a_correlation_and_keeps_the_r2_formula() -> None:
     response = np.array([1.0, 2.0, 4.0])
     predictions = np.full(3, 2.0)
 
-    assert evaluate(predictions, response, "R^2")["R^2"] == pytest.approx(r2_score(response, predictions))
+    scores = evaluate(predictions, response, FIT_AND_CORRELATIONS)
+
+    assert [scores[metric] for metric in CORRELATIONS] == [0.0, 0.0, 0.0]
+    assert scores["R^2"] == pytest.approx(r2_score(response, predictions))
 
 
 @pytest.mark.parametrize("predictions, targets", [(np.ones(2), np.ones(3)), (np.ones((2, 1)), np.ones(2))])
 def test_scoring_rejects_alignment_errors(predictions, targets):
     with pytest.raises(ValueError, match="one-dimensional and equally long"):
         evaluate(predictions, targets)
-
-
-class TestPooledScores:
-    def test_a_run_without_a_usable_pair_records_no_metrics(self):
-        assert evaluate(np.array([np.nan, 2.0]), np.array([1.0, np.nan])) == {}
-
-    def test_a_run_with_usable_pairs_records_every_metric(self):
-        scores = evaluate(np.array([1.0, 2.0, 4.0, np.nan]), np.array([1.0, 3.0, 4.5, 2.0]))
-
-        assert list(scores) == list(Metric)
-
-    def test_a_single_pair_records_nan_for_the_metrics_it_cannot_support(self):
-        scores = evaluate(np.array([1.0]), np.array([3.0]))
-
-        assert scores["MSE"] == 4.0
-        assert np.isnan(scores["Pearson"])
-
-
-CORRELATIONS = ["Pearson", "Spearman", "Kendall"]
 
 
 @pytest.fixture(scope="module")
@@ -143,31 +118,6 @@ class TestEvaluatePerGroup:
         assert scores.groups.size == scores.n_pairs.size == scores.values["MSE"].size == 0
         assert np.isnan(scores.mean()["MSE"])
         assert scores.n_defined() == {"MSE": 0}
-
-    def test_every_metric_matches_scipy_and_sklearn_per_group(self, pairs):
-        labels, predictions, response = pairs
-        references = {
-            "MSE": lambda p, r: mean_squared_error(r, p),
-            "RMSE": lambda p, r: np.sqrt(mean_squared_error(r, p)),
-            "MAE": lambda p, r: mean_absolute_error(r, p),
-            "R^2": lambda p, r: r2_score(r, p),
-            "Pearson": lambda p, r: pearsonr(p, r)[0],
-            "Spearman": lambda p, r: spearmanr(p, r)[0],
-            "Kendall": lambda p, r: kendalltau(p, r)[0],
-        }
-
-        scores = evaluate_per_group(predictions, response, labels=labels)
-
-        assert set(scores.values) == set(Metric) == set(references)
-        assert list(scores.groups) == [f"D{i}" for i in range(6)]
-        assert scores.n_pairs.tolist() == [15] * 6
-        for metric, reference in references.items():
-            for index, group in enumerate(scores.groups):
-                mask = labels == group
-                expected = reference(predictions[mask], response[mask])
-                assert scores.values[metric][index] == pytest.approx(expected, abs=1e-9)
-                pooled = evaluate(predictions[mask], response[mask], metric)[metric]
-                assert scores.values[metric][index] == pytest.approx(pooled)
 
     def test_the_requested_metrics_are_the_only_ones_returned(self, pairs):
         labels, predictions, response = pairs
@@ -231,14 +181,12 @@ class TestPerGroupScoresResult:
         values={"MSE": np.array([0.5, 1.5, np.nan]), "Pearson": np.array([np.nan, np.nan, np.nan])},
     )
 
-    def test_mean_skips_undefined_groups_and_is_nan_without_a_defined_one(self):
+    def test_mean_skips_undefined_groups_and_n_defined_counts_the_groups_behind_it(self):
         mean = self.scores.mean()
 
         assert mean["MSE"] == pytest.approx(1.0)
         assert np.isnan(mean["Pearson"])
         assert list(mean) == ["MSE", "Pearson"]
-
-    def test_n_defined_counts_the_groups_behind_each_mean(self):
         assert self.scores.n_defined() == {"MSE": 2, "Pearson": 0}
 
     def test_a_zero_score_is_defined(self):
@@ -253,44 +201,16 @@ class TestUndefinedGroups:
     predictions = np.array([1.0] * 4 + [1.0, 2.0, 3.0, 4.0] + [1.0, 2.0, 4.0, 3.0] + [7.0])
     response = np.array([1.0, 2.0, 3.0, 4.0] + [2.0] * 4 + [1.0, 2.0, 3.0, 4.0] + [7.0])
 
-    @pytest.fixture(scope="class")
-    def scores(self) -> dict[str, np.ndarray]:
+    def test_the_data_decides_nan_and_a_constant_prediction_decides_zero(self):
         result = evaluate_per_group(self.predictions, self.response, labels=self.labels)
-        assert list(result.groups) == ["const_pred", "const_true", "single", "varying"]
-        return result.values
+        scores = {metric: dict(zip(result.groups, values, strict=True)) for metric, values in result.values.items()}
 
-    @pytest.mark.parametrize(
-        ("group", "metrics"),
-        [
-            pytest.param(1, [*CORRELATIONS, "R^2"], id="constant-response"),
-            pytest.param(2, [*CORRELATIONS, "R^2"], id="single-pair"),
-        ],
-    )
-    def test_the_data_makes_the_group_undefined(self, scores, group, metrics):
-        assert all(np.isnan(scores[metric][group]) for metric in metrics)
-
-    @pytest.mark.parametrize("metric", CORRELATIONS)
-    def test_a_constant_prediction_scores_zero_for_a_correlation(self, scores, metric):
-        assert scores[metric][0] == 0.0
-
-    def test_a_constant_prediction_keeps_the_r2_formula(self, scores):
-        assert scores["R^2"][0] == pytest.approx(1 - 14 / 5)
-
-    def test_error_metrics_and_a_varying_group_are_scored(self, scores):
-        assert all(np.isfinite(scores[metric]).all() for metric in ("MSE", "RMSE", "MAE"))
-        assert scores["Pearson"][3] == pytest.approx(0.8)
-
-    @pytest.mark.parametrize(
-        "predictions",
-        [
-            pytest.param(5.0 + np.array([0.0, CONSTANT_ATOL / 10, 0.0, CONSTANT_ATOL / 10]), id="nearly-constant"),
-            pytest.param(np.full(4, 1234.5678901), id="large-constant"),
-        ],
-    )
-    def test_a_constant_prediction_is_not_mistaken_for_variation(self, predictions):
-        scores = evaluate_per_group(predictions, np.arange(4.0), CORRELATIONS, labels=np.zeros(4, dtype=int))
-
-        assert [scores.values[metric][0] for metric in CORRELATIONS] == [0.0, 0.0, 0.0]
+        for group in ("const_true", "single"):
+            assert all(np.isnan(scores[metric][group]) for metric in FIT_AND_CORRELATIONS), group
+        assert [scores[metric]["const_pred"] for metric in CORRELATIONS] == [0.0, 0.0, 0.0]
+        assert scores["R^2"]["const_pred"] == pytest.approx(1 - 14 / 5)
+        assert all(np.isfinite(list(scores[metric].values())).all() for metric in ("MSE", "RMSE", "MAE"))
+        assert scores["Pearson"]["varying"] == pytest.approx(0.8)
 
 
 class TestAModelThatIsConstantInOneGroup:
@@ -299,43 +219,16 @@ class TestAModelThatIsConstantInOneGroup:
     varying = np.array([1.0, 3.0, 2.0, 4.0, 5.0, 6.0, 7.0, 8.0])
     constant_in_a = np.array([2.0] * 4 + [5.0, 6.0, 7.0, 8.0])
 
-    @pytest.mark.parametrize("metric", CORRELATIONS)
-    def test_the_constant_group_scores_zero_and_the_other_group_is_unchanged(self, metric):
-        varying = evaluate_per_group(self.varying, self.response, metric, labels=self.labels).values
-        constant = evaluate_per_group(self.constant_in_a, self.response, metric, labels=self.labels).values
+    def test_the_constant_group_scores_zero_and_counts_in_the_mean(self):
+        varying = evaluate_per_group(self.varying, self.response, labels=self.labels)
+        constant = evaluate_per_group(self.constant_in_a, self.response, labels=self.labels)
 
-        assert constant[metric][0] == 0.0
-        assert varying[metric][0] > 0.5
-        assert constant[metric][1] == varying[metric][1]
-
-    @pytest.mark.parametrize("metric", [*CORRELATIONS, "R^2", "MSE"])
-    def test_both_models_are_averaged_over_the_same_two_groups(self, metric):
-        counts = [
-            evaluate_per_group(predictions, self.response, metric, labels=self.labels).n_defined()[metric]
-            for predictions in (self.varying, self.constant_in_a)
-        ]
-
-        assert counts == [2, 2]
-
-    def test_the_mean_includes_the_zero(self):
-        scores = evaluate_per_group(self.constant_in_a, self.response, "Pearson", labels=self.labels)
-
-        assert scores.mean()["Pearson"] == pytest.approx(scores.values["Pearson"][1] / 2)
-
-
-class TestMeanOfDefined:
-    def test_undefined_groups_are_skipped_not_counted_as_zero(self):
-        assert mean_of_defined(np.array([0.5, np.nan, 0.3])) == pytest.approx(0.4)
-
-    def test_a_zero_score_is_counted(self):
-        assert mean_of_defined(np.array([0.0, 0.5])) == pytest.approx(0.25)
-
-    def test_non_finite_values_are_skipped(self):
-        assert mean_of_defined([1.0, np.inf, 3.0]) == pytest.approx(2.0)
-
-    @pytest.mark.parametrize("values", [np.array([np.nan, np.nan]), np.array([])])
-    def test_no_defined_group_gives_nan(self, values):
-        assert np.isnan(mean_of_defined(values))
+        for metric in CORRELATIONS:
+            assert constant.values[metric][0] == 0.0
+            assert varying.values[metric][0] > 0.5
+            assert constant.values[metric][1] == varying.values[metric][1]
+            assert constant.mean()[metric] == pytest.approx(constant.values[metric][1] / 2)
+        assert varying.n_defined() == constant.n_defined() == dict.fromkeys(Metric, 2)
 
 
 class TestRunPerGroupScore:

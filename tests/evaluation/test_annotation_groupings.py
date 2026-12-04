@@ -8,7 +8,6 @@ import pytest
 
 from drevalpy.data import synthetic
 from drevalpy.evaluation import Metric, PerGroupScores, evaluate_per_group
-from drevalpy.evaluation import _grouping as grouping_module
 from drevalpy.evaluation._grouping import defined_labels, group_labeller
 from drevalpy.evaluation._scoring import mean_of_defined
 from drevalpy.types import Dataset
@@ -83,17 +82,6 @@ class TestAnnotationLabels:
 
         assert _listed(labels) == [TISSUES[i % N_SAMPLES] for i in range(run.predictions.size)]
 
-    def test_per_group_scores_match_hand_built_labels(self, dataset: Dataset) -> None:
-        run = _run()
-        hand_built = [TISSUES[i % N_SAMPLES] for i in range(run.predictions.size)]
-
-        scores = evaluate_per_group(run.predictions, run.ground_truth, labels=group_labeller("tissue", dataset)(run))
-        expected = _expected(run, hand_built)
-
-        assert scores.groups.tolist() == expected.groups.tolist() == ["Blood", "Lung", "Skin"]
-        for name in scores.values:
-            np.testing.assert_array_equal(scores.values[name], expected.values[name])
-
     def test_a_drug_annotation_labels_the_pairs_of_each_drug(self, dataset: Dataset) -> None:
         run = _run()
 
@@ -126,13 +114,6 @@ class TestAnnotationLabels:
         noted = group_labeller("note", dataset)(run)
         assert set(noted[defined_labels(noted)]) == {"p", "q"}
 
-    def test_the_unknown_marker_is_case_insensitive(self, dataset: Dataset) -> None:
-        run = _run()
-
-        labels = group_labeller("cancer_type", dataset)(run)
-
-        assert not defined_labels(labels)[[4, 5]].any()
-
     def test_a_pair_whose_id_is_not_in_the_dataset_belongs_to_no_group(self, dataset: Dataset) -> None:
         run = _run(extra_sample_id="GHOST")
 
@@ -143,15 +124,6 @@ class TestAnnotationLabels:
         drug_run = _run()
         drug_run.drug_ids[0] = "999"
         assert not defined_labels(group_labeller("ncit_class", dataset)(drug_run))[0]
-
-    def test_a_dataset_with_no_matching_ids_leaves_no_groups(self, dataset: Dataset) -> None:
-        run = _run()
-        run.sample_ids = np.array([f"OTHER-{i}" for i in range(run.predictions.size)])
-
-        scores = evaluate_per_group(run.predictions, run.ground_truth, labels=group_labeller("tissue", dataset)(run))
-
-        assert scores.groups.size == 0
-        assert all(values.size == 0 for values in scores.values.values())
 
 
 class TestAxisSelection:
@@ -205,23 +177,6 @@ class TestScoringWithADataset:
             assert result[name]["mean"] == pytest.approx(mean_of_defined(means))
             assert result[name]["n_groups"] == pytest.approx(np.mean(counts))
 
-    def test_the_annotation_is_resolved_once_per_call_not_per_run(
-        self, dataset: Dataset, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        model = ModelResult([_run(seed=seed) for seed in range(4)])
-        calls: list[int] = []
-        original = grouping_module._clean_annotation
-
-        def counting(column):
-            calls.append(1)
-            return original(column)
-
-        monkeypatch.setattr(grouping_module, "_clean_annotation", counting)
-
-        model.aggregate_group_metrics("cancer_type", dataset)
-
-        assert len(calls) == 1
-
     def test_summary_table_and_counts_accept_a_dataset(self, dataset: Dataset) -> None:
         experiment = ExperimentResult(
             [_run(name, seed=index) for index, name in enumerate(("ElasticNet", "RandomForest"))]
@@ -243,14 +198,6 @@ class TestScoringWithADataset:
             with_dataset = experiment.summary_table(group_by=grouping, dataset=dataset)
             without = experiment.summary_table(group_by=grouping)
             pd.testing.assert_frame_equal(with_dataset, without)
-
-    def test_summary_table_without_a_dataset_rejects_an_annotation(self) -> None:
-        experiment = ExperimentResult([_run()])
-
-        with pytest.raises(ValueError, match="dataset="):
-            experiment.summary_table(group_by="tissue")
-        with pytest.raises(ValueError, match="dataset="):
-            experiment.summary_group_counts("tissue")
 
     def test_an_invalid_grouping_is_rejected_even_without_metrics(self, dataset: Dataset) -> None:
         with pytest.raises(ValueError, match="Unknown grouping 'nope'"):

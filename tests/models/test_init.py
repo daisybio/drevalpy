@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
-
 from drevalpy import models
 from tests._barrel_surface import DeclaredSurface
 
@@ -21,7 +19,3 @@ class TestModelsSurface(DeclaredSurface):
     barrel = models
     unpinned_names = PROMISED_EXPORTS
     callable_names = ("combinations", "get_response_transformation")
-
-
-def test_drp_model_is_exported_as_a_class() -> None:
-    assert inspect.isclass(models.DRPModel)

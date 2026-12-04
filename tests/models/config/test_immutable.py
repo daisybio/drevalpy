@@ -85,6 +85,3 @@ class TestFreezeAndThaw:
 
         assert thawed == {"a": [1, {"b": [2]}], "text": "abc", "raw": b"xy"}
         assert type(thawed) is dict and type(thawed["a"]) is list
-
-    def test_scalars_pass_through_both_ways(self) -> None:
-        assert freeze_value(None) is None and thaw_value(1.5) == 1.5

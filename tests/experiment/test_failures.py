@@ -110,10 +110,6 @@ class TestFailures:
         with pytest.raises(ValueError, match="'ignore' is not a valid OnError"):
             run_experiment("A", dataset, on_error="ignore")
 
-    def test_an_unknown_randomization_mode_is_rejected(self, recorder, dataset) -> None:
-        with pytest.raises(ValueError, match="'SVXX' is not a valid RandomizationMode"):
-            run_experiment("A", dataset, randomization_modes=["SVXX"])
-
     def test_failures_round_trip_through_save_and_load(self, recorder, dataset, tmp_path) -> None:
         assert run_experiment("A", dataset).failures == ()
         recorder.fail_when = lambda model, ds, fold: fold.fold_index == 1

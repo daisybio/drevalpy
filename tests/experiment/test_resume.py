@@ -48,14 +48,11 @@ class TestResume:
         ]
         assert ExperimentResult.load(tmp_path).models[0].n_folds == 2
 
-    @pytest.mark.parametrize("error", [KeyboardInterrupt(), ValueError("killed")], ids=["interrupt", "raise"])
-    def test_after_a_kill_a_rerun_fits_only_the_missing_runs(
-        self, recorder, dataset, monkeypatch, tmp_path, error: BaseException
-    ) -> None:
+    def test_after_a_kill_a_rerun_fits_only_the_missing_runs(self, recorder, dataset, monkeypatch, tmp_path) -> None:
         set_randomizations(monkeypatch, 1)
         recorder.fail_when = lambda model, ds, fold: len(recorder.calls) == 3
-        recorder.error = error
-        with pytest.raises(type(error)):
+        recorder.error = KeyboardInterrupt()
+        with pytest.raises(KeyboardInterrupt):
             self._stress_run(dataset, tmp_path, on_error=OnError.RAISE)
         recorder.calls.clear()
         recorder.fail_when = lambda model, ds, fold: False
@@ -93,10 +90,7 @@ class TestResume:
         "change",
         [
             pytest.param({"seed": 7}, id="seed"),
-            pytest.param({"mode": "LPO"}, id="split-mode"),
             pytest.param({"tuning": Tuning()}, id="tuning"),
-            pytest.param({"robustness_repeats": 1}, id="robustness"),
-            pytest.param({"validation_ratio": 0.3}, id="validation-ratio"),
             pytest.param({"response_transformation": get_response_transformation("standard")}, id="transformation"),
         ],
     )

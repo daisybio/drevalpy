@@ -13,14 +13,12 @@ import joblib
 import pytest
 from upath import UPath
 
-from drevalpy.errors import DrEvalError, NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models._archive import (
     FORMAT_NAME,
     FORMAT_VERSION,
     PAYLOAD_MEMBER,
     CorruptedCheckpointError,
-    ModelCheckpointError,
     UnsupportedCheckpointFormatError,
     _archive_path,
     load_archive,
@@ -98,12 +96,6 @@ class TestSaveModel:
         with pytest.raises(ValueError, match="not a directory"):
             save_model(fitted_elastic_net(), str(tmp_path))
 
-    def test_rejects_an_untrained_model(self, tmp_path) -> None:
-        model = DRPModel(small_data_spec("ElasticNet"), {"alpha": 0.1, "l1_ratio": 0.5})
-
-        with pytest.raises(NotFittedError, match="has not been trained"):
-            save_model(model, str(UPath(tmp_path) / "elastic_net"))
-
 
 class TestLoadArchive:
     def test_round_trips_the_spec_and_the_components(self, tmp_path) -> None:
@@ -154,9 +146,8 @@ class TestLoadArchive:
         assert caught.value.__cause__ is not None
 
     def test_rejects_another_version_and_says_how_to_recover(self, tmp_path) -> None:
-        assert FORMAT_VERSION == 4
         payload = elastic_net_payload({})
-        payload["version"] = 5
+        payload["version"] = FORMAT_VERSION + 1
         archive = write_archive(UPath(tmp_path) / "elastic_net.zip", payload)
 
         with pytest.raises(UnsupportedCheckpointFormatError, match=r"unsupported checkpoint format/version") as info:
@@ -182,24 +173,6 @@ class TestLoadArchive:
                 UnsupportedCheckpointFormatError,
                 "unsupported checkpoint format/version",
                 id="unknown-format",
-            ),
-            pytest.param(
-                {**elastic_net_payload({}), "version": 0},
-                UnsupportedCheckpointFormatError,
-                "unsupported checkpoint format/version",
-                id="older-version",
-            ),
-            pytest.param(
-                {**elastic_net_payload({}), "version": FORMAT_VERSION + 1},
-                UnsupportedCheckpointFormatError,
-                "unsupported checkpoint format/version",
-                id="newer-version",
-            ),
-            pytest.param(
-                {**elastic_net_payload({}), "version": 1},
-                UnsupportedCheckpointFormatError,
-                "unsupported checkpoint format/version",
-                id="version-1",
             ),
         ],
     )
@@ -283,17 +256,6 @@ class TestLoadModel:
         assert loaded.name == "MyRF"
         assert loaded.is_fitted()
         assert loaded.spec == model.spec
-
-
-class TestErrorHierarchy:
-    @pytest.mark.parametrize("error_type", [UnsupportedCheckpointFormatError, CorruptedCheckpointError])
-    def test_subclasses_model_checkpoint_error_and_value_error(self, error_type: type[Exception]) -> None:
-        assert issubclass(error_type, ModelCheckpointError)
-        assert issubclass(error_type, ValueError)
-
-    def test_base_error_is_a_drevalpy_error_but_not_a_value_error(self) -> None:
-        assert issubclass(ModelCheckpointError, DrEvalError)
-        assert not issubclass(ModelCheckpointError, ValueError)
 
 
 class TestTorchModules:

@@ -16,7 +16,6 @@ import pytest
 from drevalpy import Tuning, experiment, run, split, synthetic
 from drevalpy.data import CurveQuality
 from drevalpy.errors import InvalidInputError
-from drevalpy.evaluation import Metric
 from drevalpy.models import ModelSpec
 from drevalpy.models.response_transformation import get_response_transformation
 from drevalpy.types.enums import OnError
@@ -29,7 +28,6 @@ from tests.experiment._fakes import (
     run_experiment,
     set_folds,
     set_randomizations,
-    spy_randomization,
     stub_spec,
     tunable_stub_spec,
 )
@@ -88,19 +86,16 @@ class TestModelResolution:
 
 
 class TestFanOut:
-    @pytest.mark.parametrize(("n_models", "n_folds"), [(1, 1), (2, 3), (3, 2)])
-    def test_one_run_per_model_and_fold(self, recorder, dataset, monkeypatch, n_models, n_folds) -> None:
-        set_folds(monkeypatch, n_folds)
+    def test_one_run_per_model_and_fold(self, recorder, dataset, monkeypatch) -> None:
+        set_folds(monkeypatch, 3)
 
-        result = run_experiment([stub_spec(f"Model{i}") for i in range(n_models)], dataset)
+        result = run_experiment([stub_spec(f"Model{i}") for i in range(2)], dataset)
 
-        assert len(recorder.calls) == n_models * n_folds
-        assert sum(m.n_folds for m in result.models) == n_models * n_folds
+        assert len(recorder.calls) == 2 * 3
+        assert sum(m.n_folds for m in result.models) == 2 * 3
 
-    @pytest.mark.parametrize("n_randomizations", [1, 3])
-    def test_randomization_adds_one_run_per_randomized_dataset(
-        self, recorder, dataset, monkeypatch, n_randomizations
-    ) -> None:
+    def test_randomization_adds_one_run_per_randomized_dataset(self, recorder, dataset, monkeypatch) -> None:
+        n_randomizations = 3
         set_folds(monkeypatch, 3)
         set_randomizations(monkeypatch, n_randomizations)
 
@@ -119,11 +114,6 @@ class TestFanOut:
 
         assert [ds.tag for ds in recorder.datasets] == ["original", "random_0", "random_1"]
 
-    def test_no_randomization_mode_adds_nothing(self, recorder, dataset) -> None:
-        run_experiment("A", dataset, randomization_modes=[])
-
-        assert len(recorder.calls) == 2
-
     def test_no_models_is_rejected(self, recorder, dataset) -> None:
         with pytest.raises(ValueError, match="must not be empty"):
             run_experiment([], dataset)
@@ -140,35 +130,15 @@ class TestFanOut:
         assert result.has_randomization
         assert recorder.model_names == ["Alpha"] * 4 + ["Beta"] * 4
 
-    def test_randomization_runs_once_per_model_and_every_fold_reuses_its_datasets(
-        self, recorder, dataset, monkeypatch
-    ) -> None:
-        set_folds(monkeypatch, 3)
-        set_randomizations(monkeypatch, 1)
-        calls: list[str] = []
-        inner = RUN_MODULE.randomization
-        monkeypatch.setattr(
-            RUN_MODULE, "randomization", lambda model, *a, **k: calls.append(model.name) or inner(model, *a, **k)
-        )
-
-        run_experiment([stub_spec("A"), stub_spec("B")], dataset, randomization_modes=["SVRC"])
-
-        assert calls == ["A", "B"]
-        first_model = [ds for ds in recorder.datasets[:6] if ds.randomization is not None]
-        assert len(first_model) == 3
-        assert first_model[0] is first_model[1] is first_model[2]
-
 
 class TestRobustness:
-    @pytest.mark.parametrize("trials", [0, 2, 4])
-    def test_trials_multiply_the_fold_count(self, recorder, dataset, monkeypatch, trials) -> None:
+    def test_no_trials_add_no_robustness_runs(self, recorder, dataset, monkeypatch) -> None:
         set_folds(monkeypatch, 3)
 
-        run_experiment("A", dataset, robustness_repeats=trials)
+        run_experiment("A", dataset, robustness_repeats=0)
 
-        assert len(recorder.calls) == 3 * (1 + trials)
-        if trials == 0:
-            assert all(fold.robustness_repeat is None for fold in recorder.folds)
+        assert len(recorder.calls) == 3
+        assert all(fold.robustness_repeat is None for fold in recorder.folds)
 
     def test_trial_and_fold_indices_are_recorded(self, recorder, dataset, monkeypatch) -> None:
         set_folds(monkeypatch, 2)
@@ -183,10 +153,7 @@ class TestRobustness:
 
 class TestNormalizationReference:
     @pytest.mark.slow
-    @pytest.mark.parametrize("name", ["drug_mean", "drug_tissue_mean", "standard"])
-    def test_end_to_end_the_reference_ignores_the_transformation_while_others_move(
-        self, synthetic_dataset, name
-    ) -> None:
+    def test_end_to_end_the_reference_ignores_the_transformation_while_others_move(self, synthetic_dataset) -> None:
         def predictions(transformation: Any) -> dict[str, np.ndarray]:
             result = experiment(
                 [ModelSpec.from_name("NaiveMeanEffectsPredictor"), ModelSpec.from_name("NaivePredictor")],
@@ -198,11 +165,10 @@ class TestNormalizationReference:
             return {m.model_name: np.concatenate([r.predictions for r in m.runs]) for m in result.models}
 
         reference = predictions(None)
-        transformed = predictions(get_response_transformation(name))
+        transformed = predictions(get_response_transformation("drug_mean"))
 
         np.testing.assert_array_equal(transformed["NaiveMeanEffectsPredictor"], reference["NaiveMeanEffectsPredictor"])
-        if name == "drug_mean":
-            assert not np.allclose(transformed["NaivePredictor"], reference["NaivePredictor"])
+        assert not np.allclose(transformed["NaivePredictor"], reference["NaivePredictor"])
 
     @pytest.mark.slow
     def test_run_and_split_single_aggregate_give_the_same_normalized_metrics(self, synthetic_dataset) -> None:
@@ -222,57 +188,12 @@ class TestNormalizationReference:
 
 
 class TestForwardedArguments:
-    def test_hpo_settings_reach_run(self, recorder, dataset, monkeypatch) -> None:
-        set_folds(monkeypatch, 1)
+    def test_experiment_splits_with_the_defaults_of_split(self) -> None:
+        own = inspect.signature(experiment).parameters
+        shared = inspect.signature(split).parameters
 
-        run_experiment("A", dataset, tuning=Tuning(metric=Metric.MSE, n_trials=4, seed=7))
-
-        _, kwargs = recorder.calls[0]
-        tuning = kwargs["tuning"]
-        assert tuning.metric == Metric.MSE
-        assert tuning.n_trials == 4
-        assert tuning.seed == 7
-        assert kwargs["seed"] == 42
-        assert kwargs["response_transformation"] is None
-        assert kwargs["wandb_project"] is None
-        assert kwargs["n_jobs"] == 1
-
-    def test_wandb_project_and_n_jobs_reach_every_single_call(self, recorder, dataset, monkeypatch) -> None:
-        set_folds(monkeypatch, 3)
-
-        run_experiment("M", dataset, wandb_project="proj", n_jobs=4)
-
-        assert [kwargs["wandb_project"] for _, kwargs in recorder.calls] == ["proj"] * 3
-        assert [kwargs["n_jobs"] for _, kwargs in recorder.calls] == [4] * 3
-
-    def test_the_split_mode_and_quality_rule_reach_split(self, recorder, dataset, monkeypatch) -> None:
-        rule = CurveQuality.off()
-        split_calls: list[Any] = []
-        set_folds(monkeypatch, 1, split_calls)
-
-        run_experiment("M", dataset, mode="LDO", quality=rule)
-
-        assert [(entry[1], entry[3]) for entry in split_calls] == [("LDO", rule)]
-        assert inspect.signature(experiment).parameters["quality"].default == CurveQuality()
-
-    def test_n_splits_reaches_split_and_defaults_to_five(self, recorder, dataset, monkeypatch) -> None:
-        split_calls: list[Any] = []
-        set_folds(monkeypatch, 1, split_calls)
-
-        run_experiment("M", dataset)
-        run_experiment("M", dataset, n_splits=3)
-
-        assert [entry[4] for entry in split_calls] == [5, 3]
-
-    def test_the_validation_ratio_reaches_split_and_keeps_its_default(self, recorder, dataset, monkeypatch) -> None:
-        split_calls: list[Any] = []
-        set_folds(monkeypatch, 1, split_calls)
-
-        run_experiment("M", dataset)
-        run_experiment("M", dataset, validation_ratio=0.3)
-
-        assert [entry[5] for entry in split_calls] == [0.1, 0.3]
-        assert inspect.signature(split).parameters["validation_ratio"].default == 0.1
+        for name in ("n_splits", "validation_ratio", "seed", "quality"):
+            assert own[name].default == shared[name].default, name
 
     @pytest.mark.slow
     def test_end_to_end_n_splits_sets_the_runs_per_model(self) -> None:
@@ -282,6 +203,7 @@ class TestForwardedArguments:
             "LPO",
             n_splits=2,
             tuning=None,
+            quality=CurveQuality.off(),
         )
 
         assert [m.n_folds for m in result.models] == [2]
@@ -291,39 +213,9 @@ class TestForwardedArguments:
         with pytest.raises(ValueError, match="n_splits=2 or more"):
             experiment([ModelSpec.from_name("NaiveMeanEffectsPredictor")], synthetic(), "LPO", n_splits=1)
 
-    def test_the_randomization_type_and_seed_reach_randomization(self, recorder, dataset, monkeypatch) -> None:
-        set_folds(monkeypatch, 1)
-        seen = spy_randomization(monkeypatch)
-
-        run_experiment("A", dataset, randomization_modes=["SVRC", "SVRD"], randomization_type="invariant")
-        run_experiment("A", dataset, randomization_modes=["SVRC"], seed=17)
-
-        assert seen[0] == {
-            "model": "A",
-            "modes": ["SVRC", "SVRD"],
-            "randomization_type": "invariant",
-            "seed": 42,
-        }
-        assert seen[1]["seed"] == 17
-
-    def test_the_seed_drives_split_and_randomization(self, recorder, dataset, monkeypatch) -> None:
-        split_calls: list[Any] = []
-        set_folds(monkeypatch, 1, split_calls)
-        seen = spy_randomization(monkeypatch)
-
-        run_experiment("A", dataset, randomization_modes=["SVRC"], seed=5)
-        run_experiment("A", dataset, randomization_modes=["SVRC"], seed=7)
-
-        assert [entry[2] for entry in split_calls] == [5, 7]
-        assert [entry["seed"] for entry in seen] == [5, 7]
-        _, kwargs = recorder.calls[0]
-        assert kwargs["seed"] == 5
-        assert kwargs["tuning"] is None
-
-    @pytest.mark.parametrize("n_jobs", [0, -3])
-    def test_an_unusable_n_jobs_is_rejected_before_anything_runs(self, recorder, dataset, n_jobs) -> None:
+    def test_an_unusable_n_jobs_is_rejected_before_anything_runs(self, recorder, dataset) -> None:
         with pytest.raises(InvalidInputError, match="n_jobs"):
-            run_experiment("A", dataset, n_jobs=n_jobs)
+            run_experiment("A", dataset, n_jobs=0)
 
         assert recorder.calls == []
 

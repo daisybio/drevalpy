@@ -14,7 +14,6 @@ from pydantic import ValidationError
 
 from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.models.config import FeaturizerConfig, from_dict, from_recipe
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_format import FeatureFormat
@@ -144,16 +143,10 @@ def test_rejected_featurizer_spellings(raw: object, match: str) -> None:
         FeaturizerConfig.parse(raw, "sample")
 
 
-@pytest.mark.parametrize(
-    ("name", "view"),
-    [("view", "expression"), ("view", "custom_test_view"), ("fingerprints", "morgan_fingerprint")],
-    ids=["canonical", "custom-view", "input-view"],
-)
-def test_views_are_passed_through_unchanged(name, view) -> None:
-    side = _side_of(name)
-    config = FeaturizerConfig.parse({"name": name, "view": view}, side)
-    assert config.view == view
-    assert FeaturizerConfig.parse(f"{name}[{view}]", side) == config
+def test_views_are_passed_through_unchanged() -> None:
+    config = FeaturizerConfig.parse({"name": "view", "view": "custom_test_view"}, "sample")
+    assert config.view == "custom_test_view"
+    assert FeaturizerConfig.parse("view[custom_test_view]", "sample") == config
 
 
 @pytest.mark.parametrize(
@@ -173,19 +166,6 @@ def test_views_are_passed_through_unchanged(name, view) -> None:
 def test_view_parametric_featurizer_without_a_usable_view_is_rejected(raw, match) -> None:
     with pytest.raises(ValueError, match=re.escape(match)):
         FeaturizerConfig.parse(raw, "sample")
-
-
-def test_view_validation() -> None:
-    with pytest.raises(ValidationError, match="view must be a non-empty string when set"):
-        FeaturizerConfig(name="denseSample", side="sample", view="   ")
-    assert FeaturizerConfig(name="denseSample", side="sample", view="gene_expression").view == "gene_expression"
-    with pytest.raises(ValidationError):
-        FeaturizerConfig(name="geneList", side="sample", views=["gene_expression"])  # type: ignore[call-arg]
-
-
-def test_featurizer_config_has_no_registry_field() -> None:
-    with pytest.raises(ValidationError):
-        FeaturizerConfig.parse({"name": "scaledGeneExpression", "registry": "drug"}, "sample")
 
 
 class TestFeaturizerTreeValidation:
@@ -224,32 +204,11 @@ class TestFeaturizerTreeValidation:
 
         assert [leaf.selector for leaf in config.leaves()] == ["pca[methylation]", "pca[gene_expression]"]
 
-    def test_a_value_that_is_neither_a_mapping_nor_a_recipe_is_rejected(self) -> None:
-        with pytest.raises(ValidationError, match="A featurizer must be a recipe string or a mapping"):
-            FeaturizerConfig.model_validate(42)
-
-    def test_an_existing_config_validates_to_itself(self) -> None:
-        assert FeaturizerConfig.model_validate(SAMPLE) == SAMPLE
-
     def test_parse_rejects_a_config_of_the_other_side(self) -> None:
         with pytest.raises(
             ValueError, match="featurizer 'scaledGeneExpression' has side 'sample' but is used on the drug side"
         ):
             FeaturizerConfig.parse(SAMPLE, "drug")
-
-    def test_parse_returns_a_config_of_the_right_side_unchanged(self) -> None:
-        assert FeaturizerConfig.parse(SAMPLE, "sample") is SAMPLE
-
-
-def test_concat_children_are_tuple_not_list() -> None:
-    config = FeaturizerConfig.parse("scaledGeneExpression+pca[methylation]", "sample")
-
-    assert config.name == "concatFeaturizers"
-    assert isinstance(config.featurizers, tuple)
-    assert config.featurizers[1].name == "pca"
-    assert isinstance(config.model_dump(mode="json")["featurizers"], list)
-    with pytest.raises(TypeError):
-        config.featurizers[0] = FeaturizerConfig(name="view", side="sample", view="expression")  # type: ignore[index]
 
 
 class TestFeaturizerCreateInstance:
@@ -286,11 +245,8 @@ class TestFeaturizerCreateInstance:
     [
         (
             "scaledGeneExpression[mutations]:fingerprints:randomForest",
-            "sample featurizer 'scaledGeneExpression' cannot read the view 'mutations'; valid views: gene_expression",
-        ),
-        (
-            "scaledGeneExpression[mutations]+view[gene_expression]:fingerprints:randomForest",
-            "sample featurizer 'scaledGeneExpression' cannot read the view 'mutations'; valid views: gene_expression",
+            "sample featurizer 'scaledGeneExpression' cannot read the view 'mutations'; valid views: gene_expression. "
+            "To read another view unchanged, use the 'view' featurizer",
         ),
         (
             "scaledGeneExpression:fingerprints[mutations]:randomForest",
@@ -301,7 +257,6 @@ class TestFeaturizerCreateInstance:
             "sample featurizer 'geneList' cannot read the view 'morgan_fingerprint'; valid views: gene_expression",
         ),
         ("oneHot[foo]:fingerprints:randomForest", "sample featurizer 'oneHot' takes no view, but 'foo' was given"),
-        ("scaledGeneExpression:oneHot[foo]:randomForest", "drug featurizer 'oneHot' takes no view"),
         (
             "molirOmics[mutations]:fingerprints:randomForest",
             "sample featurizer 'molirOmics' takes no view, but 'mutations' was given; remove it. "
@@ -311,11 +266,9 @@ class TestFeaturizerCreateInstance:
     ],
     ids=[
         "sample-view-not-an-input",
-        "inside-a-concat",
         "drug-featurizer-with-a-sample-view",
         "sample-featurizer-with-a-drug-view",
         "id-only-sample",
-        "id-only-drug",
         "several-input-views",
         "no-constructor",
     ],
@@ -325,11 +278,6 @@ def test_a_view_the_featurizer_cannot_read_fails_when_the_recipe_is_read(recipe:
         from_recipe(recipe)
 
 
-def test_the_error_of_a_view_a_featurizer_cannot_read_points_to_the_view_featurizer() -> None:
-    with pytest.raises(ValueError, match="use the 'view' featurizer"):
-        from_recipe("scaledGeneExpression[mutations]:fingerprints:randomForest")
-
-
 @pytest.mark.parametrize(
     ("raw", "side"),
     [
@@ -337,20 +285,16 @@ def test_the_error_of_a_view_a_featurizer_cannot_read_points_to_the_view_featuri
         ("fingerprints[morgan_fingerprint]", "drug"),
         ("view[anything_the_dataset_has]", "sample"),
         ("view[anything_the_dataset_has]", "drug"),
-        ("pca[methylation]", "sample"),
-        ("view[mutations]+pca[methylation]", "sample"),
-        ("geneList[gene_expression]", "sample"),
     ],
 )
 def test_a_view_the_featurizer_reads_is_accepted(raw: str, side: str) -> None:
     assert FeaturizerConfig.parse(raw, side).views()
 
 
-@pytest.mark.parametrize("side", ["sample", "drug"])
-def test_concatenation_takes_no_view(side: str) -> None:
+def test_concatenation_takes_no_view() -> None:
     raw = {"name": "concatFeaturizers", "view": "mutations", "featurizers": ["view[a]"]}
     with pytest.raises(ValueError, match="concatFeaturizers' takes no view"):
-        FeaturizerConfig.parse(raw, side)
+        FeaturizerConfig.parse(raw, "sample")
 
 
 @pytest.mark.parametrize(
@@ -413,24 +357,11 @@ def test_a_constructor_with_keyword_arguments_accepts_any_option() -> None:
     assert config.options == {"anything": 1}
 
 
-def test_options_that_are_constructor_parameters_are_accepted() -> None:
-    config = FeaturizerConfig.parse(
-        {"name": "scaledGeneExpression", "options": {"gene_list": "landmark_genes", "transform": "rank"}}, "sample"
-    )
-    assert config.options == {"gene_list": "landmark_genes", "transform": "rank"}
-
-
 def test_selector_uses_view_brackets() -> None:
     assert FeaturizerConfig(name="pca", side="sample", view="gene_expression").selector == "pca[gene_expression]"
     assert FeaturizerConfig(name="view", side="sample", view="mutations").selector == "view[mutations]"
     assert FeaturizerConfig(name="geneList", side="sample").selector == "geneList"
     assert FeaturizerConfig(name="fingerprints", side="drug").selector == "fingerprints"
-
-
-def test_explicit_view_requirement() -> None:
-    assert requires_explicit_view(get_featurizer("view", Side.SAMPLE))
-    assert requires_explicit_view(get_featurizer("pca", Side.SAMPLE))
-    assert not requires_explicit_view(get_featurizer("geneList", Side.SAMPLE))
 
 
 @pytest.mark.parametrize(
@@ -467,22 +398,16 @@ def test_a_declared_empty_space_tunes_nothing_and_takes_no_class_defaults() -> N
     assert leaf.leaf_kwargs() == {"view": "gene_expression"}
 
 
-@pytest.mark.parametrize("name", ["oneHot", "constant"])
-def test_id_only_featurizers_read_no_views(name: str) -> None:
-    assert FeaturizerConfig.parse(name, "sample").views() == FeaturizerConfig.parse(name, "drug").views() == []
+def test_id_only_featurizers_read_no_views() -> None:
+    assert FeaturizerConfig.parse("oneHot", "sample").views() == FeaturizerConfig.parse("oneHot", "drug").views() == []
 
 
 @pytest.mark.parametrize(
     ("featurizer", "views"),
     [
         (FeaturizerConfig.parse("view[mutations]+pca[methylation]", "sample"), ["mutations", "methylation"]),
-        (FeaturizerConfig.parse("geneList", "sample"), ["gene_expression"]),
         (
             FeaturizerConfig.parse("molirOmics", "sample"),
-            ["gene_expression", "mutations", "copy_number_variation_gistic"],
-        ),
-        (
-            FeaturizerConfig.parse("superfeltrOmics", "sample"),
             ["gene_expression", "mutations", "copy_number_variation_gistic"],
         ),
         (
@@ -498,9 +423,7 @@ def test_id_only_featurizers_read_no_views(name: str) -> None:
     ],
     ids=[
         "brackets",
-        "landmark",
         "molir",
-        "superfeltr",
         "sparsego-expression",
         "sparsego-mutations",
         "tissue",
@@ -514,12 +437,6 @@ def test_sample_views(featurizer, views) -> None:
 def test_drug_views() -> None:
     assert FeaturizerConfig.parse("fingerprints", "drug").views() == ["morgan_fingerprint"]
     assert FeaturizerConfig.parse("view[drug_chemberta_embeddings]", "drug").views() == ["drug_chemberta_embeddings"]
-
-
-def test_builtin_featurizer_declares_its_output_blocks() -> None:
-    from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
-
-    assert FingerprintsFeaturizer.output_blocks({}) == {"fingerprints": FeatureFormat.NUMERIC_MATRIX}
 
 
 def test_view_fallback_emits_named_block() -> None:

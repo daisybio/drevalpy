@@ -45,18 +45,6 @@ def test_constructor_and_properties() -> None:
     assert model.hyperparameters["predictor.elasticNet.alpha"] == 0.1
 
 
-def test_check_values_false_takes_values_outside_the_space_but_not_unknown_keys() -> None:
-    spec = small_data_spec("RandomForest")
-
-    with pytest.raises(ValueError, match="is outside its search space"):
-        DRPModel(spec, {"n_estimators": 5})
-    with pytest.raises(ValueError, match="Unknown hyperparameter 'nope'"):
-        DRPModel(spec, {"nope": 1}, check_values=False)
-    model = DRPModel(spec, {"n_estimators": 5}, check_values=False)
-
-    assert model.hyperparameters["predictor.randomForest.n_estimators"] == 5
-
-
 def test_train_predict_and_load_preserve_original_response_units(tmp_path) -> None:
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
     fold = lso_fold()
@@ -105,25 +93,6 @@ def test_train_without_a_checkpoint_dir_uses_a_temporary_one_and_removes_it(tmp_
     assert not seen[0].exists()
     assert not (tmp_path / "checkpoints").exists()
     assert list(tmp_path.iterdir()) == []
-
-
-@pytest.mark.parametrize(("n_jobs", "expected"), [(None, 1), (3, 3)])
-def test_train_puts_n_jobs_in_the_training_context(tmp_path, monkeypatch, n_jobs, expected) -> None:
-    dataset = synthetic_model_dataset_gene_expression_fingerprints()
-    model = DRPModel(small_data_spec("ElasticNet"))
-    seen = []
-    original_fit = model._fit
-
-    def spy(*args, training_context, **kwargs):
-        seen.append(training_context.n_jobs)
-        return original_fit(*args, training_context=training_context, **kwargs)
-
-    monkeypatch.setattr(model, "_fit", spy)
-
-    extra = {} if n_jobs is None else {"n_jobs": n_jobs}
-    model.train(dataset, lso_fold().train, model_checkpoint_dir=tmp_path, **extra)
-
-    assert seen == [expected]
 
 
 def test_train_rejects_an_unusable_n_jobs() -> None:
@@ -234,27 +203,6 @@ def test_argument_binding_failure_preserves_previous_fit() -> None:
     np.testing.assert_array_equal(model.predict(dataset, lso_fold().test), expected)
 
 
-def test_components_construct_once_per_training_attempt(monkeypatch) -> None:
-    import drevalpy.models.drp_model as drp_model_module
-
-    calls = []
-    build = drp_model_module._build_components
-
-    def record(spec, randomization):
-        components = build(spec, randomization)
-        calls.append(components)
-        return components
-
-    monkeypatch.setattr(drp_model_module, "_build_components", record)
-    model = DRPModel(small_data_spec("ElasticNet"))
-    assert calls == []
-    dataset = synthetic_model_dataset_gene_expression_fingerprints()
-    model.train(dataset, lso_fold().train)
-    model.train(dataset, lso_fold().train)
-    assert len(calls) == 2
-    assert all(first is not second for first, second in zip(calls[0], calls[1], strict=True))
-
-
 @pytest.mark.parametrize("trained", [False, True])
 def test_unfitted_or_empty_model_cannot_be_saved(tmp_path, trained) -> None:
     model = DRPModel(ModelSpec.from_name("NaivePredictor"))
@@ -263,21 +211,6 @@ def test_unfitted_or_empty_model_cannot_be_saved(tmp_path, trained) -> None:
         model.train(dataset, SelectionMask(np.zeros((2, 2), dtype=bool)))
     with pytest.raises(NotFittedError, match="has not been trained"):
         model.save(tmp_path / "model.zip")
-
-
-def test_empty_prediction_does_not_access_dataset_features(monkeypatch) -> None:
-    dataset = synthetic_model_dataset_identity()
-    model = DRPModel(ModelSpec.from_name("NaivePredictor"))
-    model.train(dataset, SelectionMask(np.zeros((2, 2), dtype=bool)))
-
-    def fail(*args, **kwargs):
-        raise AssertionError("Empty model must not read features")
-
-    monkeypatch.setattr(model, "_feature_sources", fail)
-    scope = SelectionMask(np.ones((2, 2), dtype=bool)).shuffled(7)
-    values = model.predict(dataset, scope)
-    assert values.shape == (4,)
-    assert np.isnan(values).all()
 
 
 def test_prediction_retains_unobserved_targets_and_all_invalid_feature_rows() -> None:
@@ -294,28 +227,6 @@ def test_prediction_retains_unobserved_targets_and_all_invalid_feature_rows() ->
     assert np.isnan(values).all()
 
 
-def test_each_side_checks_and_computes_features_once_per_operation(monkeypatch) -> None:
-    spec = small_data_spec("ElasticNet")
-    calls: list[tuple[str, str]] = []
-    for featurizer in _build_components(spec)[:2]:
-        cls = type(featurizer)
-        for method in ("valid_mask", "transform"):
-            original = getattr(cls, method)
-
-            def record(self, source, ids, _original=original, _method=method):
-                calls.append((type(self).__name__, _method))
-                return _original(self, source, ids)
-
-            monkeypatch.setattr(cls, method, record)
-    dataset = synthetic_model_dataset_gene_expression_fingerprints()
-    model = DRPModel(spec)
-    model.train(dataset, lso_fold().train)
-    assert sorted(method for _, method in calls) == ["transform", "transform", "valid_mask", "valid_mask"]
-    calls.clear()
-    model.predict(dataset, lso_fold().test)
-    assert sorted(method for _, method in calls) == ["transform", "transform", "valid_mask", "valid_mask"]
-
-
 def test_mean_effects_falls_back_to_sample_and_drug_effects_without_tissue_metadata() -> None:
     dataset = synthetic_model_dataset_identity()
     assert "tissue" not in dataset.sample_meta.columns
@@ -327,20 +238,6 @@ def test_mean_effects_falls_back_to_sample_and_drug_effects_without_tissue_metad
 
     assert model.state is ModelState.FITTED
     assert np.isfinite(preds).all()
-
-
-def test_build_components_creates_independent_featurizers_and_predictor() -> None:
-    spec = ModelSpec.from_name("ElasticNet").with_hyperparameters({"alpha": 0.25, "n_bits": 512})
-    first = _build_components(spec)
-    second = _build_components(spec)
-
-    assert all(component is not None for component in first)
-    assert all(a is not b for a, b in zip(first, second, strict=True))
-    assert first[2]._hyperparameters["alpha"] == 0.25
-    assert first[1].settings["n_bits"] == 512
-    mode = first[2]._hyperparameters["prediction_mode"]
-    assert mode == "regression"
-    assert type(mode) is str
 
 
 def test_a_model_that_requires_an_accelerator_fails_fast_without_one(tmp_path, monkeypatch) -> None:

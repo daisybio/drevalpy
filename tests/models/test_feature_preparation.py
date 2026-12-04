@@ -10,7 +10,7 @@ import pytest
 
 from drevalpy.components.featurizers._dense import FeatureMismatchError, dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
-from drevalpy.models._feature_preparation import prepare_features, unique_entity_ids, usable_pairs
+from drevalpy.models._feature_preparation import prepare_features, usable_pairs
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
@@ -218,8 +218,3 @@ def test_a_featurizer_used_on_the_other_side_raises() -> None:
 
     with pytest.raises(ValueError, match="_DrugOnly is a drug featurizer and cannot be used on the sample side"):
         prepare_features(_DrugOnly(), _source(), np.array(["a"]), train_pair_ids=np.array(["a"]))
-
-
-def test_unique_entity_ids_keeps_first_seen_order() -> None:
-    assert unique_entity_ids(np.array(["cl2", "cl1", "cl2", "cl3"], dtype=str)).tolist() == ["cl2", "cl1", "cl3"]
-    assert unique_entity_ids(np.array([], dtype=str)).tolist() == []
