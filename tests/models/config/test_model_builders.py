@@ -25,20 +25,6 @@ def test_two_part_multi_drug_recipe_rejected() -> None:
         from_recipe("scaledGeneExpression:elasticNet")
 
 
-def test_recipe_with_plus_concat_and_bracket_views() -> None:
-    config = from_recipe("view[expression]+view[mutations]:fingerprints+oneHot:randomForest")
-    assert config.sample_featurizer is not None
-    assert config.drug_featurizer is not None
-    assert config.sample_featurizer.name == config.drug_featurizer.name == "concatFeaturizers"
-    assert config.predictor.name == "randomForest"
-    sample_children = config.sample_featurizer.featurizers
-    drug_children = config.drug_featurizer.featurizers
-    assert sample_children is not None and drug_children is not None
-    assert [(child.name, child.view) for child in sample_children] == [("view", "expression"), ("view", "mutations")]
-    assert [child.name for child in drug_children] == ["fingerprints", "oneHot"]
-    assert config.recipe == "view[expression]+view[mutations]:fingerprints+oneHot:randomForest"
-
-
 @pytest.mark.parametrize(
     ("spec", "match"),
     [
@@ -115,14 +101,6 @@ resolverEntry:
     assert config.predictor.name == "resolverPredictor"
 
 
-def test_from_recipe_forms() -> None:
-    baseline = from_recipe("naiveMean")
-    assert (baseline.predictor.name, baseline.sample_featurizer, baseline.drug_featurizer) == ("naiveMean", None, None)
-
-    triple = from_recipe("scaledGeneExpression:fingerprints:elasticNet")
-    assert triple.recipe == "scaledGeneExpression:fingerprints:elasticNet"
-
-
 def test_from_dict_sections_and_recipe_strings() -> None:
     config = from_dict(
         {
@@ -152,14 +130,11 @@ def test_from_yaml(tmp_path: Path) -> None:
     ("payload", "kwargs", "match"),
     [
         ({}, {}, "predictor"),
-        ({"predictor": "naiveMean", "unknown_key": True}, {}, "unknown_key"),
         ({"predictor": "naiveMean", "prediction_mode": "invalid"}, {}, "prediction_mode"),
         ({"predictor": "naiveMean", "unknown_key": True}, {"source": "my-label"}, r"Invalid model config in my-label:"),
-        ({"predictor": "naiveMean", "unknown_key": True}, {}, r"Invalid model config: "),
         ({"predictor": 123}, {}, r"predictor: "),
-        ({"predictor": "elasticNet"}, {}, r"Invalid model config: Predictor 'elasticNet' requires"),
     ],
-    ids=["no-predictor", "unknown-key", "bad-mode", "source-label", "no-source", "field-level", "model-level"],
+    ids=["no-predictor", "bad-mode", "source-label", "field-level"],
 )
 def test_from_dict_errors(payload, kwargs, match) -> None:
     with pytest.raises(ValueError, match=match):

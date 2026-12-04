@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import textwrap
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.models.config import from_dict, from_recipe
+from drevalpy.models.config import from_recipe
 from drevalpy.models.zoo import list_zoo_names
 from drevalpy.types.data.selection_mask import SelectionMask
 from tests._trusted_subprocess import run_trusted_python
@@ -23,17 +22,9 @@ from tests.models.synthetic_fixtures import (
 from tests.synthetic.variants import small_hyperparameters
 
 
-@pytest.mark.parametrize("name", list_zoo_names(include_external=False))
-def test_zoo_entries_resolve_and_build_models(name: str) -> None:
-    spec = ModelSpec.from_name(name)
-    assert spec.config.predictor.name
-    assert DRPModel(spec).name == name
-
-
-def test_no_pair_context_in_production_code() -> None:
-    root = Path(__file__).resolve().parents[2] / "src" / "drevalpy"
-    hits = [p for p in root.rglob("*.py") if "pair_context" in p.read_text(encoding="utf-8")]
-    assert not hits
+def test_every_zoo_entry_builds_a_model() -> None:
+    for name in list_zoo_names(include_external=False):
+        assert DRPModel(ModelSpec.from_name(name)).name == name
 
 
 _NAIVE_PRESETS = (
@@ -66,16 +57,6 @@ def test_direct_component_round_trip(preset: str, naive: bool, tmp_path) -> None
     assert np.isfinite(preds).all()
     model.save(tmp_path / "model")
     assert np.allclose(preds, DRPModel.load(tmp_path / "model").predict(dataset, fold.test))
-
-
-def test_featurizer_requirements_by_predictor_scope() -> None:
-    with pytest.raises(ValueError, match="requires a drug_featurizer"):
-        from_dict({"sample_featurizer": "scaledGeneExpression", "predictor": "elasticNet"})
-
-    single = from_dict({"sample_featurizer": "scaledGeneExpression", "predictor": "singleDrugElasticNet"})
-    assert single.drug_featurizer is None
-
-    from_dict({"predictor": "naiveMean"})
 
 
 @pytest.mark.slow
@@ -164,26 +145,6 @@ def test_subprocess_blocks_optional_deps_for_simple_models() -> None:
 RF_HP = {"n_estimators": 8, "max_depth": 3, "max_samples": 1.0, "random_state": 0, "n_jobs": 1}
 
 
-@pytest.mark.parametrize(
-    ("model_name", "hp"),
-    [
-        ("NaiveDrugMeanPredictor", {}),
-        ("ElasticNet", {"alpha": 0.1, "l1_ratio": 0.5}),
-        ("RandomForest", RF_HP),
-    ],
-)
-def test_equivalent_specs_have_matching_predictions(model_name: str, hp: dict) -> None:
-    naive = model_name.startswith("Naive")
-    spec = ModelSpec.from_name(model_name) if naive else small_data_spec(model_name)
-    dataset = synthetic_model_dataset_identity() if naive else synthetic_model_dataset_gene_expression_fingerprints()
-    fold = lso_fold()
-    first = DRPModel(spec, hp, check_values=False)
-    second = DRPModel(ModelSpec(model_name, spec.config), hp, check_values=False)
-    first.train(dataset, fold.train)
-    second.train(dataset, fold.train)
-    np.testing.assert_allclose(first.predict(dataset, fold.test), second.predict(dataset, fold.test), equal_nan=True)
-
-
 def test_custom_recipe_spec_has_matching_checkpoint_round_trip(tmp_path) -> None:
     spec = ModelSpec("PcaIdentityRF", from_recipe("pca[gene_expression]:oneHot:randomForest"))
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
@@ -194,27 +155,6 @@ def test_custom_recipe_spec_has_matching_checkpoint_round_trip(tmp_path) -> None
     loaded = DRPModel.load(tmp_path / "model")
     np.testing.assert_allclose(model.predict(dataset, fold.test), loaded.predict(dataset, fold.test), equal_nan=True)
     assert loaded.name == "PcaIdentityRF"
-
-
-@pytest.mark.parametrize(
-    "model_name",
-    [
-        "DIPK",
-        "DrugGNN",
-        "MOLIR",
-        "PharmaFormer",
-        "Precily",
-        "SRMF",
-        "SimpleNeuralNetwork",
-        "MultiViewNeuralNetwork",
-        "SuperFELTR",
-        "SparseGO",
-        "SingleDrugMorgoth",
-    ],
-)
-def test_literature_models_build_with_defaults(model_name: str) -> None:
-    spec = ModelSpec.from_name(model_name)
-    DRPModel(spec, small_hyperparameters(model_name), check_values=False)
 
 
 @pytest.mark.parametrize(

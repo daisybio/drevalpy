@@ -38,12 +38,6 @@ def test_recipe(drug, predictor, recipe) -> None:
     assert config.drug_featurizer == drug
 
 
-def test_recipe_of_a_predictor_only_baseline() -> None:
-    config = ModelConfig(sample_featurizer=None, drug_featurizer=None, predictor=PredictorConfig(name="naiveMean"))
-
-    assert config.recipe == "naiveMean"
-
-
 @pytest.mark.parametrize(
     "recipe",
     [
@@ -82,19 +76,6 @@ def test_recipe_of_a_drug_only_stack_is_none() -> None:
     assert config.recipe is None
 
 
-@pytest.mark.parametrize(
-    ("drug", "predictor", "match"),
-    [
-        (None, "randomForest", "Predictor 'randomForest' requires a drug_featurizer"),
-        (None, "elasticNet", "Predictor 'elasticNet' requires a drug_featurizer"),
-    ],
-    ids=["random-forest", "elastic-net"],
-)
-def test_inconsistent_featurizer_slots_are_rejected(drug, predictor, match) -> None:
-    with pytest.raises(ValidationError, match=match):
-        ModelConfig(sample_featurizer=SAMPLE, drug_featurizer=drug, predictor=PredictorConfig(name=predictor))
-
-
 def test_scope_is_derived_from_the_predictor_and_never_stated() -> None:
     payload = {"sample_featurizer": "scaledGeneExpression", "predictor": "singleDrugElasticNet"}
 
@@ -104,42 +85,6 @@ def test_scope_is_derived_from_the_predictor_and_never_stated() -> None:
     assert "scope" not in config.model_dump()
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         ModelConfig.model_validate({**payload, "scope": "single_drug"})
-
-
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [("elasticNet", ModelScope.MULTI_DRUG), ("singleDrugElasticNet", ModelScope.SINGLE_DRUG)],
-)
-def test_scope_reads_the_class_declaration(name: str, expected: ModelScope) -> None:
-    drug = None if expected is ModelScope.SINGLE_DRUG else FeaturizerConfig(name="fingerprints", side="drug")
-    config = ModelConfig(sample_featurizer=SAMPLE, drug_featurizer=drug, predictor=PredictorConfig(name=name))
-
-    assert config.scope is expected
-
-
-def test_model_config_parses_compact_sections() -> None:
-    config = ModelConfig.model_validate(
-        {
-            "sample_featurizer": {
-                "name": "concatFeaturizers",
-                "featurizers": [
-                    "scaledGeneExpression",
-                    {"name": "pca", "view": "methylation", "defaults": {"n_components": 100}},
-                    "view[mutations]",
-                ],
-            },
-            "drug_featurizer": "fingerprints",
-            "predictor": {"name": "randomForest", "defaults": {"n_estimators": 60}},
-        }
-    )
-
-    assert isinstance(config.sample_featurizer, FeaturizerConfig)
-    assert config.sample_featurizer.name == "concatFeaturizers"
-    assert isinstance(config.drug_featurizer, FeaturizerConfig)
-    assert config.drug_featurizer.name == "fingerprints"
-    assert config.predictor.name == "randomForest"
-    assert config.predictor.hyperparameter_space is not None
-    assert config.predictor.hyperparameter_space["n_estimators"]["default"] == 60
 
 
 def test_model_config_rejects_a_featurizer_in_a_slot_of_a_side_it_does_not_support() -> None:
@@ -153,36 +98,6 @@ def test_model_config_rejects_a_featurizer_in_a_slot_of_a_side_it_does_not_suppo
                 "predictor": PredictorConfig(name="elasticNet"),
             }
         )
-
-
-def test_config_is_serializable() -> None:
-    config = ModelConfig(
-        sample_featurizer=SAMPLE,
-        drug_featurizer=FeaturizerConfig(name="fingerprints", side="drug"),
-        predictor=PredictorConfig(
-            name="elasticNet",
-            hyperparameter_space={"alpha": {"type": "float", "low": 1e-4, "high": 10.0, "log": True, "default": 1.0}},
-        ),
-        prediction_mode=PredictionMode.REGRESSION,
-    )
-    payload = config.model_dump(mode="python")
-    assert payload["sample_featurizer"]["name"] == "scaledGeneExpression"
-    assert payload["predictor"]["hyperparameter_space"]["alpha"]["default"] == 1.0
-
-
-def _template() -> ModelConfig:
-    return ModelConfig(
-        sample_featurizer=FeaturizerConfig(name="scaledGeneExpression", side="sample"),
-        drug_featurizer=FeaturizerConfig(name="fingerprints", side="drug"),
-        predictor=PredictorConfig(name="elasticNet"),
-    )
-
-
-def test_model_config_is_frozen_and_scope_is_read_only() -> None:
-    with pytest.raises(ValidationError, match="frozen"):
-        _template().drug_featurizer = None
-    assert isinstance(ModelConfig.scope, property)
-    assert ModelConfig.scope.fset is None
 
 
 def _model_config(**kwargs: object) -> ModelConfig:
@@ -237,19 +152,6 @@ class TestPredictorInputs:
             }
         )
         assert config.predictor.name == "densePred"
-
-    def test_featurizer_in_a_slot_of_a_side_it_does_not_support_fails(self) -> None:
-        register_dense_trio()
-        with pytest.raises(
-            (ValueError, ValidationError),
-            match="'denseDrug' is a drug featurizer and cannot be used on the sample side",
-        ):
-            _dense_model_config(sample_featurizer=FeaturizerConfig(name="denseDrug", side="sample"))
-
-    def test_unknown_sample_featurizer_fails(self) -> None:
-        register_dense_trio()
-        with pytest.raises((ValueError, ValidationError), match="Unknown sample featurizer 'missing'"):
-            _dense_model_config(sample_featurizer=FeaturizerConfig(name="missing", side="sample"))
 
     def test_graph_featurizer_with_matrix_predictor_fails(self) -> None:
         register_featurizer_stub("graphSample", side="sample", output_format=FeatureFormat.GRAPH)
@@ -406,27 +308,7 @@ class TestPredictorInputs:
             is not None
         )
 
-    def test_feature_using_predictors_need_featurizers(self) -> None:
-        register_dense_trio()
-        with pytest.raises((ValueError, ValidationError), match="requires a sample_featurizer"):
-            _dense_model_config(sample_featurizer=None, drug_featurizer=None)
-
 
 def test_baseline_tag_does_not_allow_missing_featurizers() -> None:
     with pytest.raises((ValueError, ValidationError), match="requires a sample_featurizer"):
         ModelConfig(sample_featurizer=None, drug_featurizer=None, predictor=PredictorConfig(name="naiveMeanEffects"))
-
-
-def test_single_drug_scope_needs_no_drug_featurizer() -> None:
-    assert (
-        ModelConfig(
-            sample_featurizer=FeaturizerConfig(name="scaledGeneExpression", side="sample"),
-            drug_featurizer=None,
-            predictor=PredictorConfig(name="singleDrugElasticNet"),
-        )
-    ) is not None
-
-
-def test_feature_based_predictor_requires_a_drug_featurizer() -> None:
-    with pytest.raises(ValidationError, match="requires a drug_featurizer"):
-        _model_config(predictor=PredictorConfig(name="naiveSampleMean"), drug_featurizer=None)

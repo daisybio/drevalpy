@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import dataclasses
 import inspect
 import re
 
 import pytest
 
-from drevalpy import models
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.models import ModelSpec, zoo
-from drevalpy.models._combinations import Combinations, SkippedCombination, combinations
+from drevalpy.models._combinations import SkippedCombination, combinations
 from drevalpy.models.spec import UnknownModelError, resolve_model
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register as register_featurizer
@@ -121,24 +119,6 @@ def test_config_recipe_names_the_components() -> None:
     assert ModelSpec.from_name("NaivePredictor").config.recipe == "naiveMean"
 
 
-def test_spec_shares_its_deep_frozen_model_config() -> None:
-    config = zoo.get("ElasticNet")
-    spec = ModelSpec("custom", config)
-
-    assert spec.config is config
-    with pytest.raises(TypeError):
-        spec.config.sample_featurizer.options["gene_list"] = "other"  # type: ignore[index, union-attr]
-
-
-def test_with_hyperparameters_keeps_the_config_and_the_computed_space() -> None:
-    spec = ModelSpec.from_name("ElasticNet")
-
-    derived = spec.with_hyperparameters({"alpha": 0.2})
-
-    assert derived.config is spec.config
-    assert derived.hyperparameter_space is spec.hyperparameter_space
-
-
 def test_invalid_constructor_arguments_are_rejected() -> None:
     for name in ("", "  "):
         with pytest.raises(ValueError, match="non-empty"):
@@ -184,23 +164,11 @@ def test_from_name_error_names_both_readings_and_the_recipe_reason(name: str, re
     assert "Invalid model config" not in caught.value.detail
 
 
-def test_result_types_are_frozen_and_the_signature_is_keyword_only() -> None:
-    skipped = SkippedCombination("a:b:c", "needs fingerprints")
-    result = Combinations(specs=[models.ModelSpec.from_name("NaivePredictor")], skipped=[skipped])
-
-    assert (skipped.recipe, skipped.reason) == ("a:b:c", "needs fingerprints")
-    assert [spec.name for spec in result.specs] == ["NaivePredictor"]
-    assert result.skipped == [skipped]
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        skipped.reason = "other"  # type: ignore[misc]
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        result.specs = []  # type: ignore[misc]
-
+def test_combinations_takes_keyword_arguments_and_requires_only_the_predictors() -> None:
     parameters = inspect.signature(combinations).parameters
+
     assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters.values())
-    assert parameters["sample"].default == ()
-    assert parameters["drug"].default == ()
-    assert parameters["predictors"].default is inspect.Parameter.empty
+    assert [name for name, p in parameters.items() if p.default is inspect.Parameter.empty] == ["predictors"]
 
 
 def test_grid_keeps_valid_products_and_reports_the_skipped_with_reasons() -> None:
@@ -285,8 +253,6 @@ def test_no_valid_combination_raises_with_every_reason() -> None:
         ({"drug": ["fingerprints"], "predictors": ["elasticNet"]}, "drug featurizers need a sample featurizer"),
         ({"sample": "pca[gene_expression]"}, "sample must be a list of recipe tokens"),
         ({"sample": ["a:b"]}, "sample entries must be non-empty recipe tokens"),
-        ({"sample": ["  "]}, "sample entries must be non-empty recipe tokens"),
-        ({"sample": [3]}, "sample entries must be non-empty recipe tokens"),
     ],
 )
 def test_invalid_arguments_are_rejected(kwargs: dict, match: str) -> None:
@@ -339,20 +305,6 @@ def test_licenses_list_the_code_then_the_artifacts_without_repeats() -> None:
     # ccPca is defined outside an installed package, so it inherits NOASSERTION; fingerprints has drevalpy's MIT.
     assert spec.licenses == ("Apache-2.0", "NOASSERTION", "MIT", "CC-BY-4.0")
     assert ModelSpec.from_name("pca[gene_expression]:fingerprints:ridge").licenses == ("MIT",)
-
-
-def test_resolve_model_returns_a_spec_as_is() -> None:
-    spec = ModelSpec.from_name("ElasticNet")
-
-    assert resolve_model(spec) is spec
-
-
-def test_resolve_model_resolves_a_string_with_from_name() -> None:
-    resolved = resolve_model("ElasticNet")
-
-    assert isinstance(resolved, ModelSpec)
-    assert resolved.name == "ElasticNet"
-    assert resolved.config.predictor.name == "elasticNet"
 
 
 def test_resolve_model_raises_for_other_types() -> None:

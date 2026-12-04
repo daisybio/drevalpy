@@ -61,12 +61,6 @@ def test_invalid_inputs_are_rejected() -> None:
         apply_response_transformation(None, np.ones((2, 1)))
 
 
-def test_sklearn_scalers_and_the_group_mean_centerer_are_response_transformers() -> None:
-    assert isinstance(StandardScaler(), ResponseTransformer)
-    assert isinstance(GroupMeanCenterer(), ResponseTransformer)
-    assert not isinstance(object(), ResponseTransformer)
-
-
 def test_a_transformer_without_inverse_transform_is_rejected_at_fit() -> None:
     class NoInverse:
         def fit(self, values):

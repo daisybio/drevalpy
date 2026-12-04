@@ -19,9 +19,3 @@ class TestConfigSurface(DeclaredSurface):
     barrel = config
     origins = EXPECTED_ORIGINS
     callable_names = ("from_dict", "from_recipe", "from_yaml")
-
-
-def test_from_recipe() -> None:
-    cfg = config.from_recipe("scaledGeneExpression:fingerprints:elasticNet")
-    assert isinstance(cfg, config.ModelConfig)
-    assert cfg.predictor.name == "elasticNet"

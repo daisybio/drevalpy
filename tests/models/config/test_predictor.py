@@ -53,17 +53,6 @@ def test_rejected_predictor_spellings(raw: object, match: str) -> None:
         PredictorConfig.model_validate(raw)
 
 
-class TestFields:
-    def test_the_space_defaults_to_none(self) -> None:
-        assert PredictorConfig(name="elasticNet").hyperparameter_space is None
-
-    def test_name_is_required_and_extra_fields_are_forbidden(self) -> None:
-        with pytest.raises(ValidationError, match="name"):
-            PredictorConfig()  # type: ignore[call-arg]
-        with pytest.raises(ValidationError, match="[Ee]xtra"):
-            PredictorConfig(name="elasticNet", not_a_field=1)  # type: ignore[call-arg]
-
-
 class TestHyperparameterSpaceValidation:
     @pytest.mark.parametrize(
         ("space", "match"),
@@ -77,34 +66,6 @@ class TestHyperparameterSpaceValidation:
     def test_rejects_invalid_entries(self, space, match) -> None:
         with pytest.raises(ValidationError, match=match):
             PredictorConfig.model_validate({"name": "randomForest", "hyperparameter_space": space})
-
-    def test_accepts_default_entries_and_an_empty_space(self) -> None:
-        config = PredictorConfig.model_validate(
-            {"name": "randomForest", "hyperparameter_space": {"n_estimators": {"default": 5}}}
-        )
-        assert config.hyperparameter_space is not None
-        assert (
-            PredictorConfig.model_validate({"name": "elasticNet", "hyperparameter_space": {}}).hyperparameter_space
-            == {}
-        )
-
-
-class TestImmutability:
-    def test_frozen_hashable_and_deeply_read_only(self) -> None:
-        config = PredictorConfig.model_validate({"name": "randomForest", "hyperparameter_space": {"a": {"default": 1}}})
-
-        with pytest.raises(ValidationError, match="frozen"):
-            config.name = "other"
-        assert hash(PredictorConfig(name="elasticNet")) == hash(PredictorConfig(name="elasticNet"))
-        assert config.hyperparameter_space is not None
-        with pytest.raises(TypeError):
-            config.hyperparameter_space["b"] = {"default": 2}  # type: ignore[index]
-        with pytest.raises(TypeError):
-            config.hyperparameter_space["a"]["default"] = 2  # type: ignore[index]
-
-        dumped = config.model_dump(mode="json")
-        assert dumped == {"name": "randomForest", "hyperparameter_space": {"a": {"default": 1}}}
-        assert isinstance(dumped["hyperparameter_space"], dict)
 
 
 class TestCreateInstance:

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import inspect
 import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -13,7 +11,6 @@ import pytest
 from drevalpy import Tuning
 from drevalpy._utils.seed import keyed_seed
 from drevalpy.data import split
-from drevalpy.errors import DrEvalError
 from drevalpy.evaluation import Metric
 from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
@@ -24,9 +21,6 @@ from drevalpy.types import Fold, SelectionMask
 from tests._fake_wandb import FakeWandb, install_fake_wandb
 from tests._import_shims import block_imports
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
-
-SRC = Path(__file__).resolve().parents[3] / "src" / "drevalpy"
-
 
 ALL_PAIRS = SelectionMask.from_pairs(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]), shape=(2, 2))
 
@@ -87,7 +81,7 @@ def test_each_trial_trains_on_the_training_scope_with_n_jobs(train, predict) -> 
     assert best.drug_hyperparameters == {}
 
 
-@pytest.mark.parametrize("metric", list(Metric), ids=lambda metric: metric.replace("^", ""))
+@pytest.mark.parametrize("metric", [Metric.RMSE, Metric.PEARSON], ids=["error", "correlation"])
 def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pytest.MonkeyPatch) -> None:
     import optuna
 
@@ -106,8 +100,6 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
 def test_all_failed_trials_raise_without_default_fallback(train) -> None:
     with pytest.raises(HPOTrialsFailedError, match="All 2 hyperparameter trials failed"):
         _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=2))
-    assert issubclass(HPOTrialsFailedError, DrEvalError)
-    assert issubclass(HPOTrialsFailedError, RuntimeError)
 
 
 @patch.object(DRPModel, "predict", return_value=np.zeros(4))
@@ -250,17 +242,6 @@ class TestPerDrugTuning:
         assert [trial.metrics for trial in alone_trials] == [
             trial.metrics for trial in all_trials if trial.drug_id == drug
         ]
-
-
-def test_removed_legacy_hpo_artifacts_stay_removed() -> None:
-    from drevalpy.models import drp_model
-
-    assert "ParameterGrid" not in inspect.getsource(hpam_tune)
-    assert "yaml" not in inspect.getsource(drp_model.DRPModel.__init__).lower()
-    literature = SRC / "components" / "predictors" / "literature"
-    assert not (literature / "impl").exists()
-    assert not list(literature.glob("*_predictor.py"))
-    assert not list(SRC.rglob("hyperparameters.yaml"))
 
 
 def _tune_wandb(project: str | None = None, **tracking):

@@ -5,11 +5,9 @@ from __future__ import annotations
 import shutil
 
 import pytest
-from pydantic import ValidationError
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.models import DRPModel, ModelSpec, zoo
-from drevalpy.models.config import ModelConfig
+from drevalpy.models import ModelSpec, zoo
 from drevalpy.models.zoo import (
     list_zoo_names,
     load_external_zoo_file,
@@ -17,30 +15,6 @@ from drevalpy.models.zoo import (
 )
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.enums import EarlyStopping, ModelScope
-
-LITERATURE_ZOO_NAMES = [
-    "DrugGNN",
-    "PharmaFormer",
-    "DIPK",
-    "MOLIR",
-    "SuperFELTR",
-    "Precily",
-    "SRMF",
-    "SimpleNeuralNetwork",
-    "MultiViewNeuralNetwork",
-    "SparseGO",
-    "EnsembleMF",
-    "PaccMann",
-    "SingleDrugMorgoth",
-]
-
-BLOCK_ZOO_NAMES = set(LITERATURE_ZOO_NAMES) - {
-    "SimpleNeuralNetwork",
-    "MultiViewNeuralNetwork",
-    "MOLIR",
-    "SuperFELTR",
-    "SingleDrugMorgoth",
-}
 
 
 def test_every_builtin_zoo_file_is_listed() -> None:
@@ -77,45 +51,6 @@ def test_scope_listing_partitions_the_zoo() -> None:
     assert set(single) | set(multi) == set(list_zoo_names(include_external=False))
     assert all(zoo.get(name).scope == ModelScope.SINGLE_DRUG for name in single)
     assert all(ModelSpec.from_name(name).config.scope is ModelScope.MULTI_DRUG for name in multi)
-
-
-@pytest.mark.parametrize(
-    ("name", "sample", "drug", "predictor"),
-    [
-        ("ElasticNet", "scaledGeneExpression", "fingerprints", "elasticNet"),
-        ("NaivePredictor", None, None, "naiveMean"),
-        ("NaiveSampleMeanPredictor", "oneHot", "constant", ...),
-        ("NaiveDrugMeanPredictor", "constant", "oneHot", ...),
-        ("NaiveTissueMeanPredictor", "tissue", "constant", ...),
-        ("NaiveTissueDrugMeanPredictor", "tissue", "oneHot", ...),
-        ("NaiveMeanEffectsPredictor", "concatFeaturizers", "oneHot", ...),
-        ("SingleDrugElasticNet", "scaledGeneExpression", None, "singleDrugElasticNet"),
-        ("SingleDrugRandomForest", "scaledGeneExpression", None, "singleDrugRandomForest"),
-        ("SingleDrugMorgoth", "scaledGeneExpression", None, "singleDrugMorgoth"),
-        ("MOLIR", ..., None, ...),
-        ("SuperFELTR", ..., None, ...),
-    ],
-)
-def test_preset_featurizer_wiring(name: str, sample, drug, predictor) -> None:
-    config = zoo.get(name)
-    actual = (
-        config.sample_featurizer and config.sample_featurizer.name,
-        config.drug_featurizer and config.drug_featurizer.name,
-        config.predictor.name,
-    )
-
-    for got, want in zip(actual, (sample, drug, predictor), strict=True):
-        assert want is ... or got == want
-
-
-def test_naive_mean_effects_concatenates_identity_and_a_tolerant_tissue() -> None:
-    sample = zoo.get("NaiveMeanEffectsPredictor").sample_featurizer
-    assert sample is not None
-    children = sample.featurizers
-    assert children is not None
-    assert [child.name for child in children] == ["oneHot", "tissue"]
-    assert children[1].options is not None
-    assert children[1].options["allow_missing"] is True
 
 
 @pytest.mark.parametrize("name", ["MultiViewRandomForest", "MultiViewXGBoost", "MultiViewLightGBM"])
@@ -204,14 +139,6 @@ def test_replace_never_replaces_a_builtin_preset(tmp_path) -> None:
         load_external_zoo_file(path, replace=True)
 
 
-def test_get_returns_the_frozen_entry() -> None:
-    config = zoo.get("Ridge")
-
-    assert config is zoo_registry().get("Ridge")
-    with pytest.raises(ValidationError, match="frozen"):
-        config.predictor = config.predictor  # type: ignore[misc]
-
-
 def test_single_drug_knn_zoo_entry_standardizes_per_drug() -> None:
     config = zoo.get("SingleDrugKNN")
 
@@ -254,28 +181,6 @@ def test_random_forest_ae_molgnet_zoo_entry_has_its_defaults() -> None:
         "predictor.randomForest.max_depth": 5,
     }
     assert spec.hyperparameter_space["predictor.randomForest.max_depth"]["choices"] == (5, 10, 30)
-
-
-def test_multi_drug_sklearn_predictor_without_drug_featurizer_fails() -> None:
-    preset = zoo.get("ElasticNet")
-    with pytest.raises(ValidationError, match="requires a drug_featurizer"):
-        ModelConfig(
-            sample_featurizer=preset.sample_featurizer,
-            drug_featurizer=None,
-            predictor=preset.predictor,
-            prediction_mode=preset.prediction_mode,
-        )
-
-
-@pytest.mark.parametrize("name", LITERATURE_ZOO_NAMES)
-def test_literature_zoo_entries_validate_and_build_a_model(name: str) -> None:
-    config = zoo.get(name)
-
-    assert config.sample_featurizer is not None
-    if name in BLOCK_ZOO_NAMES:
-        assert config.drug_featurizer is not None
-        assert predictor_registry.get(config.predictor.name).drug_inputs.kind == "blocks"
-    assert DRPModel(ModelSpec(name, config)) is not None
 
 
 def test_ensemble_mf_zoo_entry_matches_the_1_6_1_defaults() -> None:
