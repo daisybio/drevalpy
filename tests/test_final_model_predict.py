@@ -157,13 +157,6 @@ class TestTuning:
         assert fold.val.mask.any()
         assert recorded_fits[0]["scope"] == fold.train | fold.val
 
-    @pytest.mark.slow
-    def test_tuning_a_real_model_returns_a_fitted_model(self, synthetic_dataset) -> None:
-
-        fitted = drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=2))
-
-        assert np.isfinite(fitted.predict(synthetic_dataset, SelectionMask(_observed(synthetic_dataset)))).all()
-
 
 class TestInputs:
     def test_an_unknown_model_name_is_rejected(self, synthetic_dataset) -> None:

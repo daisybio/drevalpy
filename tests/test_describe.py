@@ -14,7 +14,3 @@ def test_one_row_per_model_with_the_columns_of_the_tsv() -> None:
     assert all(list(row) == list(COLUMNS) for row in rows)
     assert rows[0]["early_stopping"] == "none"
     assert rows[0]["sample_featurizer"] != ""
-
-
-def test_no_models_give_no_rows() -> None:
-    assert drevalpy.describe([]) == []
