@@ -66,6 +66,12 @@ One named feature table on one side, such as the sample view
 _Avoid_: omics view, feature view, omics layer, modality (except when describing
 the stored file)
 
+**Target genes**:
+The genes a drug acts on, from the `target_gene_all` drug annotation of the
+curated datasets (Probes & Drugs); `FeatureSource.target_genes` reads them as one
+gene set per drug.
+_Avoid_: targets (alone), which reads as the response a model predicts
+
 **Precomputed view**:
 A view that `precompute` wrote from the output of a featurizer that needs no
 fitting, at the featurizer's default settings, which it records with the view.

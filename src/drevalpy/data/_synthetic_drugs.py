@@ -1,6 +1,6 @@
 """Drug-side views and ``uns`` payloads of :func:`drevalpy.data.synthetic`.
 
-Only *raw* data is authored: the SMILES. Everything a featurizer can derive from
+Only *raw* data is authored: the SMILES and the drug targets. Everything a featurizer can derive from
 them is derived by the real featurizer, so the dataset cannot drift away from what
 the library computes: Morgan fingerprints and molecular graphs, and the BPE merges
 learned by ``subword-nmt``. The views that come from pretrained weights in
@@ -58,6 +58,43 @@ SMILES: Final = (
     "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
     "CN(C)C(=N)N=C(N)N",
     "CN1CCCC1C2=CN=CC=C2",
+)
+
+#: The ``target_gene_all`` annotation of each drug of :data:`SMILES`, in the format of the curated
+#: datasets. Most are the drug's known targets; drug 7 is ``unknown`` so the default eight drugs
+#: include an unannotated one, and drug 2 lists a complex (``EGFR,ERBB2``).
+TARGET_GENES: Final = (
+    "EGFR",
+    "EGFR",
+    "EGFR|EGFR,ERBB2|ERBB2",
+    "ABL1|KIT|PDGFRA|PDGFRB",
+    "BRAF|FLT3|KDR|RAF1",
+    "FLT3|KDR|KIT|PDGFRB",
+    "ABL1|KIT|LCK|SRC",
+    "unknown",
+    "DHFR|TYMS",
+    "RRM1|RRM2",
+    "TYMS",
+    "ESR1|ESR2",
+    "unknown",
+    "TOP1",
+    "HDAC1|HDAC2|HDAC3|HDAC6",
+    "POLA1",
+    "HPRT1",
+    "RRM1,RRM2",
+    "PTGS2",
+    "PDE5A",
+    "SLC6A4",
+    "GABRA1,GABRB2,GABRG2",
+    "ADRB1|ADRB2",
+    "ADRB1",
+    "VKORC1",
+    "PTGS1|PTGS2",
+    "PTGS1|PTGS2",
+    "unknown",
+    "ADORA1|ADORA2A",
+    "unknown",
+    "CHRNA4,CHRNB2",
 )
 
 #: Most drugs :func:`synthetic` can build; one SMILES per drug.

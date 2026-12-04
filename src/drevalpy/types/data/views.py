@@ -25,6 +25,11 @@ from typing import Final
 TISSUE_IDENTIFIER: Final = "tissue"
 #: Column of ``response.var`` holding each drug's canonical SMILES; also its view name.
 SMILES_COLUMN: Final = "canonical_smiles"
+#: Column of ``response.var`` listing every target gene of each drug, from Probes & Drugs; also its
+#: view name. :meth:`~drevalpy.types.data.feature_source.FeatureSource.target_genes` parses it.
+TARGET_GENES_COLUMN: Final = "target_gene_all"
+#: What a curated annotation column of ``obs`` or ``var`` holds where nothing is known.
+UNKNOWN_ANNOTATION: Final = "unknown"
 #: View name of the drug graphs, which are stored under :data:`DRUG_GRAPHS_KEY`.
 DRUG_GRAPH_VIEW: Final = "drug_graph"
 #: ``mdata.uns`` key of the drug graphs, ``{drug_id: {"x", "edge_index", "edge_attr"}}``.

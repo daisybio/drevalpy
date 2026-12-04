@@ -20,7 +20,7 @@ from drevalpy.data._synthetic import (
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
-from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import TISSUE_IDENTIFIER
 from drevalpy.types.results import ExperimentResult
 
@@ -80,6 +80,17 @@ def test_every_drug_has_a_distinct_parseable_canonical_smiles():
     assert full.response_matrix.shape[1] == MAX_SYNTHETIC_DRUGS
     assert smiles.nunique() == MAX_SYNTHETIC_DRUGS
     assert all(Chem.MolFromSmiles(value) is not None for value in smiles)
+
+
+def test_every_drug_has_a_target_annotation_and_the_default_drugs_include_an_unknown_one(dataset):
+    full = synthetic(n_drugs=MAX_SYNTHETIC_DRUGS)
+    genes = FeatureSource(full, Side.DRUG).target_genes(full.drug_ids)
+    default = FeatureSource(dataset, Side.DRUG).target_genes(dataset.drug_ids)
+
+    assert genes is not None and len(genes) == MAX_SYNTHETIC_DRUGS
+    assert all(gene.isupper() for drug in genes for gene in drug)
+    assert default is not None and frozenset() in default
+    assert frozenset({"EGFR", "ERBB2"}) in default
 
 
 def test_one_drug_above_the_limit_raises_naming_it():

@@ -8,7 +8,8 @@ side:
   ``response.obsm`` keys such as ``pathway_features``; :meth:`FeatureSource.tissue` reads the
   ``tissue`` column of the sample metadata.
 - drug: dense views are ``response.varm`` keys; :meth:`FeatureSource.smiles` reads the
-  ``canonical_smiles`` column of ``response.var`` and :meth:`FeatureSource.graphs` the graphs in
+  ``canonical_smiles`` column of ``response.var``, :meth:`FeatureSource.target_genes` its
+  ``target_gene_all`` column and :meth:`FeatureSource.graphs` the graphs in
   ``mdata.uns["drug_graphs"]``.
 
 Dense views come back as float32 rows aligned to the requested IDs, NaN rows for unknown IDs.
@@ -34,7 +35,9 @@ from drevalpy.types.data.views import (
     DRUG_GRAPHS_KEY,
     EXPRESSION_UNIT_KEY,
     SMILES_COLUMN,
+    TARGET_GENES_COLUMN,
     TISSUE_IDENTIFIER,
+    UNKNOWN_ANNOTATION,
     find_view,
     public_view_name,
 )
@@ -113,16 +116,16 @@ class FeatureSource:
         """Return whether the dataset holds view *name* for this side.
 
         Besides the dense views, the sample side has ``"tissue"`` (sample metadata) and the drug
-        side ``"canonical_smiles"`` (a ``response.var`` column) and ``"drug_graph"`` (graphs in
-        ``mdata.uns``).
+        side ``"canonical_smiles"`` and ``"target_gene_all"`` (``response.var`` columns) and
+        ``"drug_graph"`` (graphs in ``mdata.uns``).
 
         :param name: View name.
         :returns: ``True`` when *name* can be read from this source.
         """
         if self.side == Side.SAMPLE and name == TISSUE_IDENTIFIER:
             return TISSUE_IDENTIFIER in self._dataset.sample_meta.columns
-        if self.side == Side.DRUG and name == SMILES_COLUMN:
-            return SMILES_COLUMN in self._dataset.response.var.columns
+        if self.side == Side.DRUG and name in (SMILES_COLUMN, TARGET_GENES_COLUMN):
+            return name in self._dataset.response.var.columns
         if self.side == Side.DRUG and name == DRUG_GRAPH_VIEW:
             return DRUG_GRAPHS_KEY in self._dataset.mdata.uns
         return self._dense(name) is not None
@@ -215,6 +218,27 @@ class FeatureSource:
         blank = smiles.map(lambda value: isinstance(value, str) and not value.strip()).astype(bool)
         return smiles.mask(blank).to_numpy(dtype=object, na_value=np.nan)
 
+    def target_genes(self, ids: np.ndarray) -> list[frozenset[str]] | None:
+        """Return the target genes of the drugs *ids*, from the ``target_gene_all`` annotation.
+
+        Requires a drug source (raises ``ValueError`` on a sample source).
+
+        The curated datasets list every Probes & Drugs target of a drug, separated by ``|``. One
+        target may be a complex or family of several genes, separated by ``,``
+        (``MAP2K1,MAP2K2``), and contributes each of them. A drug without an annotation holds
+        ``unknown``.
+
+        :param ids: Drug IDs.
+        :returns: One set of gene symbols per ID, empty for an unknown drug and for one without an
+            annotation, or ``None`` when the dataset has no ``target_gene_all`` column.
+        """
+        self._require_side(Side.DRUG)
+        var = self._dataset.response.var
+        if TARGET_GENES_COLUMN not in var.columns:
+            return None
+        entries = var[TARGET_GENES_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
+        return [_parse_target_genes(entry) for entry in entries]
+
     def graphs(self, ids: np.ndarray) -> list[dict[str, np.ndarray] | None] | None:
         """Return the stored graph of every drug in *ids*.
 
@@ -250,3 +274,16 @@ class FeatureSource:
         :returns: The stored value, or ``None`` when the dataset has none.
         """
         return self._dataset.mdata.uns.get(key)
+
+
+def _parse_target_genes(entry: object) -> frozenset[str]:
+    """Return the gene symbols of one ``target_gene_all`` entry.
+
+    :param entry: ``|``-separated targets, each a gene or ``,``-separated genes; a missing value
+        (NaN, ``None``) or ``unknown`` names none.
+    :returns: Every gene the entry names.
+    """
+    if not isinstance(entry, str):
+        return frozenset()
+    genes = (gene.strip() for target in entry.split("|") for gene in target.split(","))
+    return frozenset(gene for gene in genes if gene and gene.lower() != UNKNOWN_ANNOTATION)

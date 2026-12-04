@@ -37,6 +37,7 @@ import numpy as np
 from drevalpy.data._synthetic_drugs import (
     MAX_SYNTHETIC_DRUGS,
     SMILES,
+    TARGET_GENES,
     add_drug_views,
     add_uns_payloads,
 )
@@ -52,7 +53,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
-from drevalpy.types.data.views import SMILES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
+from drevalpy.types.data.views import SMILES_COLUMN, TARGET_GENES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -172,6 +173,7 @@ def _response_anndata(
             {
                 "drug_name": [f"synthdrug{index}" for index in range(n_drugs)],
                 SMILES_COLUMN: list(SMILES[:n_drugs]),
+                TARGET_GENES_COLUMN: list(TARGET_GENES[:n_drugs]),
             },
             index=pd.Index(drug_ids, name="pubchem_id"),
         ),
@@ -293,7 +295,9 @@ def synthetic(
     Drugs differ strongly in average potency, so a baseline predicting each drug's mean scores a
     high pooled correlation but ranks samples no better than chance within a drug. Hidden sample
     factors drive both the response and every omics view, so a model reading the features can beat
-    that baseline. Everything beyond the response and the ``gene_expression`` view is opt-in.
+    that baseline. Every drug has a SMILES and a ``target_gene_all`` target annotation, a few of
+    them ``unknown``. Everything beyond these, the response and the ``gene_expression`` view is
+    opt-in.
 
     Raises ``ValueError`` if a name in *sample_views*, *drug_views*, *uns_payloads* or
     *extra_layers* is unknown, or if a payload needs more landmark genes than are packaged.
