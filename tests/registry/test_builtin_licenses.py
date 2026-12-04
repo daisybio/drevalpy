@@ -6,8 +6,6 @@ source. Changing one here should come with a source for the new value.
 
 from __future__ import annotations
 
-import pytest
-
 from drevalpy.registry._component import component_license
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
@@ -61,19 +59,19 @@ def _builtins() -> dict[tuple[str, str], type]:
 _BUILTINS = _builtins()
 
 
-@pytest.mark.parametrize("key", sorted(_BUILTINS), ids="/".join)
-def test_builtin_accelerator_level(key: tuple[str, str]) -> None:
-    expected = Accelerator.OPTIONAL if key in _OPTIONAL else Accelerator.NONE
+def test_builtin_accelerator_levels() -> None:
+    assert {key: cls.accelerator for key, cls in _BUILTINS.items()} == {
+        key: Accelerator.OPTIONAL if key in _OPTIONAL else Accelerator.NONE for key in _BUILTINS
+    }
 
-    assert _BUILTINS[key].accelerator is expected
 
-
-@pytest.mark.parametrize("key", sorted(_BUILTINS), ids="/".join)
-def test_builtin_licenses(key: tuple[str, str]) -> None:
-    cls = _BUILTINS[key]
-
-    assert component_license(cls) == _CODE_LICENSES.get(key, "MIT")
-    assert cls.artifact_license == _ARTIFACT_LICENSES.get(key)
+def test_builtin_licenses() -> None:
+    assert {key: component_license(cls) for key, cls in _BUILTINS.items()} == {
+        key: _CODE_LICENSES.get(key, "MIT") for key in _BUILTINS
+    }
+    assert {key: cls.artifact_license for key, cls in _BUILTINS.items()} == {
+        key: _ARTIFACT_LICENSES.get(key) for key in _BUILTINS
+    }
 
 
 def test_every_pinned_component_is_a_builtin() -> None:

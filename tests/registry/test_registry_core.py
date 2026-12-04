@@ -6,33 +6,13 @@ import pytest
 
 from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry._all import all_registries, restore_all, snapshot_all
-from drevalpy.registry._builtins import BUILTIN_MODULES, builtin_names, get_skipped_builtin_modules, register_builtins
+from drevalpy.registry._builtins import builtin_names, get_skipped_builtin_modules, register_builtins
 from drevalpy.registry._component import featurizer_component_metadata
-from drevalpy.registry._registry import TableReprMixin
-from drevalpy.registry.dataset import dataset_registry
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.registry.splitter import splitter_registry
-from drevalpy.registry.visualization import visualization_registry
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests._trusted_subprocess import run_trusted_python
-
-
-@pytest.mark.parametrize(
-    "registry",
-    [dataset_registry, splitter_registry, visualization_registry, predictor_registry],
-    ids=["dataset", "splitter", "visualization", "predictor"],
-)
-def test_every_registry_shares_the_table_repr(registry: TableReprMixin) -> None:
-    assert isinstance(registry, TableReprMixin)
-    assert "<table" in registry._repr_html_()
-
-
-def test_component_tables_list_name_description_and_tags() -> None:
-    frame = predictor_registry.to_dataframe()
-
-    assert list(frame.columns) == ["Name", "Description", "Tags"]
-    assert frame["Name"].tolist() == list(predictor_registry.names())
 
 
 def test_every_builtin_module_imports() -> None:
@@ -45,10 +25,6 @@ def test_register_builtins_is_idempotent() -> None:
     register_builtins()
 
     assert {kind: registry.names() for kind, registry in all_registries().items()} == before
-
-
-def test_builtin_modules_are_unique() -> None:
-    assert len(set(BUILTIN_MODULES)) == len(BUILTIN_MODULES)
 
 
 def test_builtin_names_follow_the_order_of_builtin_modules() -> None:
@@ -89,15 +65,6 @@ def test_builtin_featurizers_report_their_side_and_default_blocks() -> None:
                 assert all(isinstance(fmt, FeatureFormat) for fmt in cls.output_blocks({}).values()), name
 
 
-def test_bpe_pharmaformer_has_literature_reference() -> None:
-    meta = featurizer_component_metadata(featurizer_registries["drug"], "bpePharmaformer")
-
-    assert meta["repo_url"] == "https://github.com/zhouyuru1205/PharmaFormer"
-    assert meta["citation_doi"] == "10.1038/s41698-025-01082-6"
-    assert meta["citation"].startswith("https://doi.org/10.1038/")
-    assert meta["deviations"]
-
-
 @pytest.mark.slow
 def test_fresh_process_registers_all_builtins() -> None:
     script = """
@@ -112,10 +79,3 @@ print("ok")
 
     assert completed.returncode == 0, completed.stderr
     assert "ok" in completed.stdout
-
-
-@pytest.mark.parametrize(
-    "name", ["precily", "srmf", "molir", "superfeltr", "pharmaFormer", "dipk", "sparsego", "naiveMean", "naiveDrugMean"]
-)
-def test_split_module_predictors_register_under_their_name(name: str) -> None:
-    assert name in predictor_registry

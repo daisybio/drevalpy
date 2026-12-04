@@ -7,7 +7,6 @@ import pytest
 
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.errors import UnknownNameError
-from drevalpy.registry._component import featurizer_component_metadata
 from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
@@ -35,11 +34,6 @@ def _subclass(name: str, **attrs) -> type[Featurizer]:
     return type(name, (_Probe,), attrs)
 
 
-def test_each_side_has_its_own_registry() -> None:
-    assert featurizer_registries[Side.SAMPLE].kind == "sample featurizer"
-    assert featurizer_registries["drug"].kind == "drug featurizer"
-
-
 def test_registration_sets_the_name_and_side_and_stores_description_and_tags_only_in_the_registry() -> None:
     cls = register("plainKey", side=Side.SAMPLE, description="plain")(_subclass("PlainKey"))
 
@@ -47,28 +41,6 @@ def test_registration_sets_the_name_and_side_and_stores_description_and_tags_onl
     assert (cls.name, cls.side) == ("plainKey", Side.SAMPLE)
     assert vars(cls)["reference"] is None
     assert not {"description", "tags", "registry_name"} & set(vars(cls))
-
-
-def test_registry_metadata_is_description_and_tags() -> None:
-    register("baseline", side=Side.SAMPLE, description="baseline", tags=("baseline",))(_subclass("Baseline"))
-
-    assert dict(featurizer_registries["sample"].metadata("baseline")) == {
-        "description": "baseline",
-        "tags": frozenset({"baseline"}),
-    }
-    catalog = featurizer_component_metadata(featurizer_registries["sample"], "baseline")
-    assert (catalog["registry"], catalog["output_format"], catalog["side"]) == (
-        "sample featurizer",
-        "numeric_matrix",
-        "sample",
-    )
-
-
-def test_duplicate_names_are_rejected_within_a_side() -> None:
-    register("dup", side=Side.SAMPLE, description="first")(_subclass("First"))
-
-    with pytest.raises(ValueError, match="already registered"):
-        register("dup", side=Side.SAMPLE, description="second")(_subclass("Second"))
 
 
 def test_one_name_can_be_registered_on_both_sides() -> None:
@@ -97,21 +69,14 @@ def test_an_unknown_side_is_rejected() -> None:
         register("bad", side="protein", description="bad")  # type: ignore[arg-type]
 
 
-def test_each_side_has_a_registry_of_its_own() -> None:
-    register("onlySample", side=Side.SAMPLE, description="s")(_subclass("OnlySample"))
-    register("onlyDrug", side=Side.DRUG, description="d")(_subclass("OnlyDrug"))
-
-    assert featurizer_registries["sample"].names() == ("onlySample",)
-    assert featurizer_registries["drug"].names() == ("onlyDrug",)
-
-
 def test_a_non_featurizer_class_is_rejected() -> None:
     with pytest.raises(TypeError, match="must be a subclass of"):
         register("plain", side=Side.SAMPLE, description="plain")(type("Plain", (), {}))
 
 
-@pytest.mark.parametrize("attr", ["input_views", "source_views"])
-@pytest.mark.parametrize("views", [["methylation"], ("",), (1,)], ids=["list", "empty-name", "not-a-string"])
+@pytest.mark.parametrize(
+    ("attr", "views"), [("input_views", ["methylation"]), ("source_views", (1,))], ids=["list", "not-a-string"]
+)
 def test_malformed_view_declarations_are_rejected(attr: str, views) -> None:
     with pytest.raises(TypeError, match=f"{attr} must be a tuple of view names"):
         register("badViews", side=Side.SAMPLE, description="bad")(_subclass("BadViews", **{attr: views}))

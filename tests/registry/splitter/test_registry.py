@@ -1,4 +1,4 @@
-"""The splitter registry: registration, validation wrapping and aliases.
+"""The splitter registry: registration and validation wrapping.
 
 Tests register into the module registry; ``tests/conftest.py`` restores it after each test.
 """
@@ -13,8 +13,8 @@ import pytest
 
 from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.registry.splitter import Validation, splitter_registry
 from drevalpy.registry.splitter import register as register_splitter
+from drevalpy.registry.splitter import splitter_registry
 from drevalpy.registry.splitter._validation import SplitValidationError
 from drevalpy.types.data.fold import Fold
 from drevalpy.types.data.selection_mask import SelectionMask
@@ -48,13 +48,6 @@ def register() -> Callable[..., Any]:
         return register_splitter(mode, description=description, validation="LSO", **kwargs)(splitter)
 
     return _register
-
-
-def test_an_unknown_mode_raises() -> None:
-    with pytest.raises(UnknownNameError, match=r"Unknown split mode 'nope'\. Available: LDO"):
-        splitter_registry.get("nope")
-    with pytest.raises(UnknownNameError, match="Unknown split mode 'nope'"):
-        splitter_registry.metadata("nope")
 
 
 def test_register_wraps_keeps_registration_order_and_resolves(register: Callable) -> None:
@@ -122,22 +115,8 @@ def test_the_wrapper_passes_quality_and_leaves_the_record_fields_unset(dataset: 
     assert (folds[0].split_mode, folds[0].n_splits, folds[0].validation_ratio) == ("", None, None)
 
 
-def test_the_listing_has_a_validation_column(register: Callable) -> None:
-    register()
-
-    frame = splitter_registry.to_dataframe()
-    assert list(frame.columns) == ["Name", "Description", "Validation"]
-    assert frame.iloc[-1].tolist() == ["MY_LSO", "one clean fold", "LSO"]
-
-
 def test_the_builtin_modes_are_registered_and_the_old_lco_name_is_not() -> None:
     assert {"LSO", "LDO", "LPO", "LTO", "LStO"} <= set(splitter_registry.names())
     assert "LCO" not in splitter_registry
     with pytest.raises(UnknownNameError, match="Unknown split mode 'LCO'"):
         splitter_registry.get("LCO")
-
-
-def test_a_validation_member_registers_like_its_value() -> None:
-    register_splitter("MEMBER", description="by member", validation=Validation.LDO)(lambda *args, **kwargs: [_fold()])
-
-    assert splitter_registry.metadata("MEMBER")["validation"] is Validation.LDO

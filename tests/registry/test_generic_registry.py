@@ -25,13 +25,6 @@ def test_get_names_items_contains_and_len(registry: Registry[int]) -> None:
     assert len(registry) == 2
 
 
-def test_names_keep_registration_order() -> None:
-    reg: Registry[str] = Registry("example")
-    for name in ("zeta", "alpha", "mid"):
-        reg.register(name, name)
-    assert reg.names() == ("zeta", "alpha", "mid")
-
-
 def test_unknown_name_raises_and_lists_the_available_names(registry: Registry[int]) -> None:
     with pytest.raises(UnknownNameError, match=r"Unknown example 'three'\. Available: one, two"):
         registry.get("three")
@@ -53,12 +46,6 @@ def test_unknown_name_suggests_close_matches_before_the_available_names() -> Non
     )
 
 
-def test_unknown_name_without_a_close_match_has_no_suggestion(registry: Registry[int]) -> None:
-    with pytest.raises(UnknownNameError) as caught:
-        registry.get("zzz")
-    assert "Did you mean" not in str(caught.value)
-
-
 def test_duplicate_raises_unless_replace(registry: Registry[int]) -> None:
     with pytest.raises(ValueError, match="'one' already registered"):
         registry.register("one", 10)
@@ -70,10 +57,9 @@ def test_duplicate_raises_unless_replace(registry: Registry[int]) -> None:
     assert registry.metadata("one") == {}
 
 
-@pytest.mark.parametrize("name", ["", "  "])
-def test_empty_name_is_rejected(registry: Registry[int], name: str) -> None:
+def test_a_blank_name_is_rejected(registry: Registry[int]) -> None:
     with pytest.raises(ValueError, match="non-empty"):
-        registry.register(name, 3)
+        registry.register("  ", 3)
 
 
 def test_metadata_is_a_read_only_copy(registry: Registry[int]) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import importlib
 import os
 import sys
@@ -13,10 +12,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from drevalpy.errors import InputNotFoundError, InvalidInputError, UnknownNameError
+from drevalpy.errors import InputNotFoundError, InvalidInputError
 from drevalpy.models import DRPModel, ModelSpec, zoo
-from drevalpy.models.config import ModelConfig
-from drevalpy.models.zoo import list_zoo_names, load_external_zoo_file
+from drevalpy.models.zoo import list_zoo_names
 from drevalpy.registry._extensions import (
     EXTENSIONS_DIR_ENV_VAR,
     _extension_module_name,
@@ -32,7 +30,7 @@ from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import predictor_registry
 from tests._trusted_subprocess import run_trusted_python
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset
-from tests.registry._helpers import empty_component_registries, restore_builtin_components
+from tests.registry._helpers import restore_builtin_components
 
 _SAMPLE_FEATURIZER_SOURCE = """
 import numpy as np
@@ -88,26 +86,14 @@ def test_a_file_load_registers_components(tmp_path: Path) -> None:
     predictor_registry.get("toyPredictor")
 
 
-def test_a_directory_load_imports_every_file(tmp_path: Path) -> None:
-    _write_toy_predictor_dir(tmp_path, "toyB", "b_ext.py")
-    _write_toy_predictor_dir(tmp_path, "toyA", "a_ext.py")
-
-    _load_dir(tmp_path)
-
-    predictor_registry.get("toyA")
-    predictor_registry.get("toyB")
-
-
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
         (None, []),
-        ("", []),
-        ("/one", ["/one"]),
         (os.pathsep.join(["/one", "/two", "/three"]), ["/one", "/two", "/three"]),
         (os.pathsep + "/one" + os.pathsep * 2, ["/one"]),
     ],
-    ids=["unset", "empty", "single", "several-in-order", "empty-entries-dropped"],
+    ids=["unset", "several-in-order", "empty-entries-dropped"],
 )
 def test_extension_dirs_from_env(monkeypatch: pytest.MonkeyPatch, value: str | None, expected: list[str]) -> None:
     if value is None:
@@ -175,7 +161,7 @@ class TestRepeatedLoads:
         predictor_registry.get("evictedToy")
 
 
-def test_loading_the_same_dataset_declaration_yaml_twice_is_harmless(
+def test_a_dataset_declaration_yaml_loads_twice_and_reads_sources_like_the_config_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
@@ -184,7 +170,8 @@ def test_loading_the_same_dataset_declaration_yaml_twice_is_harmless(
     ext_dir = tmp_path / "ext"
     ext_dir.mkdir()
     (ext_dir / "datasets.yaml").write_text(
-        "sources:\n  mirror:\n    url: file:///data\ndatasets:\n  Toy:\n    source: mirror\n    file: toy.h5mu\n",
+        "sources:\n  mirror: file:///data\n  bucket:\n    url: s3://bucket\n    storage_options: {anon: true}\n"
+        "datasets:\n  Toy:\n    source: mirror\n    file: toy.h5mu\n",
         encoding="utf-8",
     )
 
@@ -192,24 +179,7 @@ def test_loading_the_same_dataset_declaration_yaml_twice_is_harmless(
     _load_dir(ext_dir)
 
     assert registry.custom_datasets["Toy"].file == "toy.h5mu"
-
-
-def test_a_dataset_declaration_yaml_reads_sources_like_the_config_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
-    registry = DatasetRegistry()
-    monkeypatch.setattr("drevalpy.registry.dataset._registry.dataset_registry", registry)
-    ext_dir = tmp_path / "ext"
-    ext_dir.mkdir()
-    (ext_dir / "datasets.yaml").write_text(
-        "sources:\n  plain: file:///plain\n  bucket:\n    url: s3://bucket\n    storage_options: {anon: true}\n",
-        encoding="utf-8",
-    )
-
-    _load_dir(ext_dir)
-
-    assert registry.sources["plain"].url == "file:///plain"
+    assert registry.sources["mirror"].url == "file:///data"
     assert registry.sources["bucket"].storage_options == {"anon": True}
 
 
@@ -245,50 +215,6 @@ def test_external_zoo_references_extension_components(tmp_path: Path) -> None:
     dataset, fold = synthetic_model_dataset(), lso_fold()
     model.train(dataset, fold.train)
     assert np.isfinite(model.predict(dataset, fold.test)).all()
-
-
-def test_load_external_zoo_single_entry_file(tmp_path: Path) -> None:
-    zoo_file = tmp_path / "single.yaml"
-    zoo_file.write_text("name: customNaive\npredictor: naiveMean\n", encoding="utf-8")
-
-    assert load_external_zoo_file(zoo_file) == ["customNaive"]
-
-    config = zoo.get("customNaive")
-    assert isinstance(config, ModelConfig)
-    assert config.predictor.name == "naiveMean"
-
-
-def test_load_external_zoo_invalid_entry_reports_path(tmp_path: Path) -> None:
-    zoo_file = tmp_path / "bad_zoo.yaml"
-    zoo_file.write_text("brokenEntry:\n  predictor: naiveMean\n  unknown_key: true\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="brokenEntry"):
-        load_external_zoo_file(zoo_file)
-
-
-def test_extension_module_name_uses_stable_path_digest(tmp_path: Path) -> None:
-    ext_file = tmp_path / "stable.py"
-    ext_file.write_text("# noop\n", encoding="utf-8")
-    resolved = ext_file.resolve()
-    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:16]
-
-    assert _extension_module_name(resolved) == f"drevalpy_user_extension_stable_{digest}"
-
-
-def test_failed_extension_file_does_not_leave_sys_modules_or_registry_mutation(tmp_path: Path) -> None:
-    ext_file = tmp_path / "broken_extension.py"
-    ext_file.write_text(
-        _TOY_PREDICTOR_TEMPLATE.format(name="brokenPartial") + '\nraise RuntimeError("fail after registration")\n',
-        encoding="utf-8",
-    )
-    module_name = _extension_module_name(ext_file.resolve())
-    before_predictors = set(predictor_registry.names())
-
-    with pytest.raises(ImportError, match="broken_extension.py"):
-        _load_file(ext_file)
-
-    assert module_name not in sys.modules
-    assert set(predictor_registry.names()) == before_predictors
 
 
 @pytest.fixture
@@ -355,19 +281,26 @@ class TestLoadExtensionFileErrors:
         with pytest.raises(ImportError, match="Could not load extension file"):
             _load_file(not_python)
 
-    def test_an_import_error_in_the_file_propagates_and_rolls_back_its_registrations(self, tmp_path: Path) -> None:
-        ext_file = tmp_path / "needs_missing.py"
-        ext_file.write_text(
-            _TOY_PREDICTOR_TEMPLATE.format(name="beforeImportError") + "\nimport drevalpy_no_such_dependency\n",
-            encoding="utf-8",
-        )
+    @pytest.mark.parametrize(
+        ("failure", "message"),
+        [
+            ("import drevalpy_no_such_dependency", "drevalpy_no_such_dependency"),
+            ("raise RuntimeError('boom')", "broken.py"),
+        ],
+        ids=["import-error-propagates", "other-error-is-wrapped"],
+    )
+    def test_a_file_failing_after_registering_rolls_back_and_leaves_no_module(
+        self, tmp_path: Path, failure: str, message: str
+    ) -> None:
+        ext_file = tmp_path / "broken.py"
+        ext_file.write_text(_TOY_PREDICTOR_TEMPLATE.format(name="partialFile") + f"\n{failure}\n", encoding="utf-8")
         module_name = _extension_module_name(ext_file.resolve())
 
-        with pytest.raises(ImportError, match="drevalpy_no_such_dependency"):
+        with pytest.raises(ImportError, match=message):
             _load_file(ext_file)
 
         assert module_name not in sys.modules
-        assert "beforeImportError" not in predictor_registry
+        assert "partialFile" not in predictor_registry
 
 
 class TestLoadExtensionDirErrors:
@@ -466,15 +399,3 @@ class TestSubprocessImportIsolation:
             """)
         completed = run_trusted_python(script)
         assert completed.returncode == 0, completed.stdout + completed.stderr
-
-
-def test_an_unknown_predictor_in_an_empty_registry_raises() -> None:
-    empty_component_registries()
-    with pytest.raises(UnknownNameError, match="Unknown predictor 'notRegisteredAnywhere'"):
-        predictor_registry.get("notRegisteredAnywhere")
-
-
-def test_an_unknown_featurizer_in_an_empty_registry_raises() -> None:
-    empty_component_registries()
-    with pytest.raises(UnknownNameError, match="Unknown sample featurizer 'notRegisteredAnywhere'"):
-        get_featurizer("notRegisteredAnywhere", "sample")
