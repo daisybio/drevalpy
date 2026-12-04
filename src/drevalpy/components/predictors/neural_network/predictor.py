@@ -150,7 +150,6 @@ class NeuralNetworkPredictor(Predictor):
                 patience=self._hyperparameters["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 devices=1,
-                logger=False,
             ),
         )
         reload_best_weights(model, checkpoint)
