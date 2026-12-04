@@ -76,7 +76,7 @@ _REFERENCE = LiteratureReference(
         "Attention-Based Convolutional Encoders, Molecular Pharmaceutics 2019."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 reimplementation of the multimodal attention network, not the upstream "
+        "Port of the DrEvalPy 1.7.0 reimplementation of the multimodal attention network, not the upstream "
         "code. Keeps the pytoda atom tokenizer and draws each row's SMILES from a fixed bank of 20 "
         "randomized variants per drug in every batch; stops on a disjoint validation set and scales "
         "expression on the training pairs."

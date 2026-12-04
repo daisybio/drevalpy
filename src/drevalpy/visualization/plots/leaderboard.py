@@ -1,6 +1,6 @@
 """Leaderboard plot (Matplotlib).
 
-The panels are the four of the 1.6.1 leaderboard: normalized Pearson, RMSE, raw Pearson and
+The panels are the four of the DrEvalPy 1.7.0 leaderboard: normalized Pearson, RMSE, raw Pearson and
 per-drug Pearson. Raw Pearson is left out of an experiment that was not normalized, where it
 would repeat the first panel, and per-drug Pearson when no model has a defined value. The
 table behind them is built in :mod:`drevalpy.visualization.plots._leaderboard_table`, the

@@ -31,7 +31,7 @@ _REFERENCE = LiteratureReference(
         "multivariate random forest approach, Digital Discovery 2026."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 SingleDrugMorgoth wrapper around the morgoth package, with its threshold rule, "
+        "Port of the DrEvalPy 1.7.0 SingleDrugMorgoth wrapper around the morgoth package, with its threshold rule, "
         "pool handling and vectorized split search. The expression scaler is fitted on all training samples rather "
         "than per drug, and the class comes from the regulation layer coded -1/0/1 instead of strings."
     ),
@@ -50,7 +50,7 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
     Each tree learns the response and a class at once. The class is 1 (sensitive) for pairs whose
     ``regulation`` is -1 (down) and 0 for 0 (not) and 1 (up); pairs without a verdict (NaN) are not
     trained on, and a drug left without pairs predicts NaN. Without a ``regulation`` layer the class is
-    1 for responses below the ``threshold_quantile`` quantile of the drug, as in DrEvalPy 1.6.1; for
+    1 for responses below the ``threshold_quantile`` quantile of the drug, as in DrEvalPy 1.7.0; for
     pEC50, where high is sensitive, that class marks the resistant pairs.
     """
 

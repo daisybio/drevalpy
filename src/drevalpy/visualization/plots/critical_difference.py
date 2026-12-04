@@ -39,7 +39,7 @@ def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:
     :param result: Experiment to rank.
     :param metric: Metric to rank by.
     :returns: One row per non-randomized run, with NaN rows dropped. The reference model of a
-        normalized experiment takes part, as in 1.6.1, with its metrics normalized against itself.
+        normalized experiment takes part, as in DrEvalPy 1.7.0, with its metrics normalized against itself.
     """
     import pandas as pd
 

@@ -2,7 +2,7 @@
 
 Reimplementation of the MCA architecture from Manica et al., Molecular Pharmaceutics 2019
 (https://pubs.acs.org/doi/10.1021/acs.molpharmaceut.9b00520), as released at
-https://github.com/PaccMann/paccmann_predictor. Ported near-verbatim from DrEvalPy 1.6.1.
+https://github.com/PaccMann/paccmann_predictor. Ported near-verbatim from DrEvalPy 1.7.0.
 
 ``torch`` is imported at module scope: the predictor imports this module inside the methods that need it,
 so ``import drevalpy`` stays free of the training stack. See ``tests/test_import_cost_policy.py``.

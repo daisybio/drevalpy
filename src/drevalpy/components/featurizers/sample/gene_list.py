@@ -51,7 +51,7 @@ class GeneListFeaturizer(Featurizer):
         :param minmax_scale: Min-max scale after standardization; only applied when *standardize* is set.
         :param arcsinh: Apply ``arcsinh`` to the selected genes before scaling.
         :param fit_on_pairs: Fit the scalers on the training pairs, so a sample counts once per pair, as the
-            DrEvalPy 1.6.1 PaccMann did, instead of once per sample.
+            DrEvalPy 1.7.0 PaccMann does, instead of once per sample.
         """
         self._view = view
         self._gene_list = gene_list

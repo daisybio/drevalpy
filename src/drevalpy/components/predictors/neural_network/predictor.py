@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from drevalpy.components.predictors.neural_network.network import FeedForwardNetwork
 
 
-#: Layer widths DrEvalPy 1.6.1 tuned over: the union of the ``SimpleNeuralNetwork`` and
+#: Layer widths DrEvalPy 1.7.0 tunes over: the union of the ``SimpleNeuralNetwork`` and
 #: ``MultiViewNeuralNetwork`` grids.
 UNITS_PER_LAYER_CHOICES: list[list[int]] = [
     [32, 16, 8, 4],
@@ -60,9 +60,9 @@ class NeuralNetworkPredictor(Predictor):
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
         """Return the hyperparameter space.
 
-        :returns: Search-space specs for the layer widths (the 1.6.1 grids of ``SimpleNeuralNetwork`` and
+        :returns: Search-space specs for the layer widths (the 1.7.0 grids of ``SimpleNeuralNetwork`` and
             ``MultiViewNeuralNetwork``), dropout, epoch budget and mini-batch size; the defaults are the first
-            grid point of DrEvalPy 1.6.1 ``SimpleNeuralNetwork``. The early-stopping patience is fixed at 5, as
+            grid point of DrEvalPy 1.7.0 ``SimpleNeuralNetwork``. The early-stopping patience is fixed at 5, as
             it was there.
         """
         return {

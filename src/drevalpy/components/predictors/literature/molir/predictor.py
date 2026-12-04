@@ -56,7 +56,7 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return the fixed settings and the 1.6.1 grid of each encoder width, 64 or 16.
+        """Return the fixed settings and the DrEvalPy 1.7.0 grid of each encoder width, 64 or 16.
 
         :returns: Search-space specs with a declared default for each parameter.
         """

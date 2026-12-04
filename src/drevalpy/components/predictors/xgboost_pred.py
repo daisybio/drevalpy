@@ -58,7 +58,7 @@ _set_xgboost_thread_defaults()
 class XGBoostPredictor(SklearnTabularPredictor):
     """XGBoost regressor for dense tabular pair features.
 
-    The defaults are the first grid point of DrEvalPy 1.6.1 ``MultiViewXGBoost``: ``max_depth=10``,
+    The defaults are the first grid point of DrEvalPy 1.7.0 ``MultiViewXGBoost``: ``max_depth=10``,
     ``subsample=0.8``, ``colsample_bytree=0.6``, ``reg_alpha=0`` and ``reg_lambda=0.1``. Every
     hyperparameter of that grid is tunable here, ``reg_lambda`` included.
     """
