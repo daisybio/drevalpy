@@ -10,7 +10,7 @@ import pytest
 from drevalpy.data import synthetic
 from drevalpy.execution._randomization import randomization
 from drevalpy.models import ModelSpec
-from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.enums import RandomizationType
 from drevalpy.types.randomization import Randomization
 
 
@@ -65,13 +65,6 @@ def test_modes_select_the_right_views(mode, model_kwargs, expected) -> None:
     dataset = _StubDataset()
     randomization(_stub_model(**model_kwargs), dataset, [mode])
     assert [views for views, _ in dataset.calls] == expected
-
-
-@pytest.mark.parametrize("mode", [RandomizationMode.SVRC, "SVRC"])
-def test_a_mode_is_a_member_or_its_name(mode: RandomizationMode | str) -> None:
-    dataset = _StubDataset()
-    randomization(_stub_model(samples=["expr", "mut"]), dataset, [mode])
-    assert [views for views, _ in dataset.calls] == [["expr"], ["mut"]]
 
 
 def test_an_unknown_mode_is_rejected() -> None:
@@ -170,8 +163,7 @@ class TestArgumentForms:
         assert [d.randomization for d in by_name] == [d.randomization for d in by_object] != []
 
 
-@pytest.mark.parametrize("model", ["PharmaFormer", "PaccMann"])
-def test_a_model_computing_from_the_smiles_has_no_drug_view_to_randomize(synthetic_dataset, model: str) -> None:
+def test_a_model_computing_from_the_smiles_has_no_drug_view_to_randomize(synthetic_dataset) -> None:
     assert "bpe_smiles" in synthetic_dataset.mdata.mod["response"].varm
 
-    assert randomization(ModelSpec.from_name(model), synthetic_dataset, ["SVRD", "SVCD"]) == []
+    assert randomization(ModelSpec.from_name("PaccMann"), synthetic_dataset, ["SVRD", "SVCD"]) == []

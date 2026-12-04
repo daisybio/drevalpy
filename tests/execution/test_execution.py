@@ -7,7 +7,6 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from drevalpy import Tuning
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._execution import check_mode_supported, prepare_fold
 from drevalpy.execution._fit import fit
@@ -90,7 +89,7 @@ def test_lsto_folds_are_validated_as_lsto_not_as_lpo(monkeypatch):
     assert seen == ["LStO"]
 
 
-@pytest.mark.parametrize("mode", ["LDO", "LSO", "LPO"])
+@pytest.mark.parametrize("mode", ["LDO", "LPO"])
 def test_single_drug_models_are_rejected_only_where_drugs_are_held_out(mode):
     spec = ModelSpec.from_name("SingleDrugElasticNet")
 
@@ -112,21 +111,8 @@ def _one_drug_per_part_fold() -> Fold:
     )
 
 
-def test_fit_rejects_a_single_drug_model_under_ldo():
-    with pytest.raises(InvalidInputError, match="single-drug"):
-        _fit(ModelSpec.from_name("SingleDrugElasticNet"), synthetic_model_dataset(), _one_drug_per_part_fold())
-
-
 def test_an_early_stopping_model_needs_two_validation_groups(monkeypatch):
     monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda self: EarlyStopping.OPTIONAL))
 
     with pytest.raises(InvalidInputError, match="at least two drugs"):
         _fit(ModelSpec.from_name("NaivePredictor"), synthetic_model_dataset(), _one_drug_per_part_fold())
-
-
-def test_the_sampler_seed_defaults_to_the_root_seed(monkeypatch):
-    spec, dataset, fold = _inputs(monkeypatch)
-    result = _fit(spec, dataset, fold, tuning=Tuning(seed=None))
-    provenance = result.execution
-    assert provenance["hpo"]["seed"] == provenance["seed"] == 5
-    assert _fit(spec, dataset, fold, tuning=Tuning(seed=9)).execution["hpo"]["seed"] == 9

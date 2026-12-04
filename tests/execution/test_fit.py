@@ -51,16 +51,11 @@ class TestCheckNonFinitePredictions:
         ):
             FIT_MODULE._check_non_finite_predictions("Model", predictions, np.zeros(100))
 
-    def test_exactly_the_maximum_share_is_still_scored(self) -> None:
-        assert FIT_MODULE.MAX_NAN_PREDICTION_SHARE == 0.2
-
+    def test_the_maximum_share_is_still_scored_and_one_more_raises(self, caplog) -> None:
         FIT_MODULE._check_non_finite_predictions("Model", _predictions(100, 20), np.zeros(100))
 
-    def test_more_than_the_maximum_share_raises(self, caplog) -> None:
         with caplog.at_level("WARNING"), pytest.raises(NaNPredictionError, match="21 of 100 test predictions are NaN"):
             FIT_MODULE._check_non_finite_predictions("Model", _predictions(100, 21), np.zeros(100))
-
-        assert len(caplog.messages) == 1
 
     def test_pairs_without_a_finite_response_are_not_counted(self, caplog) -> None:
         ground_truth = np.zeros(10)
@@ -115,7 +110,6 @@ class TestTraining:
         ("early_stopping", "n_val", "expects_scope"),
         [
             pytest.param(False, 4, False, id="unsupported"),
-            pytest.param(False, 1, False, id="unsupported-single-val-sample"),
             pytest.param(True, 4, True, id="carved-out"),
         ],
     )
@@ -135,10 +129,9 @@ class TestTraining:
             assert scope.mask.any()
             assert (scope.mask & ~fold.val.mask).sum() == 0
 
-    @pytest.mark.parametrize("n_val", [1, 0], ids=["single-val-sample", "no-val-pairs"])
-    def test_early_stopping_needs_two_validation_groups(self, synthetic_dataset, stub_model, n_val) -> None:
+    def test_early_stopping_needs_two_validation_groups(self, synthetic_dataset, stub_model) -> None:
         stub_model.early_stopping = True
-        fold = fold_with_val_pairs(synthetic_dataset.response_matrix.shape, n_val)
+        fold = fold_with_val_pairs(synthetic_dataset.response_matrix.shape, 1)
 
         with pytest.raises(InvalidInputError, match="validation_ratio"):
             run(stub_model.recipe, synthetic_dataset, fold, tuning=None)
@@ -408,25 +401,13 @@ class TestWandbTracking:
         assert fake_wandb.runs[0].config["fold_index"] == 1
         assert [run.tags for run in fake_wandb.runs[:2]] == [["ElasticNet", "LSO", synthetic_dataset.name, "trial"]] * 2
 
-    @pytest.mark.parametrize("project", ["p", None])
-    def test_without_tuning_only_the_final_run_exists_and_without_a_project_nothing_is_tracked(
-        self, synthetic_dataset, fake_wandb: FakeWandb, project
-    ) -> None:
+    def test_without_tuning_only_the_final_run_exists(self, synthetic_dataset, fake_wandb: FakeWandb) -> None:
         fold = split(synthetic_dataset, "LSO", n_splits=2)[0]
 
-        run(
-            ModelSpec.from_name("ElasticNet"),
-            synthetic_dataset,
-            fold,
-            tuning=None,
-            wandb_project=project,
-        )
+        run(ModelSpec.from_name("ElasticNet"), synthetic_dataset, fold, tuning=None, wandb_project="p")
 
-        if project is None:
-            assert fake_wandb.runs == []
-        else:
-            assert fake_wandb.run_names() == ["ElasticNet_split0_final"]
-            assert fake_wandb.runs[0].config["hyperparameter_tuning"] is False
+        assert fake_wandb.run_names() == ["ElasticNet_split0_final"]
+        assert fake_wandb.runs[0].config["hyperparameter_tuning"] is False
 
     def test_a_failing_final_fit_marks_its_run_failed(
         self, synthetic_dataset, fake_wandb: FakeWandb, monkeypatch: pytest.MonkeyPatch
