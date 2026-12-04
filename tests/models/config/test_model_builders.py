@@ -1,4 +1,4 @@
-"""Building model configs: ``from_recipe`` / ``from_dict`` / ``from_yaml`` and recipe errors."""
+"""The builders ``from_recipe``, ``from_dict`` and ``from_yaml``, and the one error they raise."""
 
 from __future__ import annotations
 

@@ -1,8 +1,10 @@
-"""Validate structured hyperparameter search-space specs, read their defaults, and the tunable-component hooks.
+"""Search-space entries: their validation, their defaults, and the tunable-component hooks.
 
-:class:`TunableComponent` lives beside the validator it calls rather than in
-either component package: ``Featurizer`` and ``Predictor`` are siblings under
-``components/``, so a home inside one of them would make the other depend on it.
+Optuna checks the bounds and choices of an entry only when a trial draws it. The checks here run
+earlier, when a component registers or a config is built, and cover what Optuna never sees: the
+``default`` an untuned model is built with, and values a user passes (:func:`admits`).
+:class:`TunableComponent` lives here rather than in either component package, so ``Featurizer``
+and ``Predictor`` need not depend on each other.
 """
 
 from __future__ import annotations
@@ -13,14 +15,12 @@ from enum import StrEnum
 from typing import Any, ClassVar, NoReturn
 
 __all__ = [
-    "SpaceType",
     "TunableComponent",
     "admits",
     "default_values",
     "effective_space",
     "fixed_entries",
     "is_fixed",
-    "space_type",
     "validate_component_hyperparameter_space",
     "validate_hyperparameter_space",
 ]
@@ -52,9 +52,6 @@ class SpaceType(StrEnum):
         :raises ValueError: Always.
         """
         raise ValueError(f"Unknown hyperparameter type {value!r}. Available: {', '.join(cls)}")
-
-
-_SEARCH_KEYS = ("low", "high", "choices", "log")
 
 
 def space_type(spec: Mapping[str, Any]) -> SpaceType:
@@ -100,10 +97,10 @@ def _is_number(value: Any, *, integer: bool) -> bool:
     return isinstance(value, int) if integer else isinstance(value, (int, float))
 
 
-def admits(spec: Any, value: Any) -> bool:
+def admits(spec: Mapping[str, Any], value: Any) -> bool:
     """Return whether *value* lies in the search-space entry *spec*, i.e. whether tuning could draw it.
 
-    ``fixed`` entries and non-mapping entries admit any value: they are never drawn. ``int`` and
+    ``fixed`` entries admit any value: they are never drawn. ``int`` and
     ``float`` entries admit numbers in ``[low, high]``, ``pow2`` entries the powers ``2**low`` to
     ``2**high``, and ``categorical`` entries an element of ``choices`` (tuples and lists compare equal).
     Only the bounds and choices an entry declares are checked. An entry of an unknown ``type``
@@ -113,7 +110,7 @@ def admits(spec: Any, value: Any) -> bool:
     :param value: A hyperparameter value.
     :returns: ``True`` when *value* is inside *spec*.
     """
-    if not isinstance(spec, Mapping) or is_fixed(spec):
+    if is_fixed(spec):
         return True
     kind = space_type(spec)
     if kind is SpaceType.CATEGORICAL:
@@ -127,93 +124,31 @@ def admits(spec: Any, value: Any) -> bool:
     return spec.get("low", value) <= value <= spec.get("high", value)
 
 
-def _classify_specs(space: Mapping[str, Any]) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
-    """Split *space* into invalid, untyped, default-less, malformed fixed and out-of-range-default entries.
-
-    An entry is invalid if it is not a mapping, untyped if its ``type`` is not a :class:`SpaceType`, and
-    out of range if its ``default`` lies outside it.
-
-    :param space: Hyperparameter space to inspect.
-    :returns: ``(invalid, bad_type, missing, bad_fixed, outside)`` name lists.
-    """
-    invalid: list[str] = []
-    bad_type: list[str] = []
-    missing: list[str] = []
-    bad_fixed: list[str] = []
-    outside: list[str] = []
-    for name, spec in space.items():
-        if not isinstance(spec, Mapping):
-            invalid.append(str(name))
-            continue
-        try:
-            space_type(spec)
-        except ValueError:
-            bad_type.append(str(name))
-            continue
-        if "default" not in spec:
-            missing.append(str(name))
-        elif not admits(spec, spec["default"]):
-            outside.append(str(name))
-        if is_fixed(spec) and any(key in spec for key in _SEARCH_KEYS):
-            bad_fixed.append(str(name))
-    return invalid, bad_type, missing, bad_fixed, outside
+def _problem(name: str, spec: Any) -> str | None:
+    """Phrase what is wrong with one search-space entry, or return ``None`` for a valid one."""
+    if not isinstance(spec, Mapping):
+        return f"non-mapping spec for {name!r}"
+    try:
+        space_type(spec)
+    except ValueError:
+        return f"unknown 'type' (one of {', '.join(SpaceType)}) for {name!r}"
+    if "default" not in spec:
+        return f"missing 'default' for {name!r}"
+    if not admits(spec, spec["default"]):
+        return f"'default' outside the range or choices for {name!r}"
+    return None
 
 
-def _describe_problems(
-    invalid: list[str], bad_type: list[str], missing: list[str], bad_fixed: list[str], outside: list[str]
-) -> str:
-    """Phrase the offending names, sorted, for the error message.
-
-    :param invalid: Names whose spec is not a mapping.
-    :param bad_type: Names whose ``type`` is not a :class:`SpaceType`.
-    :param missing: Names whose spec declares no ``default``.
-    :param bad_fixed: Names of fixed specs that also declare search keys.
-    :param outside: Names whose ``default`` lies outside their own range or choices.
-    :returns: The problem clauses joined for interpolation into the message.
-    """
-    parts: list[str] = []
-    if invalid:
-        parts.append("non-mapping specs for " + ", ".join(repr(name) for name in sorted(invalid)))
-    if bad_type:
-        parts.append(
-            f"unknown 'type' (one of {', '.join(SpaceType)}) for " + ", ".join(repr(name) for name in sorted(bad_type))
-        )
-    if missing:
-        parts.append("missing 'default' for " + ", ".join(repr(name) for name in sorted(missing)))
-    if bad_fixed:
-        parts.append(
-            "'fixed' specs must not declare low/high/choices/log for "
-            + ", ".join(repr(name) for name in sorted(bad_fixed))
-        )
-    if outside:
-        parts.append("'default' outside the range or choices for " + ", ".join(repr(name) for name in sorted(outside)))
-    return "; ".join(parts)
-
-
-def validate_hyperparameter_space(
-    space: Mapping[str, Any] | None,
-    *,
-    context: str,
-) -> None:
-    """Reject search-space entries that are not mappings with a ``default`` inside their own range.
-
-    Every parameter must declare a concrete ``default`` so model construction
-    without overrides can resolve a complete value mapping, and tuning must be able
-    to draw it (see :func:`admits`). A ``{"type": "fixed",
-    "default": v}`` entry declares a value HPO never draws; it may not carry
-    ``low``/``high``/``choices``/``log``.
+def validate_hyperparameter_space(space: Mapping[str, Any] | None, *, context: str) -> None:
+    """Reject entries that are not mappings of a known ``type`` with a ``default`` that :func:`admits`.
 
     :param space: Local or merged hyperparameter space, or ``None`` / empty.
     :param context: Label included in error messages (class or config field).
-    :raises ValueError: If any entry is not a mapping, has an unknown ``type``, lacks ``default``, has a ``default``
-        outside its range or choices, or is a malformed fixed entry.
+    :raises ValueError: Listing every invalid entry.
     """
-    if not space:
-        return
-    problems = _classify_specs(space)
-    if any(problems):
-        msg = f"Invalid hyperparameter space in {context}: " + _describe_problems(*problems)
-        raise ValueError(msg)
+    problems = [problem for name, spec in (space or {}).items() if (problem := _problem(str(name), spec))]
+    if problems:
+        raise ValueError(f"Invalid hyperparameter space in {context}: " + "; ".join(problems))
 
 
 def default_values(space: Mapping[str, Any] | None, *, context: str) -> dict[str, Any]:

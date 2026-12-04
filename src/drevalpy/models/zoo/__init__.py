@@ -19,7 +19,7 @@ from typing import Any
 from upath import UPath as Path
 
 from drevalpy.models.config import ModelConfig
-from drevalpy.models.config.io import from_dict, from_yaml, read_yaml_mapping
+from drevalpy.models.config.model import from_dict, from_yaml, read_yaml_mapping
 from drevalpy.registry._registry import Registry
 from drevalpy.types.enums import ModelScope
 

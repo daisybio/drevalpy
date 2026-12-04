@@ -1,4 +1,4 @@
-"""Deep-freeze helpers for immutable model configuration values."""
+"""Deep-freezing of config and hyperparameter values, and thawing them back into plain containers."""
 
 from __future__ import annotations
 
@@ -29,9 +29,7 @@ def freeze_value(value: Any) -> Any:
 
 
 def thaw_value(value: Any) -> Any:
-    """Recursively convert frozen containers back into plain dicts and lists.
-
-    Used by ``model_dump`` serializers so persistence and YAML stay JSON-friendly.
+    """Recursively convert frozen containers back into plain dicts and lists, for YAML and JSON.
 
     :param value: Possibly frozen nested value.
     :returns: Mutable plain-Python equivalent.
@@ -52,9 +50,4 @@ FrozenMapping = Annotated[
     AfterValidator(freeze_value),
     PlainSerializer(thaw_value, return_type=dict),
 ]
-"""Untyped config mapping that is frozen on validation and thawed on dump.
-
-Pydantic's ``frozen=True`` is shallow, so the arbitrary nested contents of these
-escape-hatch fields need the recursive walk in :func:`freeze_value`; ``model_dump``
-must still hand out plain dicts and lists for YAML and checkpoint persistence.
-"""
+"""A config mapping frozen on validation and thawed on dump: pydantic's ``frozen=True`` is shallow."""
