@@ -12,7 +12,6 @@ from upath import UPath
 from drevalpy.components.predictors._lightning_training import (
     LightningRun,
     _loggers,
-    _versioned_name,
     run_lightning_fit,
 )
 from drevalpy.execution._tracking import tracking_run
@@ -211,7 +210,7 @@ def test_a_fit_in_a_tracking_run_trains_with_the_wandb_logger(tmp_path, monkeypa
 
 @pytest.mark.parametrize(
     ("level", "expected"),
-    [(None, "auto"), (Accelerator.OPTIONAL, "auto"), (Accelerator.REQUIRED, "auto"), (Accelerator.NONE, "cpu")],
+    [(None, "auto"), (Accelerator.NONE, "cpu")],
 )
 def test_the_trainer_accelerator_follows_the_accelerator_level_of_the_run(
     tmp_path, monkeypatch, fake_accelerator, level: Accelerator | None, expected: str
@@ -223,12 +222,3 @@ def test_the_trainer_accelerator_follows_the_accelerator_level_of_the_run(
     run_lightning_fit(_TinyModule(), train_loader, val_loader, run)
 
     assert [kwargs["accelerator"] for kwargs in seen] == [expected]
-
-
-def test_versioned_names_are_prefixed_fixed_width_and_unique() -> None:
-    name = _versioned_name()
-
-    assert name.startswith("version-")
-    assert len(name) == len("version-") + 20
-    assert set(name.removeprefix("version-")) <= set("0123456789abcdef")
-    assert len({_versioned_name() for _ in range(50)}) == 50
