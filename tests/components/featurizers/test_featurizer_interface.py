@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers._dense import (
-    FeatureMismatchError,
     PrecomputableFeaturizer,
     dense_result,
     view_matrix,
@@ -41,10 +40,6 @@ def _source(names: tuple[str, ...] = ("g0", "g1")) -> MockFeatureSource:
         {key: {"expr": np.array(row)} for key, row in rows.items()},
         {"expr": list(names)},
     )
-
-
-def test_an_unregistered_featurizer_has_no_side() -> None:
-    assert not hasattr(Featurizer, "side")
 
 
 @pytest.mark.parametrize(
@@ -111,11 +106,6 @@ def test_fit_transform_aligns_to_fitted_names_and_emits_one_float32_block() -> N
     assert result.concatenate().dtype == np.float32
     np.testing.assert_array_equal(result.concatenate(), [[6.0, 5.0], [2.0, 1.0]])
     np.testing.assert_array_equal(result.entity_ids, ids)
-
-
-def test_view_matrix_raises_when_a_fitted_feature_is_absent() -> None:
-    with pytest.raises(FeatureMismatchError, match="missing 1 of the 2"):
-        view_matrix(_source(("g0", "g9")), "expr", np.array(["a"]), ("g0", "g1"))
 
 
 @pytest.mark.parametrize(

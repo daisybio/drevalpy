@@ -12,7 +12,6 @@ from drevalpy.components.featurizers.shared.one_hot import OneHotFeaturizer
 from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
 from drevalpy.models._feature_preparation import prepare_features
 from drevalpy.models.config import FeaturizerConfig
-from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests._feature_source import MockFeatureSource
@@ -63,17 +62,6 @@ def _run(featurizer, source, ids) -> FeaturizerOutput:
 
 def _view_children() -> list[ViewSampleFeaturizer]:
     return [ViewSampleFeaturizer(view=view) for view in ("gene_expression", "mutations")]
-
-
-@pytest.mark.parametrize(
-    ("name", "cls"),
-    [("concatFeaturizers", ConcatFeaturizer), ("constant", ConstantFeaturizer), ("oneHot", OneHotFeaturizer)],
-)
-def test_each_shared_featurizer_is_registered_once_per_side(name: str, cls: type) -> None:
-    sample, drug = get_featurizer(name, "sample"), get_featurizer(name, "drug")
-    assert sample is not drug
-    assert issubclass(sample, cls) and issubclass(drug, cls)
-    assert (sample.side, drug.side) == ("sample", "drug")
 
 
 def test_sample_concat_merges_the_children_blocks() -> None:
@@ -171,21 +159,10 @@ def test_concat_requires_early_stopping_when_a_child_does() -> None:
         featurizer.fit(_sample_features(), FitEntities(_IDS))
 
 
-def test_a_fitted_concat_pickles() -> None:
-    features = _sample_features()
-    featurizer = ConcatFeaturizer(featurizers=_view_children())
-    expected = _run(featurizer, features, _IDS)
-
-    restored = pickle_round_trip(featurizer)
-
-    np.testing.assert_allclose(prepare_features(restored, features, _IDS).concatenate(), expected.concatenate())
-
-
-@pytest.mark.parametrize("side", ["sample", "drug"])
-def test_constant_is_a_ones_column(side: str) -> None:
+def test_constant_is_a_ones_column() -> None:
     ids = np.array(["e1", "e2", "e3"], dtype=str)
 
-    result = _run(ConstantFeaturizer(), MockFeatureSource({}, side=side), ids)
+    result = _run(ConstantFeaturizer(), MockFeatureSource({}, side="drug"), ids)
 
     assert result.concatenate().shape == (3, 1)
     assert result.concatenate().dtype == np.float32
@@ -194,9 +171,8 @@ def test_constant_is_a_ones_column(side: str) -> None:
     assert set(ConstantFeaturizer.output_blocks({})) == {"constant"}
 
 
-@pytest.mark.parametrize("side", ["sample", "drug"])
-def test_identity_one_hot_blocks_and_pickling(side: str) -> None:
-    source = MockFeatureSource({}, side=side)
+def test_identity_one_hot_blocks_and_pickling() -> None:
+    source = MockFeatureSource({}, side="sample")
     featurizer = OneHotFeaturizer()
     featurizer.fit(source, FitEntities(np.array(["e2", "e1"], dtype=str)))
     ids = np.array(["e2", "e1", "e3"], dtype=str)

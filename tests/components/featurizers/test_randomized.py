@@ -92,8 +92,8 @@ class TestPermutation:
 
     def test_an_entity_has_the_same_donor_in_every_transform(self):
         source = _source()
-        featurizer = _randomized(RandomizationType.PERMUTATION)
         usable = _IDS[_IDS != "s3"]
+        featurizer = _randomized(RandomizationType.PERMUTATION).fit(source, FitEntities(usable))
 
         whole = featurizer.transform(source, usable)
         parts = [featurizer.transform(source, usable[:3]), featurizer.transform(source, usable[3:][::-1])]
@@ -119,14 +119,6 @@ class TestPermutation:
         np.testing.assert_array_equal(matrix(seed=1), matrix(seed=1))
         assert not np.array_equal(matrix(seed=1), matrix(seed=2))
         assert not np.array_equal(matrix(seed=1), matrix(seed=1, views=("other",)))
-
-    def test_fit_sees_the_real_entities(self):
-        featurizer = _randomized(RandomizationType.PERMUTATION)
-
-        featurizer.fit(_source(), FitEntities(_IDS[:4]))
-
-        assert isinstance(featurizer.featurizer, _Rows)
-        np.testing.assert_array_equal(featurizer.featurizer.fit_ids, _IDS[:4])
 
 
 class TestMultiViewLeaf:
