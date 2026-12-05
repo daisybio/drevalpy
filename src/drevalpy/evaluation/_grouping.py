@@ -136,6 +136,7 @@ def _clean_annotation(column: pd.Series) -> pd.Series:
     """
     import pandas as pd
 
+    column = column.set_axis(column.index.astype(str))
     column = column[~column.index.duplicated()]
     values = column.astype(object)
     text = values.astype(str)
@@ -143,7 +144,7 @@ def _clean_annotation(column: pd.Series) -> pd.Series:
     undefined = values.isna() | stripped.eq("") | stripped.eq(UNKNOWN_ANNOTATION)
     labels = text.to_numpy(dtype=object)
     labels[undefined.to_numpy()] = np.nan
-    return pd.Series(labels, index=column.index.astype(str), dtype=object)
+    return pd.Series(labels, index=column.index, dtype=object)
 
 
 def _look_up(annotation: pd.Series, ids: np.ndarray) -> np.ndarray:
@@ -153,9 +154,7 @@ def _look_up(annotation: pd.Series, ids: np.ndarray) -> np.ndarray:
     :param ids: IDs of the pairs.
     :returns: Object array with one label or NaN per ID.
     """
-    positions = annotation.index.get_indexer(ids.astype(str))
-    values = np.append(annotation.to_numpy(dtype=object), np.nan)
-    return values[positions]
+    return annotation.reindex(ids.astype(str)).to_numpy(dtype=object)
 
 
 def _study_of(sample_ids: np.ndarray) -> np.ndarray:
