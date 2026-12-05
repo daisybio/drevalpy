@@ -185,12 +185,12 @@ class DRPModel:
     @property
     def hyperparameters(self) -> dict[str, Any]:
         """Independent copy of the model's values under qualified keys."""
-        return thaw_value(dict(self.spec.hyperparameters))
+        return thaw_value(self.spec.hyperparameters)
 
     @property
     def drug_hyperparameters(self) -> dict[str, dict[str, Any]]:
         """Independent copy of the model's drug hyperparameters: per drug, the values it uses instead."""
-        return thaw_value(dict(self.spec.drug_hyperparameters))
+        return thaw_value(self.spec.drug_hyperparameters)
 
     def is_fitted(self) -> bool:
         """Return whether training or loading produced a fitted predictor.

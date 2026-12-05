@@ -15,10 +15,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError, ValidationInfo, fie
 from upath import UPath as Path
 
 from drevalpy.components.predictors.inputs import InputKind, Inputs, predictor_inputs
-from drevalpy.models.config._parse import format_featurizer_recipe, format_model_recipe, parse_model_recipe
+from drevalpy.models.config._parse import format_model_recipe, parse_model_recipe
 from drevalpy.models.config.featurizer import FeaturizerConfig
 from drevalpy.models.config.predictor import PredictorConfig
-from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import ModelScope, PredictionMode
@@ -58,7 +57,7 @@ class ModelConfig(BaseModel):
             read or lacks one it reads. Unknown predictor names raise from the registry.
         """
         name = self.predictor.name
-        cls = predictor_registry.get(name)
+        cls = self.predictor.predictor_class
         if self.prediction_mode not in cls.supported_modes:
             raise ValueError(
                 f"Predictor {name!r} does not support prediction_mode={self.prediction_mode!r}; "
@@ -79,7 +78,7 @@ class ModelConfig(BaseModel):
     @property
     def scope(self) -> ModelScope:
         """Whether the model trains one predictor per drug or one across all drugs, as its predictor declares."""
-        return predictor_registry.get(self.predictor.name).scope
+        return self.predictor.predictor_class.scope
 
     @property
     def recipe(self) -> str | None:
@@ -91,11 +90,14 @@ class ModelConfig(BaseModel):
         """
         if self.sample_featurizer is None and self.drug_featurizer is not None:
             return None
-        sample, drug = (
-            None if slot is None else format_featurizer_recipe(slot)
-            for slot in (self.sample_featurizer, self.drug_featurizer)
-        )
+        sample, drug = self.featurizer_recipes
         return format_model_recipe(sample, drug, self.predictor.name)
+
+    @property
+    def featurizer_recipes(self) -> tuple[str | None, str | None]:
+        """The recipe slots of the sample and the drug featurizer, ``None`` for a side without one."""
+        sample, drug = self.sample_featurizer, self.drug_featurizer
+        return None if sample is None else sample.recipe, None if drug is None else drug.recipe
 
     def featurizers(self) -> dict[Side, FeaturizerConfig]:
         """Return the featurizer slots that are set, by side, sample first.

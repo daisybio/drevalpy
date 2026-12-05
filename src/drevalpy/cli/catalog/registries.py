@@ -100,7 +100,6 @@ def list_visualizations(name: EntryName = None) -> None:
 
 def list_zoo_presets(name: EntryName = None) -> None:
     """List zoo presets, the named model configurations accepted by ``run``."""
-    from drevalpy.models.config._parse import format_featurizer_recipe
     from drevalpy.models.zoo import list_zoo_names, zoo_registry
 
     from ._render import format_value, render_mapping, render_rows
@@ -127,15 +126,14 @@ def list_zoo_presets(name: EntryName = None) -> None:
         )
         return
     config = registry.get(name)
+    sample, drug = config.featurizer_recipes
     render_mapping(
         {
             "Recipe": config.recipe,
             "Scope": config.scope.value,
             "Prediction mode": config.prediction_mode.value,
-            "Sample featurizer": format_featurizer_recipe(config.sample_featurizer)
-            if config.sample_featurizer
-            else None,
-            "Drug featurizer": format_featurizer_recipe(config.drug_featurizer) if config.drug_featurizer else None,
+            "Sample featurizer": sample,
+            "Drug featurizer": drug,
             "Predictor": config.predictor.name,
         },
         title=name,

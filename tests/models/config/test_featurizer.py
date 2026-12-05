@@ -105,6 +105,13 @@ def test_accepted_featurizer_spellings_validate_to_the_canonical_config(raw: obj
     assert {leaf.side for leaf in config.leaves()} == {side}
 
 
+@pytest.mark.parametrize(
+    "recipe", ["scaledGeneExpression", "pca[methylation]", "view[gene_expression]+view[methylation]"]
+)
+def test_a_featurizer_config_writes_its_recipe_back(recipe: str) -> None:
+    assert FeaturizerConfig.parse(recipe, "sample").recipe == recipe
+
+
 def _sided(fields: dict, side: str) -> dict:
     """*fields* with ``side`` set on the node and its concat children."""
     sided = {**fields, "side": side}

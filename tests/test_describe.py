@@ -8,9 +8,9 @@ from drevalpy.models import ModelSpec
 
 
 def test_one_row_per_model_with_the_columns_of_the_tsv() -> None:
-    rows = drevalpy.describe(["ElasticNet", ModelSpec.from_name("NaiveDrugMeanPredictor")])
+    table = drevalpy.describe(["ElasticNet", ModelSpec.from_name("NaiveDrugMeanPredictor")])
 
-    assert [row["model"] for row in rows] == ["ElasticNet", "NaiveDrugMeanPredictor"]
-    assert all(list(row) == list(COLUMNS) for row in rows)
-    assert rows[0]["early_stopping"] == "none"
-    assert rows[0]["sample_featurizer"] != ""
+    assert table["model"].tolist() == ["ElasticNet", "NaiveDrugMeanPredictor"]
+    assert list(table.columns) == list(COLUMNS)
+    assert table["early_stopping"].iloc[0] == "none"
+    assert table["sample_featurizer"].iloc[0] == "scaledGeneExpression"

@@ -24,16 +24,14 @@ from drevalpy.components.hyperparameter_space import effective_space
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from drevalpy.models.config.featurizer import FeaturizerConfig
-
 _NAME = pp.Regex(r"[^\[\]+:\s]+")
 #: A view may hold ``+``, so ``view[a+b]`` stays one atom and the error names the unusable view.
 _VIEW = pp.Regex(r"[^\[\]:]+")
-_ATOM_SEP = "+"
+ATOM_SEP = "+"
 _SLOT_SEP = ":"
 
 _FEATURIZERS = pp.DelimitedList(
-    pp.Group(_NAME("name") + pp.Optional(pp.Suppress("[") + _VIEW("view") + pp.Suppress("]"))), delim=_ATOM_SEP
+    pp.Group(_NAME("name") + pp.Optional(pp.Suppress("[") + _VIEW("view") + pp.Suppress("]"))), delim=ATOM_SEP
 )
 _FEATURIZER_RECIPE = _FEATURIZERS + pp.StringEnd()
 _SLOT = pp.original_text_for(_FEATURIZERS)
@@ -90,15 +88,6 @@ def parse_model_recipe(spec: str) -> dict[str, Any]:
         "drug_featurizer": None if drug is None else expand_featurizer_recipe(drug),
         "predictor": parsed["predictor"],
     }
-
-
-def format_featurizer_recipe(config: FeaturizerConfig) -> str:
-    """Write a featurizer tree as a recipe slot, the inverse of :func:`expand_featurizer_recipe`.
-
-    :param config: Featurizer config, possibly a concat node.
-    :returns: ``name``, ``name[view]``, or such atoms joined by ``+``.
-    """
-    return _ATOM_SEP.join(leaf.selector for leaf in config.leaves())
 
 
 def format_model_recipe(sample: str | None, drug: str | None, predictor: str) -> str:

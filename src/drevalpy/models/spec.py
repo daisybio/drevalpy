@@ -201,9 +201,7 @@ class ModelSpec:
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""
-        from drevalpy.registry.predictor import predictor_registry
-
-        classes: list[type[Any]] = [predictor_registry.get(self.config.predictor.name)]
+        classes: list[type[Any]] = [self.config.predictor.predictor_class]
         for root in self.config.featurizers().values():
             classes.extend(leaf.featurizer_class for leaf in root.leaves())
         return classes

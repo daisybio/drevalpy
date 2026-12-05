@@ -409,13 +409,12 @@ with tempfile.TemporaryDirectory() as directory:
 
 ## What a pipeline adds: describe
 
-`describe(models)` is no step of an experiment. A pipeline uses it to route jobs: its rows say,
+`describe(models)` is no step of an experiment. A pipeline uses it to route jobs: its table says,
 for each model, whether it uses an accelerator (`none`, `optional` or `required`), so the
 workflow manager sends the jobs of those models to GPU nodes and the others to CPU nodes.
 
 ```{code-cell} ipython3
-for row in drevalpy.describe(["NaiveMeanEffectsPredictor", "SimpleNeuralNetwork"]):
-    print(row["model"], row["accelerator"])
+print(drevalpy.describe(["NaiveMeanEffectsPredictor", "SimpleNeuralNetwork"])[["model", "accelerator"]])
 ```
 
 ```text

@@ -16,6 +16,7 @@ so a featurizer reads only the IDs it needs; one that learns nothing inherits th
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -87,6 +88,15 @@ class Featurizer(TunableComponent, ABC):
         if view is None:
             return {}
         return {view: FeatureFormat.NUMERIC_MATRIX}
+
+    @classmethod
+    def requires_explicit_view(cls) -> bool:
+        """Return whether the featurizer reads only the view its config names, so a config must name one.
+
+        :returns: ``True`` when it declares no ``input_views`` and its ``view`` parameter has no default.
+        """
+        parameter = inspect.signature(cls).parameters.get("view")
+        return not cls.input_views and parameter is not None and parameter.default is parameter.empty
 
     @classmethod
     def views(cls, config: Mapping[str, Any]) -> tuple[str, ...]:

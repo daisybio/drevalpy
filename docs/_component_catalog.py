@@ -9,7 +9,6 @@ from typing import Any
 from _generated_io import list_table, registry_description, write_text_if_changed
 
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import PrecomputableFeaturizer
 from drevalpy.registry._builtins import builtin_names, get_skipped_builtin_modules, register_builtins
 from drevalpy.registry._component import component_license
@@ -39,7 +38,7 @@ def _featurizer_config(cls: type[Any]) -> dict[str, Any]:
     :returns: Hyperparameter defaults, plus a placeholder view when the featurizer needs one.
     """
     config: dict[str, Any] = dict(cls.default_hyperparameters())
-    if requires_explicit_view(cls):
+    if cls.requires_explicit_view():
         config["view"] = _PLACEHOLDER_VIEW
     return config
 

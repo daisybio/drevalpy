@@ -62,7 +62,7 @@ TINY = {"epochs": 1, "batch_size": 2, "num_workers": 0}
 def test_registry_zoo_and_describe_cite_no_literature_reference() -> None:
     cls = predictor_registry.get("drugGNN")
     meta = predictor_component_metadata(predictor_registry, "drugGNN")
-    row = describe([ModelSpec.from_name("DrugGNN")])[0]
+    row = describe([ModelSpec.from_name("DrugGNN")]).iloc[0]
 
     assert cls.reference is None
     assert "GCN model" in meta["description"]

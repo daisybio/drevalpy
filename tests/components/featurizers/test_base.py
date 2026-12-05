@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.dataset import Dataset
@@ -16,7 +15,7 @@ _PROBE_VIEW = "gene_expression"
 def _config(name: str, side: Side) -> dict[str, object]:
     cls = get_featurizer(name, side)
     config: dict[str, object] = dict(cls.default_hyperparameters())
-    if requires_explicit_view(cls):
+    if cls.requires_explicit_view():
         config["view"] = _PROBE_VIEW
     return config
 
@@ -48,7 +47,7 @@ def test_every_featurizer_reports_its_views(side: Side, name: str) -> None:
 )
 def test_only_view_parameterized_featurizers_require_an_explicit_view(name: str, side: Side, required: bool) -> None:
     cls = get_featurizer(name, side)
-    assert requires_explicit_view(cls) is required
+    assert cls.requires_explicit_view() is required
     if required:
         assert cls.views({"view": "mutations"}) == ("mutations",)
 

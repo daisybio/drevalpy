@@ -6,7 +6,6 @@ import re
 
 import pytest
 
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry._all import all_registries, restore_all, snapshot_all
 from drevalpy.registry._builtins import (
     _REGISTERS,
@@ -102,7 +101,7 @@ def test_builtin_featurizers_report_their_side_and_default_blocks() -> None:
         for name, cls in registry.items():
             meta = featurizer_component_metadata(registry, name)
             assert meta["side"] == cls.side == side, name
-            if not requires_explicit_view(cls):
+            if not cls.requires_explicit_view():
                 assert all(isinstance(fmt, FeatureFormat) for fmt in cls.output_blocks({}).values()), name
 
 
