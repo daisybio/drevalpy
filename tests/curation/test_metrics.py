@@ -6,8 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drevalpy.curation._metrics import _COLUMN_RENAME, DERIVED_METRICS, LAYER_METRICS, build_anndata, postprocess
-from drevalpy.types.data.dataset._dataset import X_MEASURE
+from drevalpy.curation._metrics import (
+    _COLUMN_RENAME,
+    DERIVED_METRICS,
+    LAYER_METRICS,
+    X_MEASURE,
+    build_anndata,
+    postprocess,
+)
 
 
 def _make_mock_fitted_df() -> pd.DataFrame:
@@ -160,6 +166,7 @@ class TestBuildAnndata:
         np.testing.assert_allclose(adata.X, expected.astype(np.float32))
         assert adata.X.dtype == np.float32
         assert X_MEASURE not in adata.layers
+        assert adata.uns["x_column"] == X_MEASURE
 
     def test_an_unmeasured_pair_becomes_nan(self, metrics_df: pd.DataFrame) -> None:
         result = build_anndata(metrics_df.drop(index=1))

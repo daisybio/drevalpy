@@ -16,7 +16,7 @@ from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.feature_source import FeatureSource
-from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, SMILES_COLUMN, TARGET_GENES_COLUMN
+from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, SMILES_COLUMN, TARGET_GENES_COLUMN, X_MEASURE_KEY
 from tests.synthetic import BPE_LENGTH, CHEMBERTA_DIM, FINGERPRINT_BITS, N_GENES, N_PATHWAYS
 
 SAMPLES = np.array(["cl1", "cl2", "cl3"])
@@ -35,6 +35,7 @@ def _dataset(
         X=np.arange(6.0, dtype=np.float32).reshape(3, 2),
         obs=pd.DataFrame({"tissue": ["Lung", "Blood", "Skin"]} if tissue else {}, index=SAMPLES),
         var=pd.DataFrame(index=DRUGS),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     for key, value in (varm or {}).items():
         response.varm[key] = value
@@ -324,6 +325,7 @@ def _recorded_dataset(record: object) -> Dataset:
         X=np.zeros((2, 2), dtype=np.float32),
         obs=pd.DataFrame(index=_SAMPLES),
         var=pd.DataFrame(index=_DRUGS),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     response.varm["morgan_fingerprint"] = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
     mdata = md.MuData({"response": response})

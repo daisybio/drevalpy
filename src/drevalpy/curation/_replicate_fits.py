@@ -31,10 +31,9 @@ import numpy as np
 import pandas as pd
 
 from drevalpy.curation._curvecurator import STATUS_COLUMN, Status
-from drevalpy.curation._metrics import LAYER_METRICS, REGULATION_ENCODING
+from drevalpy.curation._metrics import LAYER_METRICS, REGULATION_ENCODING, X_MEASURE
 from drevalpy.curation._series import SERIES_COLUMNS, SERIES_ID_COLUMNS
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.data.dataset._dataset import X_MEASURE
 
 logger = logging.getLogger(__name__)
 

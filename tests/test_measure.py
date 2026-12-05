@@ -36,6 +36,15 @@ class TestDatasetView:
         assert dataset.measures()[:1] == ["pEC50"]
         assert {"LN_IC50", "AUC"} <= set(dataset.measures())
 
+    def test_the_measure_x_holds_is_read_from_uns_and_a_response_without_it_is_rejected(self) -> None:
+        data = synthetic(name="X_MEASURE", n_samples=4, n_drugs=3)
+        data.response.uns["x_column"] = "AUC"
+
+        assert Dataset(data.mdata, name="renamed").measures()[0] == "AUC"
+        del data.response.uns["x_column"]
+        with pytest.raises(InvalidInputError, match=r"uns\['x_column'\]"):
+            Dataset(data.mdata, name="unnamed")
+
     def test_with_measure_reads_the_layer_and_shares_the_data(self, dataset: Dataset) -> None:
         auc = dataset.with_measure("AUC")
 

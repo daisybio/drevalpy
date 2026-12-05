@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from upath import UPath as Path
 
-from drevalpy.errors import UnknownNameError
+from drevalpy.errors import InvalidInputError, UnknownNameError
+from drevalpy.types.data.views import X_MEASURE_KEY
 from drevalpy.types.randomization import Randomization
 
 from ._anndata import layer_names, to_dense
@@ -28,8 +29,6 @@ if TYPE_CHECKING:
     import mudata as md
     import pandas as pd
 
-#: The measure ``X`` holds when ``response.uns`` does not name it.
-X_MEASURE = "pEC50"
 #: The measure models train on unless the caller picks one, as in drevalpy 1.x. A dataset without
 #: it trains on the measure ``X`` holds.
 DEFAULT_MEASURE = "LN_IC50"
@@ -38,8 +37,9 @@ DEFAULT_MEASURE = "LN_IC50"
 class Dataset:
     """Single entry point for all dataset access in drevalpy.
 
-    Wraps a MuData object with a ``response`` modality (sample x drug, pEC50 as ``X``, every other
-    curve metric such as ``LN_IC50`` or ``AUC`` a named layer; see :func:`drevalpy.curation.curate`)
+    Wraps a MuData object with a ``response`` modality (sample x drug, the measure that
+    ``response.uns["x_column"]`` names as ``X``, every other curve metric such as ``LN_IC50`` or ``AUC``
+    a named layer; see :func:`drevalpy.curation.curate`)
     and any number of sample views. Drug features are ``response.varm`` entries, drug graphs
     ``mdata.uns["drug_graphs"]`` and other model data further ``mdata.uns`` keys; featurizers read
     them through a :class:`~drevalpy.types.data.feature_source.FeatureSource`.
@@ -63,10 +63,14 @@ class Dataset:
         :param measure: The response measure to train on, see :meth:`with_measure`; ``None``
             means :data:`DEFAULT_MEASURE` if the dataset has it, else the measure ``X`` holds.
         :raises KeyError: If the "response" modality is missing.
+        :raises InvalidInputError: If ``response.uns`` does not name the measure ``X`` holds.
         :raises UnknownNameError: If *measure* is neither the measure ``X`` holds nor a response layer.
         """
         if "response" not in mdata.mod:
             raise KeyError("MuData must contain a 'response' modality.")
+        if X_MEASURE_KEY not in mdata.mod["response"].uns:
+            msg = f"The response modality must name the measure its X holds in uns[{X_MEASURE_KEY!r}], such as pEC50."
+            raise InvalidInputError(msg)
         self._mdata = mdata
         mdata.uns["dataset_name"] = name
         if measure is not None and measure not in self.measures():
@@ -130,8 +134,8 @@ class Dataset:
 
     @property
     def x_measure(self) -> str:
-        """The measure ``X`` holds: ``response.uns["x_column"]``, ``pEC50`` when unset."""
-        return str(self.response.uns.get("x_column", X_MEASURE))
+        """The measure ``X`` holds, as ``response.uns["x_column"]`` names it."""
+        return str(self.response.uns[X_MEASURE_KEY])
 
     @property
     def measure(self) -> str:
@@ -157,7 +161,7 @@ class Dataset:
         curve-quality rule keeps reading its own layers (see :mod:`drevalpy.data.quality`). A name the
         dataset does not have raises ``UnknownNameError`` listing :meth:`measures`.
 
-        :param measure: ``pEC50`` or the name of any response layer, such as ``LN_IC50`` or ``AUC``.
+        :param measure: The measure ``X`` holds or the name of any response layer, such as ``LN_IC50`` or ``AUC``.
         :returns: A dataset whose :attr:`response_matrix` is *measure*; this one if it already is.
         """
         if measure == self.measure:

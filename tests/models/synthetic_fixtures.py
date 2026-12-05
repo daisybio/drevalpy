@@ -6,6 +6,7 @@ import numpy as np
 
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.response_table import ResponseTable
+from drevalpy.types.data.views import X_MEASURE_KEY
 from tests._feature_source import MockFeatureSource
 
 
@@ -91,6 +92,7 @@ def synthetic_model_dataset(
         X=np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32),
         obs=pd.DataFrame({"cell_line_name": cl_ids, "tissue": ["Lung", "Blood"]}, index=cl_ids),
         var=pd.DataFrame({SMILES_COLUMN: ["CCO", "c1ccccc1"]}, index=drug_ids),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     response_ad.varm["morgan_fingerprint"] = np.eye(2, fingerprint_width, dtype=np.float32)
 
@@ -161,6 +163,7 @@ def synthetic_model_dataset_identity():
         X=response_matrix,
         obs=pd.DataFrame({"cell_line_name": cl_ids, "tissue": ["Lung", "Blood"]}, index=cl_ids),
         var=pd.DataFrame(index=drug_ids),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     mdata = md.MuData({"response": response_ad})
     return Dataset(mdata, name="test")
