@@ -71,11 +71,11 @@ Filling the registries
 
 Three routes populate the registries, from most to least built in.
 
-**Built-in components** register when you import ``drevalpy``. The import goes
-through an explicit list of modules, ``BUILTIN_MODULES`` in
-``drevalpy.registry._builtins``, and imports each one, which runs its registration
-decorators. The order of that list is the order of every listing. A new built-in
-component is a new module with a registration decorator, added to the list.
+**Built-in components** register when you import ``drevalpy``. ``drevalpy.registry._builtins``
+finds the modules under the component, splitter and plot packages that import a ``register``
+decorator from ``drevalpy.registry``, and imports each one in alphabetical order, which runs its
+registration decorators. The order of those modules is the order of every listing. A new built-in
+component is a new module with a registration decorator; it is found without being added to a list.
 
 **Plugins** are installed Python packages that advertise a module under the
 ``drevalpy.plugins`` entry point group. Importing ``drevalpy`` also imports those

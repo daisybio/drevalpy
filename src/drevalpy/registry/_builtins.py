@@ -1,9 +1,12 @@
 """Register the built-in components by importing the modules that define them.
 
 :data:`BUILTIN_MODULES` lists every module whose import registers a built-in predictor,
-featurizer, splitter or visualization, in the order they register: the registries keep
-registration order, so this tuple fixes the order of every listing. A new built-in
-component module is added here by hand.
+featurizer, splitter or visualization, in alphabetical order: the registries keep
+registration order, so the order of every listing follows the module names. The list is
+found, not written: a module under the component, splitter and plot packages is a built-in
+module when it imports ``register`` from a ``drevalpy.registry`` package, so a new built-in
+component needs no entry anywhere else. Its source is read rather than imported, because
+importing every module would load the heavy libraries ``import drevalpy`` must not load.
 
 :func:`register_builtins` imports them eagerly and is idempotent, since importing a module
 twice registers nothing new. Registries are never re-populated after they are emptied:
@@ -15,70 +18,47 @@ from __future__ import annotations
 
 import importlib
 import logging
+import re
 import traceback
+from pathlib import Path
 from typing import Any
 
 from drevalpy.registry._registry import Registry
 
 logger = logging.getLogger(__name__)
 
-_FEATURIZERS = "drevalpy.components.featurizers"
-_PREDICTORS = "drevalpy.components.predictors"
+#: Packages that hold the built-in components, as paths below the ``drevalpy`` package.
+_ROOTS = ("components/featurizers", "components/predictors", "data/splitters", "visualization/plots")
+
+#: A module registers components when it imports the ``register`` decorator of a registry package; the import
+#: may be parenthesised over several lines.
+_REGISTERS = re.compile(
+    r"^from drevalpy\.registry\.(?:predictor|featurizer|splitter|visualization)\S* import\s+(?:\([^)]*\)|[^\n]*)",
+    re.MULTILINE,
+)
+
+
+def _discover_builtin_modules() -> tuple[str, ...]:
+    """Find the modules under :data:`_ROOTS` whose source imports the ``register`` decorator of a registry.
+
+    The source is read, not imported: importing every module of the component packages would load torch and the
+    other libraries ``import drevalpy`` must not load.
+
+    :returns: Dotted module names in alphabetical order.
+    """
+    package = Path(__file__).resolve().parents[1]
+    modules = []
+    for root in _ROOTS:
+        for file in (package / root).rglob("*.py"):
+            imports = _REGISTERS.finditer(file.read_text(encoding="utf-8"))
+            if any(re.search(r"\bregister\b", match.group(0)) for match in imports):
+                parts = file.relative_to(package.parent).with_suffix("").parts
+                modules.append(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+    return tuple(sorted(modules))
+
 
 #: Modules whose import registers the built-in components, in registration order.
-BUILTIN_MODULES: tuple[str, ...] = (
-    f"{_FEATURIZERS}.shared.constant",
-    f"{_FEATURIZERS}.shared.one_hot",
-    f"{_FEATURIZERS}.shared.concat",
-    f"{_FEATURIZERS}.shared.view",
-    f"{_FEATURIZERS}.sample.ae_gene_expression",
-    f"{_FEATURIZERS}.sample.bionic",
-    f"{_FEATURIZERS}.sample.dipk_gene_expression",
-    f"{_FEATURIZERS}.sample.gene_list",
-    f"{_FEATURIZERS}.sample.molir_omics",
-    f"{_FEATURIZERS}.sample.normalized_proteomics",
-    f"{_FEATURIZERS}.sample.pathways",
-    f"{_FEATURIZERS}.sample.pca",
-    f"{_FEATURIZERS}.sample.pharmaformer_gene_expression",
-    f"{_FEATURIZERS}.sample.scaled_gene_expression",
-    f"{_FEATURIZERS}.sample.sparsego_ontology",
-    f"{_FEATURIZERS}.sample.superfeltr_omics",
-    f"{_FEATURIZERS}.sample.tissue",
-    f"{_FEATURIZERS}.drug.bpe_pharmaformer",
-    f"{_FEATURIZERS}.drug.chemberta",
-    f"{_FEATURIZERS}.drug.drug_graph",
-    f"{_FEATURIZERS}.drug.fingerprints",
-    f"{_FEATURIZERS}.drug.molgnet",
-    f"{_FEATURIZERS}.drug.molgnet_pooled",
-    f"{_FEATURIZERS}.drug.smiles_tokens",
-    f"{_FEATURIZERS}.drug.smilesvec",
-    f"{_PREDICTORS}.naive.effects",
-    f"{_PREDICTORS}.naive.entity_mean",
-    f"{_PREDICTORS}.naive.mean",
-    f"{_PREDICTORS}.naive.tissue",
-    f"{_PREDICTORS}.lightgbm_pred",
-    f"{_PREDICTORS}.sklearn_models",
-    f"{_PREDICTORS}.xgboost_pred",
-    f"{_PREDICTORS}.literature.dipk.predictor",
-    f"{_PREDICTORS}.druggnn.predictor",
-    f"{_PREDICTORS}.literature.ensemblemf.predictor",
-    f"{_PREDICTORS}.literature.molir.predictor",
-    f"{_PREDICTORS}.literature.morgoth.predictor",
-    f"{_PREDICTORS}.literature.paccmann.predictor",
-    f"{_PREDICTORS}.literature.pharmaformer.predictor",
-    f"{_PREDICTORS}.literature.precily.predictor",
-    f"{_PREDICTORS}.literature.sparsego.predictor",
-    f"{_PREDICTORS}.literature.srmf.predictor",
-    f"{_PREDICTORS}.literature.superfeltr.predictor",
-    f"{_PREDICTORS}.neural_network.predictor",
-    "drevalpy.data.splitters.builtins",
-    "drevalpy.visualization.plots.comparison_scatter",
-    "drevalpy.visualization.plots.critical_difference",
-    "drevalpy.visualization.plots.heatmap",
-    "drevalpy.visualization.plots.leaderboard",
-    "drevalpy.visualization.plots.regression_scatter",
-    "drevalpy.visualization.plots.violin",
-)
+BUILTIN_MODULES: tuple[str, ...] = _discover_builtin_modules()
 
 _SKIPPED_MODULES: dict[str, str] = {}
 
