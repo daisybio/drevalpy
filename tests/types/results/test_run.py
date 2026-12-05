@@ -221,6 +221,7 @@ class TestInternIds:
 
         assert once.sample_ids.dtype == object
         assert once.drug_ids.dtype == object
+        assert len({id(value) for value in once.sample_ids}) == 3
         np.testing.assert_array_equal(once.sample_ids, run.sample_ids)
         np.testing.assert_array_equal(twice.drug_ids, run.drug_ids)
 
