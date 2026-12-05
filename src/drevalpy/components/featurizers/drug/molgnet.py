@@ -1,4 +1,10 @@
-"""MolGNet drug featurizer for DIPK with on-the-fly computation fallback."""
+"""MolGNet drug featurizer for DIPK: node embeddings computed from the SMILES.
+
+A dataset cannot store the embeddings as a view: a ``(n_atoms, 768)`` matrix per drug, with ``n_atoms``
+varying, has no ``(n_drugs, n_features)`` form and
+:meth:`drevalpy.types.data.feature_source.FeatureSource.view` rejects such a view. So the featurizer
+reads only the SMILES.
+"""
 
 from __future__ import annotations
 
@@ -23,21 +29,13 @@ _BLOCK = "molgnet_features"
 @register(
     "molgnet",
     side=Side.DRUG,
-    description="MolGNet drug embeddings loaded from pre-computed view or computed on the fly.",
+    description="MolGNet drug node embeddings computed from the SMILES.",
     artifact_license="NOASSERTION",
 )
 class MolGNetDrugFeaturizer(Featurizer):
-    """Expose variable-size MolGNet tensors with on-the-fly fallback."""
+    """Compute the variable-size MolGNet node matrix of each drug from its SMILES."""
 
-    input_views: ClassVar[tuple[str, ...]] = ("molgnet_features",)
     source_views: ClassVar[tuple[str, ...]] = ("canonical_smiles",)
-
-    def __init__(self, *, view: str = "molgnet_features") -> None:
-        """Store the MolGNet view name.
-
-        :param view: Feature view name containing MolGNet tensors.
-        """
-        self._view = view
 
     @classmethod
     def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
@@ -55,26 +53,22 @@ class MolGNetDrugFeaturizer(Featurizer):
         :param ids: Drug IDs, in output order.
         :returns: Result with the ragged ``molgnet_features`` block.
         """
-        rows = molgnet_node_matrices(source, self._view, ids)
-        return FeaturizerOutput(
-            ids,
-            {_BLOCK: FeatureBlock(np.array(rows, dtype=object), FeatureFormat.RAGGED_SEQUENCE)},
-        )
+        rows = np.empty(len(ids), dtype=object)
+        for index, matrix in enumerate(molgnet_node_matrices(source, ids)):
+            rows[index] = matrix
+        return FeaturizerOutput(ids, {_BLOCK: FeatureBlock(rows, FeatureFormat.RAGGED_SEQUENCE)})
 
 
-def molgnet_node_matrices(source: FeatureSource, view: str, ids: np.ndarray) -> list[np.ndarray]:
-    """Return the MolGNet node matrix of every drug: from *view* when stored, else computed from its SMILES.
+def molgnet_node_matrices(source: FeatureSource, ids: np.ndarray) -> list[np.ndarray]:
+    """Return the MolGNet node matrix of every drug, computed from its SMILES.
 
-    A drug with neither raises ``KeyError``.
+    A drug whose SMILES is missing or cannot be parsed raises ``KeyError``.
 
     :param source: Drug feature source.
-    :param view: View holding the node matrices.
     :param ids: Drug IDs, in output order.
     :returns: One ``(n_atoms, n_dim)`` matrix per ID.
     """
-    stored = source.view(view, ids) if view in source else [None] * len(ids)
-    rows = [None if row is None else np.asarray(row) for row in stored]
-    return stored_or_computed(rows, ids, source, _compute_molgnet_embedding, view)
+    return stored_or_computed([None] * len(ids), ids, source, _compute_molgnet_embedding, _BLOCK)
 
 
 @lru_cache(maxsize=1)

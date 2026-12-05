@@ -277,15 +277,6 @@ class TestRaggedDrugView:
         with pytest.raises(InvalidInputError, match="molgnet_features.*object array.*computes it from the SMILES"):
             source.view("molgnet_features", DRUGS)
 
-    def test_the_molgnet_featurizer_surfaces_the_error_instead_of_computing_over_it(self):
-        from drevalpy.components.featurizers.drug.molgnet import MolGNetDrugFeaturizer
-        from drevalpy.models._feature_preparation import prepare_features
-
-        source = FeatureSource(_dataset(varm={"molgnet_features": self._ragged()}), "drug")
-
-        with pytest.raises(InvalidInputError, match="object array"):
-            prepare_features(MolGNetDrugFeaturizer(), source, DRUGS, train_pair_ids=DRUGS)
-
 
 class TestContains:
     @pytest.mark.parametrize(
