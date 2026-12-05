@@ -42,7 +42,7 @@ class TestBuiltinRegistry:
     def test_names_sources_and_registration(self) -> None:
         assert registry.names() == tuple(sorted(registry.names()))
         assert set(_packaged_registry()["datasets"]) <= set(registry.names())
-        assert set(_CORE_DATASETS) <= set(registry.datasets)
+        assert set(_CORE_DATASETS) <= set(registry.names())
         assert "orakl" in registry.sources
         assert "GDSC1" in registry
         assert "NonExistent" not in registry
@@ -57,7 +57,7 @@ class TestBuiltinRegistry:
     def test_every_builtin_dataset_is_pinned_to_the_gen6_artifacts(self) -> None:
         assert registry.sources["orakl"].url.endswith("/drevalpy_h5mu/gen6")
         for name in _packaged_registry()["datasets"]:
-            entry = registry.datasets[name]
+            entry = registry.get(name)
             assert entry.source == "orakl"
             assert entry.file.endswith(".h5mu")
             assert entry.sha256 is not None

@@ -271,7 +271,7 @@ from drevalpy.registry.dataset import dataset_registry
 
 print(f"Built-in datasets ({len(list(dataset_registry.names()))}): {sorted(dataset_registry.names())[:5]} ...")
 
-entry = dataset_registry.datasets["GDSC1"]
+entry = dataset_registry.get("GDSC1")
 source_entry = dataset_registry.sources[entry.source]
 print(f"GDSC1 entry: file={entry.file}, sha256={entry.sha256[:16]}..., source={entry.source}")
 print(f"Source '{entry.source}': url={source_entry.url[:40]}...")

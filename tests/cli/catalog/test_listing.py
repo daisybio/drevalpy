@@ -174,7 +174,7 @@ def test_datasets_table_and_single_entry() -> None:
     assert all(str(column) in table for column in frame.columns)
     assert f"{len(frame)} entries" in table
     assert all(field in single for field in ("Source", "File", "Origin", "URL"))
-    assert dataset_registry.sources[dataset_registry.datasets["TOYv1"].source].url in single.replace("\n", "")
+    assert dataset_registry.sources[dataset_registry.get("TOYv1").source].url in single.replace("\n", "")
     assert "GDSC1" not in single
 
 

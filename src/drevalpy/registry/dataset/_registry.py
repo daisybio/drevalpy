@@ -56,7 +56,7 @@ class DatasetRegistry(TableReprMixin):
         return {**builtin.sources, **custom.sources}
 
     @property
-    def datasets(self) -> dict[str, DatasetEntry]:
+    def _datasets(self) -> dict[str, DatasetEntry]:
         """All datasets (custom overrides built-in)."""
         builtin, custom = self._ensure_loaded()
         return {**builtin.datasets, **custom.datasets}
@@ -71,7 +71,7 @@ class DatasetRegistry(TableReprMixin):
 
         :returns: Dataset names in sorted order.
         """
-        return tuple(sorted(self.datasets))
+        return tuple(sorted(self._datasets))
 
     def get(self, name: str) -> DatasetEntry:
         """Return the entry of the dataset registered under *name*.
@@ -81,7 +81,7 @@ class DatasetRegistry(TableReprMixin):
         :param name: Dataset name.
         :returns: Its source and file.
         """
-        entry = self.datasets.get(name)
+        entry = self._datasets.get(name)
         if entry is None:
             raise_unknown_name("dataset", name, self.names())
         return entry
@@ -103,7 +103,7 @@ class DatasetRegistry(TableReprMixin):
 
         :returns: ``(name, entry)`` pairs in sorted name order.
         """
-        datasets = self.datasets
+        datasets = self._datasets
         return tuple((name, datasets[name]) for name in sorted(datasets))
 
     def __contains__(self, name: object) -> bool:
@@ -112,7 +112,7 @@ class DatasetRegistry(TableReprMixin):
         :param name: Candidate dataset name.
         :returns: ``True`` when *name* is registered.
         """
-        return name in self.datasets
+        return name in self._datasets
 
     def to_dataframe(self) -> pd.DataFrame:
         """Return registry contents as a pandas DataFrame.
@@ -191,7 +191,7 @@ class DatasetRegistry(TableReprMixin):
         if source not in self.sources:
             raise UnknownNameError(f"Source '{source}' not registered. Register it first with register_source().")
         entry = DatasetEntry(source=source, file=file)
-        current = self.datasets.get(name)
+        current = self._datasets.get(name)
         if current is not None and (current.source, current.file) == (source, file):
             entry = current
         self._register("datasets", name, entry, replace=replace)

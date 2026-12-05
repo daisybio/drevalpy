@@ -40,7 +40,7 @@ def test_builtin_entries_are_loaded_and_custom_entries_start_empty(registry: Dat
     assert registry.sources[_BUILTIN_SOURCE].url.startswith("s3://")
     assert registry.custom_datasets == {}
     assert {registry.metadata(name)["origin"] for name in registry.names()} == {"built-in"}
-    assert registry.names() == tuple(sorted(registry.datasets))
+    assert registry.names() == tuple(name for name, _ in registry.items())
     assert _BUILTIN_DATASET in registry
     assert "NotADataset" not in registry
 
@@ -135,7 +135,7 @@ class TestRegisterDataset:
     def test_accepts_a_builtin_source_and_persists(self, registry: DatasetRegistry, config_path: UPath) -> None:
         registry.register("Toy", _BUILTIN_SOURCE, "toy.h5mu")
 
-        assert registry.datasets["Toy"] == DatasetEntry(source=_BUILTIN_SOURCE, file="toy.h5mu")
+        assert registry.get("Toy") == DatasetEntry(source=_BUILTIN_SOURCE, file="toy.h5mu")
         assert _saved(config_path, "datasets") == {"Toy": {"source": _BUILTIN_SOURCE, "file": "toy.h5mu"}}
 
     def test_identical_repeat_leaves_the_file_untouched(self, registry: DatasetRegistry, config_path: UPath) -> None:

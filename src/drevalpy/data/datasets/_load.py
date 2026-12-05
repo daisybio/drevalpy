@@ -35,8 +35,8 @@ def load(name: str | os.PathLike[str] | Path) -> Dataset:
         logger.info("Loading dataset from file %s", candidate)
         return Dataset.load(candidate)
 
-    entry = dataset_registry.datasets.get(str(name))
-    if entry is not None:
+    if str(name) in dataset_registry:
+        entry = dataset_registry.get(str(name))
         return fetch_registered(str(name), entry, dataset_registry.sources[entry.source])
 
     logger.debug("Dataset %r not found as a local .h5mu file or in registry", name)
