@@ -274,6 +274,9 @@ Defaults and results that changed
   dataset. ``--tuning-metric`` lists the metric names and rejects an unknown one before any data is loaded, and
   the tuning derives the Optuna direction from the metric instead of storing a ``mode``;
   ``drevalpy.models.tuning.validate_hpo_metric`` is removed.
+- **Tuning a model whose hyperparameters are all fixed runs no trial.** A multi-drug model with only ``fixed``
+  search-space entries is returned as it is, as a single-drug model already was, instead of refitting the same
+  configuration ``--tuning-trials`` times; the run reports no trials.
 - **The mean-effects baseline works without tissue labels.** ``NaiveMeanEffectsPredictor`` on a dataset with no
   tissue information predicts the dataset mean plus the sample and drug effects.
 - **The leaderboard has four panels:** the Pearson correlation (normalized when the report is), the RMSE, the raw

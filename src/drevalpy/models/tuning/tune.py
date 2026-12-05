@@ -1,8 +1,8 @@
 """Optuna hyperparameter tuning of one model on one fold.
 
-An untuned run or an empty search space returns the model spec itself without Optuna. :func:`_tune` is the one
-tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given and is scored on the validation
-pairs with every metric, and the study optimizes the chosen metric.
+An untuned run, an empty search space or one whose entries are all fixed returns the model spec itself without
+Optuna. :func:`_tune` is the one tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given
+and is scored on the validation pairs with every metric, and the study optimizes the chosen metric.
 
 A multi-drug model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
 entries of the search space that are not fixed, each trial trained on the drug's training pairs and scored on its
@@ -92,10 +92,14 @@ def tune_spec(
     """
     if tuning is None or not spec.hyperparameter_space:
         return spec, []
+    single_drug = spec.config.scope is ModelScope.SINGLE_DRUG
+    if not single_drug and all(is_fixed(entry) for entry in spec.hyperparameter_space.values()):
+        logger.info("Every hyperparameter of %s is fixed, so no trial is run", spec.name)
+        return spec, []
 
     require_tracking(tracking.project)
     search = _Search(tuning, tracking, response_transformation)
-    if spec.config.scope is ModelScope.SINGLE_DRUG:
+    if single_drug:
         return _tune_per_drug(spec, dataset, fold, search, root_seed=tuning.sampler_seed(seed), n_jobs=n_jobs)
     best, trials = _tune(
         spec,

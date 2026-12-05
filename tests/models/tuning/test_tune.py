@@ -59,6 +59,49 @@ def test_nothing_to_tune_returns_the_spec_values(name: str, tuning: Tuning | Non
     assert trials == []
 
 
+def _elastic_net(drug_featurizer: str, **space: dict) -> ModelSpec:
+    """A multi-drug ElasticNet whose predictor search space is *space*."""
+    config = from_dict(
+        {
+            "sample_featurizer": "scaledGeneExpression",
+            "drug_featurizer": drug_featurizer,
+            "predictor": {"name": "elasticNet", "hyperparameter_space": space},
+        }
+    )
+    return ModelSpec("FixedElasticNet", config)
+
+
+_FIXED = {"alpha": {"type": "fixed", "default": 0.5}, "l1_ratio": {"type": "fixed", "default": 0.5}}
+
+
+def test_a_multi_drug_model_with_only_fixed_entries_runs_no_trial() -> None:
+    spec = _elastic_net("oneHot", **_FIXED)
+    assert set(spec.hyperparameter_space) == {"predictor.elasticNet.alpha", "predictor.elasticNet.l1_ratio"}
+
+    with patch.object(DRPModel, "train", side_effect=AssertionError("no trial may train")):
+        best, trials = _tune(spec, tuning=Tuning(n_trials=3))
+
+    assert (best, trials) == (spec, [])
+
+
+@pytest.mark.parametrize(
+    ("drug_featurizer", "space"),
+    [
+        ("oneHot", {**_FIXED, "alpha": {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5}}),
+        ("fingerprints", _FIXED),
+    ],
+    ids=["tunable-predictor-entry", "tunable-featurizer-entry"],
+)
+@patch.object(DRPModel, "predict", return_value=np.zeros(4))
+@patch.object(DRPModel, "train")
+def test_a_multi_drug_model_with_one_tunable_entry_runs_every_trial(train, predict, drug_featurizer, space) -> None:
+    with _scores(0.3, 0.2, 0.1):
+        best, trials = _tune(_elastic_net(drug_featurizer, **space), tuning=Tuning(n_trials=3))
+
+    assert train.call_count == len(trials) == 3
+    assert set(trials[0].hyperparameters) == set(best.hyperparameter_space)
+
+
 def _scores(*rmse: float):
     """Patch ``evaluate`` so the trials score *rmse* in order, without fitting a model."""
     return patch.object(tune, "evaluate", side_effect=[{"RMSE": value} for value in rmse])
