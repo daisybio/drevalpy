@@ -42,8 +42,8 @@ from drevalpy.data._synthetic_drugs import (
     add_uns_payloads,
 )
 from drevalpy.data._synthetic_omics import (
+    SyntheticChoice,
     add_sample_views,
-    check_choices,
     omics_anndata,
     omics_coverage,
     payload_genes,
@@ -187,7 +187,7 @@ def _response_anndata(
     )
     # ``X`` holds pEC50, which curation does not duplicate as a layer; derive the default measure from it.
     response.layers[DEFAULT_MEASURE] = _ln_ic50_from_pec50(matrix)
-    for layer_name in extra_layers:
+    for layer_name in map(ExtraLayer, extra_layers):
         response.layers[layer_name] = _EXTRA_LAYERS[layer_name](matrix)
     for name, layer in _quality_layers(rng, matrix, low_quality_fraction=low_quality_fraction).items():
         response.layers[name] = layer
@@ -219,8 +219,14 @@ def _ic50_from_pec50(pec50: np.ndarray) -> np.ndarray:
     return np.power(10.0, 6.0 - pec50).astype(np.float32)
 
 
-#: Layers ``extra_layers`` may name, each derived from the pEC50 matrix.
-_EXTRA_LAYERS: Final = {"AUC": _auc_from_pec50, "IC50": _ic50_from_pec50}
+class ExtraLayer(SyntheticChoice):
+    """Layers ``extra_layers`` may name, each derived from the pEC50 matrix."""
+
+    AUC = "AUC"
+    IC50 = "IC50"
+
+
+_EXTRA_LAYERS: Final = {ExtraLayer.AUC: _auc_from_pec50, ExtraLayer.IC50: _ic50_from_pec50}
 
 
 def _quality_layers(
@@ -358,7 +364,6 @@ def synthetic(
     if n_drugs > MAX_SYNTHETIC_DRUGS:
         msg = f"n_drugs={n_drugs} is above the limit of {MAX_SYNTHETIC_DRUGS} synthetic drugs"
         raise InvalidInputError(msg)
-    check_choices("extra_layers", extra_layers, _EXTRA_LAYERS)
 
     rng = np.random.default_rng(seed)
     response, factors = _response_anndata(

@@ -1,2 +1,1 @@
-"""Internal helpers: accelerator, file names, worker counts, memory probes, seeding, environment settings and
-trusted PyTorch I/O."""
+"""Internal helpers: accelerator, file names, worker counts, memory probes, seeding, settings, PyTorch I/O."""

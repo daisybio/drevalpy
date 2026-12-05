@@ -15,12 +15,12 @@ from drevalpy.data._synthetic import synthetic
 from drevalpy.data._synthetic_drugs import (
     BPE_LENGTH,
     CHEMBERTA_DIM,
-    DRUG_VIEWS,
     FINGERPRINT_BITS,
     SMILESVEC_DIM,
-    UNS_PAYLOADS,
+    DrugView,
+    UnsPayload,
 )
-from drevalpy.data._synthetic_omics import N_PATHWAYS, SAMPLE_VIEWS
+from drevalpy.data._synthetic_omics import N_PATHWAYS, SampleView
 from drevalpy.data._synthetic_omics import gene_symbols as synthetic_gene_symbols
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.views import stored_view_name
@@ -91,9 +91,9 @@ def build_synthetic_dataset(
         n_drugs=N_DRUGS,
         n_tissues=N_TISSUES,
         omics=coverage,
-        sample_views=SAMPLE_VIEWS,
-        drug_views=DRUG_VIEWS,
-        uns_payloads=UNS_PAYLOADS,
+        sample_views=tuple(SampleView),
+        drug_views=tuple(DrugView),
+        uns_payloads=tuple(UnsPayload),
         extra_layers=RESPONSE_LAYERS[1:],
         missing_fraction=_MISSING_FRACTION,
         seed=seed,

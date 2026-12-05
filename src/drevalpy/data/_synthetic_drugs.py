@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
-from drevalpy.data._synthetic_omics import check_choices
+from drevalpy.data._synthetic_omics import SyntheticChoice
 from drevalpy.types.data.views import DRUG_GRAPHS_KEY, PATHWAYS_GMT_KEY, SMILES_COLUMN, SPARSEGO_KEY
 
 if TYPE_CHECKING:
@@ -105,13 +105,33 @@ CHEMBERTA_DIM: Final = 768
 BPE_LENGTH: Final = 128
 SMILESVEC_DIM: Final = 100
 
-#: Names accepted by ``drug_views``, stored in ``response.varm``. The fingerprint is
-#: computed; the rest are seeded noise of the width the production featurizer emits.
-DRUG_VIEWS: Final = ("morgan_fingerprint", "chemberta", "bpe_smiles", "smilesvec")
-_NOISE_WIDTH: Final = {"chemberta": CHEMBERTA_DIM, "bpe_smiles": BPE_LENGTH, "smilesvec": SMILESVEC_DIM}
 
-#: Names accepted by ``uns_payloads``, stored in ``mdata.uns`` as the published files do.
-UNS_PAYLOADS: Final = (DRUG_GRAPHS_KEY, PATHWAYS_GMT_KEY, SPARSEGO_KEY, "bpe_codes")
+class DrugView(SyntheticChoice):
+    """Names accepted by ``drug_views``, stored in ``response.varm``.
+
+    The fingerprint is computed; the rest are seeded noise of the width the production featurizer emits.
+    """
+
+    MORGAN_FINGERPRINT = "morgan_fingerprint"
+    CHEMBERTA = "chemberta"
+    BPE_SMILES = "bpe_smiles"
+    SMILESVEC = "smilesvec"
+
+
+_NOISE_WIDTH: Final = {
+    DrugView.CHEMBERTA: CHEMBERTA_DIM,
+    DrugView.BPE_SMILES: BPE_LENGTH,
+    DrugView.SMILESVEC: SMILESVEC_DIM,
+}
+
+
+class UnsPayload(SyntheticChoice):
+    """Names accepted by ``uns_payloads``, stored in ``mdata.uns`` as the published files do."""
+
+    DRUG_GRAPHS = DRUG_GRAPHS_KEY
+    PATHWAYS_GMT = PATHWAYS_GMT_KEY
+    SPARSEGO = SPARSEGO_KEY
+    BPE_CODES = "bpe_codes"
 
 
 def _pathways_gmt(genes: Sequence[str]) -> str:
@@ -193,16 +213,15 @@ def _add_fingerprints(dataset: Dataset) -> None:
 def add_drug_views(dataset: Dataset, views: Sequence[str], rng: np.random.Generator) -> None:
     """Fill ``response.varm`` with the requested drug views.
 
-    Raises ``ValueError`` if a name is not in :data:`DRUG_VIEWS`.
+    Raises ``ValueError`` if a name is not a :class:`DrugView`.
 
     :param dataset: Dataset modified in place; its drugs need ``canonical_smiles``.
-    :param views: Names from :data:`DRUG_VIEWS`.
+    :param views: Names of :class:`DrugView`.
     :param rng: Source of the noise views.
     """
-    check_choices("drug_views", views, DRUG_VIEWS)
     response = dataset.mdata.mod["response"]
-    for view in views:
-        if view == "morgan_fingerprint":
+    for view in map(DrugView, views):
+        if view == DrugView.MORGAN_FINGERPRINT:
             _add_fingerprints(dataset)
         else:
             response.varm[view] = rng.normal(size=(response.n_vars, _NOISE_WIDTH[view])).astype(np.float32)
@@ -211,20 +230,19 @@ def add_drug_views(dataset: Dataset, views: Sequence[str], rng: np.random.Genera
 def add_uns_payloads(dataset: Dataset, payloads: Sequence[str], genes: Sequence[str]) -> None:
     """Fill ``mdata.uns`` with the auxiliary payloads published datasets carry.
 
-    Raises ``ValueError`` if a name is not in :data:`UNS_PAYLOADS`.
+    Raises ``ValueError`` if a name is not an :class:`UnsPayload`.
 
     :param dataset: Dataset modified in place; its drugs need ``canonical_smiles``.
-    :param payloads: Names from :data:`UNS_PAYLOADS`.
+    :param payloads: Names of :class:`UnsPayload`.
     :param genes: Gene symbols the pathway and ontology payloads are written over.
     """
-    check_choices("uns_payloads", payloads, UNS_PAYLOADS)
     uns = dataset.mdata.uns
-    for payload in payloads:
-        if payload == DRUG_GRAPHS_KEY:
+    for payload in map(UnsPayload, payloads):
+        if payload == UnsPayload.DRUG_GRAPHS:
             uns[payload] = _drug_graphs(dataset)
-        elif payload == PATHWAYS_GMT_KEY:
+        elif payload == UnsPayload.PATHWAYS_GMT:
             uns[payload] = _pathways_gmt(genes)
-        elif payload == SPARSEGO_KEY:
+        elif payload == UnsPayload.SPARSEGO:
             uns[payload] = _sparsego_uns(genes)
         else:
             uns[payload] = _bpe_codes(list(dataset.response.var[SMILES_COLUMN]))
