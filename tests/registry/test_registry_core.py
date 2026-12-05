@@ -1,12 +1,20 @@
-"""Tests for the explicit built-in registration and the registries built on ``Registry``."""
+"""Tests for the discovered built-in registration and the registries built on ``Registry``."""
 
 from __future__ import annotations
+
+import re
 
 import pytest
 
 from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry._all import all_registries, restore_all, snapshot_all
-from drevalpy.registry._builtins import builtin_names, get_skipped_builtin_modules, register_builtins
+from drevalpy.registry._builtins import (
+    _REGISTERS,
+    BUILTIN_MODULES,
+    builtin_names,
+    get_skipped_builtin_modules,
+    register_builtins,
+)
 from drevalpy.registry._component import featurizer_component_metadata
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
@@ -27,12 +35,45 @@ def test_register_builtins_is_idempotent() -> None:
     assert {kind: registry.names() for kind, registry in all_registries().items()} == before
 
 
-def test_builtin_names_follow_the_order_of_builtin_modules() -> None:
-    for registry in featurizer_registries.values():
-        assert builtin_names(registry)[:3] == ("constant", "oneHot", "concatFeaturizers")
-    assert builtin_names(predictor_registry)[0] == "naiveMeanEffects"
-    assert builtin_names(predictor_registry)[-1] == "neuralNetwork"
+def test_builtin_modules_are_found_in_alphabetical_order() -> None:
+    assert list(BUILTIN_MODULES) == sorted(BUILTIN_MODULES)
+    assert "drevalpy.components.predictors.naive.mean" in BUILTIN_MODULES
+    assert "drevalpy.data.splitters.builtins" in BUILTIN_MODULES
+    assert "drevalpy.visualization.plots.violin" in BUILTIN_MODULES
+    # Helpers, algorithms and base classes import no registry decorator, so they are not imported at startup.
+    assert "drevalpy.components.predictors.druggnn.algorithm" not in BUILTIN_MODULES
+    assert "drevalpy.components.predictors.abstract.base" not in BUILTIN_MODULES
+
+
+def test_every_discovered_builtin_module_registers_something() -> None:
+    defined_in = {
+        getattr(obj, "__module__", None) for registry in all_registries().values() for _, obj in registry.items()
+    }
+
+    assert set(BUILTIN_MODULES) <= defined_in
+
+
+@pytest.mark.parametrize(
+    ("line", "registers"),
+    [
+        ("from drevalpy.registry.predictor import register", True),
+        ("from drevalpy.registry.featurizer import Featurizer, register", True),
+        ("from drevalpy.registry.visualization import (\n    Plot,\n    register,\n)", True),
+        ("from drevalpy.registry.predictor import predictor_registry", False),
+        ("from drevalpy.registry._registry import Registry", False),
+        ("    from drevalpy.registry.predictor import register", False),
+    ],
+)
+def test_a_module_registers_when_it_imports_the_register_decorator_of_a_registry(line: str, registers: bool) -> None:
+    found = any(re.search(r"\bregister\b", match.group(0)) for match in _REGISTERS.finditer(line))
+
+    assert found is registers
+
+
+def test_builtin_names_follow_registration_order() -> None:
     assert builtin_names(splitter_registry) == ("LDO", "LSO", "LPO", "LStO", "LTO")
+    for registry in [*featurizer_registries.values(), predictor_registry]:
+        assert builtin_names(registry) == tuple(name for name in registry.names() if name in builtin_names(registry))
 
 
 def test_builtin_names_leave_out_other_registrations() -> None:
