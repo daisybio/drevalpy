@@ -134,10 +134,8 @@ def noise_filter(expression: pd.DataFrame, protected: set[str]) -> set[str]:
     :param protected: Genes that are never dropped.
     :returns: The genes that stay.
     """
-    values = expression.to_numpy(dtype=float)
-    mean = pd.Series(values.mean(axis=0), expression.columns)
-    variance = pd.Series(values.var(axis=0), expression.columns)
-    noisy = (mean < MIN_MEAN) | (variance < MIN_VARIANCE)
+    values = expression.astype(float)  # float64 statistics, as the reference list was computed
+    noisy = (values.mean(skipna=False) < MIN_MEAN) | (values.var(ddof=0, skipna=False) < MIN_VARIANCE)
     return set(expression.columns[~noisy]) | (protected & set(expression.columns))
 
 
@@ -223,7 +221,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data-path", default=None, help="Directory with <DATASET>.h5mu (default: drevalpy cache).")
     parser.add_argument("--datasets", nargs="+", default=list(DEFAULT_DATASETS), help="Datasets the list covers.")
     parser.add_argument("--noise-dataset", default=None, help="Dataset defining noise (default: the first dataset).")
-    parser.add_argument("--output-dir", default=None, help="Where to write the CSV (default: next to this script).")
+    parser.add_argument(
+        "--output-dir", default=None, help="Where to write the Parquet file (default: next to this script)."
+    )
     args = parser.parse_args(argv)
     create_gene_list(
         UPath(args.data_path) if args.data_path else get_default_data_dir(),
