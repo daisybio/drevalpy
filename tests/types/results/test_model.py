@@ -9,7 +9,6 @@ import pytest
 from upath import UPath
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.results._store import run_filename
 from drevalpy.types.results.model import ModelResult
 from drevalpy.types.results.run import TrialResult
 from tests.synthetic import make_model_result, make_run_result
@@ -118,7 +117,7 @@ class TestPersistence:
 
         result.save(directory)
 
-        assert sorted(p.name for p in directory.glob("*.npz")) == sorted(run_filename(r.identity) for r in result.runs)
+        assert sorted(p.name for p in directory.glob("*.npz")) == sorted(r.identity.filename for r in result.runs)
         assert [p.name.split("_")[0] for p in sorted(directory.glob("*.npz"))] == ["fold-0", "fold-1", "fold-2"]
         assert not (directory / "metadata.json").exists()
 

@@ -7,8 +7,6 @@ import pytest
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from drevalpy.evaluation import Metric, PerGroupScores, evaluate, evaluate_per_group
-from drevalpy.evaluation._scoring import run_per_group_score
-from tests.synthetic import make_run_result
 
 CORRELATIONS = ["Pearson", "Spearman", "Kendall"]
 FIT_AND_CORRELATIONS = ["R^2", *CORRELATIONS]
@@ -229,29 +227,3 @@ class TestAModelThatIsConstantInOneGroup:
             assert constant.values[metric][1] == varying.values[metric][1]
             assert constant.mean()[metric] == pytest.approx(constant.values[metric][1] / 2)
         assert varying.n_defined() == constant.n_defined() == dict.fromkeys(Metric, 2)
-
-
-class TestRunPerGroupScore:
-    def test_averages_the_defined_drugs_of_a_run(self):
-        run = make_run_result(n_pairs=20, n_drugs=4)
-        per_drug = [
-            np.corrcoef(run.predictions[run.drug_ids == d], run.ground_truth[run.drug_ids == d])[0, 1]
-            for d in np.unique(run.drug_ids)
-        ]
-
-        assert run_per_group_score(run, "drug", "Pearson") == pytest.approx(np.mean(per_drug))
-
-    def test_a_drug_with_a_constant_prediction_is_counted_as_zero(self):
-        run = make_run_result(n_pairs=20, n_drugs=2)
-        constant = run.drug_ids == "D_0"
-        varying_score = run_per_group_score(run, "drug", "Pearson")
-        only_d1 = np.corrcoef(run.predictions[~constant], run.ground_truth[~constant])[0, 1]
-        run.predictions = np.where(constant, 0.5, run.predictions)
-
-        assert run_per_group_score(run, "drug", "Pearson") == pytest.approx(only_d1 / 2)
-        assert run_per_group_score(run, "drug", "Pearson") != varying_score
-
-    def test_a_run_without_a_defined_group_is_nan_and_an_unknown_grouping_is_rejected(self):
-        assert np.isnan(run_per_group_score(make_run_result(n_pairs=1, n_drugs=1, n_samples=1), "drug", "Pearson"))
-        with pytest.raises(ValueError, match="Unknown grouping"):
-            run_per_group_score(make_run_result(), "tissue", "Pearson")  # type: ignore[arg-type]

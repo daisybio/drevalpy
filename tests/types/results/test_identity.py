@@ -97,3 +97,30 @@ def test_from_fold_reads_the_dataset_and_the_fold_with_defaults():
     assert named.randomization is None
     assert (bare.split_mode, bare.fold_index) == ("", 0)
     assert (bare.randomization, bare.robustness_repeat, bare.test_study) == (make_randomization(), 1, "StudyA")
+
+
+class TestFilename:
+    def test_the_name_is_a_readable_label_and_a_digest_of_the_checkpoint_key(self) -> None:
+        plain = make_run_result(fold_index=3)
+        stressed = make_run_result(fold_index=3, robustness_repeat=1, randomization=("SVRC", "gene_expression"))
+
+        assert plain.identity.filename.startswith("fold-3_")
+        assert stressed.identity.filename.startswith("fold-3_SVRC_gene_expression_repeat-1_")
+        assert plain.identity.filename.endswith(".npz")
+        assert plain.identity.filename != stressed.identity.filename
+
+    def test_the_seeds_of_the_randomization_do_not_change_the_name(self) -> None:
+        identity = make_run_result(randomization=("SVRC", "gene_expression")).identity
+        reseeded = identity.model_copy(
+            update={"randomization": identity.randomization.model_copy(update={"effective_seed": 8})}
+        )
+
+        assert identity != reseeded
+        assert identity.filename == reseeded.filename
+
+    def test_the_name_is_byte_identical_to_the_one_the_tuple_keys_gave(self) -> None:
+        identity = make_run_result(
+            fold_index=1, randomization=("SVRC", "gene_expression"), robustness_repeat=2
+        ).identity
+
+        assert identity.filename == "fold-1_SVRC_gene_expression_repeat-2_af4bfc1373a44f4d.npz"

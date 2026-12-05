@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -11,7 +10,6 @@ from upath import UPath as Path
 
 from drevalpy._utils.filenames import unique_safe_filenames
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE, normalize_run, reference_summary
 from drevalpy.types.results._store import load_runs, read_metadata, write_metadata
 from drevalpy.types.results.failure import RunFailure, read_failures
 from drevalpy.types.results.model import ModelResult
@@ -24,6 +22,10 @@ if TYPE_CHECKING:
     from drevalpy.types.data.dataset import Dataset
 
 logger = logging.getLogger(__name__)
+
+#: The model every normalized metric is measured against by default. ``drevalpy.experiment`` and ``drevalpy.run`` train
+#: it on the original response scale, so a response transformation cannot move the ruler along with the models.
+NORMALIZATION_REFERENCE = "NaiveMeanEffectsPredictor"
 
 
 class ExperimentResult:
@@ -148,13 +150,13 @@ class ExperimentResult:
             fold_key = run.identity.fold_key
             if fold_key not in ref_runs_by_fold:
                 raise ValueError(f"No reference run found for fold {fold_key!r}")
-            normalized_runs.append(normalize_run(run, ref_runs_by_fold[fold_key]))
+            normalized_runs.append(run.normalized_against(ref_runs_by_fold[fold_key]))
 
         return ExperimentResult(
             normalized_runs,
             self.failures,
             normalized_by=reference_model,
-            reference_runs=tuple(reference_summary(run) for run in ref_runs_by_fold.values()),
+            reference_runs=tuple(run.without_arrays() for run in ref_runs_by_fold.values()),
         )
 
     def summary_table(self, *, group_by: GroupBy | None = None, dataset: Dataset | None = None) -> pd.DataFrame:
@@ -274,26 +276,10 @@ def _model_by_metric(tables: dict[str, pd.DataFrame], column: str) -> pd.DataFra
     return pd.DataFrame([table[column].rename(name) for name, table in tables.items()], dtype=float)
 
 
-def _run_array_bytes(run: RunResult) -> int:
-    """Approximate the heap cost of one run's arrays, counting each shared ID string once.
-
-    :param run: Run to measure.
-    :returns: Approximate number of bytes retained by the run's arrays.
-    """
-    total = run.predictions.nbytes + run.ground_truth.nbytes
-    for ids in (run.sample_ids, run.drug_ids):
-        total += ids.nbytes
-        if ids.dtype == object:
-            total += sum(sys.getsizeof(value) for value in set(ids.tolist()))
-    if run.trials:
-        total += sum(trial.predictions.nbytes for trial in run.trials)
-    return total
-
-
 def _log_load_summary(experiment: ExperimentResult, runs: list[RunResult], *, with_trials: bool) -> None:
     """Emit the single line that establishes the scale of a loaded experiment."""
     rows = sum(len(r.predictions) for r in runs)
-    total_bytes = sum(_run_array_bytes(r) for r in runs)
+    total_bytes = sum(r.nbytes for r in runs)
     logger.info(
         "Loaded ExperimentResult %r: %d models, %d runs, %d prediction rows, %.2f GB of arrays (trials %s)",
         experiment.dataset_name,

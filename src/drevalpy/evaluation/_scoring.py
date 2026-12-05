@@ -22,14 +22,11 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ._grouping import GroupBy, group_labeller
 from ._metrics import Metric, score_pairs
 from ._pairs import Pairs, group_pairs
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
-
-    from drevalpy.types.results import RunResult
 
 #: Which metrics to score: ``None`` for all of them, one name, or several names. Members of
 #: :class:`~drevalpy.evaluation.Metric` are names, so they are accepted wherever a name is.
@@ -137,16 +134,3 @@ def evaluate_per_group(
         for metric in selected
     }
     return PerGroupScores(axis, np.array([len(pairs) for pairs in per_group], dtype=np.int64), values)
-
-
-def run_per_group_score(run: RunResult, group_by: GroupBy, metric: Metric | str) -> float:
-    """Compute one metric's per-group score of a run: its mean over the groups where it is defined.
-
-    :param run: Run whose predictions and response to score.
-    :param group_by: One of :data:`~drevalpy.evaluation._grouping.GROUPINGS`.
-    :param metric: The metric.
-    :returns: The mean over the defined groups, ``NaN`` if there are none.
-    """
-    metric = Metric(metric)
-    scores = evaluate_per_group(run.predictions, run.ground_truth, metric, labels=group_labeller(group_by)(run))
-    return scores.mean()[metric.value]

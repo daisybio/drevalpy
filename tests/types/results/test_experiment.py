@@ -10,9 +10,8 @@ import pytest
 from upath import UPath
 
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.results._store import run_filename
-from drevalpy.types.results.experiment import ExperimentResult, _run_array_bytes
-from drevalpy.types.results.run import _intern_ids
+from drevalpy.evaluation import Metric
+from drevalpy.types.results.experiment import ExperimentResult
 from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_failure, make_run_result
 from tests.synthetic.results import make_trial_result
 
@@ -83,7 +82,7 @@ class TestPersistence:
         meta = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
 
         for model in experiment.models:
-            assert (directory / model.model_name / run_filename(model.runs[0].identity)).is_file()
+            assert (directory / model.model_name / model.runs[0].identity.filename).is_file()
         assert not (directory / "ElasticNet" / "metadata.json").exists()
         assert meta == {"normalized_by": None, "models": [REFERENCE_MODEL, "ElasticNet"]}
 
@@ -230,17 +229,6 @@ class TestLoadLogging:
             assert fragment in loaded
         assert "trials skipped" in skipped
 
-    def test_byte_total_counts_trial_predictions_and_interned_strings(self) -> None:
-        run = make_run_result(n_pairs=8)
-        without = _run_array_bytes(run)
-        run.trials = [make_trial_result(1000)]
-        assert _run_array_bytes(run) > without
-
-        run = make_run_result(n_pairs=8)
-        run.sample_ids = _intern_ids(run.sample_ids)
-        run.drug_ids = _intern_ids(run.drug_ids)
-        assert _run_array_bytes(run) > run.predictions.nbytes + run.ground_truth.nbytes
-
 
 def test_repr_reports_metadata_and_per_model_metrics() -> None:
     assert "Split mode: LSO" in repr(make_experiment_result(n_models=2, n_folds=2, split_mode="LSO"))
@@ -251,3 +239,102 @@ def test_repr_reports_metadata_and_per_model_metrics() -> None:
     ).splitlines()
     assert "        A (1 folds): MSE=0.5000" in lines
     assert "        B (1 folds): no metrics" in lines
+
+
+class TestNormalize:
+    """``ExperimentResult.normalize``: every run normalized against the reference model's run of its fold."""
+
+    def test_subtracts_the_reference_and_drops_it(self) -> None:
+        experiment = make_experiment_result(n_models=3, n_folds=2, split_mode="LSO")
+        reference, other = experiment.models[:2]
+
+        normalized = experiment.normalize()
+        run = normalized.models[0].runs[1]
+
+        assert REFERENCE_MODEL not in normalized.model_names
+        assert (normalized.n_models, normalized.normalized_by) == (2, REFERENCE_MODEL)
+        np.testing.assert_allclose(run.predictions, other.runs[1].predictions - reference.runs[1].predictions)
+        np.testing.assert_allclose(run.ground_truth, other.runs[1].ground_truth - reference.runs[1].predictions)
+        assert (run.identity.fold_id, run.identity.fold_index, run.identity.split_mode) == ("fold_1", 1, "LSO")
+        assert set(run.metrics) == set(Metric)
+
+    def test_keeps_the_unnormalized_metrics_of_every_run(self) -> None:
+        experiment = make_experiment_result(n_models=2, n_folds=1)
+        other = experiment.models[1].runs[0]
+
+        run = experiment.normalize().models[0].runs[0]
+
+        assert run.raw_metrics == other.metrics
+        assert run.metrics != other.metrics
+        assert run.raw_per_drug_pearson == pytest.approx(other.per_group_score("drug", "Pearson"))
+
+    def test_summarizes_the_reference_runs_without_their_arrays(self) -> None:
+        experiment = make_experiment_result(n_models=3, n_folds=2)
+        normalized = experiment.normalize()
+
+        assert [run.identity.model_name for run in normalized.reference_runs] == [REFERENCE_MODEL] * 2
+        summary = normalized.reference_runs[0]
+        assert summary.raw_metrics == experiment.models[0].runs[0].metrics
+        assert summary.metrics["Pearson"] == 0.0
+        assert (summary.predictions.size, summary.sample_ids.size, summary.trials) == (0, 0, None)
+        assert experiment.reference_runs == ()
+
+    def test_rejects_a_second_normalization(self) -> None:
+        with pytest.raises(ValueError, match="Already normalized"):
+            make_experiment_result(n_models=2, n_folds=1).normalize().normalize()
+
+    def test_rejects_an_unknown_reference_model(self) -> None:
+        with pytest.raises(ValueError, match="not found"):
+            make_experiment_result(n_models=2, n_folds=1).normalize(reference_model="NotAModel")
+
+    def test_rejects_a_fold_without_a_reference_run(self) -> None:
+        reference = make_run_result(model_name=REFERENCE_MODEL, fold_index=0)
+        other = make_run_result(model_name="ElasticNet", fold_index=1)
+
+        with pytest.raises(ValueError, match="No reference run"):
+            ExperimentResult([reference, other]).normalize()
+
+    def test_accepts_an_explicit_reference_model(self) -> None:
+        normalized = make_experiment_result(n_models=3, n_folds=1).normalize(reference_model="ElasticNet")
+
+        assert normalized.normalized_by == "ElasticNet"
+        assert "ElasticNet" not in normalized.model_names
+
+    def test_randomized_variants_normalize_against_the_ordinary_reference(self) -> None:
+        ordinary = make_run_result(model_name=REFERENCE_MODEL, fold_index=0)
+        randomized_reference = make_run_result(
+            model_name=REFERENCE_MODEL, fold_index=0, randomization=("SVRC", "gene_expression")
+        )
+        other = make_run_result(model_name="ElasticNet", fold_index=0)
+        randomized = make_run_result(model_name="ElasticNet", fold_index=0, randomization=("SVRC", "gene_expression"))
+
+        normalized = ExperimentResult([randomized_reference, other, ordinary]).normalize()
+        np.testing.assert_allclose(normalized.models[0].runs[0].predictions, other.predictions - ordinary.predictions)
+
+        run = randomized.normalized_against(ordinary)
+        np.testing.assert_allclose(run.predictions, randomized.predictions - ordinary.predictions)
+
+    def test_normalization_is_independent_of_reference_run_order(self) -> None:
+        runs = {
+            (name, fold): make_run_result(model_name=name, fold_index=fold)
+            for name in (REFERENCE_MODEL, "ElasticNet")
+            for fold in (0, 1)
+        }
+        keys = list(runs)
+
+        first = ExperimentResult([runs[k] for k in keys]).normalize()
+        second = ExperimentResult([runs[k] for k in reversed(keys)]).normalize()
+
+        assert {run.identity.fold_key: run.identity for run in first.models[0].runs} == {
+            run.identity.fold_key: run.identity for run in second.models[0].runs
+        }
+
+    def test_rejects_duplicate_ordinary_reference_runs_for_one_fold(self) -> None:
+        runs = [
+            make_run_result(model_name=REFERENCE_MODEL, fold_index=0),
+            make_run_result(model_name=REFERENCE_MODEL, fold_index=0),
+            make_run_result(model_name="ElasticNet", fold_index=0),
+        ]
+
+        with pytest.raises(ValueError, match="Duplicate ordinary reference"):
+            ExperimentResult(runs).normalize()

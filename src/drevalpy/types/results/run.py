@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field, fields
+import sys
+from dataclasses import dataclass, field, fields, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -16,6 +17,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     import pandas as pd
+
+    from drevalpy.evaluation import Metric
+    from drevalpy.evaluation._grouping import GroupBy
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +86,90 @@ class RunResult:
     def n_scored(self) -> int:
         """Number of pairs that scoring uses: those whose prediction and ground truth are both finite."""
         return int(np.sum(np.isfinite(self.predictions) & np.isfinite(self.ground_truth)))
+
+    @property
+    def nbytes(self) -> int:
+        """Approximate heap cost of the run's arrays, counting each shared ID string once."""
+        total = self.predictions.nbytes + self.ground_truth.nbytes
+        for ids in (self.sample_ids, self.drug_ids):
+            total += ids.nbytes
+            if ids.dtype == object:
+                total += sum(sys.getsizeof(value) for value in set(ids.tolist()))
+        if self.trials:
+            total += sum(trial.predictions.nbytes for trial in self.trials)
+        return total
+
+    def per_group_score(self, group_by: GroupBy, metric: Metric | str) -> float:
+        """Compute one metric's per-group score of the run: its mean over the groups where it is defined.
+
+        :param group_by: One of :data:`~drevalpy.evaluation._grouping.GROUPINGS`.
+        :param metric: The metric.
+        :returns: The mean over the defined groups, ``NaN`` if there are none.
+        """
+        from drevalpy.evaluation import Metric, evaluate_per_group
+        from drevalpy.evaluation._grouping import group_labeller
+
+        metric = Metric(metric)
+        scores = evaluate_per_group(self.predictions, self.ground_truth, metric, labels=group_labeller(group_by)(self))
+        return scores.mean()[metric.value]
+
+    def normalized_against(self, ref_run: RunResult) -> RunResult:
+        """Normalize this run against the reference model's run on the same fold.
+
+        :param ref_run: Ordinary run of the reference model on the same fold.
+        :returns: A copy with reference-subtracted predictions and ground truth, recomputed metrics, and the
+            unnormalized pooled metrics and per-drug Pearson kept in ``raw_metrics`` and ``raw_per_drug_pearson``.
+            A pair the reference never predicted is normalized against 0.0, and of a pair the reference predicted
+            twice the last prediction counts.
+        """
+        import pandas as pd
+
+        from drevalpy.evaluation import Metric, evaluate
+
+        ref_index = pd.MultiIndex.from_arrays(
+            [np.asarray(ref_run.sample_ids, dtype=object), np.asarray(ref_run.drug_ids, dtype=object)]
+        )
+        ref_predictions = np.asarray(ref_run.predictions)
+        if ref_index.has_duplicates:
+            keep = ~ref_index.duplicated(keep="last")
+            ref_index = ref_index[keep]
+            ref_predictions = ref_predictions[keep]
+        positions = ref_index.get_indexer(
+            pd.MultiIndex.from_arrays(
+                [np.asarray(self.sample_ids, dtype=object), np.asarray(self.drug_ids, dtype=object)]
+            )
+        )
+        # get_indexer yields -1 for pairs the reference never predicted; those normalize against 0.0.
+        ref_preds = np.where(positions >= 0, ref_predictions[positions.clip(min=0)], 0.0)
+
+        norm_gt = self.ground_truth - ref_preds
+        norm_pred = self.predictions - ref_preds
+        return replace(
+            self,
+            predictions=norm_pred,
+            ground_truth=norm_gt,
+            metrics=evaluate(norm_pred, norm_gt),
+            raw_metrics=dict(self.metrics),
+            raw_per_drug_pearson=self.per_group_score("drug", Metric.PEARSON),
+        )
+
+    def without_arrays(self) -> RunResult:
+        """Summarize a reference run without its arrays, as the leaderboard needs it.
+
+        The reference model is normalized against itself, so its normalized predictions are all zero. The
+        arrays are dropped because only the metrics are read, and a report must not keep them in memory.
+
+        :returns: This run normalized against itself, with empty prediction and identifier arrays and no trials.
+        """
+        empty = np.empty(0)
+        return replace(
+            self.normalized_against(self),
+            predictions=empty,
+            ground_truth=empty,
+            sample_ids=np.empty(0, dtype=object),
+            drug_ids=np.empty(0, dtype=object),
+            trials=None,
+        )
 
     def __repr__(self) -> str:
         """Return a formatted summary."""

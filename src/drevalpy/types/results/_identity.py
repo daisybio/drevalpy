@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from drevalpy._utils.filenames import safe_filename
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.randomization import Randomization
 
 if TYPE_CHECKING:
     from drevalpy.types.data.dataset import Dataset
     from drevalpy.types.data.fold import Fold
+
+# 64 bits of the key digest: unique across the runs of any experiment, short enough for Windows paths.
+_DIGEST_LENGTH = 16
 
 
 class RunIdentity(BaseModel):
@@ -52,6 +58,30 @@ class RunIdentity(BaseModel):
     def checkpoint_key(self) -> tuple:
         """Identity of a run, known before the run is fitted: its fold, model, randomization and robustness repeat."""
         return (self.model_name, *self.fold_key, self.randomization_key, self.robustness_repeat)
+
+    @property
+    def sort_key(self) -> tuple:
+        """Sort key that orders runs as ``experiment`` makes them.
+
+        A run sorts by fold, the original fold before its repeats, and original data before stress tests.
+        """
+        repeat = -1 if self.robustness_repeat is None else self.robustness_repeat
+        randomization = self.randomization_key
+        return (self.fold_index, self.fold_id, repeat, randomization is not None, randomization or ("", ""))
+
+    @property
+    def filename(self) -> str:
+        """Name of the file of a run: a readable label of its fold and stress test, then a digest of its checkpoint key.
+
+        The name is such as ``fold-0_SVRC_gene_expression_repeat-1_<digest>.npz``. It depends only on the identity, so
+        it is known before the run is fitted and does not depend on the order runs finish in.
+        """
+        key = json.dumps(self.checkpoint_key, separators=(",", ":"))
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
+        label = [f"fold-{self.fold_index}", *(self.randomization_key or ())]
+        if self.robustness_repeat is not None:
+            label.append(f"repeat-{self.robustness_repeat}")
+        return f"{safe_filename('_'.join(label))}_{digest}.npz"
 
     @classmethod
     def from_fold(cls, model_name: str, dataset: Dataset, fold: Fold) -> RunIdentity:

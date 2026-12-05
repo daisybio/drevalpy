@@ -2,7 +2,8 @@
 
 An experiment directory holds ``metadata.json``, ``failures.json`` when a run failed, and one directory
 per model, named by :func:`~drevalpy._utils.filenames.unique_safe_filenames` of ``metadata["models"]``.
-A model directory holds one ``.npz`` per run, named by :func:`run_filename` after the run's
+A model directory holds one ``.npz`` per run, named by
+:attr:`~drevalpy.types.results._identity.RunIdentity.filename` after the run's
 :attr:`~drevalpy.types.results._identity.RunIdentity.checkpoint_key`. The key is known before
 the run is fitted, so ``experiment`` can look a run up before fitting it, and the name does not depend on the order
 the runs finished in. :meth:`ExperimentResult.save <drevalpy.types.results.ExperimentResult.save>` and
@@ -22,7 +23,6 @@ without a directory loads nothing and saves nothing.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from collections.abc import Mapping, Sequence
@@ -30,7 +30,7 @@ from typing import Any
 
 from upath import UPath as Path
 
-from drevalpy._utils.filenames import safe_filename, unique_safe_filenames
+from drevalpy._utils.filenames import unique_safe_filenames
 from drevalpy.errors import InvalidInputError, OutputDirectoryConflictError
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.failure import FAILURES_FILE, RunFailure, write_failures
@@ -41,23 +41,6 @@ logger = logging.getLogger(__name__)
 #: File name, inside an experiment directory, of the model order, the normalization and the run settings.
 METADATA_FILE = "metadata.json"
 
-# 64 bits of the key digest: unique across the runs of any experiment, short enough for Windows paths.
-_DIGEST_LENGTH = 16
-
-
-def run_filename(identity: RunIdentity) -> str:
-    """Name the file of a run: a readable label of its fold and stress test, then a digest of its checkpoint key.
-
-    :param identity: Identity of the run, before or after it was fitted.
-    :returns: A file name such as ``fold-0_SVRC_gene_expression_repeat-1_<digest>.npz``.
-    """
-    key = json.dumps(identity.checkpoint_key, separators=(",", ":"))
-    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
-    label = [f"fold-{identity.fold_index}", *(identity.randomization_key or ())]
-    if identity.robustness_repeat is not None:
-        label.append(f"repeat-{identity.robustness_repeat}")
-    return f"{safe_filename('_'.join(label))}_{digest}.npz"
-
 
 def save_runs(directory: Path, runs: Sequence[RunResult]) -> None:
     """Write *runs* into a model directory, and remove the run files of other runs an earlier save left there.
@@ -66,7 +49,7 @@ def save_runs(directory: Path, runs: Sequence[RunResult]) -> None:
     :param runs: Runs of one model.
     :raises InvalidInputError: If two runs have the same checkpoint key, so one would overwrite the other.
     """
-    names = [run_filename(run.identity) for run in runs]
+    names = [run.identity.filename for run in runs]
     if len(set(names)) != len(names):
         raise InvalidInputError(f"Two runs of {runs[0].identity.model_name} have the same fold and stress test")
     directory.mkdir(parents=True, exist_ok=True)
@@ -85,15 +68,9 @@ def load_runs(directory: Path, *, with_trials: bool) -> list[RunResult]:
     :returns: The runs, empty when the directory does not exist or holds no run file.
     """
     files = sorted(directory.glob("*.npz")) if directory.is_dir() else []
-    return sorted((RunResult.load(file, with_trials=with_trials) for file in files), key=_run_order)
-
-
-def _run_order(run: RunResult) -> tuple:
-    """Order runs as ``experiment`` makes them: by fold, the original fold before its repeats, original data first."""
-    identity = run.identity
-    repeat = -1 if identity.robustness_repeat is None else identity.robustness_repeat
-    randomization = identity.randomization_key
-    return (identity.fold_index, identity.fold_id, repeat, randomization is not None, randomization or ("", ""))
+    return sorted(
+        (RunResult.load(file, with_trials=with_trials) for file in files), key=lambda run: run.identity.sort_key
+    )
 
 
 def write_metadata(
@@ -187,7 +164,7 @@ class RunStore:
     def _file(self, identity: RunIdentity) -> Path | None:
         if self._directory is None:
             return None
-        return self._directory / self._model_directories[identity.model_name] / run_filename(identity)
+        return self._directory / self._model_directories[identity.model_name] / identity.filename
 
     def load(self, identity: RunIdentity) -> RunResult | None:
         """Read the saved run with *identity*'s checkpoint key.

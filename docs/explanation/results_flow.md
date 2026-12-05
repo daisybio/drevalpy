@@ -162,7 +162,7 @@ each serving a different job:
   robustness repeat to `fold_key`. Because every field is known _before_ training starts, `RunStore`
   can check whether a run is already saved on disk.
 
-When a run is saved, `run_filename` combines a human-readable prefix with a 16-character SHA-256
+When a run is saved, `RunIdentity.filename` combines a human-readable prefix with a 16-character SHA-256
 digest of `checkpoint_key` — for example `fold-0_SVRC_gene_expression_repeat-1_<digest>.npz`.
 Because the filename depends only on identity, not completion order, saving the same experiment
 again always maps to the same file paths.
