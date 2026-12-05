@@ -62,7 +62,14 @@ class _Rows(Featurizer):
 
 
 def _randomization(randomization_type: RandomizationType, seed: int, views: tuple[str, ...]) -> Randomization:
-    return Randomization(RandomizationMode.SVRC, views[0], randomization_type, views, 42, seed)
+    return Randomization(
+        mode=RandomizationMode.SVRC,
+        view=views[0],
+        type=randomization_type,
+        views=views,
+        root_seed=42,
+        effective_seed=seed,
+    )
 
 
 def _randomized(

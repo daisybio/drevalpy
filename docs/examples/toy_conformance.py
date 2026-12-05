@@ -68,7 +68,7 @@ def check_visualization() -> None:
     """
     rng = np.random.default_rng(0)
     run = RunResult(
-        identity=RunIdentity("toyRidge", "SYNTHETIC", "LPO", 0),
+        identity=RunIdentity(model_name="toyRidge", dataset_name="SYNTHETIC", split_mode="LPO", fold_index=0),
         predictions=rng.normal(size=32),
         ground_truth=rng.normal(size=32),
         sample_ids=np.array([f"CVCL_S{index:03d}" for index in range(32)]),

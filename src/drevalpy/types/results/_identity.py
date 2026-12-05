@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import cache
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, ConfigDict
 
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.randomization import Randomization
 
 if TYPE_CHECKING:
-    from pydantic import TypeAdapter
-
     from drevalpy.types.data.dataset import Dataset
     from drevalpy.types.data.fold import Fold
 
 
-@dataclass(frozen=True)
-class RunIdentity:
+class RunIdentity(BaseModel):
     """A named model/fold plus all stress-test dimensions."""
+
+    # ``model_name`` is a field: pydantic before 2.10 reserves the ``model_`` prefix.
+    model_config = ConfigDict(frozen=True, protected_namespaces=())
 
     model_name: str
     dataset_name: str
@@ -63,36 +63,13 @@ class RunIdentity:
         :returns: Immutable run identity.
         """
         return cls(
-            model_name,
-            dataset.name,
-            fold.split_mode,
-            fold.fold_index,
-            fold.digest,
-            dataset.randomization,
-            fold.robustness_repeat,
-            dataset.measure,
-            fold.test_study,
+            model_name=model_name,
+            dataset_name=dataset.name,
+            split_mode=fold.split_mode,
+            fold_index=fold.fold_index,
+            fold_id=fold.digest,
+            randomization=dataset.randomization,
+            robustness_repeat=fold.robustness_repeat,
+            measure=dataset.measure,
+            test_study=fold.test_study,
         )
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return the identity as JSON-compatible values, the form a run file stores it in.
-
-        :returns: One entry per field; the randomization is a nested object or ``None``.
-        """
-        return _adapter().dump_python(self, mode="json")
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> RunIdentity:
-        """Read an identity back from :meth:`to_dict`.
-
-        :param data: The stored entries.
-        :returns: The identity.
-        """
-        return _adapter().validate_python(data)
-
-
-@cache
-def _adapter() -> TypeAdapter[RunIdentity]:
-    from pydantic import TypeAdapter
-
-    return TypeAdapter(RunIdentity)

@@ -80,6 +80,8 @@ def randomization(
             continue
         views = sorted(views)
         test_seed = digest32([seed, randomization_type, mode, view, views])
-        test = Randomization(mode, view, randomization_type, tuple(views), seed, test_seed)
+        test = Randomization(
+            mode=mode, view=view, type=randomization_type, views=tuple(views), root_seed=seed, effective_seed=test_seed
+        )
         results.append(dataset.with_randomization(test))
     return results

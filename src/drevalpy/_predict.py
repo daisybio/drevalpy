@@ -44,7 +44,14 @@ def predict(model: DRPModel, dataset: DatasetLike) -> RunResult:
     pairs = ResponseTable.from_dataset(data, scope)
     predictions = model.predict(data, scope)
     return RunResult(
-        identity=RunIdentity(model.name, data.name, "", 0, randomization=data.randomization, measure=measure),
+        identity=RunIdentity(
+            model_name=model.name,
+            dataset_name=data.name,
+            split_mode="",
+            fold_index=0,
+            randomization=data.randomization,
+            measure=measure,
+        ),
         predictions=predictions,
         ground_truth=pairs.response,
         sample_ids=pairs.sample_ids,

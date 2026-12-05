@@ -100,7 +100,7 @@ This plot draws predicted against observed response for one model. It runs on a 
 
    rng = np.random.default_rng(0)
    run = RunResult(
-       identity=RunIdentity("demo", "SYNTHETIC", "LPO", 0),
+       identity=RunIdentity(model_name="demo", dataset_name="SYNTHETIC", split_mode="LPO", fold_index=0),
        predictions=rng.normal(size=32),
        ground_truth=rng.normal(size=32),
        sample_ids=np.array([f"S{index:03d}" for index in range(32)]),

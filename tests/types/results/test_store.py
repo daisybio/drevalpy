@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -33,7 +32,9 @@ class TestRunFilename:
 
     def test_the_seeds_of_the_randomization_do_not_change_the_name(self) -> None:
         identity = make_run_result(randomization=("SVRC", "gene_expression")).identity
-        reseeded = replace(identity, randomization=replace(identity.randomization, effective_seed=8))
+        reseeded = identity.model_copy(
+            update={"randomization": identity.randomization.model_copy(update={"effective_seed": 8})}
+        )
 
         assert identity != reseeded
         assert run_filename(identity) == run_filename(reseeded)

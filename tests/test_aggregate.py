@@ -14,7 +14,7 @@ from drevalpy.types.results._identity import RunIdentity
 
 def _run(model_name: str, fold_index: int) -> RunResult:
     return RunResult(
-        identity=RunIdentity(model_name, "D", "LPO", fold_index),
+        identity=RunIdentity(model_name=model_name, dataset_name="D", split_mode="LPO", fold_index=fold_index),
         predictions=np.arange(3.0),
         ground_truth=np.arange(3.0),
         sample_ids=np.array(["s1", "s2", "s3"]),
@@ -27,7 +27,10 @@ def test_runs_are_gathered_into_one_experiment(tmp_path: UPath) -> None:
     saved.save(tmp_path / "a0.npz")
 
     experiment = drevalpy.aggregate(
-        [RunResult.load(tmp_path / "a0.npz"), replace(saved, identity=replace(saved.identity, model_name="B"))]
+        [
+            RunResult.load(tmp_path / "a0.npz"),
+            replace(saved, identity=saved.identity.model_copy(update={"model_name": "B"})),
+        ]
     )
 
     assert isinstance(experiment, ExperimentResult)

@@ -2,30 +2,28 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
+from pydantic import BaseModel, ConfigDict
 from upath import UPath as Path
 
 from drevalpy.errors import DrEvalError
 from drevalpy.types.results._identity import RunIdentity
 
-if TYPE_CHECKING:
-    from pydantic import TypeAdapter
-
 #: File name, inside an experiment directory, of the recorded failures.
 FAILURES_FILE = "failures.json"
 
 
-@dataclass(frozen=True)
-class RunFailure:
+class RunFailure(BaseModel):
     """One run of an experiment that failed, kept so the other runs can finish.
 
     :ivar identity: Identity of the run that failed.
     :ivar error_type: Class name of the exception.
     :ivar message: The exception's message.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     identity: RunIdentity
     error_type: str
@@ -51,12 +49,6 @@ class RunFailure:
         return f"{identity.model_name} fold {identity.fold_index}{suffix}: {self.error_type}: {self.message}"
 
 
-def _failures_adapter() -> TypeAdapter[list[RunFailure]]:
-    from pydantic import TypeAdapter
-
-    return TypeAdapter(list[RunFailure])
-
-
 def write_failures(directory: Path, failures: Sequence[RunFailure]) -> None:
     """Write ``failures.json`` into *directory*, or nothing when there are no failures.
 
@@ -64,7 +56,8 @@ def write_failures(directory: Path, failures: Sequence[RunFailure]) -> None:
     :param failures: The failures to record.
     """
     if failures:
-        (directory / FAILURES_FILE).write_bytes(_failures_adapter().dump_json(list(failures), indent=2))
+        with (directory / FAILURES_FILE).open("w", encoding="utf-8") as handle:
+            json.dump([failure.model_dump(mode="json") for failure in failures], handle, indent=2)
 
 
 def read_failures(directory: Path) -> list[RunFailure]:
@@ -74,7 +67,10 @@ def read_failures(directory: Path) -> list[RunFailure]:
     :returns: The recorded failures, empty when the directory has no ``failures.json``.
     """
     path = directory / FAILURES_FILE
-    return _failures_adapter().validate_json(path.read_bytes()) if path.exists() else []
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8") as handle:
+        return [RunFailure.model_validate(entry) for entry in json.load(handle)]
 
 
 class ExperimentFailedError(DrEvalError, RuntimeError):

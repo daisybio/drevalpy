@@ -6,7 +6,6 @@ import os
 import random
 import sys
 from collections.abc import Iterator
-from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -82,15 +81,18 @@ def test_seed_everything_leaves_the_hash_seed_alone(monkeypatch: pytest.MonkeyPa
     assert "PYTHONHASHSEED" not in os.environ
 
 
-IDENTITY = RunIdentity("ElasticNet", "TOYv1", "LPO", 2, "abc")
+IDENTITY = RunIdentity(model_name="ElasticNet", dataset_name="TOYv1", split_mode="LPO", fold_index=2, fold_id="abc")
 
 
 def test_fit_seed_is_a_stable_32_bit_value_ignoring_the_seeds_of_the_randomization() -> None:
     assert fit_seed(42, IDENTITY) == 2377201496
     test = make_randomization()
-    randomized = replace(IDENTITY, randomization=test)
+    randomized = IDENTITY.model_copy(update={"randomization": test})
     assert fit_seed(42, randomized) == 3844369413
-    assert fit_seed(42, replace(randomized, randomization=replace(test, effective_seed=9))) == 3844369413
+    assert (
+        fit_seed(42, randomized.model_copy(update={"randomization": test.model_copy(update={"effective_seed": 9})}))
+        == 3844369413
+    )
     assert fit_seed(1, IDENTITY) != fit_seed(2, IDENTITY)
 
 
@@ -107,7 +109,7 @@ def test_fit_seed_is_a_stable_32_bit_value_ignoring_the_seeds_of_the_randomizati
     ],
 )
 def test_every_identity_field_changes_the_fit_seed(change: dict) -> None:
-    assert fit_seed(42, replace(IDENTITY, **change)) != fit_seed(42, IDENTITY)
+    assert fit_seed(42, IDENTITY.model_copy(update=change)) != fit_seed(42, IDENTITY)
 
 
 def test_keyed_seed() -> None:

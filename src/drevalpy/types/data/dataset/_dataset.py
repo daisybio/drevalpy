@@ -112,7 +112,7 @@ class Dataset:
     def randomization(self) -> Randomization | None:
         """The randomization test that made this dataset, or ``None`` for a dataset that is not randomized."""
         stored = self._mdata.uns.get("randomization")
-        return None if stored is None else Randomization.from_json(str(stored))
+        return None if stored is None else Randomization.model_validate_json(str(stored))
 
     @property
     def mdata(self) -> md.MuData:
@@ -251,7 +251,7 @@ class Dataset:
         :param randomization: The test, with the views, type and seed the model randomizes by.
         :returns: The copy.
         """
-        uns = {**self._mdata.uns, "randomization": randomization.to_json()}
+        uns = {**self._mdata.uns, "randomization": randomization.model_dump_json()}
         return _assemble(dict(self._mdata.mod), self._mdata.obs.copy(), uns, self.name, self._measure)
 
     def __reduce__(self) -> tuple[Callable[..., Dataset], tuple[Any, ...]]:
