@@ -8,6 +8,7 @@ import pytest
 
 from drevalpy.curation._curvecurator import (
     PRE_NORM_SIGNAL_QUALITY,
+    FitSpeed,
     concentration_range_groups,
     config,
     fit,
@@ -53,10 +54,10 @@ class TestConfig:
     def test_max_missing_scales_with_concentration_count(
         self, concentrations: list[float], expected_max_missing: int
     ) -> None:
-        assert config(concentrations, 1, "fast")["Processing"]["max_missing"] == expected_max_missing
+        assert config(concentrations, 1, FitSpeed.FAST)["Processing"]["max_missing"] == expected_max_missing
 
     def test_experiments_controls_and_curve_curator_defaults(self) -> None:
-        result = config(_CONCENTRATIONS + _CONCENTRATIONS, 2, "fast")
+        result = config(_CONCENTRATIONS + _CONCENTRATIONS, 2, FitSpeed.FAST)
 
         assert len(result["Experiment"]["experiments"]) == 12
         assert len(result["Experiment"]["control_experiment"]) == 2
@@ -66,7 +67,7 @@ class TestConfig:
 @pytest.fixture()
 def group() -> tuple[pd.DataFrame, dict]:
     frame, concentrations, n_replicates = concentration_range_groups(build_normalizable_df())[0]
-    return frame, config(concentrations, n_replicates, "fast")
+    return frame, config(concentrations, n_replicates, FitSpeed.FAST)
 
 
 class TestNormalize:
@@ -120,14 +121,14 @@ class TestFit:
     ) -> None:
         _pipeline_returns(monkeypatch, SystemExit(None))
 
-        assert fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast")).empty
+        assert fit(self._FRAME, config(_CONCENTRATIONS, 1, FitSpeed.FAST)).empty
 
     @pytest.mark.parametrize("code", [-1, 0])
     def test_an_exit_code_is_a_failure(self, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
         _pipeline_returns(monkeypatch, SystemExit(code))
 
         with pytest.raises(RuntimeError, match=f"exited with code {code}") as info:
-            fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast"))
+            fit(self._FRAME, config(_CONCENTRATIONS, 1, FitSpeed.FAST))
 
         assert isinstance(info.value.__cause__, SystemExit)
 
@@ -138,7 +139,7 @@ class TestFit:
             monkeypatch, pd.DataFrame({"Signal Quality": [0.0, 0.0], PRE_NORM_SIGNAL_QUALITY: [3.0, 4.0]})
         )
 
-        result = fit(self._FRAME, config(_CONCENTRATIONS, 1, "fast"))
+        result = fit(self._FRAME, config(_CONCENTRATIONS, 1, FitSpeed.FAST))
 
         assert result.columns.tolist() == ["Signal Quality"]
         assert result["Signal Quality"].tolist() == [3.0, 4.0]
@@ -149,7 +150,7 @@ class TestThreshold:
     @pytest.fixture(scope="class")
     def fitted(self) -> tuple[pd.DataFrame, dict]:
         frame, concentrations, n_replicates = concentration_range_groups(build_normalizable_df())[0]
-        group_config = config(concentrations, n_replicates, "fast")
+        group_config = config(concentrations, n_replicates, FitSpeed.FAST)
         return fit(frame, group_config), group_config
 
     def test_keeps_every_curve_and_adds_the_columns_the_metrics_read(self, fitted: tuple[pd.DataFrame, dict]) -> None:

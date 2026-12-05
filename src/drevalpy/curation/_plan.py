@@ -24,10 +24,11 @@ from __future__ import annotations
 import logging
 import math
 from concurrent.futures import ProcessPoolExecutor
-from typing import TYPE_CHECKING, NamedTuple, get_args
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import pandas as pd
+from upath import UPath
 
 from drevalpy.curation import _curvecurator
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED, STATUS_COLUMN, FitSpeed, Status
@@ -38,10 +39,14 @@ from drevalpy.errors import InvalidInputError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
 
     import anndata
 
 logger = logging.getLogger(__name__)
+
+_CHUNKS_DIRECTORY = "chunks"
+_SERIES_FILE = "series.parquet"
 
 #: Most curves in one chunk, unless the caller asks for another number.
 DEFAULT_MAX_CHUNK_SIZE = 2000
@@ -58,6 +63,51 @@ class Plan(NamedTuple):
     chunks: dict[str, pd.DataFrame]
     series: pd.DataFrame | None
 
+    def save(self, directory: str | Path) -> None:
+        """Write each chunk to ``<directory>/chunks/<name>.parquet`` and the series table to ``series.parquet``.
+
+        :param directory: Plan directory, created if missing.
+        """
+        root = UPath(directory)
+        for name, chunk in self.chunks.items():
+            write_frame(chunk, root / _CHUNKS_DIRECTORY / f"{name}.parquet")
+        if self.series is not None:
+            write_frame(self.series, root / _SERIES_FILE)
+
+    @classmethod
+    def load(cls, directory: str | Path) -> Plan:
+        """Read a plan written by :meth:`save`.
+
+        :param directory: Plan directory.
+        :returns: The plan, with the chunks in name order and no series table if none was written.
+        """
+        root = UPath(directory)
+        chunks = {path.stem: read_frame(path) for path in sorted((root / _CHUNKS_DIRECTORY).glob("*.parquet"))}
+        series = root / _SERIES_FILE
+        return cls(chunks, read_frame(series) if series.exists() else None)
+
+
+def write_frame(frame: pd.DataFrame, path: str | Path) -> None:
+    """Write *frame*, with its ``attrs``, as a Parquet file, creating the parent directory.
+
+    :param frame: The chunk, fit or series table.
+    :param path: Output file.
+    """
+    file = UPath(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("wb") as handle:
+        frame.rename(columns=str).to_parquet(handle, index=False)
+
+
+def read_frame(path: str | Path) -> pd.DataFrame:
+    """Read a Parquet file written by :func:`write_frame`.
+
+    :param path: The file.
+    :returns: The frame, with its ``attrs``.
+    """
+    with UPath(path).open("rb") as handle:
+        return pd.read_parquet(handle)
+
 
 def plan(
     table: pd.DataFrame,
@@ -66,14 +116,15 @@ def plan(
     min_concentrations: int = DEFAULT_MIN_CONCENTRATIONS,
     metadata: Sequence[str] = (),
     normalize: bool = False,
-    fit_speed: FitSpeed = DEFAULT_FIT_SPEED,
+    fit_speed: FitSpeed | str = DEFAULT_FIT_SPEED,
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
 ) -> Plan:
     """Split the curation of a well table into chunks, after checking its columns and numbering its series.
 
     The parameters mean what they mean for :func:`drevalpy.curation.curate`, which also lists the
-    columns :class:`~drevalpy.errors.InvalidInputError` rejects. The chunks record their fit
-    options, so :func:`~drevalpy.curation.fit_chunk` and :func:`~drevalpy.curation.collect` need none.
+    columns, and an unsupported *fit_speed*, :class:`~drevalpy.errors.InvalidInputError` rejects.
+    The chunks record their fit options, so :func:`~drevalpy.curation.fit_chunk` and
+    :func:`~drevalpy.curation.collect` need none.
 
     :param table: Well-level table.
     :param replicate_fits: Whether to also fit every series on its own.
@@ -83,12 +134,8 @@ def plan(
     :param fit_speed: Fitting thoroughness.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
     :returns: The plan, whose chunks :func:`~drevalpy.curation.fit_chunk` fits.
-    :raises InvalidInputError: If *fit_speed* is not one CurveCurator accepts.
     """
-    if fit_speed not in get_args(FitSpeed):
-        raise InvalidInputError(
-            f"fit_speed={fit_speed!r} is not supported; expected one of {list(get_args(FitSpeed))}."
-        )
+    fit_speed = FitSpeed(fit_speed)
     validate_columns(table, metadata)
     viability, series = number_series(table, metadata=metadata, min_concentrations=min_concentrations)
     chunks = split(viability, POOLED, fit_speed, normalize, max_chunk_size)
@@ -127,7 +174,7 @@ def split(
                 "group": group,
                 "concentrations": concentrations,
                 "n_replicates": n_replicates,
-                "fit_speed": fit_speed,
+                "fit_speed": fit_speed.value,
             }
             chunks[f"{fit}-{len(chunks):05d}"] = chunk
     return chunks
@@ -135,7 +182,9 @@ def split(
 
 def _config(chunk: pd.DataFrame) -> dict:
     """Return the CurveCurator config of the group *chunk* belongs to."""
-    return _curvecurator.config(chunk.attrs["concentrations"], chunk.attrs["n_replicates"], chunk.attrs["fit_speed"])
+    return _curvecurator.config(
+        chunk.attrs["concentrations"], chunk.attrs["n_replicates"], FitSpeed(chunk.attrs["fit_speed"])
+    )
 
 
 def fit_chunk(chunk: pd.DataFrame) -> pd.DataFrame:

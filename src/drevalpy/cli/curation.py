@@ -22,14 +22,11 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED, FitSpeed
-from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE
+from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, Plan, read_frame, write_frame
 from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS
 
 if TYPE_CHECKING:
     import pandas as pd
-    from upath import UPath
-
-    from drevalpy.curation._plan import Plan
 
 curation_app = typer.Typer(
     name="curation",
@@ -82,30 +79,6 @@ def _read_table(path: str) -> pd.DataFrame:
     raise typer.BadParameter(f"Unsupported file format: {suffix}. Use .csv or .parquet.")
 
 
-def _write_parquet(frame: pd.DataFrame, path: UPath) -> None:
-    """Write *frame*, with its ``attrs``, as a Parquet file, creating the parent directory."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as handle:
-        frame.rename(columns=str).to_parquet(handle, index=False)
-
-
-def _read_parquet(path: UPath) -> pd.DataFrame:
-    """Read a Parquet file written by :func:`_write_parquet`."""
-    import pandas as pd
-
-    with path.open("rb") as handle:
-        return pd.read_parquet(handle)
-
-
-def _load_plan(directory: UPath) -> Plan:
-    """Read the plan ``drevalpy curation plan`` wrote to *directory*."""
-    from drevalpy.curation._plan import Plan
-
-    chunks = {path.stem: _read_parquet(path) for path in sorted((directory / "chunks").glob("*.parquet"))}
-    series = directory / "series.parquet"
-    return Plan(chunks, _read_parquet(series) if series.exists() else None)
-
-
 @curation_app.command("curate")
 def curate_cmd(
     table: _Table,
@@ -151,8 +124,6 @@ def plan_cmd(
     max_chunk_size: _MaxChunkSize = DEFAULT_MAX_CHUNK_SIZE,
 ) -> None:
     """Split a curation into chunks of curves, written as `PLAN_DIR/chunks/<name>.parquet`."""
-    from upath import UPath
-
     from drevalpy.curation import plan
 
     work = plan(
@@ -164,12 +135,7 @@ def plan_cmd(
         fit_speed=fit_speed,
         max_chunk_size=max_chunk_size,
     )
-    directory = UPath(output)
-    (directory / "chunks").mkdir(parents=True, exist_ok=True)
-    for name, chunk in work.chunks.items():
-        _write_parquet(chunk, directory / "chunks" / f"{name}.parquet")
-    if work.series is not None:
-        _write_parquet(work.series, directory / "series.parquet")
+    work.save(output)
 
 
 @curation_app.command("fit-chunk")
@@ -178,11 +144,9 @@ def fit_chunk_cmd(
     output: Annotated[str, typer.Option("--output", "-o", help="Output Parquet file with the chunk's fitted curves.")],
 ) -> None:
     """Fit the curves of one chunk, on one core."""
-    from upath import UPath
-
     from drevalpy.curation import fit_chunk
 
-    _write_parquet(fit_chunk(_read_parquet(UPath(chunk))), UPath(output))
+    write_frame(fit_chunk(read_frame(chunk)), output)
 
 
 @curation_app.command("collect")
@@ -201,8 +165,6 @@ def collect_cmd(
 
     from drevalpy.curation import collect
 
-    work = _load_plan(UPath(plan))
+    work = Plan.load(plan)
     files = {name: UPath(fitted) / f"{name}.parquet" for name in work.chunks}
-    collect(work, {name: _read_parquet(file) for name, file in files.items() if file.exists()}).write_h5ad(
-        UPath(output)
-    )
+    collect(work, {name: read_frame(file) for name, file in files.items() if file.exists()}).write_h5ad(UPath(output))

@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED
-from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, collect, fit_chunk, plan
+from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, collect, fit_chunk, plan, run_chunks
 from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def curate(
     min_concentrations: int = DEFAULT_MIN_CONCENTRATIONS,
     metadata: Sequence[str] = (),
     normalize: bool = False,
-    fit_speed: FitSpeed = DEFAULT_FIT_SPEED,
+    fit_speed: FitSpeed | str = DEFAULT_FIT_SPEED,
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
     max_workers: int = 4,
 ) -> anndata.AnnData:
@@ -82,7 +82,7 @@ def curate(
     :param normalize: Whether to apply median-centric normalization before fitting. Factors are
         computed once per concentration-range group, not per chunk.
     :param fit_speed: Fitting thoroughness; the default is the only level that gives reproducible
-        pEC50 values, see :data:`~drevalpy.curation._curvecurator.FitSpeed`.
+        pEC50 values, see :class:`~drevalpy.curation._curvecurator.FitSpeed`.
     :param max_chunk_size: Maximum number of curves in one chunk, the unit of parallel work.
         The result does not depend on this value.
     :param max_workers: Number of local processes fitting the chunks.
@@ -94,8 +94,6 @@ def curate(
         ``front_error``/``back_error``. No quality filtering is applied. With
         *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series.
     """
-    from drevalpy.curation._plan import run_chunks
-
     work = plan(
         table,
         replicate_fits=replicate_fits,
