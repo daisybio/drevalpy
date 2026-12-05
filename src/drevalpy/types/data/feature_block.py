@@ -1,4 +1,4 @@
-"""Typed featurizer block payloads and entity-aligned featurizer outputs."""
+"""Typed featurizer block payloads and the featurizer output of one row per entity."""
 
 from __future__ import annotations
 
@@ -20,15 +20,13 @@ class FeatureBlock:
     """Named featurizer output with format and optional annotations.
 
     ``values`` is an ``np.ndarray``: dense numeric blocks use float arrays, graph and ragged
-    blocks use object-dtype arrays of per-entity payloads, and global blocks set
-    ``entity_aligned=False``.
+    blocks use object-dtype arrays of per-entity payloads. Every block has one row per entity.
     """
 
     values: np.ndarray
     format: FeatureFormat = FeatureFormat.NUMERIC_MATRIX
     feature_names: tuple[str, ...] | None = None
     annotations: Mapping[str, object] | None = None
-    entity_aligned: bool = True
 
 
 @dataclass(frozen=True)
@@ -36,32 +34,27 @@ class FeaturizerOutput:
     """Named feature blocks aligned to unique entities.
 
     Block predictors read ``blocks[name]`` directly. Matrix predictors read :attr:`matrix`,
-    which horizontally concatenates all entity-aligned numeric blocks in insertion order
-    (skipping non-numeric and ``entity_aligned=False`` blocks).
+    which horizontally concatenates all numeric blocks in insertion order (skipping the others).
     """
 
     entity_ids: np.ndarray
     blocks: dict[str, FeatureBlock]
 
     def __post_init__(self) -> None:
-        """Validate row identities and entity alignment of every block."""
+        """Validate row identities and that every block has one row per entity."""
         ids = np.asarray(self.entity_ids)
         if ids.ndim != 1:
             raise ValueError("FeaturizerOutput.entity_ids must be one-dimensional")
         object.__setattr__(self, "entity_ids", ids)
         object.__setattr__(self, "blocks", dict(self.blocks))
         for name, block in self.blocks.items():
-            if block.entity_aligned and (block.values.ndim == 0 or len(block.values) != len(ids)):
+            if block.values.ndim == 0 or len(block.values) != len(ids):
                 raise ValueError(f"Feature block {name!r} rows must match entity_ids")
 
     @cached_property
     def matrix(self) -> np.ndarray:
-        """Materialize all entity-aligned numeric blocks as one 2D matrix."""
-        arrays = [
-            block.values
-            for block in self.blocks.values()
-            if block.entity_aligned and block.format == FeatureFormat.NUMERIC_MATRIX
-        ]
+        """Materialize all numeric blocks as one 2D matrix."""
+        arrays = [block.values for block in self.blocks.values() if block.format == FeatureFormat.NUMERIC_MATRIX]
         if not arrays:
             return np.empty((len(self.entity_ids), 0), dtype=np.float32)
         for array in arrays:
