@@ -27,7 +27,9 @@ class Fold:
     :ivar fold_index: Position of the fold in the list of its split.
     :ivar n_splits: The number of folds of the split: the number of studies for ``LStO``.
     :ivar validation_ratio: The ``validation_ratio`` the split was made with.
-    :ivar random_state: The ``seed`` of the split.
+    :ivar random_state: The ``seed`` of the split; every registered splitter records it. A model with early
+        stopping draws its holdout from it, unless the validation mask carries a ``pair_seed``, so a
+        hand-built fold for such a model sets one of the two.
     :ivar measure: The response measure the split was made on. A run on the fold trains and scores on it.
     :ivar quality: The curve-quality rule of the split, as ``CurveQuality.to_metadata()`` writes it.
     :ivar test_study: The study the fold tests on; ``LStO`` only.

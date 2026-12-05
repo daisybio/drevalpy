@@ -59,7 +59,6 @@ def split(
             fold_index=index,
             n_splits=len(folds),
             validation_ratio=validation_ratio,
-            random_state=seed,
             quality=quality.to_metadata(),
             measure=dataset.measure,
         )

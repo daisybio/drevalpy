@@ -166,7 +166,7 @@ def early_stopping_split(
     """Cut a seeded *fraction* of the validation groups out of *fold* as its early-stopping set.
 
     ``max(1, int(n_groups * fraction))`` groups are drawn with a generator seeded from the
-    validation mask's ``pair_seed`` (or the fold's ``random_state``, default 0), then all four
+    validation mask's ``pair_seed``, or else the fold's ``random_state``, then all four
     parts (train, stopping, remaining validation, test) are validated against *mode*.
 
     :param dataset: Dataset the fold indexes.
@@ -174,7 +174,8 @@ def early_stopping_split(
     :param mode: Leakage constraint of the fold's split mode.
     :param fraction: Share of the validation groups held out for early stopping.
     :returns: ``(stopping, rest)`` with the validation mask's ``pair_seed``.
-    :raises InvalidInputError: If the validation set has fewer than two groups of *mode*.
+    :raises InvalidInputError: If the validation set has fewer than two groups of *mode*, or if neither the
+        validation mask's ``pair_seed`` nor the fold's ``random_state`` is set.
     """
     cut = MODES[mode].cut
     groups = pair_groups(dataset, cut)
@@ -189,7 +190,12 @@ def early_stopping_split(
             "drevalpy.experiment(validation_ratio=...), drevalpy experiment --validation-ratio, or "
             "drevalpy.split(..., validation_ratio=...)."
         )
-    seed = validation.pair_seed if validation.pair_seed is not None else fold.random_state or 0
+    seed = validation.pair_seed if validation.pair_seed is not None else fold.random_state
+    if seed is None:
+        raise InvalidInputError(
+            f"Fold {fold.fold_index} records no seed to draw its early-stopping holdout with: set its random_state "
+            "(drevalpy.split and every registered splitter do), or a pair_seed on its validation mask."
+        )
     chosen = np.random.default_rng(seed).permutation(present)[: max(1, int(len(present) * fraction))]
     in_stopping = validation.mask & in_groups(groups, chosen)
     stopping = SelectionMask(in_stopping, validation.pair_seed)
