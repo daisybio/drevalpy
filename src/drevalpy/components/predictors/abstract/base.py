@@ -170,8 +170,7 @@ class Predictor(TunableComponent, ABC):
             if table is None or indices is None:
                 continue
             for block in table.blocks.values():
-                if block.entity_aligned:
-                    valid &= self._valid_feature_rows(block.values)[indices]
+                valid &= self._valid_feature_rows(block.values)[indices]
         return valid
 
     @staticmethod

@@ -196,12 +196,11 @@ two fields:
 - `entity_ids`: 1D array of unique entity IDs in row order.
 - `blocks`: immutable mapping from block name to
   {py:class}`~drevalpy.types.data.feature_block.FeatureBlock` (carrying `values`, `format`,
-  optional `feature_names`, optional `annotations`, and `entity_aligned`).
+  optional `feature_names`, and optional `annotations`).
 
 `FeaturizerOutput.concatenate()` is the one place where blocks become a single matrix: it
-returns the single entity-aligned numeric block as-is or horizontally concatenates all
-entity-aligned numeric blocks in insertion order, skipping non-numeric and global
-(`entity_aligned=False`) blocks. `ConcatFeaturizer` concatenates nothing itself: it collects its
+returns the single numeric block as-is or horizontally concatenates all numeric blocks in
+insertion order, skipping non-numeric blocks. `ConcatFeaturizer` concatenates nothing itself: it collects its
 children's named numeric blocks into one `FeaturizerOutput`, so block predictors can still look
 up individual child blocks by name while matrix predictors call `concatenate()`, through
 `PredictorInput.pair_matrix` or `to_feature_matrix`.
@@ -233,9 +232,9 @@ drug_output = drug_featurizer.transform(drug_source, all_drug_ids)
 print("Unique samples featurized:", len(sample_output.entity_ids), "(vs", len(train_table), "training pairs)")
 print(
     "Sample blocks:",
-    {name: (block.values.shape, f"entity_aligned={block.entity_aligned}") for name, block in sample_output.blocks.items()},
+    {name: block.values.shape for name, block in sample_output.blocks.items()},
 )
-print("Sample concatenate() (entity-aligned numeric blocks side by side):", sample_output.concatenate().shape)
+print("Sample concatenate() (numeric blocks side by side):", sample_output.concatenate().shape)
 print("Drug blocks:", {name: block.values.shape for name, block in drug_output.blocks.items()})
 ```
 

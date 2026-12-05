@@ -85,16 +85,13 @@ class RandomizedFeaturizer(Featurizer):
 
         :param source: Feature source of the featurizer's side.
         :param ids: Usable entity IDs, in output order.
-        :returns: Blocks with one row per ID; blocks that are not entity-aligned are unchanged.
+        :returns: Blocks with one row per ID.
         """
         if self.randomization_type == RandomizationType.PERMUTATION:
             return FeaturizerOutput(ids, self.featurizer.transform(source, self._donors(source, ids)).blocks)
         output = self.featurizer.transform(source, ids)
         rngs = [np.random.default_rng(keyed_seed(self.seed, str(entity))) for entity in ids]
-        blocks = {
-            name: _resampled_block(block, rngs) if block.entity_aligned else block
-            for name, block in output.blocks.items()
-        }
+        blocks = {name: _resampled_block(block, rngs) for name, block in output.blocks.items()}
         return FeaturizerOutput(ids, blocks)
 
     def _donors(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:

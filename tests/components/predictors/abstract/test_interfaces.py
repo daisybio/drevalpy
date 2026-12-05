@@ -189,14 +189,6 @@ class TestPairsWithMissingFeatures:
     def test_valid_feature_rows_by_dtype(self, rows: np.ndarray, expected: list[bool]) -> None:
         np.testing.assert_array_equal(Predictor._valid_feature_rows(rows), expected)
 
-    def test_a_block_that_is_not_aligned_with_the_entities_is_not_checked(self) -> None:
-        shared = FeatureBlock(np.array([[np.nan]]))
-        batch = two_by_two_batch(
-            sample_blocks={"gene_expression": FeatureBlock(np.array([[1.0], [2.0]]))}, drug_blocks={"shared": shared}
-        )
-
-        np.testing.assert_array_equal(_fitted_recorder().predict(batch), [7.0] * 4)
-
     def test_an_input_without_a_drug_table_is_checked_on_the_sample_side_only(self) -> None:
         batch = replace(_batch_with_sample_values(np.array([[1.0], [np.nan]])), drug=None)
 

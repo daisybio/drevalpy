@@ -36,7 +36,7 @@ def _source() -> MockFeatureSource:
 
 
 class _Rows(Featurizer):
-    """Emits the ``expr`` row of every entity, every row twice as a ragged matrix, and a global block."""
+    """Emits the ``expr`` row of every entity, and every row twice as a ragged matrix."""
 
     side: ClassVar[Side] = Side.SAMPLE
     input_views: ClassVar[tuple[str, ...]] = ("expr",)
@@ -57,7 +57,6 @@ class _Rows(Featurizer):
             {
                 "expr": FeatureBlock(matrix),
                 "ragged": FeatureBlock(ragged, FeatureFormat.RAGGED_SEQUENCE),
-                "global": FeatureBlock(np.arange(3.0), entity_aligned=False),
             },
         )
 
@@ -103,12 +102,11 @@ class TestPermutation:
         )
         np.testing.assert_array_equal(whole.entity_ids, usable)
 
-    def test_every_entity_aligned_block_follows_the_donor_and_a_global_block_is_kept(self):
+    def test_every_block_follows_the_donor(self):
         output = _randomized(RandomizationType.PERMUTATION).transform(_source(), _IDS[:3])
 
         for row, ragged in zip(output.blocks["expr"].values, output.blocks["ragged"].values, strict=True):
             np.testing.assert_array_equal(ragged, np.stack([row, row]))
-        np.testing.assert_array_equal(output.blocks["global"].values, np.arange(3.0))
 
     def test_the_seed_and_the_views_key_the_permutation(self):
         source = _source()
@@ -163,11 +161,10 @@ class TestInvariant:
             _randomized(RandomizationType.INVARIANT, seed=1).transform(source, _IDS[:4]).concatenate(),
         )
 
-    def test_a_ragged_block_keeps_every_shape_and_a_global_block_is_kept(self):
+    def test_a_ragged_block_keeps_every_shape(self):
         output = _randomized(RandomizationType.INVARIANT).transform(_source(), _IDS[:3])
 
         assert [value.shape for value in output.blocks["ragged"].values] == [(2, _N_FEATURES)] * 3
-        np.testing.assert_array_equal(output.blocks["global"].values, np.arange(3.0))
 
     def test_no_entities_give_the_empty_output(self):
         output = _randomized(RandomizationType.INVARIANT).transform(_source(), _IDS[:0])

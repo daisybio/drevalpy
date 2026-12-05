@@ -116,7 +116,5 @@ def prepare_features(
         raise ValueError(f"{type(featurizer).__name__} must preserve requested entity order")
     if valid.all():
         return features
-    padded = {
-        name: _padded_block(block, valid) if block.entity_aligned else block for name, block in features.blocks.items()
-    }
+    padded = {name: _padded_block(block, valid) for name, block in features.blocks.items()}
     return FeaturizerOutput(ids, padded)

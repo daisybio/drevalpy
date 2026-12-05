@@ -56,7 +56,7 @@ training entities, ``fit``:
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
        ``FeatureBlock``. Keep the order of ``ids``, which may be empty. A matrix predictor reads
-       ``result.concatenate()``, all entity-aligned numeric blocks side by side in insertion order.
+       ``result.concatenate()``, all numeric blocks side by side in insertion order.
        A featurizer that learns in ``fit`` raises ``NotFittedError`` (from ``drevalpy.plugin``)
        when ``transform`` runs before it.
 

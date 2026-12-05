@@ -87,7 +87,7 @@ def test_drug_concat_merges_drug_side_children() -> None:
     result = _run(featurizer, _drug_features(), _DRUG_IDS)
 
     assert result.concatenate().shape == (2, 5)
-    assert set(result.blocks) == {"fingerprints", "oneHot", "oneHot_categories"}
+    assert set(result.blocks) == {"fingerprints", "oneHot"}
 
 
 def test_concat_pads_entities_unusable_for_any_child() -> None:
@@ -181,6 +181,6 @@ def test_identity_one_hot_blocks_and_pickling() -> None:
     restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(result.concatenate(), [[0, 1], [1, 0], [0, 0]])
-    assert set(result.blocks) == {"oneHot", "oneHot_categories"}
-    assert list(result.blocks["oneHot_categories"].values) == ["e1", "e2"]
+    assert set(result.blocks) == {"oneHot"}
+    assert result.blocks["oneHot"].feature_names == ("e1", "e2")
     np.testing.assert_array_equal(prepare_features(restored, source, ids).concatenate(), result.concatenate())

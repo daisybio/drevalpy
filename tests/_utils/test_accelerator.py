@@ -6,7 +6,6 @@ import pytest
 
 from drevalpy._utils import accelerator
 from drevalpy._utils.accelerator import (
-    FORCE_CPU_ENV_VAR,
     accelerator_available,
     ensure_available,
     lightning_accelerator,
@@ -37,11 +36,11 @@ def test_a_cpu_only_component_stays_on_the_cpu_although_an_accelerator_is_availa
     assert lightning_accelerator(Accelerator.NONE) == "cpu"
 
 
-@pytest.mark.parametrize("value", ["1", " on "])
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
 def test_force_cpu_overrides_an_available_accelerator(
     fake_accelerator: torch.device, monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
-    monkeypatch.setenv(FORCE_CPU_ENV_VAR, value)
+    monkeypatch.setenv("DREVALPY_FORCE_CPU", value)
 
     assert not accelerator_available()
     assert select_device() == torch.device("cpu")
@@ -49,7 +48,7 @@ def test_force_cpu_overrides_an_available_accelerator(
 
 
 def test_without_an_accelerator_everything_stays_on_the_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(FORCE_CPU_ENV_VAR, raising=False)
+    monkeypatch.delenv("DREVALPY_FORCE_CPU", raising=False)
     monkeypatch.setattr(torch.accelerator, "is_available", lambda: False)
 
     assert select_device() == torch.device("cpu")

@@ -86,22 +86,15 @@ class OneHotFeaturizer(Featurizer):
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
-        """Emit the ``oneHot`` block and the fitted category labels as metadata.
+        """Emit the ``oneHot`` block, named by the fitted category labels.
 
         :param source: Unused.
         :param ids: Identifiers to encode; unseen identifiers become all-zero rows.
-        :returns: Result with ``oneHot`` and ``oneHot_categories`` blocks.
+        :returns: Result with the ``oneHot`` block, whose ``feature_names`` are the entity of each column.
         """
         _ = source
-        return FeaturizerOutput(
-            ids,
-            {
-                ONE_HOT: FeatureBlock(self._encoder.transform(ids)),
-                f"{ONE_HOT}_categories": FeatureBlock(
-                    np.asarray(self._encoder.categories, dtype=str), entity_aligned=False
-                ),
-            },
-        )
+        block = FeatureBlock(self._encoder.transform(ids), feature_names=tuple(self._encoder.categories))
+        return FeaturizerOutput(ids, {ONE_HOT: block})
 
 
 @register(ONE_HOT, side=Side.SAMPLE, description="One-hot encoding of sample identifiers.")

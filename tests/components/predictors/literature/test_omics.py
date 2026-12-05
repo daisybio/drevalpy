@@ -47,10 +47,7 @@ def _batch(
             "mutations": FeatureBlock(MUTATIONS, feature_names=MUTATION_FEATURES),
             "copy_number_variation_gistic": FeatureBlock(CNV, feature_names=CNV_FEATURES),
         },
-        drug_blocks={
-            "oneHot": FeatureBlock(np.eye(2, dtype=np.float32)),
-            "oneHot_categories": FeatureBlock(np.array([["d1", "d2"]], dtype=object)),
-        },
+        drug_blocks={"oneHot": FeatureBlock(np.eye(2, dtype=np.float32), feature_names=("d1", "d2"))},
         early_stopping=early_stopping,
         checkpoint_dir=checkpoint_dir,
     )

@@ -296,7 +296,8 @@ def test_tissue_one_hot_blocks_and_pickle_round_trip() -> None:
     result = featurizer.transform(features, _TISSUE_IDS)
 
     assert result.concatenate().shape == (2, 2)
-    assert list(result.blocks["tissue_categories"].values) == ["lung", "skin"]
+    assert set(result.blocks) == {"tissue"}
+    assert result.blocks["tissue"].feature_names == ("lung", "skin")
     assert TissueFeaturizer.output_blocks({}) == {"tissue": FeatureFormat.NUMERIC_MATRIX}
     np.testing.assert_allclose(
         pickle_round_trip(featurizer).transform(features, _TISSUE_IDS).concatenate(), result.concatenate()

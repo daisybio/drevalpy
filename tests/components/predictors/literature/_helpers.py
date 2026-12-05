@@ -168,13 +168,7 @@ def single_drug_omics_batch(checkpoint_dir: Any) -> PredictorInput:
     batch = PredictorInput(
         training,
         sample=FeaturizerOutput(sample_ids, blocks),
-        drug=FeaturizerOutput(
-            np.array(["d1"]),
-            {
-                "oneHot": FeatureBlock(np.ones((1, 1), dtype=np.float32)),
-                "oneHot_categories": FeatureBlock(np.array([["d1"]], dtype=object)),
-            },
-        ),
+        drug=FeaturizerOutput(np.array(["d1"]), {"oneHot": FeatureBlock(np.ones((1, 1), dtype=np.float32))}),
         training_context=TrainingContext(checkpoint_dir=checkpoint_dir),
     )
     return with_stopping(batch, validation)
@@ -360,19 +354,7 @@ def two_by_two_batch(
     batch = PredictorInput(
         response,
         FeaturizerOutput(SAMPLE_IDS, sample_blocks),
-        FeaturizerOutput(
-            DRUG_IDS,
-            {
-                name: (
-                    FeatureBlock(
-                        block.values, block.format, block.feature_names, block.annotations, entity_aligned=False
-                    )
-                    if block.entity_aligned and block.values.ndim > 0 and len(block.values) != len(DRUG_IDS)
-                    else block
-                )
-                for name, block in drug_blocks.items()
-            },
-        ),
+        FeaturizerOutput(DRUG_IDS, drug_blocks),
         training_context=TrainingContext(checkpoint_dir=checkpoint_dir),
     )
     return with_stopping(batch, early_stopping)

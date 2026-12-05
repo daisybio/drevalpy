@@ -151,9 +151,8 @@ def check_featurizer_fit_transform(
     r"""Check that *cls* fits, transforms and emits the blocks ``output_blocks`` declares.
 
     Raises ``ConformanceError`` if fitting or transforming fails, no block is
-    produced, an entity-aligned block is not aligned with the entity IDs, or the
-    produced entity-aligned blocks differ from the declared ones in name or format (global
-    metadata blocks such as ``oneHot_categories`` are not declared).
+    produced, a block is not aligned with the entity IDs, or the produced blocks differ from
+    the declared ones in name or format.
 
     :param cls: Featurizer class to exercise.
     :param dataset: Dataset to featurize. Defaults to
@@ -170,18 +169,16 @@ def check_featurizer_fit_transform(
     blocks = result.blocks
     _require(blocks, f"{cls.__name__}.transform returned no blocks")
     for name, block in blocks.items():
-        if not block.entity_aligned:
-            continue
         _require(
             len(block.values) == len(entity_ids),
             f"{cls.__name__} block {name!r} has {len(block.values)} rows for {len(entity_ids)} entities",
         )
     config = {**cls.default_hyperparameters(), **kwargs}
     declared = {name: str(block_format) for name, block_format in cls.output_blocks(config).items()}
-    aligned = {name: str(block.format) for name, block in blocks.items() if block.entity_aligned}
+    produced = {name: str(block.format) for name, block in blocks.items()}
     _require(
-        not declared or declared == aligned,
-        f"{cls.__name__} produced entity-aligned blocks {dict(sorted(aligned.items()))} "
+        not declared or declared == produced,
+        f"{cls.__name__} produced blocks {dict(sorted(produced.items()))} "
         f"but output_blocks declares {dict(sorted(declared.items()))}",
     )
 

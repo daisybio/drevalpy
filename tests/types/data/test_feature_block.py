@@ -20,12 +20,11 @@ def test_concatenate_covers_empty_one_and_many_numeric_blocks() -> None:
     assert both.concatenate() is both.concatenate()
 
 
-def test_concatenate_skips_global_and_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
+def test_concatenate_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
     ids = np.array(["a", "b"])
     numeric = FeatureBlock(np.ones((2, 1)))
     blocks = {
         "numeric": numeric,
-        "global": FeatureBlock(np.ones(5), entity_aligned=False),
         "graph": FeatureBlock(np.array([object(), object()], dtype=object), FeatureFormat.GRAPH),
     }
     assert FeaturizerOutput(ids, blocks).concatenate() is numeric.values

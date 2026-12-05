@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import os
-
 from platformdirs import user_cache_dir, user_config_dir
 from upath import UPath as Path
-
-_CACHE_ENV_VAR = "DREVALPY_CACHE_DIR"
-_CONFIG_ENV_VAR = "DREVALPY_CONFIG_DIR"
 
 
 def get_default_data_dir() -> Path:
@@ -21,9 +16,10 @@ def get_default_data_dir() -> Path:
 
     :returns: Resolved cache directory path.
     """
-    env = os.environ.get(_CACHE_ENV_VAR, "").strip()
-    if env:
-        return Path(env)
+    from drevalpy._utils.settings import Settings
+
+    if cache_dir := Settings().cache_dir:
+        return Path(cache_dir)
     return Path(user_cache_dir("drevalpy"))
 
 
@@ -37,7 +33,8 @@ def get_config_dir() -> Path:
 
     :returns: Resolved config directory path.
     """
-    env = os.environ.get(_CONFIG_ENV_VAR, "").strip()
-    if env:
-        return Path(env)
+    from drevalpy._utils.settings import Settings
+
+    if config_dir := Settings().config_dir:
+        return Path(config_dir)
     return Path(user_config_dir("drevalpy"))

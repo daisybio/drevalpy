@@ -1,4 +1,4 @@
-"""Typed featurizer block payloads and entity-aligned featurizer outputs."""
+"""Typed featurizer block payloads and the featurizer output of one row per entity."""
 
 from __future__ import annotations
 
@@ -20,15 +20,13 @@ class FeatureBlock:
     """Named featurizer output with format and optional annotations.
 
     ``values`` is an ``np.ndarray``: dense numeric blocks use float arrays, graph and ragged
-    blocks use object-dtype arrays of per-entity payloads, and global blocks set
-    ``entity_aligned=False``.
+    blocks use object-dtype arrays of per-entity payloads. Every block has one row per entity.
     """
 
     values: np.ndarray
     format: FeatureFormat = FeatureFormat.NUMERIC_MATRIX
     feature_names: tuple[str, ...] | None = None
     annotations: Mapping[str, object] | None = None
-    entity_aligned: bool = True
 
 
 @dataclass(frozen=True)
@@ -43,24 +41,18 @@ class FeaturizerOutput:
     blocks: dict[str, FeatureBlock]
 
     def __post_init__(self) -> None:
-        """Validate row identities and entity alignment of every block."""
-        ids = np.asarray(self.entity_ids)
-        if ids.ndim != 1:
-            raise ValueError("FeaturizerOutput.entity_ids must be one-dimensional")
-        object.__setattr__(self, "entity_ids", ids)
-        object.__setattr__(self, "blocks", dict(self.blocks))
+        """Check that every block has one row per entity."""
         for name, block in self.blocks.items():
-            if block.entity_aligned and (block.values.ndim == 0 or len(block.values) != len(ids)):
+            if block.values.shape[:1] != self.entity_ids.shape:
                 raise ValueError(f"Feature block {name!r} rows must match entity_ids")
 
     def concatenate(self) -> np.ndarray:
-        """Concatenate the entity-aligned numeric blocks horizontally, in block order.
+        """Concatenate the numeric blocks horizontally, in block order.
 
         This is where the blocks of a featurizer, such as the children of ``concatFeaturizers``,
-        become one matrix. Non-numeric and ``entity_aligned=False`` blocks are left out, and a
-        single block comes back as it is. The matrix is built once per output and reused, since a
-        single-drug predictor reads it once per drug. Raises ``ValueError`` if a numeric block is
-        not a two-dimensional numeric array.
+        become one matrix. Non-numeric blocks are left out, and a single block comes back as it is.
+        The matrix is built once per output and reused, since a single-drug predictor reads it once
+        per drug. Raises ``ValueError`` if a numeric block is not a two-dimensional numeric array.
 
         :returns: One row per entity; no columns when there is no numeric block.
         """
@@ -68,11 +60,7 @@ class FeaturizerOutput:
 
     @cached_property
     def _concatenated(self) -> np.ndarray:
-        arrays = [
-            block.values
-            for block in self.blocks.values()
-            if block.entity_aligned and block.format == FeatureFormat.NUMERIC_MATRIX
-        ]
+        arrays = [block.values for block in self.blocks.values() if block.format == FeatureFormat.NUMERIC_MATRIX]
         if not arrays:
             return np.empty((len(self.entity_ids), 0), dtype=np.float32)
         for array in arrays:

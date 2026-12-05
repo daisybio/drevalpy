@@ -15,15 +15,11 @@ from __future__ import annotations
 
 import importlib.metadata
 import logging
-import os
 import traceback
 
 logger = logging.getLogger(__name__)
 
 ENTRY_POINT_GROUP = "drevalpy.plugins"
-STRICT_ENV_VAR = "DREVALPY_STRICT_PLUGINS"
-
-_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 
 _discovered = False
 _LOADED_PLUGINS: dict[str, str] = {}
@@ -33,10 +29,12 @@ _FAILED_PLUGINS: dict[str, str] = {}
 def strict_plugins_enabled() -> bool:
     """Return whether plugin load failures should propagate.
 
-    :returns: ``True`` when ``DREVALPY_STRICT_PLUGINS`` is set to a truthy value
+    :returns: ``True`` when ``DREVALPY_STRICT_PLUGINS`` is set to a true value
         (``1``, ``true``, ``yes`` or ``on``, case-insensitive).
     """
-    return os.environ.get(STRICT_ENV_VAR, "").strip().lower() in _TRUTHY_VALUES
+    from drevalpy._utils.settings import Settings
+
+    return Settings().strict_plugins
 
 
 def get_loaded_plugins() -> dict[str, str]:
@@ -80,14 +78,13 @@ def _load_entry_point(ep: importlib.metadata.EntryPoint) -> None:
         _LOADED_PLUGINS.pop(ep.name, None)
         _FAILED_PLUGINS[ep.name] = traceback.format_exc()
         if strict_plugins_enabled():
-            logger.error("Failed to load drevalpy plugin %r (%s is set)", ep.name, STRICT_ENV_VAR)
+            logger.error("Failed to load drevalpy plugin %r (DREVALPY_STRICT_PLUGINS is set)", ep.name)
             raise
         logger.warning(
             "Failed to load drevalpy plugin %r: its components will be unavailable. "
             "See drevalpy.registry.get_failed_plugins() for the traceback, "
-            "or set %s=1 to make this fatal.",
+            "or set DREVALPY_STRICT_PLUGINS=1 to make this fatal.",
             ep.name,
-            STRICT_ENV_VAR,
             exc_info=True,
         )
     else:

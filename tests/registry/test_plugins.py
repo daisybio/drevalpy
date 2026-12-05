@@ -60,12 +60,12 @@ def entry_points(monkeypatch: pytest.MonkeyPatch) -> _EntryPointRecorder:
 
 @pytest.fixture
 def lenient(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(_plugins.STRICT_ENV_VAR, raising=False)
+    monkeypatch.delenv("DREVALPY_STRICT_PLUGINS", raising=False)
 
 
 @pytest.fixture
 def strict(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(_plugins.STRICT_ENV_VAR, "1")
+    monkeypatch.setenv("DREVALPY_STRICT_PLUGINS", "1")
 
 
 def _broken() -> _StubEntryPoint:
@@ -98,7 +98,7 @@ class TestLenient:
         assert entry_points.entry_points[1].loaded is True
         assert "Failed to load drevalpy plugin 'broken'" in caplog.text
         assert "get_failed_plugins()" in caplog.text
-        assert _plugins.STRICT_ENV_VAR in caplog.text
+        assert "DREVALPY_STRICT_PLUGINS" in caplog.text
 
     def test_ledgers_record_the_traceback_and_the_entry_point_value_and_hand_out_copies(
         self, entry_points: _EntryPointRecorder
@@ -130,19 +130,19 @@ class TestLenient:
         assert list(present) == ["flaky"]
 
 
-@pytest.mark.parametrize("value", ["1", " On "])
+@pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", "on", "On"])
 def test_strict_mode_recognises_truthy_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv(_plugins.STRICT_ENV_VAR, value)
+    monkeypatch.setenv("DREVALPY_STRICT_PLUGINS", value)
 
     assert _plugins.strict_plugins_enabled() is True
 
 
-@pytest.mark.parametrize("value", ["maybe", None])
+@pytest.mark.parametrize("value", ["", "0", "false", "no", "off", None])
 def test_strict_mode_rejects_other_values_and_unset(monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
     if value is None:
-        monkeypatch.delenv(_plugins.STRICT_ENV_VAR, raising=False)
+        monkeypatch.delenv("DREVALPY_STRICT_PLUGINS", raising=False)
     else:
-        monkeypatch.setenv(_plugins.STRICT_ENV_VAR, value)
+        monkeypatch.setenv("DREVALPY_STRICT_PLUGINS", value)
 
     assert _plugins.strict_plugins_enabled() is False
 

@@ -61,10 +61,8 @@ def fake_accelerator(monkeypatch: pytest.MonkeyPatch) -> Any:
     """
     import torch
 
-    from drevalpy._utils.accelerator import FORCE_CPU_ENV_VAR
-
     device = torch.device("mps")
-    monkeypatch.delenv(FORCE_CPU_ENV_VAR, raising=False)
+    monkeypatch.delenv("DREVALPY_FORCE_CPU", raising=False)
     monkeypatch.setattr(torch.accelerator, "is_available", lambda: True)
     monkeypatch.setattr(torch.accelerator, "current_accelerator", lambda *args, **kwargs: device)
     return device

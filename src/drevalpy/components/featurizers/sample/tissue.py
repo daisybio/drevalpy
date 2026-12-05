@@ -40,7 +40,7 @@ class TissueFeaturizer(Featurizer):
 
     @classmethod
     def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
-        """Declare the one-hot ``tissue`` block; the global ``tissue_categories`` labels ride along undeclared.
+        """Declare the one-hot ``tissue`` block.
 
         :param config: Unused.
         :returns: The ``tissue`` block, a numeric matrix.
@@ -70,11 +70,11 @@ class TissueFeaturizer(Featurizer):
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
-        """Emit the one-hot ``tissue`` block and the fitted category labels as a global block.
+        """Emit the one-hot ``tissue`` block, named by the fitted tissue labels.
 
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
-        :returns: Result with ``tissue`` and ``tissue_categories`` blocks.
+        :returns: Result with the ``tissue`` block, whose ``feature_names`` are the tissue of each column.
         :raises ValueError: If a sample lacks a tissue annotation and *allow_missing* is false.
         """
         if self._encoder.output_dim == 0:
@@ -88,12 +88,4 @@ class TissueFeaturizer(Featurizer):
                     label = "__missing__"
                 categories.append(label)
             matrix = self._encoder.transform(np.asarray(categories, dtype=str))
-        return FeaturizerOutput(
-            ids,
-            {
-                "tissue": FeatureBlock(matrix),
-                "tissue_categories": FeatureBlock(
-                    np.asarray(self._encoder.categories, dtype=str), entity_aligned=False
-                ),
-            },
-        )
+        return FeaturizerOutput(ids, {"tissue": FeatureBlock(matrix, feature_names=tuple(self._encoder.categories))})

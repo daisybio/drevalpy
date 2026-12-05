@@ -182,10 +182,7 @@ def _keep_used_rows(table: FeaturizerOutput, pair_idx: np.ndarray, extra_ids: np
     keep[pair_idx] = True
     if extra_ids is not None:
         keep |= np.isin(table.entity_ids, extra_ids)
-    blocks = {
-        name: replace(block, values=block.values[keep]) if block.entity_aligned else block
-        for name, block in table.blocks.items()
-    }
+    blocks = {name: replace(block, values=block.values[keep]) for name, block in table.blocks.items()}
     return FeaturizerOutput(table.entity_ids[keep], blocks)
 
 
