@@ -15,7 +15,6 @@ slows down (see :mod:`drevalpy.components.predictors.abstract.single_drug`).
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 from drevalpy.errors import DrEvalError
@@ -24,18 +23,16 @@ from drevalpy.types.enums import Accelerator
 if TYPE_CHECKING:
     import torch
 
-FORCE_CPU_ENV_VAR = "DREVALPY_FORCE_CPU"
-
-_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
-
 
 def accelerator_available() -> bool:
     """Return whether torch finds an accelerator and the CPU is not forced.
 
-    :returns: ``False`` when ``DREVALPY_FORCE_CPU`` is set to a truthy value (``1``, ``true``,
-        ``yes`` or ``on``, case-insensitive), else ``torch.accelerator.is_available()``.
+    :returns: ``False`` when ``DREVALPY_FORCE_CPU`` is set to a true value (``1``, ``true``, ``yes``
+        or ``on``, case-insensitive), else ``torch.accelerator.is_available()``.
     """
-    if os.environ.get(FORCE_CPU_ENV_VAR, "").strip().lower() in _TRUTHY_VALUES:
+    from drevalpy._utils.settings import Settings
+
+    if Settings().force_cpu:
         return False
     import torch
 
@@ -76,6 +73,6 @@ def ensure_available(level: Accelerator, model: str) -> None:
     if level is Accelerator.REQUIRED and not accelerator_available():
         msg = (
             f"Model {model!r} requires an accelerator (a GPU, Apple MPS or another torch backend), "
-            f"but torch finds none. Run it on a machine with one, and unset {FORCE_CPU_ENV_VAR}."
+            f"but torch finds none. Run it on a machine with one, and unset DREVALPY_FORCE_CPU."
         )
         raise DrEvalError(msg)

@@ -30,9 +30,6 @@ from upath import UPath as Path
 from drevalpy.errors import InputNotFoundError, InvalidInputError
 from drevalpy.registry._all import all_registries, restore_all, snapshot_all
 
-#: Environment variable naming extension directories, joined with :data:`os.pathsep`.
-EXTENSIONS_DIR_ENV_VAR = "DREVALPY_EXTENSIONS_DIR"
-
 #: Module name -> registry names the file added when it was loaded, so a repeat load can be skipped.
 _LOADED_FILES: dict[str, dict[str, frozenset[str]]] = {}
 
@@ -183,8 +180,9 @@ def extension_dirs_from_env() -> list[str]:
 
     :returns: Directories in the order written, or an empty list when the variable is unset or empty.
     """
-    raw = os.environ.get(EXTENSIONS_DIR_ENV_VAR, "")
-    return [entry for entry in raw.split(os.pathsep) if entry]
+    from drevalpy._utils.settings import Settings
+
+    return [entry for entry in Settings().extensions_dir.split(os.pathsep) if entry]
 
 
 def load_extensions(

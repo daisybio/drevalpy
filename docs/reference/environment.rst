@@ -1,7 +1,9 @@
 Environment variables
 =====================
 
-DrEvalPy reads seven environment variables. All are optional.
+DrEvalPy reads seven environment variables. All are optional. An empty variable counts as unset.
+A value that does not parse, such as ``DREVALPY_FORCE_CPU=maybe``, raises an error that names the
+variable.
 
 .. list-table::
    :header-rows: 1
@@ -49,8 +51,7 @@ A JSON object passed to fsspec when DrEvalPy opens ``DREVALPY_ARTIFACTS_URI``, f
 
    export DREVALPY_ARTIFACTS_STORAGE_OPTIONS='{"anon": true}'
 
-A value that is not valid JSON, or that is JSON but not an object, logs a warning and is
-ignored.
+A value that is not valid JSON, or that is JSON but not an object, raises an error.
 
 ``DREVALPY_CACHE_DIR``
 ----------------------
