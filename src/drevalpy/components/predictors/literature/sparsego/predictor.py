@@ -23,6 +23,7 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -32,19 +33,21 @@ if TYPE_CHECKING:
     from drevalpy.components.predictors.literature.sparsego.network import SparseGONetwork
 
 
+_SAMPLE_VIEWS = ("gene_expression", "mutations")
+
+
 def _resolve_active_view(data: PredictorInput) -> str:
     """Determine which sample block is the active ontology view.
 
-    SparseGO supports either 'gene_expression' or 'mutations' (exactly one).
+    SparseGO supports exactly one of the blocks in ``_SAMPLE_VIEWS``.
 
     :param data: Input batch with sample blocks.
     :returns: Name of the active sample view.
     :raises ValueError: If zero or multiple valid views are present.
     """
-    candidates = {"gene_expression", "mutations"}
-    active = [name for name in candidates if name in data.sample.blocks]
+    active = [name for name in _SAMPLE_VIEWS if name in data.sample.blocks]
     if len(active) != 1:
-        raise ValueError("SparseGOPredictor requires exactly one sample block from ['gene_expression', 'mutations']")
+        raise ValueError(f"SparseGOPredictor requires exactly one sample block from {list(_SAMPLE_VIEWS)}")
     return active[0]
 
 
@@ -70,7 +73,7 @@ _REFERENCE = LiteratureReference(
 class SparseGOPredictor(DevicePicklingMixin, Predictor):
     """SparseGO predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(("gene_expression", "mutations"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks(_SAMPLE_VIEWS)
     drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
 
     fixed_hyperparameters = {
@@ -131,10 +134,9 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         :param active_view: Name of the sample block holding the ontology view.
         :returns: Tuple of ``(sample_matrix, fingerprint_matrix)``.
         """
-        return (
-            np.asarray(data.sample.blocks[active_view].values, dtype=np.float32),
-            np.asarray(data.drug.blocks["fingerprints"].values, dtype=np.float32),
-        )
+        sample_matrix, _ = data.entity_matrix(Side.SAMPLE, active_view)
+        fingerprint_matrix, _ = data.entity_matrix(Side.DRUG, "fingerprints")
+        return sample_matrix.astype(np.float32, copy=False), fingerprint_matrix.astype(np.float32, copy=False)
 
     def _fit(self, data: PredictorInput) -> None:
         """Train SparseGO on the batch.
@@ -143,19 +145,17 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         :raises ValueError: If ontology metadata is missing.
         """
         active_view = _resolve_active_view(data)
-        block = data.sample.blocks[active_view]
-        if block.annotations is None:
+        annotations = data.sample.blocks[active_view].annotations
+        if annotations is None or not {"layer_connections", "gene2id_mapping_ont"} <= annotations.keys():
             raise ValueError("SparseGOPredictor requires ontology metadata on its active sample block")
 
-        from .utils import resolve_ontology_metadata
-
-        layer_connections, gene2id_mapping, _ = resolve_ontology_metadata(dict(block.annotations))
-
-        cell_entity, drug_entity = self._entity_matrices(data, active_view)
-        model = self._build_network(layer_connections, gene2id_mapping, int(drug_entity.shape[1]))
+        sample_entity, drug_entity = self._entity_matrices(data, active_view)
+        model = self._build_network(
+            annotations["layer_connections"], annotations["gene2id_mapping_ont"], int(drug_entity.shape[1])
+        )
         self._model = model
         loader = pair_loader(
-            data, cell_entity, drug=drug_entity, batch_size=self._hyperparameters["batch_size"], shuffle=True
+            data, sample_entity, drug=drug_entity, batch_size=self._hyperparameters["batch_size"], shuffle=True
         )
         self._run_training(model, loader)
 
@@ -178,8 +178,8 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         )
 
         def batch_loss(loader_batch: tuple[torch.Tensor, ...]) -> torch.Tensor:
-            cell_feats, drug_feats, batch_labels = loader_batch
-            batch_features = torch.cat([cell_feats, drug_feats], dim=1).to(self._device)
+            sample_feats, drug_feats, batch_labels = loader_batch
+            batch_features = torch.cat([sample_feats, drug_feats], dim=1).to(self._device)
             return criterion(model(batch_features), batch_labels.reshape(-1, 1).to(self._device))
 
         scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: 1 / (1 + decay_rate * epoch))
@@ -197,11 +197,11 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         :param data: Featurized pairs to score.
         :returns: Predicted response values as a 1D numpy array.
         """
-        cell_entity, drug_entity = self._entity_matrices(data, _resolve_active_view(data))
+        sample_entity, drug_entity = self._entity_matrices(data, _resolve_active_view(data))
         return predict_pairs(
             self._model,
             data,
-            cell_entity,
+            sample_entity,
             drug_entity,
             batch_size=self._hyperparameters["batch_size"],
             device=self._device,

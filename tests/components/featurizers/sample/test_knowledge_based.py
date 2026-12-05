@@ -397,7 +397,8 @@ def test_sparsego_ontology_emits_active_block_and_round_trips_through_pickle() -
     featurizer = SparseGOOntologyFeaturizer().fit(features, FitEntities(_CL1))
     block = featurizer.transform(features, _CL1).blocks["gene_expression"]
     assert block.annotations is not None
-    assert block.annotations["ontology_gene_order"] == ("a", "b")
+    assert block.feature_names == ("a", "b")
+    assert "ontology_gene_order" not in block.annotations
     assert block.annotations["gene2id_mapping_ont"] == {"a": 0, "b": 1}
     connections = block.annotations["layer_connections"]
     assert isinstance(connections, list)
