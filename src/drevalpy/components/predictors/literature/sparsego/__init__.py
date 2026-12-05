@@ -1,1 +1,1 @@
-"""SparseGO literature algorithm exports."""
+"""SparseGO literature model exports."""

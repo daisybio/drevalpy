@@ -29,7 +29,7 @@ from drevalpy.types.enums import Accelerator
 if TYPE_CHECKING:
     from torch.utils.data import DataLoader
 
-    from drevalpy.components.predictors.literature.sparsego.algorithm import SparseGONetwork
+    from drevalpy.components.predictors.literature.sparsego.network import SparseGONetwork
 
 
 def _resolve_active_view(data: PredictorInput) -> str:
@@ -92,7 +92,7 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize SparseGOPredictor.
 
-        :param hyperparameters: Optional overrides for algorithm defaults.
+        :param hyperparameters: Optional overrides for the default hyperparameters.
         """
         super().__init__(hyperparameters)
         self._model: SparseGONetwork | None = None
@@ -107,7 +107,7 @@ class SparseGOPredictor(DevicePicklingMixin, Predictor):
         :param drug_dim: Width of the drug fingerprint.
         :returns: The new network on this predictor's device.
         """
-        from drevalpy.components.predictors.literature.sparsego.algorithm import SparseGONetwork
+        from drevalpy.components.predictors.literature.sparsego.network import SparseGONetwork
 
         hp = self._hyperparameters
         return SparseGONetwork(

@@ -228,7 +228,7 @@ def _current_reference_sequence() -> dict[str, Any]:
     from drevalpy.components.predictors.literature.molir.utils import generate_triplets_indices
     from drevalpy.components.predictors.literature.pharmaformer.model_utils import CombinedModel
     from drevalpy.components.predictors.literature.precily.model_utils import PrecilyNetwork
-    from drevalpy.components.predictors.literature.sparsego.algorithm import SparseLinearNew
+    from drevalpy.components.predictors.literature.sparsego.network import SparseLinearNew
     from drevalpy.components.predictors.literature.srmf.predictor import SRMFPredictor
     from drevalpy.components.predictors.literature.superfeltr.utils import SuperFELTEncoder
 
