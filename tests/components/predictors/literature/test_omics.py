@@ -13,6 +13,7 @@ from drevalpy.components.predictors.literature._omics import (
     aligned_pair_matrices,
     make_omics_loaders,
     omic_feature_names,
+    omic_widths,
 )
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -55,6 +56,14 @@ def _batch(
 
 def _trained_names() -> dict[str, tuple[str, ...] | None]:
     return dict(zip(OMIC_BLOCK_NAMES, (EXPRESSION_FEATURES, MUTATION_FEATURES, CNV_FEATURES), strict=True))
+
+
+def test_widths_follow_the_block_order_and_a_drug_is_trainable_from_one_mini_batch() -> None:
+    batch = _batch()
+
+    assert omic_widths(batch) == tuple(len(names) for names in _trained_names().values())
+    assert _RecordingPredictor({"mini_batch": len(batch)})._trainable(batch)
+    assert not _RecordingPredictor({"mini_batch": len(batch) + 1})._trainable(batch)
 
 
 def test_feature_names_are_recorded_by_block_name() -> None:

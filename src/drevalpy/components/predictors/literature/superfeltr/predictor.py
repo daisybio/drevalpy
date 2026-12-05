@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from drevalpy.components.predictors.literature._omics import (
     OMIC_BLOCK_NAMES,
     SingleDrugOmicsPredictor,
     fit_omics_model,
+    omic_widths,
 )
 from drevalpy.execution._training_log import fit_scope
 from drevalpy.registry._component import LiteratureReference
@@ -70,16 +69,11 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         :param data: Subset batch for this drug.
         :returns: The fitted regressor, which holds the fitted encoders.
         """
-        response = np.asarray(data.response, dtype=np.float32)
-        std = float(np.std(response))
-        ranges = (std * 0.1, std)
+        from drevalpy.components.predictors.literature.molir.utils import triplet_ranges
 
-        #: Below one mini-batch the training loader's ``drop_last`` empties it, so the
-        #: encoders and regressor stay randomly initialized rather than being fitted.
-        trainable = len(data) >= self._hyperparameters["mini_batch"]
-
-        widths = tuple(data.sample.blocks[name].values.shape[1] for name in OMIC_BLOCK_NAMES)
-        encoders = self._fit_encoders(widths, ranges, data, trainable)
+        ranges = triplet_ranges(data.response)
+        trainable = self._trainable(data)
+        encoders = self._fit_encoders(omic_widths(data), ranges, data, trainable)
         return self._fit_regressor(encoders, data, trainable)
 
     def _fit_encoders(
@@ -98,12 +92,12 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         :param ranges: Positive and negative triplet-loss ranges.
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
         :param trainable: Whether there are enough pairs to fit at all.
-        :returns: The three encoders, in ``ENCODER_DIM_KEYS`` order.
+        :returns: The three encoders, in ``OMIC_BLOCK_NAMES`` order.
         """
-        from .utils import ENCODER_DIM_KEYS, SuperFELTEncoder
+        from .utils import SuperFELTEncoder
 
         encoders = []
-        for omic_type, width in zip(ENCODER_DIM_KEYS, widths, strict=True):
+        for omic_type, width in zip(OMIC_BLOCK_NAMES, widths, strict=True):
             encoder = SuperFELTEncoder(
                 input_size=width,
                 hpams=dict(self._hyperparameters),

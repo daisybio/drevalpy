@@ -315,7 +315,7 @@ def _current_reference_sequence() -> dict[str, Any]:
                 "epochs": 1,
                 "mini_batch": 2,
             },
-            omic_type="expression",
+            omic_type="gene_expression",
             ranges=(0.1, 1.0),
         ).eval()
         result["superfeltr"] = _array_payload(encoder(torch.randn(2, 6)))

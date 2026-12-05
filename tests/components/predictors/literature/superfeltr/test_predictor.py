@@ -96,7 +96,7 @@ def _hpams(**overrides: object) -> dict[str, int | float | dict]:
     return merged
 
 
-def _encoder(omic_type: str = "expression", input_size: int = EXPR_DIM, **overrides: object) -> SuperFELTEncoder:
+def _encoder(omic_type: str = "gene_expression", input_size: int = EXPR_DIM, **overrides: object) -> SuperFELTEncoder:
     return SuperFELTEncoder(
         input_size=input_size,
         hpams=_hpams(**overrides),
@@ -139,8 +139,8 @@ def _omics_batch(tmp_path, *, with_val: bool = False) -> PredictorInput:
 
 def _regressor(**overrides: object) -> SuperFELTRegressor:
     encoders = (
-        _encoder("expression", EXPR_DIM),
-        _encoder("mutation", MUT_DIM),
+        _encoder("gene_expression", EXPR_DIM),
+        _encoder("mutations", MUT_DIM),
         _encoder("copy_number_variation_gistic", CNV_DIM),
     )
     return SuperFELTRegressor(
@@ -153,8 +153,8 @@ def _regressor(**overrides: object) -> SuperFELTRegressor:
 @pytest.mark.parametrize(
     ("omic_type", "width", "out_size"),
     [
-        ("expression", EXPR_DIM, OUT_EXPR),
-        ("mutation", MUT_DIM, OUT_MUT),
+        ("gene_expression", EXPR_DIM, OUT_EXPR),
+        ("mutations", MUT_DIM, OUT_MUT),
         ("copy_number_variation_gistic", CNV_DIM, OUT_CNV),
     ],
 )
@@ -251,7 +251,7 @@ def test_fit_encoder_monitors_the_available_loss_and_writes_a_checkpoint(with_va
     assert str(checkpoint.dirpath).startswith(str(tmp_path))
     assert "version-" in str(checkpoint.dirpath)
     restored = SuperFELTEncoder.load_from_checkpoint(checkpoint.best_model_path, map_location="cpu")
-    assert restored.omic_type == "expression"
+    assert restored.omic_type == "gene_expression"
     assert restored.encode[0].out_features == OUT_EXPR
 
 
