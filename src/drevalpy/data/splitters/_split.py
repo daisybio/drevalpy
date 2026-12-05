@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Final
 
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.quality import CurveQuality
 from drevalpy.types import Fold
+
+#: Default number of cross-validation folds of :func:`split`, and of ``drevalpy.experiment`` and the CLI commands.
+DEFAULT_N_SPLITS: Final = 5
+#: Default fraction of each fold's training data held out for validation.
+DEFAULT_VALIDATION_RATIO: Final = 0.1
+#: Default seed of :func:`split` and root seed of ``drevalpy.experiment``.
+DEFAULT_SEED: Final = 42
 
 
 def split(
     dataset: DatasetLike,
     mode: str,
     *,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
-    seed: int = 42,
+    n_splits: int = DEFAULT_N_SPLITS,
+    validation_ratio: float = DEFAULT_VALIDATION_RATIO,
+    seed: int = DEFAULT_SEED,
     quality: CurveQuality = CurveQuality(),
 ) -> list[Fold]:
     """Split a dataset using a registered splitter.
