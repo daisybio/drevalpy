@@ -112,6 +112,9 @@ Each fold records where it comes from, in these fields:
        this measure, whichever measure the dataset is set to
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
+   * - ``labels``
+     - What a custom splitter records about the fold beyond these fields, such as its position in a grid; empty
+       for the built-in modes
 
 ``Fold.digest`` is the first 12 characters of the SHA-256 of the train, test and validation masks; a run's
 ``fold_id`` is that digest. In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has

@@ -97,6 +97,11 @@ validate on (used for tuning, with a part held out for early stopping), and the
 pairs to test on.
 _Avoid_: split (as a noun), split masks, fold masks
 
+**Fold label**:
+A name and a scalar value a splitter records on a fold beyond the fields drevalpy
+defines, such as the fold's position in a grid; drevalpy keeps it and reads none.
+_Avoid_: fold metadata, extra, tag
+
 ## Models
 
 **Component**:

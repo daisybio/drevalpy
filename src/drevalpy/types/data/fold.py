@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 from upath import UPath as Path
 
+from drevalpy.errors import InvalidInputError
+
 from .selection_mask import SelectionMask
 
 
@@ -34,6 +36,9 @@ class Fold:
     :ivar quality: The curve-quality rule of the split, as ``CurveQuality.to_metadata()`` writes it.
     :ivar test_study: The study the fold tests on; ``LStO`` only.
     :ivar robustness_repeat: The index of the robustness variant, or ``None`` for an ordinary fold.
+    :ivar labels: What the splitter records about the fold beyond these fields, such as its position in a grid of
+        training-set sizes: names mapped to strings, integers, floats or booleans. drevalpy keeps them through
+        ``split``, robustness variants and ``save``/``load``, and reads none of them.
     """
 
     train: SelectionMask
@@ -49,6 +54,20 @@ class Fold:
     quality: dict[str, Any] | None = field(default=None, hash=False)
     test_study: str | None = None
     robustness_repeat: int | None = None
+    labels: dict[str, str | int | float | bool] = field(default_factory=dict, hash=False)
+
+    def __post_init__(self) -> None:
+        """Check that every label is a string name with a value ``save`` can write as JSON.
+
+        :raises InvalidInputError: If a label name is not a string, or its value is not a string, integer, float or
+            boolean.
+        """
+        for name, value in self.labels.items():
+            if not isinstance(name, str) or not isinstance(value, str | int | float | bool):
+                raise InvalidInputError(
+                    f"Fold label {name!r} = {value!r}: a label maps a string name to a string, integer, float or "
+                    "boolean"
+                )
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -132,7 +151,7 @@ class Fold:
             lines.append(f"    Stopping: {len(self.stopping)} pairs")
         for name in _RECORD_FIELDS:
             value = getattr(self, name)
-            if value not in ("", None):
+            if value not in ("", None, {}):
                 lines.append(f"    {name}: {value}")
         return "\n".join(lines)
 
