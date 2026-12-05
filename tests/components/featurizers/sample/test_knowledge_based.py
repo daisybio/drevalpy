@@ -12,6 +12,7 @@ from drevalpy.components.featurizers._dense import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import pathways
 from drevalpy.components.featurizers.sample.bionic import (
+    Aggregation,
     BionicSampleFeaturizer,
     _aggregate_ppi_for_sample,
 )
@@ -42,7 +43,7 @@ def _aggregate(expr, names, eligible, lookup=_PPI_LOOKUP, *, gene_add_num=2, emb
         lookup,
         gene_add_num=gene_add_num,
         embed_dim=embed_dim,
-        aggregation=aggregation,
+        aggregation=Aggregation(aggregation),
     )
 
 

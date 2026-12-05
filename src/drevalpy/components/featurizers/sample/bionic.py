@@ -119,7 +119,7 @@ def _load_ppi_data() -> tuple[np.ndarray, list[str], set[str]]:
     ppi_features = ppi_df.to_numpy(dtype=np.float64)
     ppi_gene_names = list(ppi_df.index)
 
-    with open(gene_list_path, encoding="utf-8") as f:
+    with gene_list_path.open(encoding="utf-8") as f:
         gene_list_sel = {line.strip() for line in f if line.strip()}
 
     return ppi_features, ppi_gene_names, gene_list_sel
@@ -132,7 +132,7 @@ def _aggregate_ppi_for_sample(
     ppi_lookup: dict[str, np.ndarray],
     gene_add_num: int,
     embed_dim: int,
-    aggregation: str,
+    aggregation: Aggregation,
 ) -> np.ndarray:
     """Aggregate PPI vectors of top-expressed eligible genes for one sample.
 
@@ -149,4 +149,4 @@ def _aggregate_ppi_for_sample(
             selected.append(ppi_lookup[gene])
     if not selected:
         return np.zeros(embed_dim, dtype=np.float32)
-    return _REDUCERS[Aggregation(aggregation)](np.array(selected), axis=0).astype(np.float32)
+    return _REDUCERS[aggregation](np.array(selected), axis=0).astype(np.float32)
