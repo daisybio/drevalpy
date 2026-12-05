@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import cache
-from typing import TYPE_CHECKING
+import json
+from dataclasses import asdict, dataclass
 
 from drevalpy.types.enums import RandomizationMode, RandomizationType
-
-if TYPE_CHECKING:
-    from pydantic import TypeAdapter
 
 
 @dataclass(frozen=True)
@@ -46,7 +42,7 @@ class Randomization:
 
         :returns: A JSON object with the six fields.
         """
-        return _adapter().dump_json(self).decode("utf-8")
+        return json.dumps(asdict(self), separators=(",", ":"))
 
     @classmethod
     def from_json(cls, text: str) -> Randomization:
@@ -55,11 +51,12 @@ class Randomization:
         :param text: The JSON object.
         :returns: The test.
         """
-        return _adapter().validate_json(text)
-
-
-@cache
-def _adapter() -> TypeAdapter[Randomization]:
-    from pydantic import TypeAdapter
-
-    return TypeAdapter(Randomization)
+        fields = json.loads(text)
+        return cls(
+            **{
+                **fields,
+                "mode": RandomizationMode(fields["mode"]),
+                "type": RandomizationType(fields["type"]),
+                "views": tuple(fields["views"]),
+            }
+        )
