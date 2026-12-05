@@ -60,7 +60,7 @@ TuningMetric = Annotated[
     Metric | None, typer.Option("--tuning-metric", help=f"Metric to optimize (default: {_DEFAULT_TUNING.metric}).")
 ]
 TuningTrials = Annotated[
-    int | None, typer.Option("--tuning-trials", help=f"Number of trials (default: {_DEFAULT_TUNING.n_trials}).")
+    int | None, typer.Option("--tuning-trials", min=1, help=f"Number of trials (default: {_DEFAULT_TUNING.n_trials}).")
 ]
 TuningSeed = Annotated[int | None, typer.Option("--tuning-seed", help="Sampler seed (default: --seed).")]
 WandbProject = Annotated[
@@ -169,8 +169,7 @@ def tuning_from_cli(
     :param metric: ``--tuning-metric``, or ``None`` for the default metric of :class:`~drevalpy.Tuning`.
     :param trials: ``--tuning-trials``, or ``None`` for the default number of trials.
     :param seed: ``--tuning-seed``, or ``None`` for the root seed.
-    :returns: The tuning, or ``None`` for ``--no-tuning``. ``Tuning`` raises ``InvalidInputError`` for fewer than one
-        trial.
+    :returns: The tuning, or ``None`` for ``--no-tuning``.
     """
     if tuning is False:
         return None
