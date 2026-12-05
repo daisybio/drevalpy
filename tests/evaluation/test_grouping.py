@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from drevalpy.evaluation._grouping import defined_labels, group_labeller
+from drevalpy.evaluation._grouping import defined_labels, describe_grouping, group_labeller
 from tests.synthetic import make_run_result
 
 
@@ -20,3 +20,18 @@ class TestGroupLabels:
         assert labels[0] == "GDSC2"
         assert labels[1] is np.nan
         assert defined_labels(labels).tolist() == [True, False]
+
+
+@pytest.mark.parametrize(
+    ("grouping", "expected"),
+    [
+        ("drug", ("drug", "drugs")),
+        ("sample", ("sample", "samples")),
+        ("study", ("study", "studies")),
+        ("tissue", ("tissue group", "groups")),
+        ("sample:tissue", ("tissue group", "groups")),
+        ("drug:drug_name", ("drug_name group", "groups")),
+    ],
+)
+def test_describe_grouping_names_the_unit_and_its_plural(grouping: str, expected: tuple[str, str]) -> None:
+    assert describe_grouping(grouping) == expected

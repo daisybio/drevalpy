@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from drevalpy.evaluation._grouping import GROUPINGS
+from drevalpy.evaluation._grouping import GROUPINGS, describe_grouping
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot, Section, plotly_html
 from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
@@ -213,8 +213,7 @@ class ComparisonScatterPlot(Plot):
         """
         sections: list[Section] = []
         for grouping, matrix in _matrices(result).items():
-            label = grouping
-            plural = "studies" if label == "study" else f"{label}s"
+            label, plural = describe_grouping(grouping)
             anchor = f"dreval_comp_scatter_{grouping}"
             sections.append(
                 Section(

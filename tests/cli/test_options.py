@@ -89,7 +89,7 @@ def test_summary_layout_shows_group_counts_and_scores_a_constant_prediction_zero
     lines = format_grouped_summary(_experiment(), "drug").splitlines()
 
     assert format_grouped_summary(_experiment(), "sample").startswith("Metrics computed within each sample")
-    assert lines[1].split() == ["Model", "MSE", "Pearson"]
+    assert lines[1].split() == ["MSE", "Pearson"]
     assert [line.split()[0] for line in lines[2:]] == ["DrugMean", "Varying"]
     constant = next(line for line in lines if line.startswith("DrugMean"))
     assert constant.split()[-2:] == ["0.000", "(4)"]
