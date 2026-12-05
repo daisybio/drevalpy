@@ -127,13 +127,13 @@ class TestPairMatrix:
         np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE), [[2.0], [1.0], [2.0]])
         np.testing.assert_allclose(data.pair_matrix(Side.DRUG), [[30.0], [10.0], [30.0]])
 
-    def test_reads_a_named_block_and_a_vector_block_as_one_column(self) -> None:
-        blocks = {"matrix": FeatureBlock(np.eye(2)), "vector": FeatureBlock(np.array([5.0, 6.0]))}
+    def test_reads_a_named_block(self) -> None:
+        blocks = {"matrix": FeatureBlock(np.eye(2)), "other": FeatureBlock(np.ones((2, 3)))}
         sample = FeaturizerOutput(np.array(["cl1", "cl2"]), blocks)
         data = PredictorInput(_response(("cl2", "cl1"), ("d1", "d1")), sample=sample)
 
         np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE, "matrix"), [[0.0, 1.0], [1.0, 0.0]])
-        np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE, "vector"), [[6.0], [5.0]])
+        np.testing.assert_allclose(data.pair_matrix(Side.SAMPLE, "other"), np.ones((2, 3)))
 
     def test_rejects_a_missing_drug_side_and_an_unknown_block(self) -> None:
         data = _model_input(drug=False)

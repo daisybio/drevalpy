@@ -81,7 +81,6 @@ class PredictorInput:
 
         :param side: Which side's features to read.
         :param block: Name of one feature block to read; ``None`` reads the numeric matrix of all blocks.
-            A one-dimensional block is read as a single column.
         :returns: The matrix with one row per entity, and for each pair the row of its entity in it.
         :raises ValueError: If the drug side is asked for but the input has no drug features, or *block*
             is not one of the side's blocks.
@@ -93,8 +92,7 @@ class PredictorInput:
             return table.matrix, indices
         if block not in table.blocks:
             raise ValueError(f"The {side} features have no block {block!r}")
-        values = table.blocks[block].values
-        return (values.reshape(-1, 1) if values.ndim == 1 else values), indices
+        return table.blocks[block].values, indices
 
     def pair_matrix(self, side: Side, block: str | None = None) -> np.ndarray:
         """Return one side's features for each pair: its entity-level rows in the order of the pairs.
