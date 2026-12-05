@@ -35,10 +35,10 @@ def _render_table(rows: list[dict[str, str]]) -> None:
 
     :param rows: Rows as returned by :func:`drevalpy.describe`.
     """
-    from drevalpy.cli.catalog._render import EMPTY_CELL, render_rows
+    from drevalpy.cli.catalog._render import render_rows
 
     render_rows(
-        [[row[key] or EMPTY_CELL for key in COLUMNS] for row in rows],
+        [[row[key] for key in COLUMNS] for row in rows],
         columns=list(COLUMNS.values()),
         title="Models",
         empty_hint="No models to describe.",

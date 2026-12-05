@@ -16,7 +16,6 @@ if TYPE_CHECKING:  # pragma: no cover - import-time only for type checkers
     import pandas as pd
     from rich.console import Console
     from rich.table import Table
-    from rich.text import Text
 
 #: Placeholder for an empty cell, so a blank column reads as "nothing here"
 #: rather than as a rendering bug.
@@ -94,28 +93,31 @@ def _render_empty(hint: str) -> None:
 
 
 def render_rows(
-    rows: Sequence[Sequence[str | Text]],
+    rows: Sequence[Sequence[Any]],
     *,
     columns: Sequence[str],
     title: str,
     empty_hint: str,
     show_count: bool = True,
 ) -> None:
-    """Print pre-formatted rows as a table.
+    """Print rows as a table.
 
-    :param rows: One sequence of cells per row, matching ``columns`` in length.
+    :param rows: One sequence of cells per row, matching ``columns`` in length. A cell is shown as
+        :func:`format_value` formats it, except a :class:`~rich.text.Text`, which keeps its style.
     :param columns: Column headers, in order.
     :param title: Heading printed above the table.
     :param empty_hint: Printed instead of the table when ``rows`` is empty.
     :param show_count: Add a row-count caption below the table.
     """
+    from rich.text import Text
+
     if not rows:
         _render_empty(empty_hint)
         return
     caption = f"{len(rows)} {'entry' if len(rows) == 1 else 'entries'}" if show_count else None
     table = _table(title, columns, caption=caption)
     for row in rows:
-        table.add_row(*row)
+        table.add_row(*(cell if isinstance(cell, Text) else format_value(cell) for cell in row))
     console().print(table)
 
 
@@ -129,8 +131,12 @@ def render_frame(frame: pd.DataFrame, *, title: str, empty_hint: str) -> None:
     if frame.empty:
         _render_empty(empty_hint)
         return
-    rows = [[format_value(value) for value in row] for row in frame.itertuples(index=False)]
-    render_rows(rows, columns=[str(column) for column in frame.columns], title=title, empty_hint=empty_hint)
+    render_rows(
+        list(frame.itertuples(index=False)),
+        columns=[str(column) for column in frame.columns],
+        title=title,
+        empty_hint=empty_hint,
+    )
 
 
 def render_mapping(data: Mapping[str, Any], *, title: str) -> None:
@@ -139,9 +145,8 @@ def render_mapping(data: Mapping[str, Any], *, title: str) -> None:
     :param data: Mapping as returned by any registry's ``metadata()``.
     :param title: Heading printed above the table, normally the entry's name.
     """
-    rows = [[str(key), format_value(value)] for key, value in data.items()]
     render_rows(
-        rows,
+        list(data.items()),
         columns=["Field", "Value"],
         title=title,
         empty_hint=f"No metadata recorded for {title}.",

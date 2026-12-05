@@ -16,8 +16,10 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 if TYPE_CHECKING:
+    from drevalpy.models.config import ModelConfig
     from drevalpy.registry._registry import Registry
     from drevalpy.registry.dataset._registry import DatasetRegistry
+    from drevalpy.types.data.feature_source import Side
 
 #: Optional entry name. Given, the command prints that entry's metadata instead
 #: of the whole registry table.
@@ -66,22 +68,30 @@ def list_predictors(name: EntryName = None) -> None:
     _show(predictor_registry, "Predictors", name, predictor_component_metadata)
 
 
-def list_sample_featurizers(name: EntryName = None) -> None:
-    """List registered featurizers usable on the sample side."""
+def _show_featurizers(side: Side, name: str | None) -> None:
+    """Render the featurizers of one side, or the metadata of one of them.
+
+    :param side: Side whose featurizer registry to render.
+    :param name: Featurizer to describe, or ``None`` for the whole table.
+    """
     from drevalpy.registry._component import featurizer_component_metadata
     from drevalpy.registry.featurizer import featurizer_registry
+
+    _show(featurizer_registry(side), f"{side.value.capitalize()} featurizers", name, featurizer_component_metadata)
+
+
+def list_sample_featurizers(name: EntryName = None) -> None:
+    """List registered featurizers usable on the sample side."""
     from drevalpy.types.data.feature_source import Side
 
-    _show(featurizer_registry(Side.SAMPLE), "Sample featurizers", name, featurizer_component_metadata)
+    _show_featurizers(Side.SAMPLE, name)
 
 
 def list_drug_featurizers(name: EntryName = None) -> None:
     """List registered featurizers usable on the drug side."""
-    from drevalpy.registry._component import featurizer_component_metadata
-    from drevalpy.registry.featurizer import featurizer_registry
     from drevalpy.types.data.feature_source import Side
 
-    _show(featurizer_registry(Side.DRUG), "Drug featurizers", name, featurizer_component_metadata)
+    _show_featurizers(Side.DRUG, name)
 
 
 def list_splitters(name: EntryName = None) -> None:
@@ -98,29 +108,29 @@ def list_visualizations(name: EntryName = None) -> None:
     _show(visualization_registry, "Visualizations", name)
 
 
+def _zoo_row(registry: Registry[ModelConfig], preset: str) -> list[Any]:
+    """Return the table row of one zoo preset.
+
+    :param registry: The zoo registry.
+    :param preset: Registered preset name.
+    :returns: Name, recipe, scope, prediction mode and origin.
+    """
+    config = registry.get(preset)
+    origin = "built-in" if registry.metadata(preset).get("builtin") else "external"
+    return [preset, config.recipe, config.scope.value, config.prediction_mode.value, origin]
+
+
 def list_zoo_presets(name: EntryName = None) -> None:
     """List zoo presets, the named model configurations accepted by ``run``."""
     from drevalpy.models.config._parse import format_featurizer_recipe
     from drevalpy.models.zoo import list_zoo_names, zoo_registry
 
-    from ._render import format_value, render_mapping, render_rows
+    from ._render import render_mapping, render_rows
 
     registry = zoo_registry()
     if name is None:
-        rows = []
-        for preset in list_zoo_names():
-            config = registry.get(preset)
-            rows.append(
-                [
-                    preset,
-                    format_value(config.recipe),
-                    config.scope.value,
-                    config.prediction_mode.value,
-                    "built-in" if registry.metadata(preset).get("builtin") else "external",
-                ]
-            )
         render_rows(
-            rows,
+            [_zoo_row(registry, preset) for preset in list_zoo_names()],
             columns=["Name", "Recipe", "Scope", "Prediction mode", "Origin"],
             title="Zoo presets",
             empty_hint="No zoo presets are registered.",

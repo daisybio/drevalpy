@@ -73,8 +73,7 @@ def _status_rows(
             if name in loaded
             else PluginStatus.NOT_LOADED
         )
-        target = declared.get(name) or loaded.get(name) or ""
-        rows.append([name, Text(status, style=status.style), target])
+        rows.append([name, Text(status, style=status.style), declared.get(name) or loaded.get(name)])
     return rows
 
 
@@ -95,7 +94,7 @@ def _report(items: Mapping[str, str], heading: str, style: str, *, show_tracebac
 
     out = console()
     out.print()
-    out.print(Text(f"{len(items)} {heading}:", style=style))
+    out.print(f"{len(items)} {heading}:", style=style)
     for name, recorded in sorted(items.items()):
         line = Text("  ")
         line.append(name, style=style)
@@ -103,9 +102,9 @@ def _report(items: Mapping[str, str], heading: str, style: str, *, show_tracebac
         line.append(failure_reason(recorded))
         out.print(line)
         if show_traceback:
-            out.print(Text(recorded.rstrip(), style="dim"))
+            out.print(recorded.rstrip(), style="dim")
     if show_traceback is False:
-        out.print(Text("Re-run with --traceback for the full stack traces.", style="dim"))
+        out.print("Re-run with --traceback for the full stack traces.", style="dim")
 
 
 def list_plugins(
