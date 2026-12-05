@@ -130,8 +130,8 @@ def _wells(df: pd.DataFrame, metadata: Sequence[str]) -> pd.DataFrame:
     """Label the pair, drop incomplete rows, and build the string series and experiment keys."""
     frame = pd.DataFrame(
         {
-            "sample": _labels(df["sample"]),
-            "drug": _labels(df["drug"]),
+            "sample": _label_column(df["sample"]),
+            "drug": _label_column(df["drug"]),
             "concentration": pd.to_numeric(df["concentration"], errors="coerce"),
             "intensity": pd.to_numeric(df["intensity"], errors="coerce"),
         },
@@ -145,30 +145,26 @@ def _wells(df: pd.DataFrame, metadata: Sequence[str]) -> pd.DataFrame:
         frame["_position"] = df["position"].to_numpy()
     frame = frame.dropna(subset=["sample", "drug", "concentration", "intensity"])
     frame["concentration"] = frame["concentration"].astype(float).round(10)
-    frame["sample"] = frame["sample"].astype("category")
-    frame["drug"] = frame["drug"].astype("category")
+    frame["sample"] = frame["sample"].cat.remove_unused_categories()
+    frame["drug"] = frame["drug"].cat.remove_unused_categories()
     return frame
 
 
-def _labels(values: pd.Series) -> pd.Series:
-    """Cast a label column to strings, missing entries left missing.
+def _label_column(values: pd.Series) -> pd.Categorical:
+    """Render the ``sample`` or ``drug`` column as categorical strings, missing entries left missing.
 
-    :param values: The ``sample`` or ``drug`` column, which may be numeric.
-    :returns: The labels as strings, integral floats without their decimal part.
+    :param values: The column, which may be numeric.
+    :returns: The labels as categorical strings, integral floats without their decimal part.
     :raises InvalidInputError: If any label contains :data:`LABEL_SEPARATOR`.
     """
-    codes, uniques = pd.factorize(values)
-    rendered = pd.Series([_render(value) for value in uniques], dtype=object)
-    offenders = sorted({label for label in rendered if LABEL_SEPARATOR in label})
+    labels = _as_category(values)
+    offenders = sorted(label for label in labels.categories if LABEL_SEPARATOR in label)
     if offenders:
         raise InvalidInputError(
             f"{len(offenders)} label(s) of {values.name!r} contain {LABEL_SEPARATOR!r}, which CurveCurator uses "
             f"to pack sample and drug into one label: {offenders[:5]}"
         )
-    labels = np.full(len(values), None, dtype=object)
-    present = codes >= 0
-    labels[present] = rendered.to_numpy()[codes[present]]
-    return pd.Series(labels, index=values.index, dtype=object)
+    return labels
 
 
 def _render(value: object) -> str:
