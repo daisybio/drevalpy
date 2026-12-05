@@ -417,6 +417,16 @@ def test_render_frame_on_an_empty_frame_prints_only_the_hint(capsys: pytest.Capt
     assert "Things" not in printed
 
 
+def test_cells_and_hints_print_as_written_with_no_markup_or_emoji(capsys: pytest.CaptureFixture[str]) -> None:
+    text = "see [bold]x[/bold] [red] and :smile:"
+
+    _render.render_rows([["name", text]], columns=["Name", "Description"], title="Things", empty_hint="nothing")
+    _render.render_rows([], columns=["Name"], title="Things", empty_hint=text)
+    printed = output(capsys)
+
+    assert printed.count(text) == 2
+
+
 def test_render_rows(capsys: pytest.CaptureFixture[str]) -> None:
     _render.render_rows(
         [["plugin", Text("loaded", style="green")], ["alpha", "features [bold] and more"]],

@@ -1,8 +1,9 @@
 """Rich rendering helpers shared by the ``drevalpy list`` commands.
 
-Every cell is handed to rich as a :class:`~rich.text.Text` instance rather than a
-markup string: registry descriptions are free-form author text and a stray
-``[...]`` in one of them would otherwise be swallowed as a style tag.
+The console has markup, emoji codes and highlighting switched off: registry descriptions are
+free-form author text, and a stray ``[...]`` or ``:smile:`` in one would otherwise be swallowed
+as a style tag or an emoji. Styled output, such as the plugin status, is passed as
+:class:`~rich.text.Text`.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ EMPTY_CELL = "-"
 
 
 def console() -> Console:
-    """Build a console for one render pass.
+    """Build a console for one render pass, one that prints text as written.
 
     Constructed per call rather than at import time because click's
     ``CliRunner`` swaps ``sys.stdout`` for each invocation, and because terminal
@@ -33,7 +34,7 @@ def console() -> Console:
     """
     from rich.console import Console
 
-    return Console()
+    return Console(markup=False, emoji=False, highlight=False)
 
 
 def format_value(value: Any) -> str:
@@ -55,17 +56,6 @@ def format_value(value: Any) -> str:
     if isinstance(value, list | tuple):
         return ", ".join(format_value(item) for item in value) or EMPTY_CELL
     return str(value).strip() or EMPTY_CELL
-
-
-def _text(cell: str | Text) -> Text:
-    """Coerce a cell to rich text with markup disabled.
-
-    :param cell: Either display text or an already-styled ``Text``.
-    :returns: The ``Text`` to hand to rich.
-    """
-    from rich.text import Text
-
-    return cell if isinstance(cell, Text) else Text(cell)
 
 
 def _table(title: str, columns: Iterable[str], caption: str | None = None) -> Table:
@@ -100,9 +90,7 @@ def _render_empty(hint: str) -> None:
 
     :param hint: Sentence explaining what was empty and, ideally, why.
     """
-    from rich.text import Text
-
-    console().print(Text(hint, style="yellow"))
+    console().print(hint, style="yellow")
 
 
 def render_rows(
@@ -127,7 +115,7 @@ def render_rows(
     caption = f"{len(rows)} {'entry' if len(rows) == 1 else 'entries'}" if show_count else None
     table = _table(title, columns, caption=caption)
     for row in rows:
-        table.add_row(*(_text(cell) for cell in row))
+        table.add_row(*row)
     console().print(table)
 
 
