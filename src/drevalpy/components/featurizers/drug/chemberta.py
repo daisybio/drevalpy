@@ -75,7 +75,7 @@ def load_chemberta(checkpoint: ChemBertaCheckpoint) -> tuple[Any, Any]:
     """Return the cached tokenizer and model of a ChemBERTa checkpoint.
 
     The weights are fetched once from the artifacts location and then reused for
-    the lifetime of the process, so repeated HPO trials do not reload them.
+    the lifetime of the process, so repeated tuning trials do not reload them.
 
     :param checkpoint: The weights to load.
     :returns: Tuple of (tokenizer, model) with the model in eval mode.

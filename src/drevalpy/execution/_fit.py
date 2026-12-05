@@ -24,7 +24,7 @@ from drevalpy.execution._execution import execution_record, prepare_fold
 from drevalpy.execution._tracking import Tracking, log_summary
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
-from drevalpy.models.tuning.hpo import hpam_tune
+from drevalpy.models.tuning.tune import tune_spec
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
@@ -79,7 +79,7 @@ def fit(
     if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
         response_transformation = None
-    execution = execution_record(spec, fold, hpo=None if tuning is None else tuning.to_metadata(seed), seed=seed)
+    execution = execution_record(spec, fold, tuning=None if tuning is None else tuning.to_metadata(seed), seed=seed)
     identity = RunIdentity.from_fold(spec.name, dataset, fold)
     tracking = Tracking(
         project=wandb_project,
@@ -95,7 +95,7 @@ def fit(
     )
     rng_seed = fit_seed(seed, identity)
     seed_everything(rng_seed)
-    best_spec, trials = hpam_tune(
+    best_spec, trials = tune_spec(
         spec,
         dataset,
         fold,

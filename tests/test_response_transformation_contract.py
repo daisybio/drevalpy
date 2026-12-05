@@ -1,7 +1,7 @@
 """End-to-end contract for the ``response_transformation`` pipeline setting.
 
 Not a module mirror: the behaviour only exists once ``models/response_transformation/``, ``models/drp_model.py``,
-``models/tuning/hpo.py`` and ``_run.py`` agree. Fit the scaler on the training scope only, train on
+``models/tuning/tune.py`` and ``_run.py`` agree. Fit the scaler on the training scope only, train on
 transformed targets, inverse-transform the predictions, score against untouched ground truth.
 
 ``KNNRegressor`` is affine-equivariant, so a symmetric transform/inverse round trip must be a no-op for it; the
@@ -23,11 +23,11 @@ from drevalpy.evaluation import Metric
 from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.response_transformation import GroupMeanCenterer
-from drevalpy.models.tuning.hpo import hpam_tune
+from drevalpy.models.tuning.tune import tune_spec
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.results.run import RunResult
 
-HPO_TRIALS = 2
+N_TUNING_TRIALS = 2
 
 
 def _fitted_transform(prototype, dataset, scope):
@@ -79,7 +79,7 @@ def _drug_means(dataset, scope) -> dict[str, float]:
 
 
 def _tune(dataset, fold: Fold, transformation, n_trials: int):
-    return hpam_tune(
+    return tune_spec(
         ModelSpec.from_name("ElasticNet"),
         dataset,
         fold,
@@ -141,7 +141,7 @@ class TestFittedOnTheTrainingScopeOnly:
         assert float(fitted.mean_[0]) == pytest.approx(float(np.nanmean(synthetic_dataset.response_matrix)))
 
 
-class TestHpoRoundTrip:
+class TestTuningRoundTrip:
     """Tuning with a transform must complete instead of raising ``NotFittedError``."""
 
     def test_a_single_trial_evaluation_completes(self, synthetic_dataset, fold) -> None:
@@ -150,14 +150,14 @@ class TestHpoRoundTrip:
     def test_a_tuning_run_records_every_trial_without_failures(self, synthetic_dataset, fold) -> None:
         """The Optuna objective swallows trial exceptions: an empty trial list was the only visible symptom."""
         prototype = StandardScaler()
-        records = _LogCapture("drevalpy.models.tuning.hpo")
+        records = _LogCapture("drevalpy.models.tuning.tune")
         with records, warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            best_params, trials = _tune(synthetic_dataset, fold, prototype, HPO_TRIALS)
+            best_params, trials = _tune(synthetic_dataset, fold, prototype, N_TUNING_TRIALS)
 
         assert "NotFittedError" not in records.text
         assert "Optuna trial" not in records.text
-        assert len(trials) == HPO_TRIALS
+        assert len(trials) == N_TUNING_TRIALS
         assert all(np.isfinite(trial.metrics["RMSE"]) for trial in trials)
         assert not [str(w.message) for w in caught if "did not find a valid configuration" in str(w.message)]
         assert best_params

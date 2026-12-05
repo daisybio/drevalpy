@@ -170,7 +170,7 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
     ax.set_xlim(left, right)
     ax.set_ylim(-0.8, len(df_metric) - 0.2)
     ax.set_yticks(y_positions)
-    ax.set_yticklabels(df_metric["algorithm"].values, fontsize=10 + font_adder)
+    ax.set_yticklabels(df_metric["model"].values, fontsize=10 + font_adder)
 
     for i, label in enumerate(ax.get_yticklabels()):
         row = df_metric.iloc[i]

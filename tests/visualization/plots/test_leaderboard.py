@@ -160,7 +160,7 @@ class TestFigure:
 
 
 COLUMNS = [
-    "algorithm",
+    "model",
     "PCC",
     "PCC_std",
     "RMSE",
@@ -224,12 +224,12 @@ class TestUnnormalized:
         assert len(df) == len(noisy_experiment.models)
         assert df["PCC"].is_monotonic_decreasing
         assert df["Pearson"].tolist() == df["PCC"].tolist()
-        flags = df.set_index("algorithm")["is_baseline"]
+        flags = df.set_index("model")["is_baseline"]
         assert bool(flags[REFERENCE_MODEL]) is True
         assert bool(flags["ElasticNet"]) is False
 
     def test_means_and_sample_std_are_taken_over_folds(self, noisy_experiment):
-        row = build_leaderboard_df(noisy_experiment).set_index("algorithm").loc["ElasticNet"]
+        row = build_leaderboard_df(noisy_experiment).set_index("model").loc["ElasticNet"]
         runs = _runs_of(noisy_experiment, "ElasticNet")
         pearson = [r.metrics["Pearson"] for r in runs]
 
@@ -238,7 +238,7 @@ class TestUnnormalized:
         assert row["RMSE"] == pytest.approx(np.mean([r.metrics["RMSE"] for r in runs]))
 
     def test_per_drug_pearson_averages_the_drugs_then_the_folds(self, noisy_experiment):
-        row = build_leaderboard_df(noisy_experiment).set_index("algorithm").loc["RandomForest"]
+        row = build_leaderboard_df(noisy_experiment).set_index("model").loc["RandomForest"]
         per_fold = [_per_drug_pearson(r) for r in _runs_of(noisy_experiment, "RandomForest")]
 
         assert row["Pearson_per_drug"] == pytest.approx(np.mean(per_fold))
@@ -268,7 +268,7 @@ class TestUnnormalized:
             ]
         )
 
-        assert build_leaderboard_df(result)["algorithm"].tolist() == ["ElasticNet"]
+        assert build_leaderboard_df(result)["model"].tolist() == ["ElasticNet"]
         empty = build_leaderboard_df(ExperimentResult([randomized]))
         assert empty.empty
         assert list(empty.columns) == COLUMNS
@@ -286,7 +286,7 @@ class TestNormalized:
 
     @pytest.fixture
     def df(self, noisy_experiment):
-        return build_leaderboard_df(noisy_experiment.normalize(REFERENCE_MODEL)).set_index("algorithm")
+        return build_leaderboard_df(noisy_experiment.normalize(REFERENCE_MODEL)).set_index("model")
 
     def test_pcc_is_normalized_while_rmse_and_raw_pearson_are_unnormalized(self, df, noisy_experiment):
         normalized_runs = _runs_of(noisy_experiment.normalize(REFERENCE_MODEL), "ElasticNet")

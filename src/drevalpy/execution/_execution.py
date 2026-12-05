@@ -78,18 +78,18 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     return replace(fold, val=validation_scope, stopping=stopping)
 
 
-def execution_record(model: ModelSpec, fold: Fold, *, hpo: dict[str, Any] | None, seed: int) -> dict[str, Any]:
+def execution_record(model: ModelSpec, fold: Fold, *, tuning: dict[str, Any] | None, seed: int) -> dict[str, Any]:
     """Capture how a run is made, before training.
 
     :param model: Named model recipe.
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
-    :param hpo: Resolved tuning settings, or ``None`` when the model uses its defaults.
+    :param tuning: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.
-    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``hpo`` settings and the ``seed``.
+    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``tuning`` settings and the ``seed``.
     """
     return {
         "config": model.config.model_dump(mode="json"),
         "scopes": _fold_provenance(fold),
-        "hpo": hpo,
+        "tuning": tuning,
         "seed": seed,
     }

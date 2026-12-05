@@ -47,11 +47,11 @@ N_SPLITS: Final = 5
 SPLIT_SEED: Final = 42
 FOLD_INDEX: Final = 0
 SEED: Final = 42
-HPO_MODEL: Final = "ElasticNet"
-HPO_TRIALS: Final = 2
-HPO_SEED: Final = 7
+TUNING_MODEL: Final = "ElasticNet"
+TUNING_TRIALS: Final = 2
+TUNING_SEED: Final = 7
 #: Baseline key of the tuned ElasticNet run.
-HPO_KEY: Final = f"{HPO_MODEL}[hpo]"
+TUNING_KEY: Final = f"{TUNING_MODEL}[tuning]"
 #: Tolerance for models whose predictions are not bit-identical across two runs in one process.
 ATOL: Final = 1e-6
 
@@ -154,8 +154,8 @@ def train_and_predict(
     *,
     hyperparameter_tuning: bool = False,
     overrides: dict[str, Any] | None = None,
-    hpo_num_trials: int = HPO_TRIALS,
-    hpo_random_state: int = HPO_SEED,
+    tuning_trials: int = TUNING_TRIALS,
+    tuning_seed: int = TUNING_SEED,
     seed: int = SEED,
 ) -> GoldenRun:
     """Train zoo model *model_name* on *fold* the way ``drevalpy.run`` does and predict its test scope.
@@ -165,10 +165,10 @@ def train_and_predict(
     :param model_name: Zoo preset name.
     :param dataset: Golden dataset.
     :param fold: Fold to train and test on.
-    :param hyperparameter_tuning: Whether to tune, with ``Tuning(n_trials=hpo_num_trials, seed=hpo_random_state)``.
+    :param hyperparameter_tuning: Whether to tune, with ``Tuning(n_trials=tuning_trials, seed=tuning_seed)``.
     :param overrides: Short public hyperparameter names and values that replace defaults, untuned only.
-    :param hpo_num_trials: Number of tuning trials.
-    :param hpo_random_state: Seed of the tuning sampler.
+    :param tuning_trials: Number of tuning trials.
+    :param tuning_seed: Seed of the tuning sampler.
     :param seed: Root seed of the run.
     :returns: Predictions, metrics, chosen hyperparameters and the fitted model.
     """
@@ -178,9 +178,7 @@ def train_and_predict(
     from drevalpy.models.tuning import Tuning
 
     spec = ModelSpec.from_name(model_name)
-    tuning = (
-        Tuning(metric=Metric.RMSE, n_trials=hpo_num_trials, seed=hpo_random_state) if hyperparameter_tuning else None
-    )
+    tuning = Tuning(metric=Metric.RMSE, n_trials=tuning_trials, seed=tuning_seed) if hyperparameter_tuning else None
     model, result = fit(
         spec if hyperparameter_tuning else spec.with_hyperparameters(overrides or {}),
         dataset,
@@ -312,13 +310,13 @@ def _load_existing() -> tuple[dict[str, np.ndarray], dict[str, Any], dict[str, s
 def record(names: list[str] | None = None) -> dict[str, Any]:
     """Record the baseline and write it.
 
-    :param names: Baseline keys to re-record (zoo names, or :data:`HPO_KEY`), merged into the baseline
+    :param names: Baseline keys to re-record (zoo names, or :data:`TUNING_KEY`), merged into the baseline
         on disk; ``None`` records the whole zoo plus the tuned ElasticNet from scratch.
     :returns: The written baseline metadata.
     """
     predictions, models, excluded = _load_existing() if names else ({}, {}, {})
-    keys = names or [*zoo_names(), HPO_KEY]
-    jobs = [(key, HPO_MODEL, True) if key == HPO_KEY else (key, key, False) for key in keys]
+    keys = names or [*zoo_names(), TUNING_KEY]
+    jobs = [(key, TUNING_MODEL, True) if key == TUNING_KEY else (key, key, False) for key in keys]
     with single_threaded():
         dataset = build_dataset()
         fold = build_fold(dataset)
@@ -339,7 +337,7 @@ def record(names: list[str] | None = None) -> dict[str, Any]:
         "dataset": {"seed": DATASET_SEED, **{key: list(value) for key, value in DATASET_OPTIONS.items()}},
         "split": {"mode": SPLIT_MODE, "n_splits": N_SPLITS, "random_state": SPLIT_SEED, "fold_index": FOLD_INDEX},
         "seed": SEED,
-        "hpo": {"model": HPO_MODEL, "n_trials": HPO_TRIALS, "random_state": HPO_SEED, "metric": "RMSE"},
+        "tuning": {"model": TUNING_MODEL, "n_trials": TUNING_TRIALS, "random_state": TUNING_SEED, "metric": "RMSE"},
         "atol": ATOL,
         "models": models,
         "network_only": excluded,

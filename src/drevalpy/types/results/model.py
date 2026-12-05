@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ModelResult:
-    """Groups all fold results for a single model on a single dataset, which are those of its runs."""
+    """The runs of one model on one dataset: its ordinary run of each fold and any stress-test runs."""
 
     runs: list[RunResult]
 
@@ -154,7 +154,7 @@ class ModelResult:
 
         :param directory: Path to the model result directory.
         :param with_trials: Forwarded to :meth:`RunResult.load`; pass ``False`` to skip
-            reading the HPO trial predictions.
+            reading the predictions of the tuning trials.
         :returns: Reconstructed ModelResult, its runs ordered by fold, robustness repeat and randomization.
         :raises InvalidInputError: If the directory holds no run file.
         """

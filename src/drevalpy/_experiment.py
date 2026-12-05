@@ -178,7 +178,7 @@ def experiment(  # complexipy: ignore
         dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
         hyperparameters found there.
     :param robustness_repeats: Robustness repeats per fold (0 = none).
-    :param seed: Root seed driving the splits, the HPO, feature randomization, and every model fit.
+    :param seed: Root seed driving the splits, the tuning, feature randomization, and every model fit.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule passed to the splitter; the default is ``CurveQuality()``.

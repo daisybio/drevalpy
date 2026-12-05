@@ -208,8 +208,8 @@ class ExperimentResult:
         """Save to a directory tree, in the layout :doc:`/reference/results` describes.
 
         ``metadata.json`` holds only what the runs cannot give back: the model order and ``normalized_by``. It has
-        no run settings, so ``drevalpy.experiment`` does not resume a directory saved here. The dataset and split names
-        are those of the runs, and each model's directory is
+        no run settings, so ``drevalpy.experiment`` does not resume a directory saved here. The dataset name and split
+        mode are those of the runs, and each model's directory is
         :func:`~drevalpy._utils.filenames.unique_safe_filenames` of the model order. Each model directory is written
         by :meth:`ModelResult.save`.
 
@@ -231,7 +231,7 @@ class ExperimentResult:
 
         :param directory: Root experiment directory.
         :param with_trials: Forwarded to :meth:`RunResult.load`; pass ``False`` to skip
-            reading the HPO trial predictions, which no visualization consumes.
+            reading the predictions of the tuning trials, which no visualization consumes.
         :returns: Reconstructed ExperimentResult.
         """
         path = Path(directory)

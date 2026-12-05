@@ -62,7 +62,7 @@ class TestRepr:
             "Predictions: 5 pairs",
             "Ground truth: 3 non-NaN values",
             "Scored: 3 pairs",
-            "HPO Trials: 2",
+            "Trials: 2",
         ):
             assert expected in text
         assert "    Hyperparameters:" in lines
@@ -81,7 +81,7 @@ class TestRepr:
         run = make_run_result(randomization=("SVRC", "gene_expression"))
 
         assert "Randomization: SVRC (gene_expression)" in repr(run)
-        assert "HPO Trials" not in repr(run)
+        assert "Trials" not in repr(run)
 
 
 class TestPersistence:

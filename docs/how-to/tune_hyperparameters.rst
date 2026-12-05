@@ -272,7 +272,7 @@ the seed of the sampler alone, to vary the search while the folds stay the same.
 
       .. code-block:: bash
 
-         drevalpy experiment ElasticNet toy.h5mu LPO --output results_hpo_seed7 --n-splits 2 \
+         drevalpy experiment ElasticNet toy.h5mu LPO --output results_tuning_seed7 --n-splits 2 \
              --tuning-trials 3 --tuning-seed 7
 
    .. tab-item:: Python

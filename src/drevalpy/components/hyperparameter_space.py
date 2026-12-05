@@ -30,7 +30,7 @@ class SpaceType(StrEnum):
     """The ``type`` of a search-space entry: how tuning draws its value."""
 
     FIXED = "fixed"
-    """HPO never draws it; the entry's ``default`` is the value."""
+    """Tuning never draws it; the entry's ``default`` is the value."""
 
     INT = "int"
     """An integer in ``[low, high]``, on a log scale with ``log``."""
@@ -64,7 +64,7 @@ def space_type(spec: Mapping[str, Any]) -> SpaceType:
 
 
 def is_fixed(spec: Mapping[str, Any]) -> bool:
-    """Return whether *spec* is a ``{"type": "fixed", "default": v}`` entry that HPO never draws.
+    """Return whether *spec* is a ``{"type": "fixed", "default": v}`` entry that tuning never draws.
 
     :param spec: One search-space entry.
     :returns: ``True`` for a fixed entry.
@@ -75,7 +75,7 @@ def is_fixed(spec: Mapping[str, Any]) -> bool:
 def fixed_entries(values: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Declare each of *values* as a fixed search-space entry.
 
-    :param values: Parameter names mapped to the value HPO must leave untouched.
+    :param values: Parameter names mapped to the value tuning must leave untouched.
     :returns: ``{"type": "fixed", "default": value}`` per name.
     """
     return {name: {"type": SpaceType.FIXED, "default": value} for name, value in values.items()}
@@ -192,7 +192,7 @@ def validate_component_hyperparameter_space(name: str, cls: type[Any]) -> None:
 
 
 class TunableComponent:
-    """The HPO hooks every component kind declares identically.
+    """The tuning hooks every component kind declares identically.
 
     Both ``Featurizer`` and ``Predictor`` are tuned by the same search-space
     grammar. The default here is the no-op end of the contract: a component with
@@ -204,12 +204,12 @@ class TunableComponent:
     space declares, including its ``fixed`` entries.
     """
 
-    #: Parameter names mapped to values HPO never draws; the default space declares exactly these.
+    #: Parameter names mapped to values tuning never draws; the default space declares exactly these.
     fixed_hyperparameters: ClassVar[Mapping[str, Any]] = {}
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return tunable hyperparameter specs for HPO.
+        """Return tunable hyperparameter specs for tuning.
 
         :returns: Mapping of parameter name to search-space spec dicts: a ``fixed`` entry per
             :attr:`fixed_hyperparameters` item, so empty by default. The values are copies, so a

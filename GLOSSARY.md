@@ -55,6 +55,12 @@ one offered on both sides is registered twice under the same name.
 A drug response screen together with the sample and drug features that belong
 to it, stored as one file.
 
+**Response measure**:
+The response a model trains on and is scored on: the measure that `X` of the response holds
+(`pEC50`, named by `uns["x_column"]`) or any response layer of the dataset, `LN_IC50` by
+default. A run records it, and `--measure` and `Dataset.with_measure` choose it.
+_Avoid_: measure (alone), which reads as a metric
+
 **Study**:
 One screen's dataset, such as GDSC2. In a dataset built with `concat`, the `study`
 column of `obs` names the study each sample row came from.
@@ -83,7 +89,7 @@ _Avoid_: stored variant, stored output, cached features
 The rule that decides which pairs are held out for testing: leave-pair-out
 (LPO), leave-sample-out (LSO), leave-tissue-out (LTO), leave-drug-out (LDO) or
 leave-study-out (LStO).
-_Avoid_: setting, test mode, leave-out mode, mode, LCO, leave-cell-line-out
+_Avoid_: setting, test mode, leave-out mode, mode (alone), LCO, leave-cell-line-out
 
 **Fold**:
 One of the partitions a split mode produces: the pairs to train on, the pairs to
@@ -226,6 +232,16 @@ _Avoid_: benchmark (for this meaning)
 One model trained and evaluated on one fold.
 _Avoid_: fold run, execution
 
+**Ground truth**:
+The observed value of the response measure for each pair of a run, which its predictions are
+scored against (`RunResult.ground_truth`); `NaN` for a pair without one.
+
+**Reference model**:
+The model a normalized experiment subtracts from every other model's predictions, fold by
+fold: `NaiveMeanEffectsPredictor`, a naive baseline, by default. Its run of a fold is the
+reference run, and a normalized experiment records the model as `normalized_by`.
+_Avoid_: baseline (alone)
+
 **Final model**:
 A model trained on every usable pair of a dataset, with no test set, for use on
 new data; what `drevalpy.final_model` and `drevalpy final-model` return.
@@ -236,7 +252,7 @@ A score of predictions against observed responses, such as RMSE or the Pearson
 correlation; one of a fixed list, each computed by a scipy or scikit-learn
 function. Its **kind** (error, fit or correlation) decides when the score is
 undefined and its **direction** whether lower or higher is better.
-_Avoid_: mode (for the direction), measure, score function
+_Avoid_: mode (for the direction), measure (alone), score function
 
 **Grouping**:
 How a run's pairs are split for scoring: by drug, by sample, by study, or by a
@@ -270,6 +286,12 @@ _Avoid_: diagnostic
 **Randomization test**:
 A stress test that permutes or replaces what the featurizers of one view output,
 in training and prediction, to measure how much the model relies on that view.
+
+**Randomization mode**:
+Which views a randomization test ranges over (`RandomizationMode`): `SVRC` and `SVCC` for
+sample views, `SVRD` and `SVCD` for drug views. `R` randomizes only the view of the test,
+`C` all the other views of that side.
+_Avoid_: mode (alone)
 
 **Donor**:
 In a permutation randomization test, the entity whose featurizer output another

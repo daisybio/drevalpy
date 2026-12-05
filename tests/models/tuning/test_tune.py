@@ -1,4 +1,4 @@
-"""HPO: the trial loop and metric selection, per-drug tuning, and W&B tracking of trials."""
+"""Tuning: the trial loop and metric selection, per-drug tuning, and W&B tracking of trials."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from drevalpy.evaluation import Metric
 from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.config import from_dict, from_recipe
-from drevalpy.models.tuning import hpo
-from drevalpy.models.tuning.hpo import HPOTrialsFailedError, hpam_tune
+from drevalpy.models.tuning import tune
+from drevalpy.models.tuning.tune import TrialsFailedError, tune_spec
 from drevalpy.types import Fold, SelectionMask
 from tests._fake_wandb import FakeWandb, install_fake_wandb
 from tests._import_shims import block_imports
@@ -33,7 +33,7 @@ def _tune(
     val: SelectionMask = ALL_PAIRS,
     **kwargs,
 ):
-    return hpam_tune(
+    return tune_spec(
         spec,
         synthetic_model_dataset_gene_expression_fingerprints(),
         Fold(ALL_PAIRS, ALL_PAIRS, val),
@@ -61,7 +61,7 @@ def test_nothing_to_tune_returns_the_spec_values(name: str, tuning: Tuning | Non
 
 def _scores(*rmse: float):
     """Patch ``evaluate`` so the trials score *rmse* in order, without fitting a model."""
-    return patch.object(hpo, "evaluate", side_effect=[{"RMSE": value} for value in rmse])
+    return patch.object(tune, "evaluate", side_effect=[{"RMSE": value} for value in rmse])
 
 
 @patch.object(DRPModel, "predict", return_value=np.zeros(4))
@@ -89,7 +89,7 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
     real = optuna.create_study
     monkeypatch.setattr(optuna, "create_study", lambda **kwargs: created.append(kwargs) or real(**kwargs))
 
-    with patch.object(hpo, "evaluate", return_value={metric.value: 0.5}):
+    with patch.object(tune, "evaluate", return_value={metric.value: 0.5}):
         with patch.object(DRPModel, "train"), patch.object(DRPModel, "predict", return_value=np.zeros(4)):
             _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(metric=metric, n_trials=1))
 
@@ -98,7 +98,7 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
 
 @patch.object(DRPModel, "train", side_effect=RuntimeError("boom"))
 def test_all_failed_trials_raise_without_default_fallback(train) -> None:
-    with pytest.raises(HPOTrialsFailedError, match="All 2 hyperparameter trials failed"):
+    with pytest.raises(TrialsFailedError, match="All 2 hyperparameter trials failed"):
         _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=2))
 
 
@@ -121,7 +121,7 @@ def test_tuning_goes_on_when_only_some_trials_fail(train, predict, caplog) -> No
 def test_tuning_falls_back_to_the_spec_values_when_no_trial_scored(train, predict, metrics) -> None:
     spec = ModelSpec.from_name("ElasticNet").with_hyperparameters({"alpha": 0.3})
 
-    with patch.object(hpo, "evaluate", return_value=metrics):
+    with patch.object(tune, "evaluate", return_value=metrics):
         with pytest.warns(UserWarning, match="did not find a valid configuration; using defaults"):
             best, trials = _tune(spec, tuning=Tuning(n_trials=2))
 
@@ -223,7 +223,7 @@ class TestPerDrugTuning:
             keep = np.zeros(fold.shape, dtype=bool)
             keep[:, columns] = True
             masks = {name: SelectionMask(getattr(fold, name).mask & keep) for name in ("train", "val")}
-            return hpam_tune(
+            return tune_spec(
                 ModelSpec.from_name("SingleDrugElasticNet"),
                 synthetic_dataset,
                 Fold(masks["train"], fold.test, masks["val"]),
@@ -268,7 +268,7 @@ def test_each_trial_is_one_named_run_with_its_metrics_in_the_summary(fake_wandb:
         assert run.exit_code is None
         assert run.config["dataset"] == "synthetic"
         assert set(run.config) - {"dataset"} == set(ModelSpec.from_name("ElasticNet").hyperparameter_space)
-        assert run.summary["hpo_metric"] == run.summary["val_RMSE"]
+        assert run.summary["tuning_metric"] == run.summary["val_RMSE"]
         assert {"val_R^2", "val_Pearson", "val_RMSE"} <= set(run.summary)
 
 
@@ -286,7 +286,7 @@ def test_a_failing_trial_leaves_a_failed_run(fake_wandb: FakeWandb, monkeypatch:
 
     monkeypatch.setattr(DRPModel, "train", explode)
 
-    with pytest.raises(HPOTrialsFailedError):
+    with pytest.raises(TrialsFailedError):
         _tune_wandb("proj")
 
     assert [run.exit_code for run in fake_wandb.runs] == [1, 1]
