@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 
 import numpy as np
 
@@ -30,15 +31,20 @@ class PredictorInput:
     drug: FeaturizerOutput | None = None
     stopping: PredictorInput | None = field(default=None, repr=False, compare=False)
     training_context: TrainingContext = field(default_factory=TrainingContext)
-    sample_pair_idx: np.ndarray = field(init=False)
-    drug_pair_idx: np.ndarray | None = field(init=False)
+
+    @cached_property
+    def sample_pair_idx(self) -> np.ndarray:
+        """Row of each pair's sample in ``sample``."""
+        return self.sample.rows_for(self.pairs.sample_ids)
+
+    @cached_property
+    def drug_pair_idx(self) -> np.ndarray | None:
+        """Row of each pair's drug in ``drug``; ``None`` without drug features."""
+        return None if self.drug is None else self.drug.rows_for(self.pairs.drug_ids)
 
     def __post_init__(self) -> None:
-        """Derive the entity row of every pair."""
-        object.__setattr__(self, "sample_pair_idx", self.sample.rows_for(self.pairs.sample_ids))
-        object.__setattr__(
-            self, "drug_pair_idx", None if self.drug is None else self.drug.rows_for(self.pairs.drug_ids)
-        )
+        """Resolve both indices now, so an unknown identifier fails at construction."""
+        _ = self.sample_pair_idx, self.drug_pair_idx
 
     @property
     def sample_ids(self) -> np.ndarray:
