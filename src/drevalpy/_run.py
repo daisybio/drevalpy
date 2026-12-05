@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.data.splitters._split import DEFAULT_SEED
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.spec import ModelSpec, resolve_model
@@ -33,7 +34,7 @@ def run(
     *,
     tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
-    seed: int = 42,
+    seed: int = DEFAULT_SEED,
     wandb_project: str | None = None,
     n_jobs: int = 1,
     original: RunResult | None = None,

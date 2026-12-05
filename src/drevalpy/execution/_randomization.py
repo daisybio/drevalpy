@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from drevalpy._utils.seed import digest32
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.data.splitters._split import DEFAULT_SEED
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_source import Side
@@ -49,7 +50,7 @@ def randomization(
     modes: Sequence[RandomizationMode | str],
     *,
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-    seed: int = 42,
+    seed: int = DEFAULT_SEED,
 ) -> list[Dataset]:
     """Generate randomized datasets for feature importance testing.
 
