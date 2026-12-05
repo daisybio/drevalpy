@@ -11,7 +11,6 @@ from upath import UPath as Path
 
 from drevalpy._utils.filenames import unique_safe_filenames
 from drevalpy.errors import InvalidInputError
-from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE, normalize_run, reference_summary
 from drevalpy.types.results._store import load_runs, read_metadata, write_metadata
 from drevalpy.types.results.failure import RunFailure, read_failures
 from drevalpy.types.results.model import ModelResult
@@ -24,6 +23,10 @@ if TYPE_CHECKING:
     from drevalpy.types.data.dataset import Dataset
 
 logger = logging.getLogger(__name__)
+
+#: The model every normalized metric is measured against by default. ``drevalpy.experiment`` and ``drevalpy.run`` train
+#: it on the original response scale, so a response transformation cannot move the ruler along with the models.
+NORMALIZATION_REFERENCE = "NaiveMeanEffectsPredictor"
 
 
 class ExperimentResult:
@@ -148,13 +151,13 @@ class ExperimentResult:
             fold_key = run.identity.fold_key
             if fold_key not in ref_runs_by_fold:
                 raise ValueError(f"No reference run found for fold {fold_key!r}")
-            normalized_runs.append(normalize_run(run, ref_runs_by_fold[fold_key]))
+            normalized_runs.append(run.normalized_against(ref_runs_by_fold[fold_key]))
 
         return ExperimentResult(
             normalized_runs,
             self.failures,
             normalized_by=reference_model,
-            reference_runs=tuple(reference_summary(run) for run in ref_runs_by_fold.values()),
+            reference_runs=tuple(run.without_arrays() for run in ref_runs_by_fold.values()),
         )
 
     def summary_table(self, *, group_by: GroupBy | None = None, dataset: Dataset | None = None) -> pd.DataFrame:

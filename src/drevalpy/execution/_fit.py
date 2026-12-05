@@ -27,7 +27,7 @@ from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.tune import tune_spec
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.results._identity import RunIdentity
-from drevalpy.types.results._normalize import NORMALIZATION_REFERENCE
+from drevalpy.types.results.experiment import NORMALIZATION_REFERENCE
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:

@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 from upath import UPath
 
-from drevalpy.types.results.run import RunResult, TrialResult, metrics_table
-from tests.synthetic import make_randomization, make_run_result
+from drevalpy.types.results.run import RunResult, TrialResult, _intern_ids, metrics_table
+from tests.synthetic import REFERENCE_MODEL, make_randomization, make_run_result
+from tests.synthetic.results import make_trial_result
 
 
 def _trial(seed: int, drug_id: str | None = None) -> TrialResult:
@@ -266,3 +267,60 @@ class TestTrialResultRepr:
 
         assert "        MSE: 0.2500 *" in lines
         assert "        Pearson: 0.7500" in lines
+
+
+class TestNormalizedAgainst:
+    """``RunResult.normalized_against``: one run normalized against the reference model's run on its fold."""
+
+    def test_treats_pairs_missing_from_the_reference_as_zero(self) -> None:
+        reference = make_run_result(model_name=REFERENCE_MODEL, n_pairs=4, n_samples=2, n_drugs=2)
+        other = make_run_result(model_name="ElasticNet", n_pairs=4, n_samples=2, n_drugs=2)
+        other.sample_ids = np.array(["CL_0", "CL_9", "CL_0", "CL_9"])
+        other.drug_ids = np.array(["D_0", "D_0", "D_1", "D_1"])
+
+        run = other.normalized_against(reference)
+
+        ref_by_pair = dict(
+            zip(zip(reference.sample_ids, reference.drug_ids, strict=True), reference.predictions, strict=True)
+        )
+        offsets = [ref_by_pair.get(pair, 0.0) for pair in zip(other.sample_ids, other.drug_ids, strict=True)]
+        np.testing.assert_allclose(run.predictions, other.predictions - np.array(offsets))
+
+    def test_yields_no_metrics_when_every_pair_is_nan(self) -> None:
+        other = make_run_result(model_name="ElasticNet", n_pairs=4)
+        other.predictions = np.full(4, np.nan)
+
+        assert other.normalized_against(make_run_result(model_name=REFERENCE_MODEL, n_pairs=4)).metrics == {}
+
+    def test_carries_trials_over(self) -> None:
+        other = make_run_result(model_name="ElasticNet", n_pairs=4)
+        other.trials = [make_trial_result()]
+
+        reference = make_run_result(model_name=REFERENCE_MODEL, n_pairs=4)
+        run = other.normalized_against(reference)
+
+        assert run.trials is not None
+        assert run.trials[0].hyperparameters == {"alpha": 0.1}
+
+    def test_normalizes_interned_id_arrays(self) -> None:
+        reference = make_run_result(model_name=REFERENCE_MODEL, n_pairs=8)
+        other = make_run_result(model_name="ElasticNet", n_pairs=8)
+        for run in (reference, other):
+            run.sample_ids = _intern_ids(run.sample_ids)
+            run.drug_ids = _intern_ids(run.drug_ids)
+
+        np.testing.assert_allclose(
+            other.normalized_against(reference).predictions, other.predictions - reference.predictions
+        )
+
+    def test_a_duplicated_reference_pair_resolves_to_its_last_prediction(self) -> None:
+        reference = make_run_result(model_name=REFERENCE_MODEL, n_pairs=2)
+        reference.sample_ids = np.array(["CL_0", "CL_0"])
+        reference.drug_ids = np.array(["D_0", "D_0"])
+        reference.predictions = np.array([1.0, 5.0])
+        other = make_run_result(model_name="ElasticNet", n_pairs=1)
+        other.sample_ids = np.array(["CL_0"])
+        other.drug_ids = np.array(["D_0"])
+        other.predictions = other.ground_truth = np.array([7.0])
+
+        np.testing.assert_allclose(other.normalized_against(reference).predictions, np.array([2.0]))
