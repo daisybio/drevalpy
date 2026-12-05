@@ -105,14 +105,10 @@ def union_var(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
     import pandas as pd
 
     _check_smiles(frames)
-    ids = pd.Index([item for frame in frames for item in frame.index]).unique()
-    ids.name = frames[0].index.name
-    columns = list(dict.fromkeys(column for frame in frames for column in frame.columns))
-    merged = pd.DataFrame(index=ids)
-    for column in columns:
-        values = pd.Series(np.nan, index=ids, dtype=object)
-        for frame in frames:
-            if column in frame.columns:
-                values = values.where(values.notna(), frame[column].astype(object).reindex(ids))
-        merged[column] = _tidy(values, _present(frames, column))
+    stacked = pd.concat([frame.astype(object) for frame in frames])
+    merged = stacked.groupby(level=0, sort=False).first()
+    merged = merged.where(merged.notna(), np.nan)
+    merged.index.name = frames[0].index.name
+    for column in merged.columns:
+        merged[column] = _tidy(merged[column], _present(frames, column))
     return merged
