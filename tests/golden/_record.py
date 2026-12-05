@@ -232,9 +232,15 @@ def _artifact_watch() -> Iterator[set[str]]:
     """Collect the names of the downloadable artifacts (pretrained weights, PPI tables) read inside the block.
 
     A model that reads one runs offline only from a warm ``DREVALPY_CACHE_DIR``, so it is marked ``network``.
+    The pretrained networks are loaded once per process, so their caches are cleared first: a model
+    recorded after another one that loaded the same network still reads, and reports, the artifact.
     """
+    from drevalpy.components.featurizers.drug.chemberta import load_chemberta
+    from drevalpy.components.featurizers.drug.molgnet import _load_molgnet
     from drevalpy.data import artifacts as module
 
+    load_chemberta.cache_clear()
+    _load_molgnet.cache_clear()
     seen: set[str] = set()
     original = module._cache_root
 
