@@ -67,11 +67,11 @@ def _view_children() -> list[ViewSampleFeaturizer]:
 def test_sample_concat_merges_the_children_blocks() -> None:
     result = _run(ConcatFeaturizer(featurizers=_view_children()), _sample_features(), _IDS)
 
-    assert result.concatenate().shape == (2, 4)
+    assert result.concatenated.shape == (2, 4)
     assert set(result.blocks) == {"gene_expression", "mutations"}
     assert result.blocks["gene_expression"].feature_names == ("g1", "g2")
     np.testing.assert_allclose(
-        result.concatenate(),
+        result.concatenated,
         np.concatenate([result.blocks["gene_expression"].values, result.blocks["mutations"].values], 1),
     )
 
@@ -86,7 +86,7 @@ def test_drug_concat_merges_drug_side_children() -> None:
 
     result = _run(featurizer, _drug_features(), _DRUG_IDS)
 
-    assert result.concatenate().shape == (2, 5)
+    assert result.concatenated.shape == (2, 5)
     assert set(result.blocks) == {"fingerprints", "oneHot"}
 
 
@@ -96,8 +96,8 @@ def test_concat_pads_entities_unusable_for_any_child() -> None:
 
     result = prepare_features(featurizer, _sample_features(), np.array(["cl1", "cl3"], dtype=str))
 
-    assert np.isnan(result.concatenate()[1]).all()
-    np.testing.assert_allclose(result.concatenate()[0], [1.0, 2.0, 0.0, 1.0])
+    assert np.isnan(result.concatenated[1]).all()
+    np.testing.assert_allclose(result.concatenated[0], [1.0, 2.0, 0.0, 1.0])
 
 
 def test_concat_of_the_same_featurizer_on_two_views_names_blocks_by_view() -> None:
@@ -111,7 +111,7 @@ def test_concat_of_the_same_featurizer_on_two_views_names_blocks_by_view() -> No
     result = _run(featurizer, _sample_features("proteomics", 3), _IDS)
 
     assert set(result.blocks) == {"gene_expression", "proteomics"}
-    assert result.concatenate().shape == (2, 2)
+    assert result.concatenated.shape == (2, 2)
 
 
 def test_concat_rejects_duplicate_block_names() -> None:
@@ -164,9 +164,9 @@ def test_constant_is_a_ones_column() -> None:
 
     result = _run(ConstantFeaturizer(), MockFeatureSource({}, side="drug"), ids)
 
-    assert result.concatenate().shape == (3, 1)
-    assert result.concatenate().dtype == np.float32
-    assert np.allclose(result.concatenate(), 1.0)
+    assert result.concatenated.shape == (3, 1)
+    assert result.concatenated.dtype == np.float32
+    assert np.allclose(result.concatenated, 1.0)
     assert list(result.blocks) == ["constant"]
     assert set(ConstantFeaturizer.output_blocks({})) == {"constant"}
 
@@ -180,7 +180,7 @@ def test_identity_one_hot_blocks_and_pickling() -> None:
     result = prepare_features(featurizer, source, ids)
     restored = pickle_round_trip(featurizer)
 
-    np.testing.assert_array_equal(result.concatenate(), [[0, 1], [1, 0], [0, 0]])
+    np.testing.assert_array_equal(result.concatenated, [[0, 1], [1, 0], [0, 0]])
     assert set(result.blocks) == {"oneHot"}
     assert result.blocks["oneHot"].feature_names == ("e1", "e2")
-    np.testing.assert_array_equal(prepare_features(restored, source, ids).concatenate(), result.concatenate())
+    np.testing.assert_array_equal(prepare_features(restored, source, ids).concatenated, result.concatenated)

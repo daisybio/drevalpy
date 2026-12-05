@@ -101,7 +101,7 @@ class NeuralNetworkPredictor(Predictor):
         :returns: Total feature dimensionality per pair.
         """
         tables = (data.sample,) if data.drug is None else (data.sample, data.drug)
-        matrices = (table.concatenate() for table in tables)
+        matrices = (table.concatenated for table in tables)
         return sum(matrix.shape[1] for matrix in matrices if matrix.size > 0)
 
     def _build_pair_loader(
@@ -116,8 +116,8 @@ class NeuralNetworkPredictor(Predictor):
         :returns: DataLoader.
         """
         batch_size = max(1, min(self._hyperparameters["batch_size"], len(data)))
-        sample_matrix = data.sample.concatenate()
-        drug_matrix = None if data.drug is None else data.drug.concatenate()
+        sample_matrix = data.sample.concatenated
+        drug_matrix = None if data.drug is None else data.drug.concatenated
         samples = (sample_matrix,) if sample_matrix.size > 0 else ()
         drug = drug_matrix if drug_matrix is not None and drug_matrix.size > 0 else None
         return pair_loader(

@@ -67,7 +67,7 @@ format. Each predictor declares, per side, what it reads from that side's featur
 
 Features that a featurizer produces are bundled as a ``FeaturizerOutput`` containing the
 unique entity identifiers and a mapping of named feature blocks. A matrix predictor reads
-``result.concatenate()``: a single numeric block passes through unchanged and several numeric
+``result.concatenated``: a single numeric block passes through unchanged and several numeric
 blocks are concatenated horizontally in insertion order; graph and ragged sequence blocks stay
 addressable by name. See :doc:`data_flow` Step 4 for how
 ``FeaturizerOutput`` assembles these blocks.

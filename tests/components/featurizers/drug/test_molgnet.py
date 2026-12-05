@@ -248,12 +248,12 @@ def test_pooled_transform_pools_every_drug() -> None:
     source = _ragged_source()
     featurizer = MolGNetPooledFeaturizer(pooling="max").fit(source, FitEntities(_IDS))
 
-    matrix = featurizer.transform(source, _IDS).concatenate()
+    matrix = featurizer.transform(source, _IDS).concatenated
 
     assert matrix.shape == (2, 3)
     assert matrix.dtype == np.float32
     np.testing.assert_array_equal(matrix[1], pool_molgnet(_D2, "max"))
-    assert featurizer.transform(source, np.array([], dtype=str)).concatenate().shape[0] == 0
+    assert featurizer.transform(source, np.array([], dtype=str)).concatenated.shape[0] == 0
 
 
 def test_pooled_transform_emits_one_named_numeric_block() -> None:
@@ -274,7 +274,7 @@ def test_equal_atom_counts_still_pool_per_drug_and_unfitted_drugs_are_read() -> 
     )
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(np.array(["a", "b"])))
 
-    matrix = featurizer.transform(source, np.array(["a", "b", "c"])).concatenate()
+    matrix = featurizer.transform(source, np.array(["a", "b", "c"])).concatenated
 
     np.testing.assert_array_equal(matrix[:2], np.stack([_D1.mean(axis=0), (_D1 + 10).mean(axis=0)]))
     np.testing.assert_array_equal(matrix[2], _D2.mean(axis=0))
@@ -286,7 +286,7 @@ def test_pooled_computes_a_missing_view_from_the_smiles(monkeypatch: pytest.Monk
     featurizer = MolGNetPooledFeaturizer(pooling="mean").fit(source, FitEntities(_IDS))
     assert calls == []
 
-    np.testing.assert_array_equal(featurizer.transform(source, np.array(["d1"])).concatenate()[0], _D1.mean(axis=0))
+    np.testing.assert_array_equal(featurizer.transform(source, np.array(["d1"])).concatenated[0], _D1.mean(axis=0))
     assert calls == ["CCO"]
 
 

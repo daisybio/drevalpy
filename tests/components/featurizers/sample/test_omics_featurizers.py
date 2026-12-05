@@ -280,7 +280,7 @@ def test_pharmaformer_gene_expression_round_trips_through_pickle() -> None:
         pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
-    assert featurizer.transform(features, np.array([], dtype=str)).concatenate().shape == (0, 2)
+    assert featurizer.transform(features, np.array([], dtype=str)).concatenated.shape == (0, 2)
 
 
 def _scaler_mean(featurizer: PharmaFormerGeneExpressionFeaturizer) -> np.ndarray:
@@ -312,7 +312,7 @@ def test_pharmaformer_gene_expression_gene_list_selects_and_round_trips(
     restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     np.testing.assert_allclose(
-        restored.transform(features, np.array(["cl0", "cl2"])).concatenate(), blocks["gene_expression"].values
+        restored.transform(features, np.array(["cl0", "cl2"])).concatenated, blocks["gene_expression"].values
     )
 
 

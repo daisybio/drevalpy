@@ -93,7 +93,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``predictor_input``, ``response_table``). ``BlockSpec`` is removed: a featurizer's
   ``output_blocks`` returns a mapping from block name to ``FeatureFormat``, and
   ``Inputs.blocks(...)`` takes block names. ``FeaturizerOutput`` no longer takes a
-  ``projection`` argument (``concatenate()`` puts the numeric blocks side by side in order),
+  ``projection`` argument (``concatenated`` puts the numeric blocks side by side in order),
   ``PredictorInput.early_stopping_response`` is ``stopping``, a ``PredictorInput`` of its own over the same entity tables, and ``graph_feature_block``,
   ``numeric_feature_block``, ``ragged_feature_block``, ``global_feature_block`` and
   ``merge_feature_blocks`` are removed in favour of ``FeatureBlock(values, ...)``.

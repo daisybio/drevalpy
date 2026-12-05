@@ -33,10 +33,10 @@ def test_scaled_gene_expression_pickle_round_trips() -> None:
     ids = np.array(["cl1", "cl2"])
     featurizer = ScaledGeneExpressionFeaturizer()
     featurizer.fit(features, FitEntities(ids))
-    matrix = featurizer.transform(features, ids).concatenate()
+    matrix = featurizer.transform(features, ids).concatenated
     assert matrix.shape == (2, 3)
 
-    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenate(), matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenated, matrix)
 
 
 def test_scaled_gene_expression_transform_before_fit_raises() -> None:
@@ -58,7 +58,7 @@ def test_scaled_gene_expression_empty_transform_keeps_the_fitted_schema() -> Non
 
     result = featurizer.transform(training, np.array([], dtype=str))
 
-    assert result.concatenate().shape == (0, 2)
+    assert result.concatenated.shape == (0, 2)
     assert result.blocks["gene_expression"].feature_names == ("g1", "g2")
 
 
@@ -83,12 +83,12 @@ def test_scaled_gene_expression_gene_list_keeps_list_genes_in_order_and_round_tr
     blocks = featurizer.transform(features, ids).blocks
 
     assert blocks["gene_expression"].feature_names == ("g3", "g1")
-    whole = ScaledGeneExpressionFeaturizer().fit(features, FitEntities(ids)).transform(features, ids).concatenate()
+    whole = ScaledGeneExpressionFeaturizer().fit(features, FitEntities(ids)).transform(features, ids).concatenated
     np.testing.assert_allclose(blocks["gene_expression"].values, whole[:, [2, 0]], rtol=1e-6)
     restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     np.testing.assert_allclose(
-        restored.transform(features, ids).concatenate(), featurizer.transform(features, ids).concatenate()
+        restored.transform(features, ids).concatenated, featurizer.transform(features, ids).concatenated
     )
 
 
@@ -143,7 +143,7 @@ def test_rank_transform_reference_is_fit_on_the_training_samples_only() -> None:
     np.testing.assert_allclose(percentiles, [[2 / 3, 1.0]])
     expected = StandardScaler().fit(rank_transform(reference, reference)).transform(percentiles)
     np.testing.assert_allclose(
-        featurizer.transform(source, np.array(["new"])).concatenate(), expected, rtol=1e-6, atol=1e-6
+        featurizer.transform(source, np.array(["new"])).concatenated, expected, rtol=1e-6, atol=1e-6
     )
 
 
@@ -153,8 +153,8 @@ def test_rank_transform_scores_a_sample_the_same_alone_or_in_company() -> None:
         source, FitEntities(np.array(["cl1", "cl2", "cl3"]))
     )
 
-    alone = featurizer.transform(source, np.array(["new"])).concatenate()
-    together = featurizer.transform(source, np.array(["cl1", "new", "cl4"])).concatenate()
+    alone = featurizer.transform(source, np.array(["new"])).concatenated
+    together = featurizer.transform(source, np.array(["cl1", "new", "cl4"])).concatenated
 
     np.testing.assert_array_equal(alone[0], together[1])
 
@@ -188,10 +188,10 @@ def test_gene_list_selects_the_list_in_list_order_and_persists_state(small_lists
     featurizer = GeneListFeaturizer(standardize=False, arcsinh=False)
     ids = np.array(["cl1", "cl2"])
     featurizer.fit(features, FitEntities(ids))
-    matrix = featurizer.transform(features, ids).concatenate()
+    matrix = featurizer.transform(features, ids).concatenated
     np.testing.assert_allclose(matrix, [[4, 3, 2, 1], [2, 3, 4, 5]])
 
-    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenate(), matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenated, matrix)
 
 
 @pytest.mark.parametrize("scaling", [{"standardize": True}, {"standardize": True, "minmax_scale": True}])
@@ -204,7 +204,7 @@ def test_gene_list_transforms_no_samples_into_an_empty_matrix_of_the_fitted_widt
 
     result = featurizer.transform(nothing, np.array([], dtype=str))
 
-    assert result.concatenate().shape == (0, len(small_lists))
+    assert result.concatenated.shape == (0, len(small_lists))
     assert result.blocks["gene_expression"].feature_names == tuple(small_lists)
 
 
@@ -214,7 +214,7 @@ def test_gene_list_works_on_the_shipped_reduced_list() -> None:
     featurizer = GeneListFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False).fit(
         source, FitEntities(source.entity_ids())
     )
-    assert featurizer.transform(source, source.entity_ids()).concatenate().shape == (3, len(symbols))
+    assert featurizer.transform(source, source.entity_ids()).concatenated.shape == (3, len(symbols))
 
 
 def test_gene_list_fit_errors(small_lists: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -229,14 +229,14 @@ def test_gene_list_scaling_options(small_lists: tuple[str, ...]) -> None:
     features = _source(small_lists, {"cl1": [1, 5, 2, 7], "cl2": [9, 2, 4, 1]})
     ids = np.array(["cl1", "cl2"])
     scaled = GeneListFeaturizer(standardize=True, minmax_scale=True).fit(features, FitEntities(ids))
-    matrix = scaled.transform(features, ids).concatenate()
+    matrix = scaled.transform(features, ids).concatenated
     assert matrix.min() >= 0.0
     assert matrix.max() <= 1.0
 
     raw = _source(small_lists, {"cl1": [0, 1, 2, 3]})
     arcsinh = GeneListFeaturizer(standardize=False, arcsinh=True).fit(raw, FitEntities(ids[:1]))
     np.testing.assert_allclose(
-        arcsinh.transform(raw, ids[:1]).concatenate(), np.arcsinh([[0.0, 1.0, 2.0, 3.0]]), rtol=1e-6
+        arcsinh.transform(raw, ids[:1]).concatenated, np.arcsinh([[0.0, 1.0, 2.0, 3.0]]), rtol=1e-6
     )
 
 
@@ -268,8 +268,8 @@ def test_gene_list_reads_genes_by_name_and_does_not_need_the_others(small_lists:
     without_extra = mock_source({"gene_expression": (fit_views["gene_expression"][0][:, :4], small_lists)})
 
     np.testing.assert_allclose(
-        featurizer.transform(without_extra, without_extra.entity_ids()).concatenate(),
-        featurizer.transform(fit_source, fit_source.entity_ids()).concatenate(),
+        featurizer.transform(without_extra, without_extra.entity_ids()).concatenated,
+        featurizer.transform(fit_source, fit_source.entity_ids()).concatenated,
     )
 
 

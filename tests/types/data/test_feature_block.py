@@ -9,29 +9,29 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 
 
-def test_concatenate_covers_empty_one_and_many_numeric_blocks() -> None:
+def test_concatenated_covers_empty_one_and_many_numeric_blocks() -> None:
     ids = np.array(["a", "b"])
     first = FeatureBlock(np.array([[1.0], [2.0]]))
     second = FeatureBlock(np.array([[3.0], [4.0]]))
-    assert FeaturizerOutput(ids, {}).concatenate().shape == (2, 0)
-    assert FeaturizerOutput(ids, {"a": first}).concatenate() is first.values
+    assert FeaturizerOutput(ids, {}).concatenated.shape == (2, 0)
+    assert FeaturizerOutput(ids, {"a": first}).concatenated is first.values
     both = FeaturizerOutput(ids, {"a": first, "b": second})
-    np.testing.assert_allclose(both.concatenate(), [[1, 3], [2, 4]])
-    assert both.concatenate() is both.concatenate()
+    np.testing.assert_allclose(both.concatenated, [[1, 3], [2, 4]])
+    assert both.concatenated is both.concatenated
 
 
-def test_concatenate_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
+def test_concatenated_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
     ids = np.array(["a", "b"])
     numeric = FeatureBlock(np.ones((2, 1)))
     blocks = {
         "numeric": numeric,
         "graph": FeatureBlock(np.array([object(), object()], dtype=object), FeatureFormat.GRAPH),
     }
-    assert FeaturizerOutput(ids, blocks).concatenate() is numeric.values
+    assert FeaturizerOutput(ids, blocks).concatenated is numeric.values
 
     bad_numeric = FeatureBlock(np.array([object()], dtype=object), FeatureFormat.NUMERIC_MATRIX)
     with pytest.raises(ValueError, match="two-dimensional numeric arrays"):
-        FeaturizerOutput(np.array(["a"]), {"bad": bad_numeric}).concatenate()
+        _ = FeaturizerOutput(np.array(["a"]), {"bad": bad_numeric}).concatenated
 
 
 def test_result_rejects_mismatched_rows_and_scalars() -> None:

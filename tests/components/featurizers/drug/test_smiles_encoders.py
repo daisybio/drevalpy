@@ -150,8 +150,8 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
     assert list(result.blocks) == list(SmilesTokensFeaturizer.output_blocks({}))
     assert tokens.shape == (4, 8)
     assert tokens.dtype == np.float32
-    assert result.concatenate().shape == (4, 8 + 3 * 8)
-    np.testing.assert_array_equal(result.concatenate()[:, :8], tokens)
+    assert result.concatenated.shape == (4, 8 + 3 * 8)
+    np.testing.assert_array_equal(result.concatenated[:, :8], tokens)
     vocabulary_size = int(tokens.max()) + 1
     for block in result.blocks.values():
         annotations = dict(block.annotations or {})
@@ -183,7 +183,7 @@ def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
 def test_fit_is_fold_specific_and_drugs_outside_the_fit_use_their_own_smiles() -> None:
     featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), FitEntities(np.array(["d1"])))
 
-    tokens = featurizer.transform(_source(), np.array(["d1", "d3"])).concatenate()
+    tokens = featurizer.transform(_source(), np.array(["d1", "d3"])).concatenated
     assert 1 not in tokens[0]
     np.testing.assert_array_equal(tokens[1][:3], [2, 2, 1])
 
@@ -258,20 +258,20 @@ def test_fit_then_transform_emits_a_padded_token_matrix_with_one_block(
 
     result = featurizer.transform(drug_source, drug_ids)
 
-    assert result.concatenate().shape == (2, 32)
-    assert result.concatenate().dtype == np.float32
+    assert result.concatenated.shape == (2, 32)
+    assert result.concatenated.dtype == np.float32
     assert set(result.blocks) == {"bpe_smiles"}
     assert result.blocks["bpe_smiles"].feature_names is None
-    assert featurizer.transform(drug_source, np.array([], dtype=str)).concatenate().shape == (0, 32)
+    assert featurizer.transform(drug_source, np.array([], dtype=str)).concatenated.shape == (0, 32)
 
 
 def test_transform_truncates_long_sequences_and_pads_short_ones(
     drug_source: FeatureSource, drug_ids: np.ndarray
 ) -> None:
     short, drug_ids = _fitted(drug_source, drug_ids, max_length=4)
-    assert np.all(short.transform(drug_source, drug_ids).concatenate() > 0)
+    assert np.all(short.transform(drug_source, drug_ids).concatenated > 0)
     padded, _ = _fitted(drug_source, drug_ids, max_length=512)
-    assert np.any(padded.transform(drug_source, drug_ids).concatenate()[0] == 0.0)
+    assert np.any(padded.transform(drug_source, drug_ids).concatenated[0] == 0.0)
 
 
 def test_transform_gives_drugs_without_a_smiles_nan_rows(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
@@ -280,8 +280,8 @@ def test_transform_gives_drugs_without_a_smiles_nan_rows(drug_source: FeatureSou
         {}, side=Side.DRUG, smiles={"ok": "CCO", "empty": "", "missing": None, "nan": float("nan")}
     )
 
-    matrix = featurizer.transform(source, source.entity_ids()).concatenate()
-    unknown = featurizer.transform(drug_source, np.array(["not-a-drug"])).concatenate()
+    matrix = featurizer.transform(source, source.entity_ids()).concatenated
+    unknown = featurizer.transform(drug_source, np.array(["not-a-drug"])).concatenated
 
     assert not np.isnan(matrix[0]).any()
     assert np.isnan(matrix[1:]).all()
@@ -294,8 +294,8 @@ def test_a_fitted_bpe_featurizer_pickles(drug_source: FeatureSource, drug_ids: n
     restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(
-        restored.transform(drug_source, drug_ids).concatenate(),
-        featurizer.transform(drug_source, drug_ids).concatenate(),
+        restored.transform(drug_source, drug_ids).concatenated,
+        featurizer.transform(drug_source, drug_ids).concatenated,
     )
 
 
