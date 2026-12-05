@@ -44,7 +44,7 @@ class DatasetRegistry(TableReprMixin):
         if self._builtin is None:
             registry_path = resources.files("drevalpy.data.datasets").joinpath(_REGISTRY_JSON)
             with registry_path.open(encoding="utf-8") as handle:
-                self._builtin = DrevalConfig.from_raw(json.load(handle))
+                self._builtin = DrevalConfig.model_validate(json.load(handle))
         if self._custom is None:
             self._custom = load_config()
         return self._builtin, self._custom

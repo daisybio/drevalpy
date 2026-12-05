@@ -63,7 +63,7 @@ class TestRegisterSource:
         registry.register_source("local", "file:///data")
         registry.register_source("bucket", "s3://bucket/", {"anon": True})
 
-        assert _saved(config_path, "sources")["local"] == "file:///data"
+        assert _saved(config_path, "sources")["local"] == {"url": "file:///data", "storage_options": {}}
         assert registry.sources["bucket"] == SourceEntry(url="s3://bucket/", storage_options={"anon": True})
 
     def test_custom_sources_override_builtins(self, registry: DatasetRegistry) -> None:
@@ -115,10 +115,12 @@ class TestRegisterSource:
 
         registry.register_source("local", "file:///elsewhere", replace=True)
 
-        assert _saved(config_path, "sources") == {"local": "file:///elsewhere"}
+        assert _saved(config_path, "sources") == {"local": {"url": "file:///elsewhere", "storage_options": {}}}
 
     def test_sees_an_entry_written_by_another_process(self, registry: DatasetRegistry, config_path: UPath) -> None:
-        config_path.write_text(json.dumps({"sources": {"local": "file:///data"}, "datasets": {}}), encoding="utf-8")
+        config_path.write_text(
+            json.dumps({"sources": {"local": {"url": "file:///data"}}, "datasets": {}}), encoding="utf-8"
+        )
 
         with pytest.raises(ValueError, match="already registered"):
             registry.register_source("local", "file:///elsewhere")

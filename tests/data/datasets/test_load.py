@@ -178,7 +178,7 @@ class TestChecksummedDownloads:
         config_path = tmp_path / "config" / "datasets.json"
         config_path.parent.mkdir(exist_ok=True)
         config_path.write_text(
-            json.dumps({"sources": {"src": str(tmp_path / "published")}, "datasets": {"Checked": entry}})
+            json.dumps({"sources": {"src": {"url": str(tmp_path / "published")}}, "datasets": {"Checked": entry}})
         )
         load_module.dataset_registry.reload()
 
