@@ -1,37 +1,15 @@
-"""The search space of a model and drawing hyperparameters from it.
+"""Drawing hyperparameters from the search space of a model.
 
-:func:`space` merges the spaces of a model's components under their qualified keys
-(:mod:`drevalpy.models.hyperparameters`): sample featurizer leaves, drug featurizer leaves,
-then the predictor. A component's space is its config's ``effective_space``: the one the config
-declares, else its class's ``get_hyperparameter_space()``. :func:`draw` turns a space into values for one Optuna trial.
+The space itself is :attr:`drevalpy.models.config.ModelConfig.hyperparameter_space`. :func:`draw` turns a space into
+values for one Optuna trial.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from drevalpy.components.hyperparameter_space import SpaceType, space_type
-from drevalpy.models.hyperparameters import PREDICTOR_SLOT, key
-
-if TYPE_CHECKING:
-    from drevalpy.models.config import ModelConfig
-
-
-def space(config: ModelConfig) -> dict[str, Any]:
-    """Merge the hyperparameter spaces of all components of a model config.
-
-    :param config: Model configuration.
-    :returns: Every component's space entries under their qualified keys.
-    """
-    merged: dict[str, Any] = {}
-    for side, root in config.featurizers().items():
-        for leaf in root.leaves():
-            slot = f"{side}_featurizer"
-            merged.update({key(slot, leaf.selector, name): spec for name, spec in leaf.effective_space.items()})
-    predictor = config.predictor
-    merged.update({key(PREDICTOR_SLOT, predictor.name, name): spec for name, spec in predictor.effective_space.items()})
-    return merged
 
 
 def _suggest_categorical(trial: Any, name: str, choices: list[Any]) -> Any:

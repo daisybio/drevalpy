@@ -10,7 +10,7 @@ where ``<selector>`` is a featurizer name, qualified by its view when it takes o
 ``pca[methylation]``. Results, W&B configs and saved models carry these keys.
 
 The keys a model owns are the keys of its search space,
-:func:`drevalpy.models.tuning.search_space.space`. Users may also write the short ``<param>``
+:attr:`drevalpy.models.config.ModelConfig.hyperparameter_space`. Users may also write the short ``<param>``
 when exactly one component of the model owns it; :func:`qualify` resolves both forms once, in
 :meth:`drevalpy.models.spec.ModelSpec.with_hyperparameters`.
 """

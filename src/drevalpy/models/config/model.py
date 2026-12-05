@@ -18,6 +18,7 @@ from drevalpy.components.predictors.inputs import InputKind, Inputs, predictor_i
 from drevalpy.models.config._parse import format_model_recipe, parse_model_recipe
 from drevalpy.models.config.featurizer import FeaturizerConfig
 from drevalpy.models.config.predictor import PredictorConfig
+from drevalpy.models.hyperparameters import PREDICTOR_SLOT, key
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import ModelScope, PredictionMode
@@ -92,6 +93,30 @@ class ModelConfig(BaseModel):
             return None
         sample, drug = self.featurizer_recipes
         return format_model_recipe(sample, drug, self.predictor.name)
+
+    @property
+    def hyperparameter_space(self) -> dict[str, Any]:
+        """The search spaces of all components under their qualified keys.
+
+        The order is the sample featurizer leaves, the drug featurizer leaves, then the predictor. A component's
+        space is its config's ``effective_space``: the one the config declares, else its class's.
+        """
+        merged: dict[str, Any] = {}
+        for side, root in self.featurizers().items():
+            for leaf in root.leaves():
+                merged.update(
+                    {
+                        key(f"{side}_featurizer", leaf.selector, name): entry
+                        for name, entry in leaf.effective_space.items()
+                    }
+                )
+        merged.update(
+            {
+                key(PREDICTOR_SLOT, self.predictor.name, name): entry
+                for name, entry in self.predictor.effective_space.items()
+            }
+        )
+        return merged
 
     @property
     def featurizer_recipes(self) -> tuple[str | None, str | None]:

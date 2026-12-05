@@ -13,7 +13,6 @@ from drevalpy.errors import UnknownNameError
 from drevalpy.models import hyperparameters as hp
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.immutable import freeze_value, thaw_value
-from drevalpy.models.tuning.search_space import space
 from drevalpy.types.enums import Accelerator, EarlyStopping, ModelScope
 
 
@@ -162,7 +161,7 @@ class ModelSpec:
     @cached_property
     def hyperparameter_space(self) -> dict[str, Any]:
         """The qualified search space of all components, computed once per spec; treat it as read-only."""
-        return space(self.config)
+        return self.config.hyperparameter_space
 
     def dump(self) -> dict[str, Any]:
         """Return the spec as plain data, the inverse of :meth:`load`.
