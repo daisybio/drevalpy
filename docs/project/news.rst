@@ -113,7 +113,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
   ``predictor_input``, ``response_table``), and ``BlockSpec`` moved next to
   ``FeatureFormat`` in ``drevalpy.types.data.feature_format`` with
   ``FeatureFormat.NUMERIC_MATRIX`` as its default format. ``FeaturizerOutput`` no longer takes a
-  ``projection`` argument (``matrix`` concatenates entity-aligned numeric blocks in order),
+  ``projection`` argument (``matrix`` concatenates numeric blocks in order),
   ``PredictorInput.early_stopping_response`` is ``stopping``, a ``PredictorInput`` of its own over the same entity tables, and ``graph_feature_block``,
   ``numeric_feature_block``, ``ragged_feature_block``, ``global_feature_block`` and
   ``merge_feature_blocks`` are removed in favour of ``FeatureBlock(values, ...)``.
@@ -502,8 +502,6 @@ Components and imports
   ``check_predictor_single_drug_routing``: a single-drug predictor must predict NaN for a drug it was
   not trained on. The default input of a predictor check has no drug features when the predictor
   reads none. See :doc:`/how-to/extend/test_components`.
-- A global feature block is made with ``FeatureBlock(values, entity_aligned=False)``, and its side
-  information is ``annotations``.
 - ``precompute(dataset, featurizer_name, side)`` and ``precompute_all(dataset)`` in
   ``drevalpy.data.precompute`` store the output of a featurizer that needs no fitting as a view, at its
   default settings; a featurizer reads that view only when its own settings match. See

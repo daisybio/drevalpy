@@ -88,7 +88,7 @@ class ConcatFeaturizer(Featurizer):
         """Transform with every child and combine their named numeric blocks into one result.
 
         Named blocks stay addressable individually in ``result.blocks``, and
-        ``result.matrix`` concatenates all entity-aligned numeric blocks horizontally in child order.
+        ``result.matrix`` concatenates all numeric blocks horizontally in child order.
 
         :param source: Feature source of the featurizer's side.
         :param ids: Entity IDs usable for every child, in output order.

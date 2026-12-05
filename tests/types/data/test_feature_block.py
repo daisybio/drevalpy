@@ -9,22 +9,16 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
 
 
-def test_feature_block_defaults_to_numeric_entity_aligned() -> None:
+def test_feature_block_defaults_to_numeric() -> None:
     values = np.array([[1.0, 2.0]], dtype=np.float64)
     block = FeatureBlock(values, feature_names=("a", "b"))
     assert block.format is FeatureFormat.NUMERIC_MATRIX
     assert block.feature_names == ("a", "b")
-    assert block.entity_aligned is True
     np.testing.assert_array_equal(block.values, values)
 
 
 def test_block_spec_defaults_to_numeric_matrix() -> None:
     assert BlockSpec("gene_expression") == BlockSpec("gene_expression", FeatureFormat.NUMERIC_MATRIX)
-
-
-def test_global_feature_block_is_not_entity_aligned() -> None:
-    block = FeatureBlock(np.array(["d1", "d2"], dtype=str), entity_aligned=False)
-    assert block.entity_aligned is False
 
 
 def test_graph_and_ragged_blocks_preserve_object_dtype() -> None:
@@ -46,12 +40,11 @@ def test_matrix_covers_empty_one_and_many_numeric_blocks() -> None:
     np.testing.assert_allclose(FeaturizerOutput(ids, {"a": first, "b": second}).matrix, [[1, 3], [2, 4]])
 
 
-def test_matrix_skips_global_and_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
+def test_matrix_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
     ids = np.array(["a", "b"])
     numeric = FeatureBlock(np.ones((2, 1)))
     blocks = {
         "numeric": numeric,
-        "global": FeatureBlock(np.ones(5), entity_aligned=False),
         "graph": FeatureBlock(np.array([object(), object()], dtype=object), FeatureFormat.GRAPH),
     }
     assert FeaturizerOutput(ids, blocks).matrix is numeric.values

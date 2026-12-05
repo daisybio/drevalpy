@@ -56,7 +56,7 @@ training entities, ``fit``:
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
        ``FeatureBlock``. Keep the order of ``ids``, which may be empty. ``result.matrix``
-       concatenates all entity-aligned numeric blocks in insertion order.
+       concatenates all numeric blocks in insertion order.
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,
