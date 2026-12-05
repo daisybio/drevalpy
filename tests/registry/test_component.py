@@ -42,10 +42,6 @@ class _Partial(_Base):
     def alpha(self) -> None: ...
 
 
-class _Plain:
-    pass
-
-
 def _no_checks(name: str, cls: type) -> None:
     pass
 
@@ -181,11 +177,13 @@ def test_nothing_is_registered_when_the_kind_validator_fails() -> None:
     def reject(name: str, cls: type) -> None:
         raise ValueError(f"bad {name}")
 
+    plain = type("Plain", (), {})
+
     with pytest.raises(ValueError, match="bad rejected"):
-        _decorator(registry, "rejected", validate=reject)(_Plain)
+        _decorator(registry, "rejected", validate=reject)(plain)
 
     assert "rejected" not in registry
-    assert not hasattr(_Plain, "reference")
+    assert not hasattr(plain, "reference")
 
 
 def _featurizer(output_format: FeatureFormat | None):
@@ -272,7 +270,7 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
 
 def test_replace_swaps_a_registered_component() -> None:
     registry: Registry[type] = Registry("demo")
-    _decorator(registry)(_Plain)
+    _decorator(registry)(type("Plain", (), {}))
     replacement = type("Replacement", (), {})
 
     with pytest.raises(ValueError, match="already registered"):
