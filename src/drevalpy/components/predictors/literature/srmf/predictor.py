@@ -18,7 +18,7 @@ other new entities are predicted in the same call.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 
@@ -103,16 +103,9 @@ class SRMFPredictor(Predictor):
     #: The training entities, their features and responses; set by ``_fit``.
     _training: _Entities
 
-    def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
-        """Initialize SRMF predictor.
-
-        :param hyperparameters: Optional hyperparameter overrides.
-        """
-        import pandas as pd
-
-        super().__init__(hyperparameters)
-        self._best_u: pd.DataFrame = pd.DataFrame()
-        self._best_v: pd.DataFrame = pd.DataFrame()
+    #: The best drug and sample factors, indexed by entity id; set by ``_fit``.
+    _best_u: pd.DataFrame
+    _best_v: pd.DataFrame
 
     # ------------------------------------------------------------------
     # Fit
@@ -122,15 +115,12 @@ class SRMFPredictor(Predictor):
         """Fit the SRMF model on training data.
 
         :param data: Training batch with gene_expression and fingerprints blocks.
-        :raises ValueError: If drug features are missing.
         """
-        if data.drug is None:
-            msg = "SRMF requires drug features"
-            raise ValueError(msg)
-
+        drug = data.drug
+        drug_pair_idx = require_drug_pair_idx(data.drug_pair_idx)
         sample_features = data.sample.blocks["gene_expression"].values
-        drug_features = data.drug.blocks["fingerprints"].values
-        cells = (data.sample_pair_idx, require_drug_pair_idx(data.drug_pair_idx))
+        drug_features = drug.blocks["fingerprints"].values
+        cells = (data.sample_pair_idx, drug_pair_idx)
         sums = np.zeros((len(sample_features), len(drug_features)))
         counts = np.zeros_like(sums)
         np.add.at(sums, cells, data.response)
@@ -192,26 +182,24 @@ class SRMFPredictor(Predictor):
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
-        :raises ValueError: If drug features are missing.
         """
-        if data.drug is None:
-            msg = "SRMF requires drug features"
-            raise ValueError(msg)
         best_u, best_v = self._best_u, self._best_v
+        drug = data.drug
+        drug_pair_idx = require_drug_pair_idx(data.drug_pair_idx)
         sample_rows = self._new_rows(data.sample.entity_ids, data.sample_pair_idx, best_v.index)
-        drug_rows = self._new_rows(data.drug.entity_ids, require_drug_pair_idx(data.drug_pair_idx), best_u.index)
+        drug_rows = self._new_rows(drug.entity_ids, drug_pair_idx, best_u.index)
         if sample_rows.size or drug_rows.size:
             best_u, best_v = self._factorize(
                 self._training.extend(
                     data.sample.entity_ids[sample_rows].astype(str),
                     data.sample.blocks["gene_expression"].values[sample_rows],
-                    data.drug.entity_ids[drug_rows].astype(str),
-                    data.drug.blocks["fingerprints"].values[drug_rows],
+                    drug.entity_ids[drug_rows].astype(str),
+                    drug.blocks["fingerprints"].values[drug_rows],
                 )
             )
-        u = np.ascontiguousarray(best_u.loc[data.drug_ids.astype(str)].to_numpy())
-        v = np.ascontiguousarray(best_v.loc[data.sample_ids.astype(str)].to_numpy())
-        return np.einsum("ij,ji->i", u, v.T)
+        u = best_u.loc[data.drug_ids.astype(str)].to_numpy()
+        v = best_v.loc[data.sample_ids.astype(str)].to_numpy()
+        return np.einsum("ij,ij->i", u, v)
 
     @staticmethod
     def _new_rows(entity_ids: np.ndarray, pair_idx: np.ndarray, known: pd.Index) -> np.ndarray:
