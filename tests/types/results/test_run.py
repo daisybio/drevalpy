@@ -324,3 +324,42 @@ class TestNormalizedAgainst:
         other.predictions = other.ground_truth = np.array([7.0])
 
         np.testing.assert_allclose(other.normalized_against(reference).predictions, np.array([2.0]))
+
+
+class TestPerGroupScore:
+    def test_averages_the_defined_drugs_of_a_run(self):
+        run = make_run_result(n_pairs=20, n_drugs=4)
+        per_drug = [
+            np.corrcoef(run.predictions[run.drug_ids == d], run.ground_truth[run.drug_ids == d])[0, 1]
+            for d in np.unique(run.drug_ids)
+        ]
+
+        assert run.per_group_score("drug", "Pearson") == pytest.approx(np.mean(per_drug))
+
+    def test_a_drug_with_a_constant_prediction_is_counted_as_zero(self):
+        run = make_run_result(n_pairs=20, n_drugs=2)
+        constant = run.drug_ids == "D_0"
+        varying_score = run.per_group_score("drug", "Pearson")
+        only_d1 = np.corrcoef(run.predictions[~constant], run.ground_truth[~constant])[0, 1]
+        run.predictions = np.where(constant, 0.5, run.predictions)
+
+        assert run.per_group_score("drug", "Pearson") == pytest.approx(only_d1 / 2)
+        assert run.per_group_score("drug", "Pearson") != varying_score
+
+    def test_a_run_without_a_defined_group_is_nan_and_an_unknown_grouping_is_rejected(self):
+        assert np.isnan(make_run_result(n_pairs=1, n_drugs=1, n_samples=1).per_group_score("drug", "Pearson"))
+        with pytest.raises(ValueError, match="Unknown grouping"):
+            make_run_result().per_group_score("tissue", "Pearson")  # type: ignore[arg-type]
+
+
+class TestNbytes:
+    def test_counts_trial_predictions_and_interned_strings(self) -> None:
+        run = make_run_result(n_pairs=8)
+        without = run.nbytes
+        run.trials = [make_trial_result(1000)]
+        assert run.nbytes > without
+
+        run = make_run_result(n_pairs=8)
+        run.sample_ids = _intern_ids(run.sample_ids)
+        run.drug_ids = _intern_ids(run.drug_ids)
+        assert run.nbytes > run.predictions.nbytes + run.ground_truth.nbytes

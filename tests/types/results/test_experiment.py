@@ -11,10 +11,7 @@ from upath import UPath
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
-from drevalpy.evaluation._scoring import run_per_group_score
-from drevalpy.types.results._store import run_filename
-from drevalpy.types.results.experiment import ExperimentResult, _run_array_bytes
-from drevalpy.types.results.run import _intern_ids
+from drevalpy.types.results.experiment import ExperimentResult
 from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_failure, make_run_result
 from tests.synthetic.results import make_trial_result
 
@@ -85,7 +82,7 @@ class TestPersistence:
         meta = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
 
         for model in experiment.models:
-            assert (directory / model.model_name / run_filename(model.runs[0].identity)).is_file()
+            assert (directory / model.model_name / model.runs[0].identity.filename).is_file()
         assert not (directory / "ElasticNet" / "metadata.json").exists()
         assert meta == {"normalized_by": None, "models": [REFERENCE_MODEL, "ElasticNet"]}
 
@@ -232,17 +229,6 @@ class TestLoadLogging:
             assert fragment in loaded
         assert "trials skipped" in skipped
 
-    def test_byte_total_counts_trial_predictions_and_interned_strings(self) -> None:
-        run = make_run_result(n_pairs=8)
-        without = _run_array_bytes(run)
-        run.trials = [make_trial_result(1000)]
-        assert _run_array_bytes(run) > without
-
-        run = make_run_result(n_pairs=8)
-        run.sample_ids = _intern_ids(run.sample_ids)
-        run.drug_ids = _intern_ids(run.drug_ids)
-        assert _run_array_bytes(run) > run.predictions.nbytes + run.ground_truth.nbytes
-
 
 def test_repr_reports_metadata_and_per_model_metrics() -> None:
     assert "Split mode: LSO" in repr(make_experiment_result(n_models=2, n_folds=2, split_mode="LSO"))
@@ -280,7 +266,7 @@ class TestNormalize:
 
         assert run.raw_metrics == other.metrics
         assert run.metrics != other.metrics
-        assert run.raw_per_drug_pearson == pytest.approx(run_per_group_score(other, "drug", "Pearson"))
+        assert run.raw_per_drug_pearson == pytest.approx(other.per_group_score("drug", "Pearson"))
 
     def test_summarizes_the_reference_runs_without_their_arrays(self) -> None:
         experiment = make_experiment_result(n_models=3, n_folds=2)

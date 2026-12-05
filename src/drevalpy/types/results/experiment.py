@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -277,26 +276,10 @@ def _model_by_metric(tables: dict[str, pd.DataFrame], column: str) -> pd.DataFra
     return pd.DataFrame([table[column].rename(name) for name, table in tables.items()], dtype=float)
 
 
-def _run_array_bytes(run: RunResult) -> int:
-    """Approximate the heap cost of one run's arrays, counting each shared ID string once.
-
-    :param run: Run to measure.
-    :returns: Approximate number of bytes retained by the run's arrays.
-    """
-    total = run.predictions.nbytes + run.ground_truth.nbytes
-    for ids in (run.sample_ids, run.drug_ids):
-        total += ids.nbytes
-        if ids.dtype == object:
-            total += sum(sys.getsizeof(value) for value in set(ids.tolist()))
-    if run.trials:
-        total += sum(trial.predictions.nbytes for trial in run.trials)
-    return total
-
-
 def _log_load_summary(experiment: ExperimentResult, runs: list[RunResult], *, with_trials: bool) -> None:
     """Emit the single line that establishes the scale of a loaded experiment."""
     rows = sum(len(r.predictions) for r in runs)
-    total_bytes = sum(_run_array_bytes(r) for r in runs)
+    total_bytes = sum(r.nbytes for r in runs)
     logger.info(
         "Loaded ExperimentResult %r: %d models, %d runs, %d prediction rows, %.2f GB of arrays (trials %s)",
         experiment.dataset_name,

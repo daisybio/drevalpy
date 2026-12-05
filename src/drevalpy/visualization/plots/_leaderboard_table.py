@@ -21,7 +21,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from drevalpy.evaluation import Metric
-from drevalpy.evaluation._scoring import run_per_group_score
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -47,7 +46,7 @@ def _run_row(run: RunResult, normalized: bool) -> dict:
     elif normalized:
         raw, per_drug = {}, None
     else:
-        raw, per_drug = run.metrics, run_per_group_score(run, "drug", Metric.PEARSON)
+        raw, per_drug = run.metrics, run.per_group_score("drug", Metric.PEARSON)
     return {
         "model": run.identity.model_name,
         "PCC": run.metrics.get("Pearson", _NAN),

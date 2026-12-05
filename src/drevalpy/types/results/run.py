@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from dataclasses import dataclass, field, fields, replace
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     import pandas as pd
+
+    from drevalpy.evaluation import Metric
+    from drevalpy.evaluation._grouping import GroupBy
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +87,32 @@ class RunResult:
         """Number of pairs that scoring uses: those whose prediction and ground truth are both finite."""
         return int(np.sum(np.isfinite(self.predictions) & np.isfinite(self.ground_truth)))
 
+    @property
+    def nbytes(self) -> int:
+        """Approximate heap cost of the run's arrays, counting each shared ID string once."""
+        total = self.predictions.nbytes + self.ground_truth.nbytes
+        for ids in (self.sample_ids, self.drug_ids):
+            total += ids.nbytes
+            if ids.dtype == object:
+                total += sum(sys.getsizeof(value) for value in set(ids.tolist()))
+        if self.trials:
+            total += sum(trial.predictions.nbytes for trial in self.trials)
+        return total
+
+    def per_group_score(self, group_by: GroupBy, metric: Metric | str) -> float:
+        """Compute one metric's per-group score of the run: its mean over the groups where it is defined.
+
+        :param group_by: One of :data:`~drevalpy.evaluation._grouping.GROUPINGS`.
+        :param metric: The metric.
+        :returns: The mean over the defined groups, ``NaN`` if there are none.
+        """
+        from drevalpy.evaluation import Metric, evaluate_per_group
+        from drevalpy.evaluation._grouping import group_labeller
+
+        metric = Metric(metric)
+        scores = evaluate_per_group(self.predictions, self.ground_truth, metric, labels=group_labeller(group_by)(self))
+        return scores.mean()[metric.value]
+
     def normalized_against(self, ref_run: RunResult) -> RunResult:
         """Normalize this run against the reference model's run on the same fold.
 
@@ -95,7 +125,6 @@ class RunResult:
         import pandas as pd
 
         from drevalpy.evaluation import Metric, evaluate
-        from drevalpy.evaluation._scoring import run_per_group_score
 
         ref_index = pd.MultiIndex.from_arrays(
             [np.asarray(ref_run.sample_ids, dtype=object), np.asarray(ref_run.drug_ids, dtype=object)]
@@ -121,7 +150,7 @@ class RunResult:
             ground_truth=norm_gt,
             metrics=evaluate(norm_pred, norm_gt),
             raw_metrics=dict(self.metrics),
-            raw_per_drug_pearson=run_per_group_score(self, "drug", Metric.PEARSON),
+            raw_per_drug_pearson=self.per_group_score("drug", Metric.PEARSON),
         )
 
     def without_arrays(self) -> RunResult:
