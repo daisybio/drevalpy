@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import anndata as ad
 import mudata as md
@@ -112,11 +113,31 @@ class TestSampleViews:
         assert matrix.dtype == np.float32
         np.testing.assert_array_equal(matrix[1:2], source.view(view, ids[1:2]))
 
-    def test_unknown_ids_get_nan_rows(self, sample_source: FeatureSource):
-        matrix = sample_source.view("gene_expression", np.array(["FAKE_ID_1", "FAKE_ID_2"]))
+    def test_a_repeated_id_repeats_its_row_and_no_ids_keep_the_width(self, synthetic_dataset: Dataset):
+        source = FeatureSource(synthetic_dataset, "sample")
+        ids = synthetic_dataset.sample_ids
+        first = source.view("gene_expression", ids[:1])
 
-        assert matrix.shape == (2, N_GENES)
-        assert np.isnan(matrix).all()
+        np.testing.assert_array_equal(source.view("gene_expression", ids[[0, 0]]), np.vstack([first, first]))
+        assert source.view("gene_expression", ids[:0]).shape == (0, N_GENES)
+
+    def test_unknown_ids_get_nan_rows_and_one_warning_naming_at_most_five(
+        self, synthetic_dataset: Dataset, caplog: pytest.LogCaptureFixture
+    ):
+        source = FeatureSource(synthetic_dataset, "sample")
+        known = synthetic_dataset.sample_ids
+        ids = np.array([known[0], *(f"absent{i}" for i in range(7))])
+
+        with caplog.at_level(logging.WARNING, logger="drevalpy.types.data.feature_source"):
+            assert not np.isnan(source.view("gene_expression", known)).any()
+            assert caplog.text == ""
+            matrix = source.view("gene_expression", ids)
+
+        assert matrix.shape == (8, N_GENES)
+        assert not np.isnan(matrix[0]).any()
+        assert np.isnan(matrix[1:]).all()
+        assert "7 of 8 sample IDs not found" in caplog.text
+        assert caplog.text.count("absent") == 5
 
     def test_a_view_is_read_from_its_stored_modality(self):
         source = FeatureSource(_dataset(cnv_under_stored_name=True), "sample")

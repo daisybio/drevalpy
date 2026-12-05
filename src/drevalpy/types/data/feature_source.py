@@ -24,14 +24,14 @@ with recorded under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` in 
 
 from __future__ import annotations
 
+import logging
 from enum import StrEnum
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.dataset._aligned_fetch import aligned_fetch
 from drevalpy.types.data.dataset._anndata import precomputed_views, to_dense
 from drevalpy.types.data.views import (
     DRUG_GRAPH_VIEW,
@@ -45,6 +45,11 @@ from drevalpy.types.data.views import (
     find_view,
     public_view_name,
 )
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 class Side(StrEnum):
@@ -185,7 +190,7 @@ class FeatureSource:
                     "store such a view; remove the key so the featurizer computes it from the SMILES instead."
                 )
                 raise InvalidInputError(msg) from err
-        return aligned_fetch(pd.Index(index), np.asarray(ids, dtype=str), data, entity_label=self.side)
+        return _aligned_rows(pd.Index(index), np.asarray(ids, dtype=str), data, self.side)
 
     def feature_names(self, name: str) -> tuple[str, ...] | None:
         """Return the ordered feature names of dense view *name*.
@@ -318,3 +323,27 @@ def _parse_target_genes(entry: object) -> frozenset[str]:
         return frozenset()
     genes = (gene.strip() for target in entry.split("|") for gene in target.split(","))
     return frozenset(gene for gene in genes if gene and gene.lower() != UNKNOWN_ANNOTATION)
+
+
+def _aligned_rows(index: pd.Index, ids: np.ndarray, data: np.ndarray, side: Side) -> np.ndarray:
+    """Return the rows of *data* for *ids* as float32, a NaN row and one warning for the IDs *index* lacks.
+
+    :param index: Entity IDs of the rows of *data*.
+    :param ids: The requested IDs, in row order.
+    :param data: The view matrix.
+    :param side: Side of the view, which names the IDs in the warning.
+    :returns: One row per ID.
+    """
+    positions = index.get_indexer(ids)
+    missing = positions == -1
+    if missing.any():
+        logger.warning(
+            "%d of %d %s IDs not found (first few: %s). Returning NaN rows.",
+            missing.sum(),
+            len(ids),
+            side,
+            ids[missing][:5].tolist(),
+        )
+    result = np.full((len(ids), data.shape[1]), np.nan, dtype=np.float32)
+    result[~missing] = data[positions[~missing]]
+    return result
