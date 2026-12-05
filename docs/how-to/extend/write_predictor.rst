@@ -177,8 +177,11 @@ Three more decorator arguments describe a component. ``drevalpy list predictors 
    ``Accelerator.REQUIRED`` means it cannot run without one: ``DRPModel.train`` and ``predict``
    then raise ``DrEvalError`` on a machine without an accelerator. A model takes the strongest
    level of its predictor and featurizers. The level is only a declaration: pick the device
-   yourself, or subclass ``DevicePicklingMixin``, which picks it as the built-in components
-   do and honours ``DREVALPY_FORCE_CPU`` (:doc:`/reference/environment`); see
+   with ``select_device(level)`` from ``drevalpy.plugin``, which returns the torch device the
+   built-in components would use and honours ``DREVALPY_FORCE_CPU``
+   (:doc:`/reference/environment`), or ``lightning_accelerator(level)`` for the
+   ``accelerator`` argument of a Lightning ``Trainer``. A predictor can subclass
+   ``DevicePicklingMixin`` instead, which calls ``select_device`` for it; see
    :ref:`how-to/extend/write_predictor:Train a torch network`.
 ``license``
    The SPDX license of the code the component was ported from, such as ``"MIT"`` or

@@ -58,6 +58,8 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "Validation": "drevalpy.registry.splitter._validation",
     "all_nan_rows_mask": "drevalpy.components.featurizers.featurizer",
     "dense_result": "drevalpy.components.featurizers._dense",
+    "lightning_accelerator": "drevalpy._utils.accelerator",
+    "select_device": "drevalpy._utils.accelerator",
     "fit_scope": "drevalpy.execution._training_log",
     "load_extensions": "drevalpy.registry._extensions",
     "log_epoch": "drevalpy.execution._training_log",

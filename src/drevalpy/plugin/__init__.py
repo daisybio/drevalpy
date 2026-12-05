@@ -16,10 +16,14 @@ live in the underscore-private ``featurizers/_dense.py``; the alias here is the 
 training helpers (:func:`run_epoch`, :func:`train_for_epochs`, :func:`train_with_early_stopping`,
 :class:`DevicePicklingMixin` and the dataclasses they take) are the ones core's literature
 predictors share, and :func:`log_epoch` and :func:`fit_scope` are how every training loop reports
-its epochs; none of them imports torch before it is called.
+its epochs; none of them imports torch before it is called. :func:`select_device` and
+:func:`lightning_accelerator` pick the torch device, or the Lightning ``accelerator`` argument, for a
+component's :class:`Accelerator` level the way the built-in components do, honouring
+``DREVALPY_FORCE_CPU``; :class:`DevicePicklingMixin` calls the first.
 The conformance checks for a plugin's own test suite are in :mod:`drevalpy.testing`.
 """
 
+from drevalpy._utils.accelerator import lightning_accelerator, select_device
 from drevalpy.components.featurizers._dense import (
     FeatureMismatchError,
     PrecomputableFeaturizer,
@@ -107,6 +111,7 @@ __all__ = [
     "all_nan_rows_mask",
     "dense_result",
     "fit_scope",
+    "lightning_accelerator",
     "load_extensions",
     "log_epoch",
     "observed_mask",
@@ -116,6 +121,7 @@ __all__ = [
     "register_visualization",
     "run_epoch",
     "save_png",
+    "select_device",
     "show",
     "train_for_epochs",
     "train_with_early_stopping",
