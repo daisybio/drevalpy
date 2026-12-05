@@ -182,6 +182,7 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
                     batch_size=hp["batch_size"],
                     max_epochs=hp["max_epochs"],
                     patience=hp["patience"],
+                    checkpoint_dir=data.training_context.checkpoint_dir,
                 )
             self._nets.append(net)
 

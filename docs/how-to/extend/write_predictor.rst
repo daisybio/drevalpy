@@ -227,12 +227,14 @@ it is called, so a predictor module that imports them still loads without torch:
 ``train_for_epochs(model, run, train, optimizer, scheduler=None)``
    Runs ``FixedEpochRun(epochs)`` training epochs of ``train``, an ``Epoch(loader, batch_loss)``,
    steps ``scheduler`` after each one and keeps the last weights.
-``train_with_early_stopping(model, run, train, validation, optimizer, device)``
-   Runs a training and a validation ``Epoch`` per epoch for at most ``run.epochs`` epochs.
+``train_with_early_stopping(model, run, train, validation, optimizer, device, *, max_grad_norm=None)``
+   Runs a training and a validation ``Epoch`` per epoch for at most ``run.epochs`` epochs,
+   clipping the training gradients to ``max_grad_norm`` when given.
    ``run`` is an ``EarlyStoppingRun(epochs=..., model_name=..., patience=..., checkpoint_dir=...)``:
    the best weights go to a fresh file below ``checkpoint_dir``, training stops after ``patience``
-   epochs without a lower validation loss, and the best weights are loaded onto ``device`` at the
-   end.
+   epochs without a validation loss lower by more than ``min_improvement`` (default ``0.0``), and
+   the best weights are loaded onto ``device`` at the end; when no epoch improves, the last
+   weights stay.
 ``DevicePicklingMixin``
    Put first among the bases. It selects the device into ``self._device`` on construction and
    leaves it out of the pickle; after loading, it selects a device again and moves the modules

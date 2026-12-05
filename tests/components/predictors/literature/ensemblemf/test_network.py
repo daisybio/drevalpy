@@ -11,7 +11,7 @@ from drevalpy.components.predictors.literature.ensemblemf.training import (
     MemberData,
     PairTensors,
     train_member,
-    validation_mse,
+    validation_loss,
 )
 
 
@@ -97,37 +97,39 @@ SETTINGS = {"learning_rate": 1e-2, "weight_decay": 0.0, "batch_size": 4, "max_ep
 
 
 @pytest.mark.slow
-def test_training_restores_the_best_validation_weights() -> None:
+def test_training_restores_the_best_validation_weights(tmp_path) -> None:
     data = _data()
     net = _net()
-    before = validation_mse(net, data)
+    before = float(validation_loss(net, data))
 
-    train_member(net, data, **SETTINGS)
+    train_member(net, data, **SETTINGS, checkpoint_dir=tmp_path)
 
-    assert validation_mse(net, data) < before
+    assert float(validation_loss(net, data)) < before
 
 
 @pytest.mark.slow
-def test_training_is_reproducible_under_a_fixed_seed() -> None:
+def test_training_is_reproducible_under_a_fixed_seed(tmp_path) -> None:
     data = _data()
     results = []
     for _ in range(2):
         torch.manual_seed(5)
         net = _net()
         torch.manual_seed(5)
-        train_member(net, data, **SETTINGS)
+        train_member(net, data, **SETTINGS, checkpoint_dir=tmp_path)
         results.append(torch.cat([p.detach().flatten() for p in net.parameters()]).numpy())
 
     np.testing.assert_array_equal(results[0], results[1])
 
 
 @pytest.mark.slow
-def test_training_stops_when_patience_runs_out_and_restores_the_best_state() -> None:
+def test_training_stops_when_patience_runs_out_and_restores_the_best_state(tmp_path) -> None:
     data = _data()
     net = _net()
     initial = {key: value.clone() for key, value in net.state_dict().items()}
 
-    train_member(net, data, learning_rate=0.0, weight_decay=0.0, batch_size=4, max_epochs=50, patience=1)
+    train_member(
+        net, data, learning_rate=0.0, weight_decay=0.0, batch_size=4, max_epochs=50, patience=1, checkpoint_dir=tmp_path
+    )
 
     for key, value in net.state_dict().items():
         torch.testing.assert_close(value, initial[key])

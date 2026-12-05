@@ -113,6 +113,23 @@ def test_the_best_epochs_weights_are_reloaded_and_the_model_moved_to_the_device(
     assert model.devices == [torch.device("cpu")]
 
 
+def test_an_improvement_smaller_than_min_improvement_does_not_reset_patience(tmp_path) -> None:
+    model = _CountingModel()
+    run = EarlyStoppingRun(epochs=10, patience=2, checkpoint_dir=tmp_path, model_name="Scripted", min_improvement=0.5)
+
+    assert _drive(model, run, [4.0, 3.9, 3.8, 2.0]) == [0, 1, 2]
+    assert model.saved_weights == [0.0]
+
+
+def test_without_any_improvement_the_last_weights_stay(tmp_path) -> None:
+    model = _CountingModel()
+
+    _drive(model, _run(tmp_path, epochs=3, patience=3), [float("nan")] * 3)
+
+    assert model.reload_count == 0
+    assert model.weight() == pytest.approx(2.0)
+
+
 def test_checkpoints_are_written_per_model_and_runs_do_not_collide(tmp_path) -> None:
     directory = tmp_path / "nested" / "checkpoints"
 

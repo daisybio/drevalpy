@@ -9,7 +9,7 @@
 * :class:`DevicePicklingMixin` selects the predictor's torch device and keeps it out of the pickle
   (see :func:`drevalpy._utils.accelerator.select_device`).
 
-``pharmaformer``, ``paccmann`` and ``dipk`` use the early-stopping loop and none of them use Lightning;
+``pharmaformer``, ``paccmann``, ``dipk`` and ``ensemblemf`` use the early-stopping loop and none of them use Lightning;
 ``precily`` and ``sparsego`` run only :func:`train_for_epochs`, and ``paccmann`` also does when it has no
 early-stopping pairs. :mod:`drevalpy.plugin` re-exports every public name here, so a plugin predictor
 trains the same way.
@@ -64,6 +64,8 @@ class EarlyStoppingRun(FixedEpochRun):
     model_name: str
     patience: int
     checkpoint_dir: str | UPath
+    #: How much lower than the best so far a validation loss must be to count as an improvement.
+    min_improvement: float = 0.0
 
 
 def train_with_early_stopping(
@@ -73,30 +75,38 @@ def train_with_early_stopping(
     validation: Epoch,
     optimizer: Optimizer,
     device: torch.device,
+    *,
+    max_grad_norm: float | None = None,
 ) -> None:
     """Train on *train* and score on *validation* each epoch until patience runs out, then reload the best weights.
 
+    A validation loss improves on the best so far when it is lower by more than ``run.min_improvement``.
+    When no epoch improves, as when every validation loss is ``NaN``, the last weights stay.
+
     :param model: Torch module being trained; its ``state_dict`` is checkpointed.
-    :param run: Epoch budget, patience and checkpoint location.
+    :param run: Epoch budget, patience, improvement threshold and checkpoint location.
     :param train: Loader and batch loss of a training epoch, stepped with *optimizer*.
     :param validation: Loader and batch loss of a validation epoch.
     :param optimizer: Optimizer of *model*.
     :param device: Device the reloaded weights are mapped onto.
+    :param max_grad_norm: Largest gradient norm kept before each training step; ``None`` does not clip.
     """
     import torch
 
     checkpoint_path = _prepare_checkpoint_path(run)
     best_val_loss = float("inf")
     epochs_without_improvement = 0
+    improved = False
 
     for epoch in range(run.epochs):
-        train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer)
+        train_loss = run_epoch(model, train.loader, train.batch_loss, optimizer, max_grad_norm=max_grad_norm)
         val_loss = run_epoch(model, validation.loader, validation.batch_loss, None)
         log_epoch(epoch + 1, run.epochs, {"train_loss": train_loss, "val_loss": val_loss})
 
-        if val_loss < best_val_loss:
+        if val_loss < best_val_loss - run.min_improvement:
             best_val_loss = val_loss
             epochs_without_improvement = 0
+            improved = True
             torch.save(model.state_dict(), checkpoint_path)
             continue
 
@@ -104,7 +114,8 @@ def train_with_early_stopping(
         if epochs_without_improvement >= run.patience:
             break
 
-    model.load_state_dict(load_state_dict(checkpoint_path, map_location=device))
+    if improved:
+        model.load_state_dict(load_state_dict(checkpoint_path, map_location=device))
     model.to(device)
 
 
