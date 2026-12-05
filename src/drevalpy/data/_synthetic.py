@@ -53,7 +53,13 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
-from drevalpy.types.data.views import SMILES_COLUMN, TARGET_GENES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
+from drevalpy.types.data.views import (
+    SMILES_COLUMN,
+    TARGET_GENES_COLUMN,
+    TISSUE_IDENTIFIER,
+    X_MEASURE_KEY,
+    stored_view_name,
+)
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -177,6 +183,7 @@ def _response_anndata(
             },
             index=pd.Index(drug_ids, name="pubchem_id"),
         ),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     # ``X`` holds pEC50, which curation does not duplicate as a layer; derive the default measure from it.
     response.layers[DEFAULT_MEASURE] = _ln_ic50_from_pec50(matrix)

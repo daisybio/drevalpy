@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
-from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
+from drevalpy.types.data.views import STUDY_SEPARATOR, X_MEASURE_KEY, public_view_name
 from drevalpy.types.enums import Join
 
 from ._concat_stack import stack_response, stack_view
@@ -112,7 +112,7 @@ def _stack_all_views(datasets: Sequence[Dataset], names: Sequence[str], join: Jo
         if lacking:
             logger.warning("concat dropped %s '%s', missing in %s", "modality" if extra else "view", key, lacking)
         elif extra:
-            stacked[key] = stack_response(slots, names, where=key, strict_uns=lambda uns_key: uns_key == "x_column")
+            stacked[key] = stack_response(slots, names, where=key, strict_uns=lambda uns_key: uns_key == X_MEASURE_KEY)
         else:
             stacked[key] = stack_view(key, slots, names, join)
     return stacked

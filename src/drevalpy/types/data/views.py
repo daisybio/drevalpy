@@ -38,6 +38,9 @@ DRUG_GRAPHS_KEY: Final = "drug_graphs"
 PATHWAYS_GMT_KEY: Final = "pathways_gmt"
 #: ``mdata.uns`` key of the SparseGO ontology mapping.
 SPARSEGO_KEY: Final = "sparsego"
+#: Key in the ``uns`` of the response modality naming the measure its ``X`` holds, such as ``pEC50``.
+#: :class:`~drevalpy.types.data.dataset.Dataset` rejects a response without it.
+X_MEASURE_KEY: Final = "x_column"
 #: Key in the ``uns`` of an expression modality naming its unit, such as ``log2_tpm_plus_1``.
 EXPRESSION_UNIT_KEY: Final = "expression_unit"
 #: Key in the ``uns`` of a modality mapping each layer to its unit, such as ``{"counts": "rsem_expected_count"}``.

@@ -11,6 +11,7 @@ from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.models.config import from_recipe
 from drevalpy.models.zoo import list_zoo_names
 from drevalpy.types.data.selection_mask import SelectionMask
+from drevalpy.types.data.views import X_MEASURE_KEY
 from tests._trusted_subprocess import run_trusted_python
 from tests.models.synthetic_fixtures import (
     lso_fold,
@@ -108,6 +109,7 @@ def test_subprocess_blocks_optional_deps_for_simple_models() -> None:
             X=response_matrix,
             obs=pd.DataFrame({"cell_line_name": cl_ids, "tissue": ["L", "B"]}, index=cl_ids),
             var=pd.DataFrame(index=drug_ids),
+            uns={"x_column": "pEC50"},
         )
         ge_matrix = np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], dtype=np.float32)
         ge_ad = ad.AnnData(
@@ -123,6 +125,7 @@ def test_subprocess_blocks_optional_deps_for_simple_models() -> None:
             X=response_matrix.copy(),
             obs=pd.DataFrame({"cell_line_name": cl_ids, "tissue": ["L", "B"]}, index=cl_ids),
             var=pd.DataFrame(index=drug_ids),
+            uns={"x_column": "pEC50"},
         )
         mdata2 = md.MuData({"response": response_ad2})
         dataset_id = Dataset(mdata2, name="test")
@@ -192,6 +195,7 @@ def _three_omics_dataset():
         X=rng.normal(size=(8, 1)).astype(np.float32),
         obs=pd.DataFrame({"cell_line_name": sample_ids, "tissue": ["Lung", "Blood"] * 4}, index=sample_ids),
         var=pd.DataFrame(index=["d1"]),
+        uns={X_MEASURE_KEY: "pEC50"},
     )
     response.varm["morgan_fingerprint"] = np.ones((1, 2), dtype=np.float32)
     modalities = {"response": response}

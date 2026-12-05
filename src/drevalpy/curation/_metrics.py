@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from drevalpy.curation._series import split_names
-from drevalpy.types.data.dataset._dataset import X_MEASURE
+from drevalpy.types.data.views import X_MEASURE_KEY
 
 if TYPE_CHECKING:
     import anndata
@@ -41,6 +41,9 @@ _COLUMN_RENAME = {
 }
 
 _LABEL_COLUMNS = ["sample", "drug"]
+
+#: The curve metric a curated response holds as ``X``, which its ``uns`` names under ``x_column``.
+X_MEASURE = "pEC50"
 
 #: Metrics derived here rather than read from the fit.
 DERIVED_METRICS = ("EC50", "IC50", "LN_IC50")
@@ -118,7 +121,7 @@ def build_anndata(df: pd.DataFrame) -> anndata.AnnData:
 
     :param df: DataFrame with columns: sample, drug, pEC50, and all other metric columns.
 
-    :returns: AnnData where X is the pEC50 matrix, and all other metrics are stored as layers.
+    :returns: AnnData where X is the pEC50 matrix, named in ``uns``, and all other metrics are stored as layers.
     """
     import anndata
 
@@ -140,4 +143,5 @@ def build_anndata(df: pd.DataFrame) -> anndata.AnnData:
         obs=pd.DataFrame(index=samples),
         var=pd.DataFrame(index=drugs),
         layers={k: v.astype(np.float32) for k, v in layers.items()},
+        uns={X_MEASURE_KEY: X_MEASURE},
     )

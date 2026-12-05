@@ -119,8 +119,11 @@ The file must have a modality named ``response``; without it loading raises ``Ke
        Further annotation columns, such as ``ncit_class`` or ``target_moa``, can be used as
        a grouping for per-group scores; see :doc:`/reference/metrics`
    * - ``X``
-     - The pEC50 of each sample and drug. ``uns["x_column"]`` names the measure ``X`` holds.
-       Models train on the ``LN_IC50`` layer by default, and on ``X`` for a dataset without one
+     - The pEC50 of each sample and drug, in the curated datasets. Models train on the ``LN_IC50``
+       layer by default, and on ``X`` for a dataset without one
+   * - ``uns["x_column"]``
+     - Required. The measure ``X`` holds, such as ``pEC50``; without it loading raises
+       ``InvalidInputError``
    * - ``layers``
      - The other concentration-response summaries and quality metrics, listed below
    * - ``varm``
