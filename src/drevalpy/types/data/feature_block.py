@@ -41,14 +41,9 @@ class FeaturizerOutput:
     blocks: dict[str, FeatureBlock]
 
     def __post_init__(self) -> None:
-        """Validate row identities and that every block has one row per entity."""
-        ids = np.asarray(self.entity_ids)
-        if ids.ndim != 1:
-            raise ValueError("FeaturizerOutput.entity_ids must be one-dimensional")
-        object.__setattr__(self, "entity_ids", ids)
-        object.__setattr__(self, "blocks", dict(self.blocks))
+        """Check that every block has one row per entity."""
         for name, block in self.blocks.items():
-            if block.values.ndim == 0 or len(block.values) != len(ids):
+            if block.values.shape[:1] != self.entity_ids.shape:
                 raise ValueError(f"Feature block {name!r} rows must match entity_ids")
 
     @cached_property
