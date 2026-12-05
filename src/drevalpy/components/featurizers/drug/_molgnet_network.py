@@ -1,8 +1,7 @@
 """MolGNet model and graph conversion utilities (adapted from DIPK).
 
 These classes were originally in ``scripts/featurizer/create_molgnet_embeddings.py``
-and are used at runtime by :class:`MolGNetDrugFeaturizer` to compute embeddings
-on the fly when precomputed views are missing.
+and are used by :class:`MolGNetDrugFeaturizer` to compute the node embeddings of a SMILES.
 """
 
 from __future__ import annotations
@@ -153,7 +152,9 @@ def mol_to_graph_data_obj_complex(mol: RDMol) -> Data:
 
     num_nodes = x.size(0)
     edge_index, _ = add_self_loops(edge_index, num_nodes=num_nodes)
-    edge_attr = torch.cat((edge_attr, torch.LongTensor([0, 5, 8, 10, 12]).repeat(num_nodes, 1)), dim=0)
+    edge_attr = torch.cat(
+        (edge_attr, torch.tensor([0, *bond_cumsum[:-1]], dtype=torch.long).repeat(num_nodes, 1)), dim=0
+    )
     return Data(
         x=x,
         edge_index=edge_index,
@@ -283,9 +284,9 @@ class MolGNet(torch.nn.Module):
         super().__init__()
         self.num_layer = num_layer
         self.drop_ratio = drop_ratio
-        self.x_embedding = torch.nn.Embedding(178, emb_dim)
+        self.x_embedding = torch.nn.Embedding(int(atom_cumsum[-1]), emb_dim)
         self.x_seg_embed = torch.nn.Embedding(3, emb_dim)
-        self.edge_embedding = torch.nn.Embedding(18, emb_dim)
+        self.edge_embedding = torch.nn.Embedding(int(bond_cumsum[-1]), emb_dim)
         self.edge_seg_embed = torch.nn.Embedding(3, emb_dim)
         self.reset_parameters()
         self.gnns = torch.nn.ModuleList(
