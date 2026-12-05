@@ -17,6 +17,8 @@ from sklearn.base import BaseEstimator, TransformerMixin
 
 from drevalpy.errors import InvalidInputError
 
+from ._protocol import GroupLevel
+
 #: ASCII unit separator, used to join the group levels into one lookup key. Neither drug ids nor
 #: tissue names contain it, so the joined keys cannot collide.
 _KEY_SEPARATOR = "\x1f"
@@ -64,9 +66,11 @@ class GroupMeanCenterer(TransformerMixin, BaseEstimator):
     def __init__(self, levels: tuple[str, ...] = ("drug",)) -> None:
         """Store the group levels; state is created in :meth:`fit`.
 
-        :param levels: Group levels from coarse to fine, each ``"drug"`` or ``"tissue"`` (the label builder
-            ``group_labels`` rejects any other). The nested means are estimated for every prefix of this tuple.
+        :param levels: Group levels from coarse to fine, each a :class:`GroupLevel` or its value (``"drug"`` or
+            ``"tissue"``). The nested means are estimated for every prefix of this tuple.
         """
+        for level in levels:
+            GroupLevel(level)
         self.levels = levels
 
     def fit(self, X: Any, y: Any = None, groups: Any = None) -> GroupMeanCenterer:  # noqa: N803
