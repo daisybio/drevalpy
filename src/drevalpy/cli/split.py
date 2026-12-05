@@ -7,6 +7,8 @@ from typing import Annotated
 import typer
 from upath import UPath
 
+from drevalpy.data.splitters._split import DEFAULT_N_SPLITS, DEFAULT_SEED, DEFAULT_VALIDATION_RATIO
+
 from ._options import (
     Measure,
     MinAbsFoldChange,
@@ -23,9 +25,9 @@ def split_cmd(
     dataset: Annotated[str, typer.Argument(help="Registered dataset name or path to a .h5mu file.")],
     mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO or LStO.")],
     output: Annotated[str, typer.Option("--output", "-o", help="Output directory for the fold .npz files.")],
-    n_splits: NSplits = 5,
-    validation_ratio: ValidationRatio = 0.1,
-    seed: Annotated[int, typer.Option("--seed", help="Random seed.")] = 42,
+    n_splits: NSplits = DEFAULT_N_SPLITS,
+    validation_ratio: ValidationRatio = DEFAULT_VALIDATION_RATIO,
+    seed: Annotated[int, typer.Option("--seed", help="Random seed.")] = DEFAULT_SEED,
     measure: Measure = None,
     no_quality_filter: NoQualityFilter = False,
     min_relevance_score: MinRelevanceScore = None,
@@ -52,7 +54,7 @@ def split_cmd(
     out = UPath(output)
     with Progress() as progress:
         task = progress.add_task("Writing folds", total=len(folds))
-        for i, fold in enumerate(folds):
-            fold.save(out / f"fold_{i}.npz")
+        for fold in folds:
+            fold.save(out / fold.filename)
             progress.advance(task)
     typer.echo(f"Wrote {len(folds)} folds to {out}")

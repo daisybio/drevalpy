@@ -59,6 +59,15 @@ class Fold:
         return self.train | self.val
 
     @property
+    def filename(self) -> str:
+        """Name of the file ``drevalpy split`` and ``drevalpy robustness`` write the fold to.
+
+        ``fold_<fold_index>.npz``, and ``fold_<fold_index>_repeat_<robustness_repeat>.npz`` for a robustness variant.
+        """
+        repeat = "" if self.robustness_repeat is None else f"_repeat_{self.robustness_repeat}"
+        return f"fold_{self.fold_index}{repeat}.npz"
+
+    @property
     def digest(self) -> str:
         """Deterministic 12-character SHA-256 hex digest of the train, test, and full val masks."""
         full_val = self.val if self.stopping is None else (self.val | self.stopping)

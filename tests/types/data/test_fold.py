@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -165,6 +167,12 @@ class TestFold:
         )
         fold.save(tmp_path / "fold.npz")
         assert _seeds(Fold.load(tmp_path / "fold.npz")) == [1, 2, 3]
+
+    def test_filename_names_the_fold_and_its_robustness_repeat(self):
+        fold = Fold(train=_empty((2, 2)), test=_empty((2, 2)), val=_empty((2, 2)), fold_index=3)
+
+        assert fold.filename == "fold_3.npz"
+        assert replace(fold, robustness_repeat=1).filename == "fold_3_repeat_1.npz"
 
     def test_digest_is_deterministic_and_sensitive_to_masks(self):
         shape = (3, 2)
