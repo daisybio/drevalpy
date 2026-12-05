@@ -104,7 +104,7 @@ def _realign_omic_matrix(
     import pandas as pd
 
     frame = pd.DataFrame(values, columns=list(current_features))
-    return frame.reindex(columns=list(model_features), fill_value=0.0).to_numpy(dtype=float)
+    return frame.reindex(columns=list(model_features), fill_value=0.0).to_numpy(dtype=values.dtype)
 
 
 def make_omics_loaders(data: PredictorInput, batch_size: int) -> tuple[DataLoader, DataLoader | None]:
