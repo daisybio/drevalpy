@@ -16,7 +16,7 @@ import numpy as np
 from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
     BLOCK,
     AutoencoderGeneExpressionFeaturizer,
-    is_linear_expression,
+    log_scaled,
 )
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -108,6 +108,4 @@ class DIPKGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         :returns: Matrix of z-scored profiles: ``log2(x + 1)`` first for a linear expression unit, then a z-score
             of each sample.
         """
-        if is_linear_expression(source, self._view):
-            matrix = np.log2(matrix + 1)
-        return _zscore_rows(matrix)
+        return _zscore_rows(log_scaled(source, self._view, matrix))

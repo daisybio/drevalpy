@@ -23,7 +23,7 @@ from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
     DEFAULT_HIDDEN_DIMS,
     DEFAULT_LATENT_DIM,
     AutoencoderGeneExpressionFeaturizer,
-    is_linear_expression,
+    log_scaled,
 )
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -114,6 +114,4 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         :param matrix: Gene-expression matrix restricted to the fitted genes.
         :returns: Matrix on a log scale.
         """
-        if is_linear_expression(source, self._view):
-            return np.log2(np.clip(matrix, 0.0, None) + 1.0)
-        return matrix
+        return log_scaled(source, self._view, matrix)
