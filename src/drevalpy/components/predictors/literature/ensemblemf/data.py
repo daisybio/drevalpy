@@ -5,39 +5,23 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.predictor_input import PredictorInput
-
 from .training import PairTensors
 
 #: Share of the training pairs held out for early stopping when the run supplies none.
 FALLBACK_VALIDATION_FRACTION = 0.1
 
 
-def sorted_entities(result: FeaturizerOutput, block: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Order the entity rows of *block* by identifier, as the DrEvalPy 1.7.0 model does.
+def sorted_entities(entity_ids: np.ndarray, matrix: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Order the entity rows of *matrix* by identifier, as the DrEvalPy 1.7.0 model does.
 
-    :param result: Entity table holding *block*.
-    :param block: Name of the numeric block to read.
+    :param entity_ids: Identifier of each row of *matrix*.
+    :param matrix: Feature matrix with one row per entity.
     :returns: Sorted identifiers, the matrix in that order and, for every original row, its sorted position.
     """
-    order = np.argsort(result.entity_ids.astype(str), kind="stable")
+    order = np.argsort(entity_ids.astype(str), kind="stable")
     position = np.empty_like(order)
     position[order] = np.arange(len(order))
-    return result.entity_ids[order], result.blocks[block].values[order], position
-
-
-def drug_table(data: PredictorInput) -> FeaturizerOutput:
-    """Narrow a batch's drug table to non-``None``.
-
-    :param data: Batch to read.
-    :returns: The drug entity table.
-    :raises RuntimeError: If the batch carries no drug features.
-    """
-    if data.drug is None or data.drug_pair_idx is None:
-        msg = "EnsembleMF requires drug features (fingerprints)."
-        raise RuntimeError(msg)
-    return data.drug
+    return entity_ids[order], matrix[order], position
 
 
 def _rows(pairs: PairTensors, rows: torch.Tensor) -> PairTensors:

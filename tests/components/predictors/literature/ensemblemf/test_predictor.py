@@ -171,7 +171,7 @@ def test_a_batch_without_drug_features_is_rejected(tmp_path) -> None:
         training_context=TrainingContext(checkpoint_dir=tmp_path),
     )
 
-    with pytest.raises(RuntimeError, match="requires drug features"):
+    with pytest.raises(ValueError, match="no drug features"):
         EnsembleMFPredictor(TINY).fit(batch)
 
 
@@ -182,9 +182,8 @@ def _pairs(n: int) -> PairTensors:
 def test_sorted_entities_orders_rows_by_id_and_maps_original_rows() -> None:
     ids = np.array(["b", "c", "a"])
     values = np.array([[1.0], [2.0], [3.0]], dtype=np.float32)
-    result = FeaturizerOutput(ids, {"x": FeatureBlock(values)})
 
-    sorted_ids, matrix, position = sorted_entities(result, "x")
+    sorted_ids, matrix, position = sorted_entities(ids, values)
 
     assert sorted_ids.tolist() == ["a", "b", "c"]
     assert matrix[:, 0].tolist() == [3.0, 1.0, 2.0]

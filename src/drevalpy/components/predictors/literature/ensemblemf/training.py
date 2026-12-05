@@ -51,11 +51,9 @@ def validation_mse(net: MFNet, data: MemberData) -> float:
 
     :param net: Network to evaluate; switched to evaluation mode.
     :param data: Entity features and validation pairs.
-    :returns: Mean squared error, or infinity when there are no validation pairs.
+    :returns: Mean squared error.
     """
     pairs = data.validation
-    if len(pairs) == 0:
-        return float("inf")
     net.eval()
     z_sample, z_drug = net.encode(data.x_sample, data.x_drug)
     prediction = net.score_pairs(z_sample[pairs.sample_idx], z_drug[pairs.drug_idx])
@@ -111,10 +109,7 @@ def train_member(
     for epoch in range(max_epochs):
         train_loss = _train_epoch(net, data, optimizer, batch_size)
         val_mse = validation_mse(net, data)
-        losses = {"train_loss": train_loss}
-        if len(data.validation) > 0:
-            losses["val_loss"] = val_mse
-        log_epoch(epoch + 1, max_epochs, losses)
+        log_epoch(epoch + 1, max_epochs, {"train_loss": train_loss, "val_loss": val_mse})
         if val_mse < best_val - MIN_IMPROVEMENT:
             best_val, stale = val_mse, 0
             best_state = {key: value.detach().clone() for key, value in net.state_dict().items()}

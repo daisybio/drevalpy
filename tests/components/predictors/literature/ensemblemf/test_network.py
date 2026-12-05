@@ -96,13 +96,6 @@ def _net() -> MFNet:
 SETTINGS = {"learning_rate": 1e-2, "weight_decay": 0.0, "batch_size": 4, "max_epochs": 30, "patience": 30}
 
 
-def test_validation_mse_is_infinite_without_validation_pairs() -> None:
-    data = _data()
-    empty = MemberData(data.x_sample, data.x_drug, data.train, _pairs([], [], []))
-
-    assert validation_mse(_net(), empty) == float("inf")
-
-
 @pytest.mark.slow
 def test_training_restores_the_best_validation_weights() -> None:
     data = _data()

@@ -20,6 +20,7 @@ from drevalpy.components.predictors.literature._torch_training import DevicePick
 from drevalpy.execution._training_log import fit_scope
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -136,21 +137,19 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
         """
         import torch
 
-        from .data import drug_table, sorted_entities, split_pairs
+        from .data import sorted_entities, split_pairs
         from .training import MemberData, train_member
 
         hp = self._hyperparameters
-        _, x_sample, sample_pos = sorted_entities(data.sample, "gene_expression")
-        drug_ids, x_drug, drug_pos = sorted_entities(drug_table(data), "fingerprints")
-        train = self._pairs(
-            sample_pos[data.sample_pair_idx], drug_pos[np.asarray(data.drug_pair_idx)], np.asarray(data.response)
-        )
+        sample_values, sample_idx = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        drug_values, drug_idx = data.entity_matrix(Side.DRUG, "fingerprints")
+        _, x_sample, sample_pos = sorted_entities(data.sample.entity_ids, sample_values)
+        drug_ids, x_drug, drug_pos = sorted_entities(data.drug.entity_ids, drug_values)
+        train = self._pairs(sample_pos[sample_idx], drug_pos[drug_idx], data.response)
         validation = None
         stop = data.stopping
         if stop is not None:
-            validation = self._pairs(
-                sample_pos[stop.sample_pair_idx], drug_pos[np.asarray(stop.drug_pair_idx)], np.asarray(stop.response)
-            )
+            validation = self._pairs(sample_pos[stop.sample_pair_idx], drug_pos[stop.drug_pair_idx], stop.response)
         train, validation = split_pairs(train, validation, hp["seed"])
 
         self._input_dims = (int(x_sample.shape[1]), int(x_drug.shape[1]))
@@ -212,20 +211,17 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
         """
         import torch
 
-        from .data import drug_table
-
-        drug = drug_table(data)
-        x_sample = torch.as_tensor(
-            data.sample.blocks["gene_expression"].values, dtype=torch.float32, device=self._device
-        )
-        x_drug = torch.as_tensor(drug.blocks["fingerprints"].values, dtype=torch.float32, device=self._device)
-        sample_idx = torch.as_tensor(data.sample_pair_idx, dtype=torch.long, device=self._device)
-        drug_idx = torch.as_tensor(data.drug_pair_idx, dtype=torch.long, device=self._device)
+        sample_values, sample_pair_idx = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        drug_values, drug_pair_idx = data.entity_matrix(Side.DRUG, "fingerprints")
+        x_sample = torch.as_tensor(sample_values, dtype=torch.float32, device=self._device)
+        x_drug = torch.as_tensor(drug_values, dtype=torch.float32, device=self._device)
+        sample_idx = torch.as_tensor(sample_pair_idx, dtype=torch.long, device=self._device)
+        drug_idx = torch.as_tensor(drug_pair_idx, dtype=torch.long, device=self._device)
         member_predictions = []
         with torch.no_grad():
             for net in self._nets:
                 net.eval()
-                rows = self._embedding_rows(net, drug.entity_ids) if net.use_drug_id_embedding else None
+                rows = self._embedding_rows(net, data.drug.entity_ids) if net.use_drug_id_embedding else None
                 z_sample, z_drug = net.encode(x_sample, x_drug, rows)
                 member_predictions.append(net.score_pairs(z_sample[sample_idx], z_drug[drug_idx]).cpu().numpy())
         return np.mean(member_predictions, axis=0).astype(np.float64)
