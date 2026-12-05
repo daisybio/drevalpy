@@ -171,7 +171,7 @@ Two package pairs genuinely import each other at runtime:
   decorators imported from `registry`. If `components.featurizers.shared.concat` happens to be
   imported mid-initialization of `models.config`, `register_builtins` retries once so startup still
   succeeds.
-- **`models` ↔ `execution`**: hyperparameter tuning in `models/tuning/hpo.py` uses
+- **`models` ↔ `execution`**: hyperparameter tuning in `models/tuning/tune.py` uses
   `execution._tracking` to record trials. The shared fit path in `execution` calls the tuner
   and uses `models` to train the final model.
 

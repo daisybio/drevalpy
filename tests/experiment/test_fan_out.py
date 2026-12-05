@@ -292,7 +292,7 @@ class TestStressTestHyperparameters:
     @pytest.mark.slow
     def test_end_to_end_only_the_original_runs_tune(self, synthetic_dataset, monkeypatch) -> None:
         fit_module = importlib.import_module("drevalpy.execution._fit")
-        real_tune = fit_module.hpam_tune
+        real_tune = fit_module.tune_spec
         tuned: list[tuple[int, Any, Any]] = []
 
         def counting_tune(spec, dataset, fold, **kwargs):
@@ -306,7 +306,7 @@ class TestStressTestHyperparameters:
                 )
             return real_tune(spec, dataset, fold, **kwargs)
 
-        monkeypatch.setattr(fit_module, "hpam_tune", counting_tune)
+        monkeypatch.setattr(fit_module, "tune_spec", counting_tune)
 
         result = experiment(
             [ModelSpec.from_name("Ridge")],

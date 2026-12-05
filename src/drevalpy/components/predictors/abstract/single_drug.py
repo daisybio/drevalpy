@@ -192,7 +192,7 @@ def run_per_drug(
     """Run one task per drug, optionally in parallel worker processes.
 
     The one way drevalpy works through drugs in parallel, used by the single-drug predictors and by
-    :mod:`drevalpy.models.drp_model` and :mod:`drevalpy.models.tuning.hpo`. With several drugs, each
+    :mod:`drevalpy.models.drp_model` and :mod:`drevalpy.models.tuning.tune`. With several drugs, each
     is seeded from its id and a root seed drawn from the global RNG, and the global RNGs are reseeded
     from the root seed afterwards, so the results do not depend on ``n_jobs``; a lone drug runs in the
     calling process with the RNG state it finds. Workers run single-threaded, so a forest with

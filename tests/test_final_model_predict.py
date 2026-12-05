@@ -50,7 +50,7 @@ def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         seen.update(kwargs, spec=spec, fold=fold)
         return spec.with_hyperparameters({"alpha": 0.5}), []
 
-    monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+    monkeypatch.setattr(FIT_MODULE, "tune_spec", fake_tune)
     return seen
 
 

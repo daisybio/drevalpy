@@ -45,7 +45,7 @@ class ModelSpec:
     state and can be reused across folds and tuning trials.
 
     A single-drug model may also hold ``drug_hyperparameters``: per drug id, the values per-drug
-    tuning (:mod:`drevalpy.models.tuning.hpo`) chose instead of ``hyperparameters``; a drug without
+    tuning (:mod:`drevalpy.models.tuning.tune`) chose instead of ``hyperparameters``; a drug without
     an entry uses ``hyperparameters``.
     """
 

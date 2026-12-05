@@ -197,7 +197,7 @@ class TestHyperparameterTuning:
             seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
             return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.1}), trials
 
-        monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+        monkeypatch.setattr(FIT_MODULE, "tune_spec", fake_tune)
 
         result = run(
             stub_model.recipe,
@@ -290,7 +290,7 @@ def test_final_fit_excludes_stopping_holdout_and_transforms_training_only(
         seen.append({**kwargs, "fold": fold})
         return spec, []
 
-    monkeypatch.setattr(FIT_MODULE, "hpam_tune", tune)
+    monkeypatch.setattr(FIT_MODULE, "tune_spec", tune)
     run(
         stub_model.recipe,
         synthetic_dataset,
@@ -341,7 +341,7 @@ class TestSeeding:
             sampler_states.append(kwargs["tuning"].sampler_seed(kwargs["seed"]))
             return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
 
-        monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+        monkeypatch.setattr(FIT_MODULE, "tune_spec", fake_tune)
 
         run(stub_model.recipe, synthetic_dataset, folds[0], seed=8, tuning=Tuning())
         run(stub_model.recipe, synthetic_dataset, folds[0], seed=8, tuning=Tuning(seed=2))

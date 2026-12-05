@@ -20,12 +20,6 @@
     "uns_payloads": ["drug_graphs", "pathways_gmt", "sparsego", "bpe_codes"]
   },
   "drevalpy_commit": "c7bf7e28b1fbb826e3d6f0545be7f8f501d0338a",
-  "hpo": {
-    "metric": "RMSE",
-    "model": "ElasticNet",
-    "n_trials": 2,
-    "random_state": 7
-  },
   "models": {
     "AdaBoostDecisionTree": {
       "artifacts": [],
@@ -208,7 +202,7 @@
       "round_trip_exact": true,
       "seconds": 0.1
     },
-    "ElasticNet[hpo]": {
+    "ElasticNet[tuning]": {
       "artifacts": [],
       "best_hyperparameter_values": [
         "'cyclic'",
@@ -1389,5 +1383,11 @@
     "mode": "LPO",
     "n_splits": 5,
     "random_state": 42
+  },
+  "tuning": {
+    "metric": "RMSE",
+    "model": "ElasticNet",
+    "n_trials": 2,
+    "random_state": 7
   }
 }

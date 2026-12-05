@@ -183,12 +183,12 @@ def folds(synthetic_dataset) -> list[Fold]:
 
 @pytest.fixture
 def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """Replace ``hpam_tune``; the kwargs of its last call are collected in the returned dict."""
+    """Replace ``tune_spec``; the kwargs of its last call are collected in the returned dict."""
     seen: dict[str, Any] = {}
 
     def fake_tune(spec, dataset, fold, **kwargs: Any):
         seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
         return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
 
-    monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+    monkeypatch.setattr(FIT_MODULE, "tune_spec", fake_tune)
     return seen

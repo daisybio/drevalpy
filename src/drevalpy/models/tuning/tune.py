@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class HPOTrialsFailedError(DrEvalError, RuntimeError):
+class TrialsFailedError(DrEvalError, RuntimeError):
     """Every hyperparameter trial raised, so tuning produced no information.
 
     Falling back to defaults here would report a tuning result for a run where
@@ -63,7 +63,7 @@ class HPOTrialsFailedError(DrEvalError, RuntimeError):
     """
 
 
-def hpam_tune(
+def tune_spec(
     spec: ModelSpec,
     dataset: Dataset,
     fold: Fold,
@@ -77,7 +77,7 @@ def hpam_tune(
     """Tune the model recipe with Optuna using the prepared fold: once, or once per drug for a single-drug model.
 
     Raises ``ImportError`` if *tracking* has a project and ``wandb`` is not installed, and
-    ``HPOTrialsFailedError`` if every trial (of a drug) raised, so no tuning information was produced.
+    ``TrialsFailedError`` if every trial (of a drug) raised, so no tuning information was produced.
 
     :param spec: Named, unfitted model recipe.
     :param dataset: Full dataset with all features.
@@ -216,7 +216,7 @@ def _tune(
 ) -> tuple[dict[str, Any] | None, list[TrialResult]]:
     """Tune *spec* on the training pairs of *fold*, scored on its validation pairs.
 
-    ``HPOTrialsFailedError`` is raised as :func:`_report_trial_failures` raises it.
+    ``TrialsFailedError`` is raised as :func:`_report_trial_failures` raises it.
 
     :param spec: Named, unfitted model recipe.
     :param dataset: Full dataset with all features.
@@ -246,7 +246,7 @@ def _tune(
                 metrics = evaluate(predictions, ground_truth)
                 log_summary(
                     {
-                        "hpo_metric": metrics.get(tuning.metric, float("nan")),
+                        "tuning_metric": metrics.get(tuning.metric, float("nan")),
                         **{f"val_{k}": v for k, v in metrics.items()},
                     }
                 )
@@ -310,7 +310,7 @@ def _report_trial_failures(study: optuna.Study, failures: list[Exception], drug_
     :param study: Completed Optuna study, used for the number of trials actually run.
     :param failures: Exceptions raised by the failed trials, in order.
     :param drug_id: The drug the study tuned, named in the messages; ``None`` for a multi-drug model.
-    :raises HPOTrialsFailedError: Raised when every trial raised, chaining the first
+    :raises TrialsFailedError: Raised when every trial raised, chaining the first
         exception so the original cause heads the traceback.
     """
     if not failures:
@@ -329,7 +329,7 @@ def _report_trial_failures(study: optuna.Study, failures: list[Exception], drug_
         return
 
     msg = f"All {total} hyperparameter trials{of_drug} failed with {type(failures[0]).__name__}: {failures[0]}"
-    raise HPOTrialsFailedError(msg) from failures[0]
+    raise TrialsFailedError(msg) from failures[0]
 
 
 def _best_values(study: optuna.Study, space: Mapping[str, Any]) -> dict[str, Any] | None:

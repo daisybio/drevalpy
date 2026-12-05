@@ -36,7 +36,7 @@ drevalpy.run → execution._fit.fit  ← shared by every entry point
   │    train_val (A ∪ V) is derived from train and val
   │  capture the execution record and derive RunIdentity from the dataset and fold
   │  seed_everything(fit_seed(...))
-  │  hpam_tune → best hyperparameters + TrialResult list
+  │  tune_spec → best hyperparameters + TrialResult list
   │  DRPModel.train(dataset, fold.train_val, early_stopping_scope=fold.stopping)
   │  predict(test) → NaN check → evaluate → metrics
   ▼
@@ -118,7 +118,7 @@ launched it.
 Inside `fit`, six steps run in order:
 
 1. Seed the global RNG state with `fit_seed(seed, identity)`.
-2. Run `hpam_tune` to select the best hyperparameters and collect a list of
+2. Run `tune_spec` to select the best hyperparameters and collect a list of
    {py:class}`~drevalpy.types.results.run.TrialResult` objects (or return the model's defaults if
    tuning is turned off).
 3. Build a {py:class}`~drevalpy.models.drp_model.DRPModel` with those hyperparameters and train it
