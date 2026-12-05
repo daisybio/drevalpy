@@ -60,7 +60,7 @@ def randomization(
     complement test of a model with no other view would randomize nothing, so it is skipped with a warning,
     and no returned dataset carries a randomization it did not earn.
 
-    :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
+    :param model: Model spec, or the zoo name or recipe of one; its config defines the available views.
     :param dataset: Original dataset to randomize, or the name or ``.h5mu`` path of one, or several to concatenate.
     :param modes: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
         ``ValueError`` for an unknown one.

@@ -45,7 +45,7 @@ def fit_scope(name: str) -> Iterator[None]:
     """Name the fit that runs inside the block, in its W&B keys and its log lines.
 
     Entering the scope that is already innermost adds nothing, so a drug's fit that passes through
-    two per-drug layers (per-drug hyperparameters, then a single-drug predictor) is named once.
+    two per-drug layers (drug hyperparameters, then a single-drug predictor) is named once.
 
     :param name: Name of the fit, such as a drug id, ``"autoencoder"`` or ``"member3"``.
     :returns: A context manager that adds *name* to the scope for the duration of the block.

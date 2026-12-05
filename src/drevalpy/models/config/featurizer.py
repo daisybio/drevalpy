@@ -42,7 +42,7 @@ def requires_explicit_view(cls: type[Any]) -> bool:
 
 
 def _with_side(raw: object, side: Side | str) -> object:
-    """Return a recipe string or mapping as fields with *side* filled in; anything else unchanged."""
+    """Return a recipe or mapping as fields with *side* filled in; anything else unchanged."""
     if isinstance(raw, str):
         raw = expand_featurizer_recipe(raw)
     return {"side": str(side), **raw} if isinstance(raw, Mapping) else raw
@@ -55,7 +55,7 @@ class FeaturizerConfig(BaseModel):
     ``options`` fix constructor values and ``hyperparameter_space`` replaces the class's search
     space. ``featurizers`` holds the children of a ``concatFeaturizers`` node, which inherit its
     side. A mapping may also carry ``defaults``, which move the ``default`` of search-space entries.
-    :meth:`parse` also reads a recipe string. The config is deeply frozen.
+    :meth:`parse` also reads a recipe. The config is deeply frozen.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -71,7 +71,7 @@ class FeaturizerConfig(BaseModel):
     def parse(cls, raw: object, side: Side | str) -> FeaturizerConfig:
         """Validate a featurizer config in any accepted spelling for *side*.
 
-        :param raw: A recipe string (``name``, ``name[view]``, ``a+b``), a mapping of fields or a
+        :param raw: A recipe (``name``, ``name[view]``, ``a+b``), a mapping of fields or a
             ``FeaturizerConfig``.
         :param side: The side the featurizer is used on.
         :returns: The validated config.

@@ -44,7 +44,7 @@ def describe(models: Sequence[ModelSpec | str]) -> list[dict[str, str]]:
 
     A pipeline can route the models that use an accelerator to GPU nodes from the rows.
 
-    :param models: Model recipes, or the zoo names or recipe strings of some.
+    :param models: Model specs, or the zoo names or recipes of some.
     :returns: One row per model, in order, keyed by the :data:`COLUMNS` keys; ``""`` marks a featurizer slot the model
         leaves empty.
     """

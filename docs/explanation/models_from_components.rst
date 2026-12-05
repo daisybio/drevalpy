@@ -78,7 +78,7 @@ Describing a model
 There are three equivalent ways to say which components a model uses, and they
 trade conciseness against expressiveness:
 
-- A *recipe string* is one line, with the components separated by colons. The
+- A *recipe* is one line, with the components separated by colons. The
   grammar is ``predictor``, ``sample:predictor`` or ``sample:drug:predictor``.
   For example, ``scaledGeneExpression:fingerprints:elasticNet`` scales gene
   expression, computes drug fingerprints and fits an elastic net. A plus sign joins several
@@ -99,7 +99,7 @@ one specification can be reused across folds and tuning trials (see
 traced in :doc:`model_assembly`.
 
 A recipe is also a model name. The command line and ``ModelSpec.from_name`` accept a recipe
-wherever they accept a zoo name, and the model is then reported under the recipe string,
+wherever they accept a zoo name, and the model is then reported under the recipe,
 views included, so every combination has a unique name. A zoo name wins when both readings are
 possible. A name that is neither raises ``ValueError``.
 

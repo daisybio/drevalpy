@@ -37,7 +37,7 @@ def run(
 ) -> RunResult:
     """Train a single model on a single fold and predict on the test set.
 
-    :param model: Model recipe, or the zoo name or recipe string of one.
+    :param model: Model spec, or the zoo name or recipe of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
         response measure trains and scores on that measure, whichever the dataset is set to.
     :param fold: The fold to train, tune and test on.

@@ -1,6 +1,6 @@
 """Optuna hyperparameter tuning of one model on one fold.
 
-An untuned run or an empty search space returns the model recipe itself without Optuna. :func:`_tune` is the one
+An untuned run or an empty search space returns the model spec itself without Optuna. :func:`_tune` is the one
 tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given and is scored on the validation
 pairs with every metric, and the study optimizes the chosen metric.
 
@@ -74,12 +74,12 @@ def tune_spec(
     response_transformation: ResponseTransformer | None = None,
     n_jobs: int = 1,
 ) -> tuple[ModelSpec, list[TrialResult]]:
-    """Tune the model recipe with Optuna using the prepared fold: once, or once per drug for a single-drug model.
+    """Tune the model spec with Optuna using the prepared fold: once, or once per drug for a single-drug model.
 
     Raises ``ImportError`` if *tracking* has a project and ``wandb`` is not installed, and
     ``TrialsFailedError`` if every trial (of a drug) raised, so no tuning information was produced.
 
-    :param spec: Named, unfitted model recipe.
+    :param spec: Named, unfitted model spec.
     :param dataset: Full dataset with all features.
     :param fold: Prepared fold with training, validation, and optional stopping masks.
     :param tuning: The search; ``None`` returns the recipe's values without Optuna.
@@ -126,7 +126,7 @@ def _tune_per_drug(
 ) -> tuple[ModelSpec, list[TrialResult]]:
     """Tune a single-drug model in one study per drug that has training and validation pairs.
 
-    :param spec: Single-drug model recipe.
+    :param spec: Single-drug model spec.
     :param dataset: Full dataset with all features.
     :param fold: Prepared fold.
     :param search: The search, tracking and response transformation of the run.
@@ -179,7 +179,7 @@ def _tune_drug(
 ) -> tuple[dict[str, Any] | None, list[TrialResult]]:
     """Run the study of one drug, in the calling process or a worker of :func:`run_per_drug`.
 
-    :param spec: Single-drug model recipe.
+    :param spec: Single-drug model spec.
     :param dataset: Full dataset with all features.
     :param drug_id: The drug.
     :param fold: The fold cut down to the pairs of the drug.
@@ -218,7 +218,7 @@ def _tune(
 
     ``TrialsFailedError`` is raised as :func:`_report_trial_failures` raises it.
 
-    :param spec: Named, unfitted model recipe.
+    :param spec: Named, unfitted model spec.
     :param dataset: Full dataset with all features.
     :param fold: Training, validation and optional stopping pairs: the whole fold, or the pairs of one drug.
     :param search: The search, the W&B tracking (each trial gets a run of it) and the response transformation (cloned

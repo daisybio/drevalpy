@@ -112,7 +112,7 @@ def _build_components(
 ) -> tuple[Featurizer | None, Featurizer | None, Predictor]:
     """Instantiate fresh featurizers and predictor with the spec's hyperparameters.
 
-    :param spec: Model specification.
+    :param spec: Model spec.
     :param randomization: The randomization of the dataset the model is trained on; each leaf
         featurizer that reads a randomized view is wrapped in a ``RandomizedFeaturizer``.
     :returns: Sample featurizer, optional drug featurizer and predictor.

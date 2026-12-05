@@ -83,7 +83,9 @@ class ModelConfig(BaseModel):
 
     @property
     def recipe(self) -> str | None:
-        """The recipe ``from_recipe`` reads back into the same components, or ``None`` for a drug-only stack.
+        """The recipe ``from_recipe`` reads back into the same components.
+
+        It is ``None`` for a model with a drug featurizer and no sample featurizer.
 
         Options and search spaces are not part of a recipe.
         """
@@ -173,7 +175,7 @@ def from_dict(data: dict[str, Any], *, source: Path | str | None = None) -> Mode
 
 
 def from_recipe(recipe: str) -> ModelConfig:
-    """Build a ``ModelConfig`` from a recipe string; zoo names are read by ``ModelSpec.from_name``.
+    """Build a ``ModelConfig`` from a recipe; zoo names are read by ``ModelSpec.from_name``.
 
     :param recipe: A recipe of one to three colon-separated parts, such as
         ``"pca[gene_expression]:fingerprints:elasticNet"``.

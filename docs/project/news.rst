@@ -49,7 +49,7 @@ Breaking changes for code written against the 2.0 development branch
 
 These affect only code, configurations and datasets written for an unreleased 2.0 build.
 
-- **Two spellings for a component in YAML.** A featurizer is a recipe string (``name``,
+- **Two spellings for a component in YAML.** A featurizer is a recipe (``name``,
   ``name[view]``, ``a+b``) or a mapping ``{name, view, featurizers, options, defaults,
   hyperparameter_space}``; a predictor is a name or ``{name, defaults, hyperparameter_space}``.
   The list form, the one-key mapping (``{"pca[methylation]": {n_components: 8}}``,

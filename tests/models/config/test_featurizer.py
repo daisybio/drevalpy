@@ -124,7 +124,7 @@ def test_a_featurizer_needs_a_side_and_parse_rejects_another_one() -> None:
 @pytest.mark.parametrize(
     ("raw", "match"),
     [
-        (["view[gene_expression]", "view[mutations]"], "A featurizer must be a recipe string or a mapping"),
+        (["view[gene_expression]", "view[mutations]"], "A featurizer must be a recipe or a mapping"),
         (
             {"name": "pca", "view": "methylation", "options": {"n_components": 4}},
             "options of sample featurizer 'pca' name tunable hyperparameters (n_components); "
@@ -134,7 +134,7 @@ def test_a_featurizer_needs_a_side_and_parse_rejects_another_one() -> None:
             {"name": "concatFeaturizers", "featurizers": "scaledGeneExpression"},
             "featurizers must be a list when set",
         ),
-        ({"name": "concatFeaturizers", "featurizers": [123]}, "A featurizer must be a recipe string or a mapping"),
+        ({"name": "concatFeaturizers", "featurizers": [123]}, "A featurizer must be a recipe or a mapping"),
     ],
     ids=["list-form", "tunable-option", "children-not-a-list", "child-not-a-mapping"],
 )

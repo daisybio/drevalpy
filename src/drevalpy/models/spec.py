@@ -1,4 +1,4 @@
-"""Named, unfitted model recipes shared by users and experiments."""
+"""Named, unfitted model specs shared by users and experiments."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ class ModelSpec:
         """Resolve a zoo preset by its zoo name, or else read *name* as a recipe.
 
         A zoo name wins over a recipe reading. The spec is named by *name* exactly as given,
-        so a recipe is reported under its full recipe string.
+        so a recipe is reported under its full text.
 
         :param name: Zoo name, or a recipe such as ``"pca[gene_expression]:fingerprints:elasticNet"``.
         :returns: An unfitted, reusable named recipe with default hyperparameters.
@@ -229,12 +229,12 @@ class ModelSpec:
 
 
 def resolve_model(model: ModelSpec | str) -> ModelSpec:
-    """Return the model recipe an entry point was given: *model* itself, or the recipe a name or recipe string names.
+    """Return the model spec an entry point was given: *model* itself, or the spec a name or recipe names.
 
     ``ModelSpec.from_name`` raises for a string that is neither a zoo name nor a valid recipe.
 
-    :param model: A model recipe, or a zoo name or recipe string.
-    :returns: The model recipe.
+    :param model: A model spec, or a zoo name or recipe.
+    :returns: The model spec.
     :raises TypeError: If *model* is neither a ``ModelSpec`` nor a string.
     """
     if isinstance(model, ModelSpec):

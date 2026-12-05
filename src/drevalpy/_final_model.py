@@ -66,7 +66,7 @@ def final_model(
     and :meth:`~drevalpy.models.DRPModel.predict`. The fitted response transformation is part of
     the saved model.
 
-    :param model: Model recipe, or the zoo name or recipe string of one.
+    :param model: Model spec, or the zoo name or recipe of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
     :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization

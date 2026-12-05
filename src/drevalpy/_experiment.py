@@ -168,7 +168,7 @@ def experiment(  # complexipy: ignore
     share a name, or *split_mode* cannot score a model (such as a single-drug model under LDO). An unknown *on_error*
     or *randomization_modes* value raises ``ValueError`` before the dataset is loaded.
 
-    :param models: The models to evaluate: model recipes, or zoo names or recipe strings of them.
+    :param models: The models to evaluate: model specs, or zoo names or recipes of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).

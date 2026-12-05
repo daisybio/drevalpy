@@ -177,7 +177,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
       :sync: cli
 
       The command line accepts a recipe wherever it accepts a zoo name. Quote it, because the
-      brackets mean something to a shell. The model is reported under the recipe string:
+      brackets mean something to a shell. The model is reported under the recipe:
 
       .. code-block:: bash
 
@@ -220,7 +220,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
       :sync: python
 
       ``ModelSpec.from_name("pca[gene_expression]:fingerprints:ridge")`` accepts the recipe and
-      reports the model under the recipe string. To choose the name yourself, wrap the recipe in a
+      reports the model under the recipe. To choose the name yourself, wrap the recipe in a
       ``ModelSpec``:
 
       .. code-block:: python

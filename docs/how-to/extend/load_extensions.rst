@@ -132,7 +132,7 @@ In a zoo file, each top-level key is a preset name and its value is the model co
 only ``predictor``, and the configuration check rejects featurizers for it. A file may instead
 hold a single preset: put ``predictor`` (and the featurizers) at the top level and the preset
 takes its name from a ``name:`` key, or from the file name when there is none. A preset name
-that matches a built-in preset raises ``ValueError``. The configuration keys and recipe strings
+that matches a built-in zoo preset raises ``ValueError``. The configuration keys and recipes
 are listed in :doc:`/reference/extension_files` and :doc:`/reference/recipes`.
 
 Load the directory

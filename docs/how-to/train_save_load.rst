@@ -255,7 +255,7 @@ Three things to know before you share or keep a saved model:
 arbitrary code, so load only archives you made yourself or got from a source you trust. This applies to
 ``drevalpy predict`` too.
 
-**Register your own components first.** The archive stores the model specification, which names
+**Register your own components first.** The archive stores the model spec, which names
 the components, and the pickled fitted components, which refer to their classes by module path;
 it does not store their code. If the model uses a featurizer or a predictor that you wrote, make
 its module importable and register it before you call ``load``, for example by loading your extension

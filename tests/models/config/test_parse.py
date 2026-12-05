@@ -101,7 +101,7 @@ def test_model_recipe_slots_are_split(spec: str, expected: tuple[str | None, str
 
 @pytest.mark.parametrize("spec", ["a:b:c:d", "a::b", "view[a:b]:x:y"])
 def test_model_recipe_rejects_malformed_specs(spec: str) -> None:
-    with pytest.raises(ValueError, match="Malformed model recipe"):
+    with pytest.raises(ValueError, match="Malformed recipe"):
         parse_model_recipe(spec)
 
 
@@ -134,7 +134,7 @@ def test_formatting_rejects_a_drug_slot_without_a_sample_slot() -> None:
         format_model_recipe(None, "fingerprints", "elasticNet")
 
 
-NO_NAME = "must be a recipe string or a mapping with a 'name' key; see docs/reference/recipes"
+NO_NAME = "must be a recipe or a mapping with a 'name' key; see docs/reference/recipes"
 
 
 @pytest.mark.parametrize(

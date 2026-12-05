@@ -142,7 +142,7 @@ The output:
    toySample:fingerprints:toyRidge
 
 ``ModelSpec.from_name`` would also accept this recipe, but it would report the model under the
-recipe string. Building the spec yourself lets you choose the name.
+recipe. Building the spec yourself lets you choose the name.
 :doc:`/reference/recipes` describes the full grammar.
 
 Benchmark it
