@@ -17,34 +17,46 @@ from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
+from drevalpy.registry.splitter import Validation, splitter_registry
+from drevalpy.registry.splitter._groups import MODES, in_groups, pair_groups
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
 
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
 
-#: Fraction of the pairs held out for tuning and early stopping, as the ``validation_ratio`` of a split.
+#: Fraction of the groups held out for tuning and early stopping, as the ``validation_ratio`` of a split.
 VALIDATION_RATIO = 0.1
 
 
-def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int) -> Fold:
+def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int, split_mode: str) -> Fold:
     """Split all usable pairs into a training set and the validation slice a run would set aside.
+
+    The slice is drawn as the inner validation set of a cross-validation fold of *split_mode* is: whole groups
+    of the mode's cut (:attr:`~drevalpy.registry.splitter._groups.LeakageGroups.cut`), chosen by
+    :func:`~drevalpy.data.splitters._folds.validation_split` over the groups that have a usable pair, as
+    :func:`~drevalpy.data.splitters._folds.grouped_folds` does. Under LPO the groups are the pairs.
 
     :param dataset: Dataset whose usable pairs are the final training set.
     :param quality: Curve-quality rule a pair must pass.
     :param seed: Root seed of the holdout draw.
-    :returns: One fold with an empty test set.
-    :raises InvalidInputError: If fewer than two pairs are usable.
+    :param split_mode: Registered split mode whose groups the slice holds out whole.
+    :returns: One fold with an empty test set, recording *split_mode*.
+    :raises InvalidInputError: If fewer than two groups of the mode's cut have a usable pair.
     """
+    cut = MODES[Validation(splitter_registry.metadata(split_mode)["validation"])].cut
     observed = observed_mask(dataset, quality)
-    pairs = np.argwhere(observed)
-    if len(pairs) < 2:
-        raise InvalidInputError(f"Dataset '{dataset.name}' has {len(pairs)} usable pair(s); training needs at least 2.")
-    train_idx, val_idx = validation_split(np.arange(len(pairs)), VALIDATION_RATIO, seed)
-    val = SelectionMask.from_pairs(pairs[val_idx], observed.shape)
-    train = SelectionMask.from_pairs(pairs[train_idx], observed.shape)
+    groups = pair_groups(dataset, cut)
+    present = np.unique(groups[observed])
+    if len(present) < 2:
+        raise InvalidInputError(
+            f"Dataset '{dataset.name}' has {len(present)} usable {MODES[cut].unit}; training needs at least 2."
+        )
+    train_idx, val_idx = validation_split(np.arange(len(present)), VALIDATION_RATIO, seed)
+    val = SelectionMask(observed & in_groups(groups, present[val_idx]))
+    train = SelectionMask(observed & in_groups(groups, present[train_idx]))
     nothing = SelectionMask(np.zeros(observed.shape, dtype=bool))
-    return Fold(train, nothing, val, split_mode="LPO", random_state=seed)
+    return Fold(train, nothing, val, split_mode=split_mode, random_state=seed)
 
 
 def final_model(
@@ -56,12 +68,15 @@ def final_model(
     quality: CurveQuality = CurveQuality(),
     seed: int = DEFAULT_SEED,
     n_jobs: int = 1,
+    split_mode: str = "LPO",
 ) -> DRPModel:
     """Train a model on every usable pair of a dataset, for later use on new data.
 
-    Unlike :func:`drevalpy.experiment` there is no test set. A random 10% of the pairs is set aside as a
-    validation slice, as in a run. Tuning, when enabled, scores on it. A model that stops early
-    keeps a quarter of it as its early-stopping set, and every other pair is a training pair. A
+    Unlike :func:`drevalpy.experiment` there is no test set. About 10% of the pairs is set aside as a
+    validation slice, drawn as the inner validation set of a fold of *split_mode* is: random pairs under LPO, whole
+    samples under LSO, whole drugs under LDO, whole tissues under LTO. Tuning, when enabled, scores on it. A model
+    that stops early keeps a quarter of the slice's groups as its early-stopping set, and every other pair is a
+    training pair. A single-drug model cannot be made for LDO, which holds out drugs it has no estimator for. A
     single-drug model fits one estimator per drug through its own routing. Save the result with
     :meth:`~drevalpy.models.DRPModel.save` and apply it with :meth:`~drevalpy.models.DRPModel.load`
     and :meth:`~drevalpy.models.DRPModel.predict`. The fitted response transformation is part of
@@ -76,6 +91,9 @@ def final_model(
     :param seed: Root seed of the validation slice, the tuning and the final fit.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
         final fit; ``-1`` uses all CPUs. The model does not depend on it, and other models ignore it.
+    :param split_mode: Registered split mode the model is meant for (LPO, LSO, LDO, LTO, LStO, or a plugin's): the
+        validation slice holds out whole groups of it, so tuning scores on groups the model did not train on. The
+        default LPO holds out random pairs. An unregistered name raises ``UnknownNameError``.
     :returns: The fitted model.
     """
     check_n_jobs(n_jobs)
@@ -84,7 +102,7 @@ def final_model(
     fitted, _ = fit(
         spec,
         data,
-        _holdout_fold(data, quality, seed),
+        _holdout_fold(data, quality, seed, split_mode),
         tuning=tuning,
         seed=seed,
         response_transformation=response_transformation,

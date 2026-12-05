@@ -13,10 +13,11 @@ from upath import UPath
 import drevalpy
 from drevalpy import Tuning, predict
 from drevalpy.data import CurveQuality, synthetic
+from drevalpy.data.splitters._folds import validation_split
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.types import SelectionMask
+from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.enums import EarlyStopping
 from drevalpy.types.results.run import RunResult
 
@@ -156,6 +157,77 @@ class TestTuning:
         assert not (fold.train.mask & fold.val.mask).any()
         assert fold.val.mask.any()
         assert recorded_fits[0]["scope"] == fold.train | fold.val
+
+
+def _pairs_slice_of_v2_final_model(dataset, seed: int) -> Fold:
+    """The holdout fold ``final_model`` drew before ``split_mode`` existed: a random 10% of the observed pairs."""
+    observed = _observed(dataset)
+    pairs = np.argwhere(observed)
+    train_idx, val_idx = validation_split(np.arange(len(pairs)), 0.1, seed)
+    nothing = SelectionMask(np.zeros(observed.shape, dtype=bool))
+    return Fold(
+        SelectionMask.from_pairs(pairs[train_idx], observed.shape),
+        nothing,
+        SelectionMask.from_pairs(pairs[val_idx], observed.shape),
+        split_mode="LPO",
+        random_state=seed,
+    )
+
+
+class TestSplitMode:
+    @pytest.mark.parametrize("seed", [42, 7])
+    def test_the_default_slice_is_the_random_pairs_slice_of_before(self, synthetic_dataset, seed) -> None:
+        # unobserved pairs make the pair index differ from the group id, as in real data
+        before = _pairs_slice_of_v2_final_model(synthetic_dataset, seed)
+
+        default = FINAL_MODEL_MODULE._holdout_fold(synthetic_dataset, CurveQuality(), seed, "LPO")
+
+        assert not _observed(synthetic_dataset).all()
+        assert default == before
+        assert default.val.mask.any()
+
+    def test_the_default_reaches_the_tuner_unchanged(self, synthetic_dataset, recorded_fits, tuner) -> None:
+        drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=1))
+
+        assert tuner["fold"] == _pairs_slice_of_v2_final_model(synthetic_dataset, 42)
+
+    @pytest.mark.parametrize(("mode", "axis"), [("LSO", 0), ("LDO", 1)])
+    def test_the_slice_holds_out_whole_samples_or_drugs(
+        self, synthetic_dataset, recorded_fits, tuner, mode, axis
+    ) -> None:
+        drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=1), split_mode=mode)
+
+        fold = tuner["fold"]
+        observed = _observed(synthetic_dataset)
+        held_out = np.unique(np.argwhere(fold.val.mask)[:, axis])
+        trained_on = np.unique(np.argwhere(fold.train.mask)[:, axis])
+        assert fold.split_mode == mode
+        assert len(held_out) >= 1
+        assert not np.isin(held_out, trained_on).any()
+        whole = np.take(observed, held_out, axis=axis)
+        assert fold.val.mask.sum() == whole.sum()
+        assert fold.train.mask.sum() + fold.val.mask.sum() == observed.sum()
+
+    def test_the_early_stopping_set_holds_out_whole_samples(
+        self, synthetic_dataset, recorded_fits, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda spec: EarlyStopping.OPTIONAL))
+
+        drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None, split_mode="LSO")
+
+        (fit,) = recorded_fits
+        stopping = np.unique(np.argwhere(fit["early_stopping_scope"].mask)[:, 0])
+        trained_on = np.unique(np.argwhere(fit["scope"].mask)[:, 0])
+        assert len(stopping) >= 1
+        assert not np.isin(stopping, trained_on).any()
+
+    def test_an_unknown_mode_is_rejected(self, synthetic_dataset) -> None:
+        with pytest.raises(UnknownNameError, match="NoSuchMode"):
+            drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=None, split_mode="NoSuchMode")
+
+    def test_a_single_drug_model_cannot_be_made_for_ldo(self, synthetic_dataset) -> None:
+        with pytest.raises(InvalidInputError, match="single-drug"):
+            drevalpy.final_model("SingleDrugElasticNet", synthetic_dataset, tuning=None, split_mode="LDO")
 
 
 class TestInputs:

@@ -25,6 +25,21 @@ from ._options import (
     tuning_from_cli,
 )
 
+
+def _check_split_mode(mode: str) -> str:
+    """Typer callback: accept a registered split mode.
+
+    :param mode: The value of ``--split-mode``.
+    :returns: *mode*, unchanged.
+    :raises typer.BadParameter: If *mode* is not a registered splitter, naming the valid ones.
+    """
+    from drevalpy.registry.splitter import splitter_registry
+
+    if mode not in splitter_registry:
+        raise typer.BadParameter(f"{mode!r} is not a split mode; choose one of {', '.join(splitter_registry.names())}.")
+    return mode
+
+
 #: File of the model directory that holds the saved model.
 MODEL_FILE = "model.zip"
 
@@ -46,6 +61,15 @@ def final_model_cmd(
     min_relevance_score: MinRelevanceScore = None,
     min_abs_fold_change: MinAbsFoldChange = None,
     n_jobs: NJobs = 1,
+    split_mode: Annotated[
+        str,
+        typer.Option(
+            "--split-mode",
+            callback=_check_split_mode,
+            help="Split mode the model is meant for: the tuning validation slice holds out whole groups of it, as the "
+            "inner validation of a fold of that mode does (whole samples under LSO). Default LPO: random pairs.",
+        ),
+    ] = "LPO",
 ) -> None:
     """Train a final model on all pairs of a dataset and save it."""
     from drevalpy._final_model import final_model
@@ -63,6 +87,7 @@ def final_model_cmd(
         quality=quality,
         seed=seed,
         n_jobs=n_jobs,
+        split_mode=split_mode,
     )
 
     out = UPath(output)

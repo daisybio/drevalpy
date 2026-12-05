@@ -296,7 +296,8 @@ New commands and functions
 
 - ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains a final model on all pairs of a
   dataset, and ``drevalpy predict MODEL_DIR DATASET --output FILE`` applies it. In Python they are
-  ``drevalpy.final_model`` and the saved ``DRPModel``. See :doc:`/how-to/train_save_load`.
+  ``drevalpy.final_model`` and the saved ``DRPModel``. ``--split-mode`` (``split_mode``) tunes on a validation slice
+  of whole samples, drugs or tissues, for a model meant for new ones. See :doc:`/how-to/train_save_load`.
 - ``drevalpy --version`` prints the installed version.
 - Every task is a Python function and a command of the same name: ``split``, ``robustness``,
   ``randomization``, ``run``, ``aggregate``, ``report``, ``experiment``, ``final-model``, ``predict``,

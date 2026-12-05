@@ -61,7 +61,14 @@ class TestFinalModelForwarding:
         assert forwarded == {
             "seed": 42,
             "n_jobs": 1,
+            "split_mode": "LPO",
         }
+
+    def test_forwards_the_split_mode(self, final_model_worker: Mock, tmp_path: UPath) -> None:
+        result = _invoke_final_model(tmp_path, "--split-mode", "LSO")
+
+        assert result.exit_code == 0, result.output
+        assert final_model_worker.call_args.kwargs["split_mode"] == "LSO"
 
     def test_forwards_overridden_options(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         _invoke_final_model(
@@ -99,6 +106,16 @@ class TestFinalModelOutput:
 
 
 class TestFinalModelErrors:
+    def test_an_unknown_split_mode_is_a_usage_error_that_lists_the_valid_ones(
+        self, final_model_worker: Mock, tmp_path: UPath
+    ) -> None:
+        result = _invoke_final_model(tmp_path, "--split-mode", "XYZ")
+
+        assert result.exit_code == 2
+        assert "XYZ" in result.output
+        assert all(mode in plain(result.output) for mode in ("LPO", "LSO", "LDO", "LTO", "LStO"))
+        assert final_model_worker.call_count == 0
+
     def test_an_unknown_model_fails_before_the_dataset_is_read(self, tmp_path: UPath) -> None:
         result = runner.invoke(app, ["final-model", "NoSuchModel", "missing.h5mu", "-o", str(tmp_path / "m")])
 
