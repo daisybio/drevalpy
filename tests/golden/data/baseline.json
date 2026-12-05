@@ -19,7 +19,7 @@
     "seed": 0,
     "uns_payloads": ["drug_graphs", "pathways_gmt", "sparsego", "bpe_codes"]
   },
-  "drevalpy_commit": "c7bf7e28b1fbb826e3d6f0545be7f8f501d0338a",
+  "drevalpy_commit": "b68728c97f75089a3d343da80a7cbff1fad4e08d",
   "models": {
     "AdaBoostDecisionTree": {
       "artifacts": [],
@@ -106,17 +106,17 @@
       },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.0965121834687052,
-        "MAE": 1.2909755663865286,
-        "MSE": 2.530439834208506,
-        "Pearson": 0.18255016384702616,
-        "RMSE": 1.5907356267489914,
-        "R^2": -0.04334704421837654,
-        "Spearman": 0.15060955874420107
+        "Kendall": 0.10129001433349259,
+        "MAE": 1.2663752393716055,
+        "MSE": 2.3918812521376474,
+        "Pearson": 0.17046735779105776,
+        "RMSE": 1.5465708041139428,
+        "R^2": 0.013783216339641413,
+        "Spearman": 0.1259035494659618
       },
       "model": "DIPK",
       "round_trip_exact": true,
-      "seconds": 57.4
+      "seconds": 35.1
     },
     "DrugGNN": {
       "artifacts": [],
