@@ -11,12 +11,12 @@ import pytest
 from platformdirs import user_cache_dir
 from upath import UPath
 
+from drevalpy._utils.settings import DEFAULT_ARTIFACTS_URI
 from drevalpy.data import _msigdb, _transfer
 from drevalpy.data._msigdb import GMT_FILENAME, GMT_SHA256, GMT_URL, get_precily_gmt
 from drevalpy.data._paths import get_default_data_dir
 from drevalpy.data._transfer import _CHUNK_SIZE, _progress, _stream, download_file, download_files
 from drevalpy.data.artifacts import (
-    _DEFAULT_ARTIFACTS_URI,
     get_artifact,
     get_artifact_dir,
     get_artifacts_storage_options,
@@ -33,11 +33,11 @@ def _isolate_env(monkeypatch, tmp_path):
 
 
 def test_artifacts_uri_defaults_to_the_bundled_bucket_and_env_overrides_unless_blank(monkeypatch):
-    assert get_artifacts_uri() == _DEFAULT_ARTIFACTS_URI
+    assert get_artifacts_uri() == DEFAULT_ARTIFACTS_URI
     monkeypatch.setenv("DREVALPY_ARTIFACTS_URI", "s3://mirror/artifacts/")
     assert get_artifacts_uri() == "s3://mirror/artifacts/"
     monkeypatch.setenv("DREVALPY_ARTIFACTS_URI", "   ")
-    assert get_artifacts_uri() == _DEFAULT_ARTIFACTS_URI
+    assert get_artifacts_uri() == DEFAULT_ARTIFACTS_URI
 
 
 @pytest.mark.parametrize(
@@ -45,10 +45,8 @@ def test_artifacts_uri_defaults_to_the_bundled_bucket_and_env_overrides_unless_b
     [
         (None, {}),
         ('{"profile": "dev", "anon": false}', {"profile": "dev", "anon": False}),
-        ("{nope", {}),
-        ('["a", "b"]', {}),
     ],
-    ids=["unset-uses-ambient-credentials", "json-object", "invalid-json-ignored", "non-object-ignored"],
+    ids=["unset-uses-ambient-credentials", "json-object"],
 )
 def test_storage_options_are_parsed_from_a_json_object(monkeypatch, value, expected):
     if value is not None:

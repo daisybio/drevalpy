@@ -18,7 +18,6 @@ from drevalpy.models import DRPModel, ModelSpec, zoo
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.zoo import list_zoo_names, load_external_zoo_file
 from drevalpy.registry._extensions import (
-    EXTENSIONS_DIR_ENV_VAR,
     _extension_module_name,
     extension_dirs_from_env,
     load_extension_dir,
@@ -112,9 +111,9 @@ def test_load_extension_dir_imports_every_file(tmp_path: Path) -> None:
 )
 def test_extension_dirs_from_env(monkeypatch: pytest.MonkeyPatch, value: str | None, expected: list[str]) -> None:
     if value is None:
-        monkeypatch.delenv(EXTENSIONS_DIR_ENV_VAR, raising=False)
+        monkeypatch.delenv("DREVALPY_EXTENSIONS_DIR", raising=False)
     else:
-        monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, value)
+        monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", value)
 
     assert extension_dirs_from_env() == expected
 
@@ -123,7 +122,7 @@ class TestLoadExtensionsEnvVar:
     def test_every_env_directory_is_loaded(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         first = _write_toy_predictor_dir(tmp_path / "first", "envToyA")
         second = _write_toy_predictor_dir(tmp_path / "second", "envToyB")
-        monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, os.pathsep.join([str(first), str(second)]))
+        monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", os.pathsep.join([str(first), str(second)]))
 
         load_extensions()
 
@@ -135,7 +134,7 @@ class TestLoadExtensionsEnvVar:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, with_flag_dir: bool
     ) -> None:
         env_dir = _write_toy_predictor_dir(tmp_path / "env", "envToy")
-        monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, str(env_dir))
+        monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", str(env_dir))
         directories = [_write_toy_predictor_dir(tmp_path / "flag", "flagToy")] if with_flag_dir else []
 
         load_extensions(directories=directories)
@@ -144,7 +143,7 @@ class TestLoadExtensionsEnvVar:
         assert ("flagToy" in predictor_registry) is with_flag_dir
 
     def test_missing_env_directory_raises(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, str(tmp_path / "missing"))
+        monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", str(tmp_path / "missing"))
 
         with pytest.raises(InputNotFoundError, match="Extension directory not found"):
             load_extensions()
@@ -155,7 +154,7 @@ class TestRepeatedLoads:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         ext_dir = _write_toy_predictor_dir(tmp_path / "ext", "twiceToy")
-        monkeypatch.setenv(EXTENSIONS_DIR_ENV_VAR, str(ext_dir))
+        monkeypatch.setenv("DREVALPY_EXTENSIONS_DIR", str(ext_dir))
 
         load_extension_dir(ext_dir)
         load_extension_dir(ext_dir)

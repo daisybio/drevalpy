@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 import logging
-import os
 from collections.abc import Iterable
 
 from upath import UPath as Path
@@ -13,10 +11,6 @@ from drevalpy.data._paths import get_default_data_dir
 from drevalpy.data._transfer import download_file, download_files
 
 logger = logging.getLogger(__name__)
-
-_DEFAULT_ARTIFACTS_URI = "s3://orakl-open-source-data/drevalpy/artifacts/"
-_URI_ENV_VAR = "DREVALPY_ARTIFACTS_URI"
-_STORAGE_OPTIONS_ENV_VAR = "DREVALPY_ARTIFACTS_STORAGE_OPTIONS"
 
 
 def get_artifacts_uri() -> str:
@@ -27,7 +21,9 @@ def get_artifacts_uri() -> str:
 
     :returns: Base URI ending in a path separator.
     """
-    return os.environ.get(_URI_ENV_VAR, "").strip() or _DEFAULT_ARTIFACTS_URI
+    from drevalpy._utils.settings import DEFAULT_ARTIFACTS_URI, Settings
+
+    return Settings().artifacts_uri or DEFAULT_ARTIFACTS_URI
 
 
 def get_artifacts_storage_options() -> dict:
@@ -40,18 +36,9 @@ def get_artifacts_storage_options() -> dict:
 
     :returns: Mapping forwarded to the fsspec filesystem.
     """
-    raw = os.environ.get(_STORAGE_OPTIONS_ENV_VAR, "").strip()
-    if not raw:
-        return {}
-    try:
-        options = json.loads(raw)
-    except json.JSONDecodeError:
-        logger.warning("Ignoring %s: not valid JSON.", _STORAGE_OPTIONS_ENV_VAR)
-        return {}
-    if not isinstance(options, dict):
-        logger.warning("Ignoring %s: expected a JSON object.", _STORAGE_OPTIONS_ENV_VAR)
-        return {}
-    return options
+    from drevalpy._utils.settings import Settings
+
+    return Settings().artifacts_storage_options
 
 
 def _remote_root() -> Path:
