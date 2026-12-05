@@ -219,7 +219,7 @@ class TunableComponent:
 
     @classmethod
     def default_hyperparameters(cls) -> dict[str, object]:
-        """Return default hyperparameter values from the HP space.
+        """Return default hyperparameter values from the search space.
 
         :returns: Parameter names mapped to their declared ``default`` values.
         """
