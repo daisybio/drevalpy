@@ -32,13 +32,12 @@ class PluginReport:
 
     name: str
     value: str
-    module: str
     components: Mapping[str, tuple[str, ...]]
 
     @property
-    def component_names(self) -> tuple[str, ...]:
-        """Every registered name the plugin contributed, across all registries."""
-        return tuple(name for names in self.components.values() for name in names)
+    def module(self) -> str:
+        """Dotted module the entry point targets."""
+        return importlib.metadata.EntryPoint(self.name, self.value, ENTRY_POINT_GROUP).module
 
 
 def _declared_entry_point(name: str) -> importlib.metadata.EntryPoint:
@@ -114,4 +113,4 @@ def check_plugin(name: str) -> PluginReport:
             "Check that the entry-point module imports the modules holding the @register decorators."
         )
         raise PluginCheckError(msg)
-    return PluginReport(name=name, value=entry_point.value, module=module, components=components)
+    return PluginReport(name=name, value=entry_point.value, components=components)

@@ -581,6 +581,5 @@ def test_successful_check_report(monkeypatch, fake_plugin_package):
     assert report.components["sample_featurizer"] == (fake_plugin_package,)
     assert "predictor" not in report.components
     assert "splitter" not in report.components
-    assert report.component_names == (fake_plugin_package,)
     with pytest.raises(AttributeError):
         report.name = "other"  # type: ignore[misc]
