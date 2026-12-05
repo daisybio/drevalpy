@@ -14,13 +14,18 @@ Train a final model on all pairs
 --------------------------------
 
 A final model is trained on every usable pair of a dataset, with no test set, for use on data you
-have not seen yet. Like a run, it sets aside a random 10% of the pairs as a validation slice, and
+have not seen yet. Like a run, it sets aside about 10% of the pairs as a validation slice, and
 it applies the curve-quality rule to choose the usable pairs. A model that stops early keeps a
 quarter of the slice as its early-stopping set and trains on every other pair; the other models
 train on all of them. A single-drug model fits one estimator per drug, as it does in a run.
 
 Without ``--no-tuning`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
-the validation slice. The fitted response transformation is part of the saved model, so the
+the validation slice. The slice is drawn as the inner validation set of a fold of the split mode the
+model is meant for: ``--split-mode`` (``split_mode`` in Python) is ``LPO`` by default, which holds out
+random pairs. For a model that will predict new samples, pass ``LSO``: the slice then holds out whole
+samples, and so does the early-stopping set, so tuning scores on samples the model did not train on.
+``LDO`` holds out whole drugs and ``LTO`` whole tissues; a single-drug model cannot be made for ``LDO``.
+The mode is not stored in the saved model. The fitted response transformation is part of the saved model, so the
 predictions are in the units of the response.
 
 .. tab-set::
@@ -43,7 +48,7 @@ predictions are in the units of the response.
          drevalpy predict final_model toy.h5mu --output predictions.npz
 
       ``final-model`` takes the options ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``,
-      ``--seed`` and ``--measure`` of ``experiment``, ``--response-transformation``, and the curve-quality options
+      ``--seed`` and ``--measure`` of ``experiment``, ``--split-mode``, ``--response-transformation``, and the curve-quality options
       ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``. The dataset
       of ``predict`` can be another dataset than the one the model was trained on; it needs the
       views the model reads. ``predictions.npz`` has the layout of a run file; see
@@ -75,7 +80,7 @@ predictions are in the units of the response.
 
          (456,)
 
-      ``final_model`` also takes ``response_transformation``, ``quality`` (a ``CurveQuality``),
+      ``final_model`` also takes ``split_mode``, ``response_transformation``, ``quality`` (a ``CurveQuality``),
       ``seed`` and ``tuning`` (a ``Tuning`` value with the metric, number of trials and optional seed,
       or ``None`` to turn tuning off). The sections below explain ``save`` and ``load``.
 

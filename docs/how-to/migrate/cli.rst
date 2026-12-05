@@ -194,7 +194,8 @@ command covers the job.
    * - ``drevalpy-make-final-split-pkls``, ``drevalpy-tune-final-model``,
        ``drevalpy-train-final-model``
      - ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains on all
-       pairs of the dataset. It tunes on a random 10% validation slice, sets aside
+       pairs of the dataset. It tunes on a 10% validation slice, random pairs
+       or, with ``--split-mode LSO``, whole samples; it sets aside
        the early-stopping set that a run uses and applies
        ``--response-transformation``, so no split or hyperparameter files are
        needed. ``drevalpy predict MODEL_DIR DATASET --output FILE``
