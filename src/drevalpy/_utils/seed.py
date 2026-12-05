@@ -43,8 +43,8 @@ def digest32(parts: list) -> int:
 def fit_seed(root_seed: int, identity: RunIdentity) -> int:
     """Derive the stable RNG seed of one fit from a root seed and its run identity.
 
-    The seed depends only on the model, dataset, split, fold, randomization test and robustness repeat. The seeds
-    of the randomization test are not part of it.
+    The seed depends only on the model, dataset, split mode, fold, randomization test and robustness repeat. The
+    seeds of the randomization test are not part of it.
 
     :param root_seed: User-facing seed of the experiment.
     :param identity: Identity of the run about to be fitted.
