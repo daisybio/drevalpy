@@ -14,6 +14,7 @@ dependencies = [
     "pyarrow",
     "anndata",
     "joblib",
+    "psutil",
     "license-expression>=30.4",
     "networkx",
     "pyyaml",
