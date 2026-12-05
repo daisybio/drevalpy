@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 def group_labels(transformer: Any, dataset: Dataset, response: ResponseTable) -> np.ndarray | None:
     """Build the group label columns a group-aware transformer asks for.
 
+    A transformer with ``requires_groups`` must name its ``levels``.
     Drug labels come from *response*'s drug ids and tissue labels from *dataset*, so the lookup is
     made on the dataset being fitted or predicted, which covers a concatenated cross-study dataset.
 
@@ -27,7 +28,6 @@ def group_labels(transformer: Any, dataset: Dataset, response: ResponseTable) ->
     :param response: Pairs the labels are built for.
     :returns: String labels of shape ``(len(response), len(levels))``, or None if no groups are needed.
     :raises InvalidInputError: If a level is unknown or the dataset has no ``tissue`` sample column.
-    :raises AttributeError: If a transformer with ``requires_groups`` names no ``levels``.
     """
     if not getattr(transformer, "requires_groups", False):
         return None
