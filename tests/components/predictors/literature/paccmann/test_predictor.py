@@ -46,16 +46,14 @@ def _tables(*, metadata: bool = True) -> tuple[FeaturizerOutput, FeaturizerOutpu
         SAMPLE_IDS,
         {"gene_expression": FeatureBlock(rng.normal(size=(6, GENES)).astype(np.float32))},
     )
-    info = {"vocabulary_size": VOCABULARY, "padding_length": PADDING, "n_variants": VARIANTS} if metadata else None
+    info = {"vocabulary_size": VOCABULARY} if metadata else None
     drug = FeaturizerOutput(
         DRUG_IDS,
         {
             TOKENS_BLOCK: FeatureBlock(
                 rng.integers(2, VOCABULARY, size=(3, PADDING)).astype(np.float32), annotations=info
             ),
-            VARIANTS_BLOCK: FeatureBlock(
-                rng.integers(2, VOCABULARY, size=(3, VARIANTS * PADDING)).astype(np.float32), annotations=info
-            ),
+            VARIANTS_BLOCK: FeatureBlock(rng.integers(2, VOCABULARY, size=(3, VARIANTS * PADDING)).astype(np.float32)),
         },
     )
     return sample, drug
@@ -90,7 +88,7 @@ def test_fit_predict_reads_the_plain_tokens_not_the_variants(tmp_path) -> None:
 
     assert expected.shape == (3,)
     assert np.isfinite(expected).all()
-    assert predictor._architecture == {
+    assert PaccMannPredictor._architecture_from(_batch(tmp_path)) == {
         "smiles_vocabulary_size": VOCABULARY,
         "smiles_padding_length": PADDING,
         "number_of_genes": GENES,
@@ -162,7 +160,7 @@ def test_pickle_round_trips_the_predictions(tmp_path) -> None:
 
 
 def test_inputs_missing_vocabulary_metadata_or_drug_features_are_rejected(tmp_path) -> None:
-    with pytest.raises(ValueError, match="vocabulary metadata"):
+    with pytest.raises(ValueError, match="vocabulary size"):
         PaccMannPredictor(TINY).fit(_batch(tmp_path, metadata=False))
 
     sample, _ = _tables()
@@ -173,7 +171,7 @@ def test_inputs_missing_vocabulary_metadata_or_drug_features_are_rejected(tmp_pa
         sample=sample,
         training_context=TrainingContext(checkpoint_dir=tmp_path),
     )
-    with pytest.raises(RuntimeError, match="requires drug features"):
+    with pytest.raises(ValueError, match="no drug features"):
         PaccMannPredictor(TINY).fit(batch)
 
 
@@ -197,10 +195,10 @@ def _network() -> PaccMannNetwork:
     return PaccMannNetwork(PaccMannConfig.from_hyperparameters(SMALL))
 
 
-def test_config_resolves_kernel_windows_and_ignores_unknown_keys() -> None:
+def test_config_derives_kernel_windows_and_ignores_unknown_keys() -> None:
     config = PaccMannConfig.from_hyperparameters({**SMALL, "epochs": 10, "learning_rate": 0.1})
 
-    assert config.resolved_kernel_sizes == [(3, 4), (5, 4), (11, 4)]
+    assert config.kernel_sizes == [(3, 4), (5, 4), (11, 4)]
     assert config.number_of_genes == 7
 
 
@@ -208,8 +206,8 @@ def test_config_resolves_kernel_windows_and_ignores_unknown_keys() -> None:
     ("override", "message"),
     [
         ({"gene_heads": [1, 1]}, "same length"),
-        ({"kernel_sizes": [(3, 4), (5, 4)]}, "filters and kernel_sizes"),
-        ({"filters": [3, 3], "kernel_sizes": [(3, 4), (5, 4)]}, "one more entry than filters"),
+        ({"filters": [3, 3]}, "filters and kernel_sizes"),
+        ({"molecule_heads": [1, 1, 1], "gene_heads": [1, 1, 1]}, "one more entry than filters"),
     ],
 )
 def test_config_rejects_inconsistent_lengths(override: dict, message: str) -> None:

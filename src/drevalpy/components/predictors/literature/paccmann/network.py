@@ -22,7 +22,7 @@ class PaccMannConfig:
     """Resolved, typed configuration for PaccMannNetwork.
 
     smiles_vocabulary_size, smiles_padding_length, and number_of_genes are derived from the training data;
-    every other field except ``kernel_sizes`` is a model hyperparameter, whose default is declared by
+    every other field is a model hyperparameter, whose default is declared by
     ``PaccMannPredictor.default_hyperparameters``, not here.
     """
 
@@ -40,16 +40,13 @@ class PaccMannConfig:
     molecule_temperature: float
     gene_temperature: float
     stacked_dense_hidden_sizes: list[int]
-    kernel_sizes: list[tuple[int, int]] | None = None
 
     @property
-    def resolved_kernel_sizes(self) -> list[tuple[int, int]]:
-        """Kernel sizes, defaulting to token windows of 3, 5, and 11 sized to the embedding dimension.
+    def kernel_sizes(self) -> list[tuple[int, int]]:
+        """Kernel sizes: token windows of 3, 5, and 11 sized to the embedding dimension.
 
         :return: one (token window, embedding dimension) pair per convolution
         """
-        if self.kernel_sizes is not None:
-            return self.kernel_sizes
         return [(window, self.smiles_embedding_size) for window in (3, 5, 11)]
 
     def __post_init__(self) -> None:
@@ -59,7 +56,7 @@ class PaccMannConfig:
         """
         if len(self.gene_heads) != len(self.molecule_heads):
             raise ValueError("gene_heads and molecule_heads must have the same length.")
-        if len(self.filters) != len(self.resolved_kernel_sizes):
+        if len(self.filters) != len(self.kernel_sizes):
             raise ValueError("filters and kernel_sizes must have the same length.")
         if len(self.filters) + 1 != len(self.molecule_heads):
             raise ValueError("molecule_heads must have exactly one more entry than filters.")
@@ -193,7 +190,7 @@ class PaccMannNetwork(nn.Module):
         self.convolutions = nn.ModuleList(
             [
                 _ConvolutionBlock(num_kernel, kernel_size, config.dropout, config.batch_norm)
-                for num_kernel, kernel_size in zip(config.filters, config.resolved_kernel_sizes, strict=True)
+                for num_kernel, kernel_size in zip(config.filters, config.kernel_sizes, strict=True)
             ]
         )
 

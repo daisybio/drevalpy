@@ -26,7 +26,7 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_block import FeatureBlock
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -34,23 +34,12 @@ if TYPE_CHECKING:
     import torch
     from torch.utils.data import DataLoader
 
+    from drevalpy.types.data.feature_block import FeaturizerOutput
+
     from .network import PaccMannNetwork
 
 TOKENS_BLOCK = "smiles_tokens"
 VARIANTS_BLOCK = "smiles_token_variants"
-
-
-def _drug_blocks(data: PredictorInput) -> tuple[FeatureBlock, FeatureBlock]:
-    """Return the SMILES token and variant blocks of a batch.
-
-    :param data: Batch to read.
-    :returns: ``(smiles_tokens, smiles_token_variants)`` feature blocks.
-    :raises RuntimeError: If the batch carries no drug features.
-    """
-    if data.drug is None:
-        msg = "PaccMann requires drug features (smilesTokens)."
-        raise RuntimeError(msg)
-    return data.drug.blocks[TOKENS_BLOCK], data.drug.blocks[VARIANTS_BLOCK]
 
 
 def _build_network(
@@ -124,7 +113,6 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         """
         super().__init__(hyperparameters)
         self._model: PaccMannNetwork | None = None
-        self._architecture: dict[str, int] = {}
 
     @staticmethod
     def _architecture_from(data: PredictorInput) -> dict[str, int]:
@@ -132,18 +120,21 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Batch holding the gene-expression and SMILES token blocks.
         :returns: Vocabulary size, padding length, gene count and variants per drug.
-        :raises ValueError: If the SMILES token block carries no vocabulary metadata.
+        :raises ValueError: If the SMILES token block carries no vocabulary size.
         """
-        tokens = _drug_blocks(data)[0]
-        metadata = tokens.annotations or {}
-        if not {"vocabulary_size", "padding_length", "n_variants"} <= metadata.keys():
-            msg = "PaccMann needs the vocabulary metadata that the smilesTokens featurizer attaches to its blocks"
+        genes, _ = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        tokens, _ = data.entity_matrix(Side.DRUG, TOKENS_BLOCK)
+        variants, _ = data.entity_matrix(Side.DRUG, VARIANTS_BLOCK)
+        metadata = cast("FeaturizerOutput", data.drug).blocks[TOKENS_BLOCK].annotations or {}
+        if "vocabulary_size" not in metadata:
+            msg = "PaccMann needs the vocabulary size that the smilesTokens featurizer attaches to its token block"
             raise ValueError(msg)
+        padding_length = tokens.shape[1]
         return {
             "smiles_vocabulary_size": int(metadata["vocabulary_size"]),
-            "smiles_padding_length": int(metadata["padding_length"]),
-            "number_of_genes": int(data.sample.blocks["gene_expression"].values.shape[1]),
-            "n_variants": int(metadata["n_variants"]),
+            "smiles_padding_length": padding_length,
+            "number_of_genes": genes.shape[1],
+            "n_variants": variants.shape[1] // padding_length,
         }
 
     def _batch_loss(self, model: PaccMannNetwork, n_variants: int | None) -> Any:
@@ -174,20 +165,21 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         :param data: Training batch, possibly with an early-stopping response.
         :returns: ``(train_loader, val_loader)``; the latter is ``None`` without early-stopping pairs.
         """
-        gene_entity = data.sample.blocks["gene_expression"].values
-        tokens, variants = _drug_blocks(data)
+        gene_entity, _ = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        tokens, _ = data.entity_matrix(Side.DRUG, TOKENS_BLOCK)
+        variants, _ = data.entity_matrix(Side.DRUG, VARIANTS_BLOCK)
         batch_size = self._hyperparameters["batch_size"]
         n_pairs = len(data)
         # The batch norm layers cannot process a batch of one sample. Drop a trailing batch of one, and
         # only then, so that training sets smaller than a batch stay usable.
         drop_last = n_pairs > batch_size and n_pairs % batch_size == 1
         train_loader = pair_loader(
-            data, gene_entity, drug=variants.values, batch_size=batch_size, shuffle=True, drop_last=drop_last
+            data, gene_entity, drug=variants, batch_size=batch_size, shuffle=True, drop_last=drop_last
         )
         stopping = data.stopping
         if stopping is None:
             return train_loader, None
-        val_loader = pair_loader(stopping, gene_entity, drug=tokens.values, batch_size=batch_size, shuffle=False)
+        val_loader = pair_loader(stopping, gene_entity, drug=tokens, batch_size=batch_size, shuffle=False)
         return train_loader, val_loader
 
     def _fit(self, data: PredictorInput) -> None:
@@ -201,12 +193,12 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         import torch.optim as optim
 
         hp = self._hyperparameters
-        self._architecture = self._architecture_from(data)
-        model = _build_network(hp, self._architecture, self._device)
+        architecture = self._architecture_from(data)
+        model = _build_network(hp, architecture, self._device)
         self._model = model
         train_loader, val_loader = self._loaders(data)
         optimizer = optim.Adam(model.parameters(), lr=hp["learning_rate"], weight_decay=hp["weight_decay"])
-        train_loss = self._batch_loss(model, self._architecture["n_variants"])
+        train_loss = self._batch_loss(model, architecture["n_variants"])
         if val_loader is None:
             train_for_epochs(
                 model,
@@ -236,12 +228,13 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         :returns: One predicted response per pair.
         """
         model = cast("PaccMannNetwork", self._model)
-        tokens = _drug_blocks(data)[0]
+        genes, _ = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        tokens, _ = data.entity_matrix(Side.DRUG, TOKENS_BLOCK)
         return predict_pairs(
             model,
             data,
-            data.sample.blocks["gene_expression"].values,
-            tokens.values,
+            genes,
+            tokens,
             batch_size=self._hyperparameters["batch_size"],
             device=self._device,
             forward=lambda gene_inputs, drug_inputs: model(drug_inputs.long(), gene_inputs),
