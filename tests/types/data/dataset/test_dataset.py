@@ -83,6 +83,17 @@ class TestPickle:
         np.testing.assert_array_equal(copy.response_matrix, dataset.response_matrix)
         np.testing.assert_array_equal(copy.sample_meta.index, dataset.sample_meta.index)
 
+    @pytest.mark.slow
+    def test_a_dataset_read_from_an_h5mu_file_survives_pickling(self, synthetic_dataset: Dataset, tmp_path):
+        synthetic_dataset.save(UPath(tmp_path) / "toy.h5mu")
+        loaded = Dataset.load(UPath(tmp_path) / "toy.h5mu")
+
+        copy = pickle_round_trip(loaded)
+
+        assert (copy.name, copy.measure) == (loaded.name, loaded.measure)
+        np.testing.assert_array_equal(copy.response_matrix, loaded.response_matrix)
+        np.testing.assert_array_equal(copy.drug_ids, loaded.drug_ids)
+
 
 class TestRandomizationRoundTrip:
     pytestmark = pytest.mark.slow

@@ -261,13 +261,17 @@ class Dataset:
     def __reduce__(self) -> tuple[Callable[..., Dataset], tuple[Any, ...]]:
         """Pickle the dataset through its modalities, ``obs`` and ``uns``, as a worker process receives it.
 
-        A MuData itself does not survive pickling: its backing-file manager holds a weak reference that is
-        dead for a MuData in memory.
+        Neither a MuData nor a modality that one holds survives pickling. mudata 0.4 builds the
+        backing-file manager of a MuData around a temporary ``AnnData`` that is gone at once, and the file
+        manager of each modality, which a MuData read from an .h5mu file sets, points to it, so unpickling
+        fails with ``cannot create weak reference to 'NoneType' object``. A copy of a modality has a file
+        manager of its own, which pickles.
 
         :returns: The function that rebuilds the dataset, and its arguments.
         """
         mdata = self._mdata
-        return _assemble, (dict(mdata.mod), mdata.obs, dict(mdata.uns), self.name, self._measure)
+        modalities = {name: modality.copy() for name, modality in mdata.mod.items()}
+        return _assemble, (modalities, mdata.obs, dict(mdata.uns), self.name, self._measure)
 
     # ------------------------------------------------------------------
     # Dunder methods
