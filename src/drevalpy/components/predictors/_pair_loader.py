@@ -153,6 +153,6 @@ def declared_blocks(predictor: Any, data: PredictorInput) -> tuple[np.ndarray, n
     :param data: Batch to read the blocks from.
     :returns: Tuple of ``(sample_block, drug_block)`` values.
     """
-    (sample_spec,) = predictor.sample_inputs.specs
-    (drug_spec,) = predictor.drug_inputs.specs
-    return data.sample.blocks[sample_spec.name].values, data.drug.blocks[drug_spec.name].values
+    (sample_block,) = predictor.sample_inputs.specs
+    (drug_block,) = predictor.drug_inputs.specs
+    return data.sample.blocks[sample_block].values, data.drug.blocks[drug_block].values

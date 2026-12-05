@@ -4,10 +4,20 @@ Original publication: Wang, L., Li, X., Zhang, L. et al. Improved anticancer dru
 using matrix factorization with similarity regularization. BMC Cancer 17, 513 (2017).
 https://doi.org/10.1186/s12885-017-3500-5.
 Matlab code adapted from https://github.com/linwang1982/SRMF.
+
+SRMF is transductive, as in DrEvalPy 1.7.0: the similarity matrices and the latent factors cover
+every entity whose features the model has seen, not only the entities with a training response.
+The fit factorizes the entities of the training batch. A prediction that asks for a sample or a
+drug outside them factorizes again, over the training entities and the new ones of that call, so
+a new entity gets its factors from the similarity term; the responses are always those of the
+training pairs, never those of the pairs to predict. The predictor therefore keeps the training
+features and the training response matrix, and the prediction of a new entity depends on which
+other new entities are predicted in the same call.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -17,7 +27,6 @@ from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 
 if TYPE_CHECKING:
@@ -31,9 +40,43 @@ _REFERENCE = LiteratureReference(
         "Alternating updates and best-objective factor selection match the MATLAB reference with shared "
         "initial factors. Retain the regression wrapper's response units and configured feature "
         "similarities instead of the MATLAB demonstration's max-abs scaling and fixed matrices. "
-        "NumPy/MATLAB RNG streams differ; unseen entities use a mean-response fallback absent upstream."
+        "NumPy/MATLAB RNG streams differ. A sample or drug without training response is factorized "
+        "transductively, from the similarities to the training entities, when it is predicted."
     ),
 )
+
+
+@dataclass(frozen=True)
+class _Entities:
+    """Samples and drugs of one factorization: their ids, features and the sample x drug response matrix."""
+
+    sample_ids: np.ndarray
+    sample_features: np.ndarray
+    drug_ids: np.ndarray
+    drug_features: np.ndarray
+    #: Mean response per sample (rows) and drug (columns); ``NaN`` where no training pair was measured.
+    response: np.ndarray
+
+    def extend(
+        self, sample_ids: np.ndarray, sample_features: np.ndarray, drug_ids: np.ndarray, drug_features: np.ndarray
+    ) -> _Entities:
+        """Add samples and drugs without a response.
+
+        :param sample_ids: Ids of the samples to add.
+        :param sample_features: Their features, one row per sample.
+        :param drug_ids: Ids of the drugs to add.
+        :param drug_features: Their features, one row per drug.
+        :returns: The entities of both, with ``NaN`` responses for every pair of an added entity.
+        """
+        response = np.full((len(self.sample_ids) + len(sample_ids), len(self.drug_ids) + len(drug_ids)), np.nan)
+        response[: len(self.sample_ids), : len(self.drug_ids)] = self.response
+        return _Entities(
+            np.concatenate([self.sample_ids, sample_ids]),
+            np.concatenate([self.sample_features, sample_features]),
+            np.concatenate([self.drug_ids, drug_ids]),
+            np.concatenate([self.drug_features, drug_features]),
+            response,
+        )
 
 
 @register(
@@ -45,8 +88,8 @@ _REFERENCE = LiteratureReference(
 class SRMFPredictor(Predictor):
     """Registered SRMF predictor using similarity-regularized matrix factorization."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
 
     fixed_hyperparameters = {
         "K": 45,
@@ -56,6 +99,9 @@ class SRMFPredictor(Predictor):
         "max_iter": 50,
         "seed": 1,
     }
+
+    #: The training entities, their features and responses; set by ``_fit``.
+    _training: _Entities
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize SRMF predictor.
@@ -67,7 +113,6 @@ class SRMFPredictor(Predictor):
         super().__init__(hyperparameters)
         self._best_u: pd.DataFrame = pd.DataFrame()
         self._best_v: pd.DataFrame = pd.DataFrame()
-        self._training_mean: float = 0.0
 
     # ------------------------------------------------------------------
     # Fit
@@ -79,32 +124,53 @@ class SRMFPredictor(Predictor):
         :param data: Training batch with gene_expression and fingerprints blocks.
         :raises ValueError: If drug features are missing.
         """
-        import pandas as pd
-
         if data.drug is None:
             msg = "SRMF requires drug features"
             raise ValueError(msg)
 
-        # Sorted ids, as drevalpy 1.6.1 (np.unique): the seeded initial factors are drawn row by row.
-        sample_order, drug_order = (
-            np.argsort(ids.astype(str), kind="stable") for ids in (data.sample.entity_ids, data.drug.entity_ids)
+        sample_features = data.sample.blocks["gene_expression"].values
+        drug_features = data.drug.blocks["fingerprints"].values
+        cells = (data.sample_pair_idx, require_drug_pair_idx(data.drug_pair_idx))
+        sums = np.zeros((len(sample_features), len(drug_features)))
+        counts = np.zeros_like(sums)
+        np.add.at(sums, cells, data.response)
+        np.add.at(counts, cells, 1.0)
+        # Duplicate pairs are averaged, as the grouped mean of DrEvalPy 1.7.0; unobserved cells stay NaN.
+        response = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
+        self._training = _Entities(
+            data.sample.entity_ids.astype(str),
+            sample_features,
+            data.drug.entity_ids.astype(str),
+            drug_features,
+            response,
         )
-        samples, drugs = data.sample.entity_ids[sample_order], data.drug.entity_ids[drug_order]
-        response_matrix = self._response_matrix(data, sample_order, drug_order)
-        observed = ~np.isnan(response_matrix)
-        response_matrix_filled = np.where(observed, response_matrix, 0.0)
+        self._best_u, self._best_v = self._factorize(self._training)
+
+    def _factorize(self, entities: _Entities) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Factorize the response matrix of *entities*, regularized by their feature similarities.
+
+        :param entities: Samples and drugs to factorize, with their features and responses.
+        :returns: The best drug factors and sample factors, indexed by entity id.
+        """
+        import pandas as pd
+
+        # Sorted ids, as DrEvalPy 1.7.0 (np.unique): the seeded initial factors are drawn row by row.
+        sample_order = np.argsort(entities.sample_ids, kind="stable")
+        drug_order = np.argsort(entities.drug_ids, kind="stable")
+        response = entities.response[np.ix_(sample_order, drug_order)]
+        observed = ~np.isnan(response)
 
         # _cmf works in (drugs x samples) orientation, hence the transpositions.
         best_u, best_v = self._cmf(
             w=observed.T,
-            int_mat=response_matrix_filled.T,
-            drug_mat=self._drug_similarity(data.drug.blocks["fingerprints"].values[drug_order]),
-            cell_mat=np.corrcoef(data.sample.blocks["gene_expression"].values[sample_order], rowvar=True),
+            int_mat=np.where(observed, response, 0.0).T,
+            drug_mat=self._drug_similarity(entities.drug_features[drug_order]),
+            cell_mat=np.corrcoef(entities.sample_features[sample_order], rowvar=True),
         )
-
-        self._best_u = pd.DataFrame(best_u, index=[str(d) for d in drugs])
-        self._best_v = pd.DataFrame(best_v, index=[str(c) for c in samples])
-        self._training_mean = float(np.nanmean(data.response))
+        return (
+            pd.DataFrame(best_u, index=entities.drug_ids[drug_order]),
+            pd.DataFrame(best_v, index=entities.sample_ids[sample_order]),
+        )
 
     @staticmethod
     def _drug_similarity(drug_features: np.ndarray) -> np.ndarray:
@@ -113,59 +179,51 @@ class SRMFPredictor(Predictor):
         :param drug_features: Binary fingerprint matrix, one row per drug.
         :returns: Symmetric similarity matrix with ones on the diagonal.
         """
-        from scipy.spatial.distance import jaccard
+        from scipy.spatial.distance import pdist, squareform
 
-        n_drugs = len(drug_features)
-        similarity = np.eye(n_drugs, dtype=np.float64)
-        for i in range(n_drugs):
-            for j in range(i + 1, n_drugs):
-                similarity[i, j] = similarity[j, i] = 1.0 - jaccard(drug_features[i], drug_features[j])
-        return similarity
-
-    @staticmethod
-    def _response_matrix(
-        data: PredictorInput,
-        sample_order: np.ndarray,
-        drug_order: np.ndarray,
-    ) -> np.ndarray:
-        """Pivot the pair-level response into a sample x drug matrix.
-
-        Duplicate pairs are averaged, matching the grouped mean the original pandas
-        implementation took. Unobserved cells stay ``NaN`` so the caller can derive the
-        weight mask from them.
-
-        :param data: Training batch with response data.
-        :param sample_order: Sample entity rows, in the order of the matrix rows.
-        :param drug_order: Drug entity rows, in the order of the matrix columns.
-        :returns: Response matrix with ``NaN`` for unobserved pairs.
-        """
-        cells = (
-            np.argsort(sample_order)[data.sample_pair_idx],
-            np.argsort(drug_order)[require_drug_pair_idx(data.drug_pair_idx)],
-        )
-        sums = np.zeros((len(sample_order), len(drug_order)))
-        counts = np.zeros_like(sums)
-        np.add.at(sums, cells, data.response)
-        np.add.at(counts, cells, 1.0)
-        return np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
+        return 1.0 - squareform(pdist(drug_features, "jaccard"))
 
     # ------------------------------------------------------------------
     # Predict
     # ------------------------------------------------------------------
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
-        """Predict responses using learned latent factors.
+        """Predict responses from the latent factors, factorizing again when *data* has new entities.
 
         :param data: Featurized pairs to score.
         :returns: One predicted response per pair.
+        :raises ValueError: If drug features are missing.
         """
-        drug_ids, sample_ids = data.drug_ids.astype(str), data.sample_ids.astype(str)
-        best_u = np.ascontiguousarray(self._best_u.reindex(drug_ids).to_numpy())
-        best_v = np.ascontiguousarray(self._best_v.reindex(sample_ids).to_numpy())
-        known = np.isin(drug_ids, self._best_u.index) & np.isin(sample_ids, self._best_v.index)
-        # A mean response is a prediction fallback, not a latent coordinate:
-        # multiplying mean-filled vectors would return K * mean**2.
-        return np.where(known, np.einsum("ij,ji->i", best_u, best_v.T), self._training_mean)
+        if data.drug is None:
+            msg = "SRMF requires drug features"
+            raise ValueError(msg)
+        best_u, best_v = self._best_u, self._best_v
+        sample_rows = self._new_rows(data.sample.entity_ids, data.sample_pair_idx, best_v.index)
+        drug_rows = self._new_rows(data.drug.entity_ids, require_drug_pair_idx(data.drug_pair_idx), best_u.index)
+        if sample_rows.size or drug_rows.size:
+            best_u, best_v = self._factorize(
+                self._training.extend(
+                    data.sample.entity_ids[sample_rows].astype(str),
+                    data.sample.blocks["gene_expression"].values[sample_rows],
+                    data.drug.entity_ids[drug_rows].astype(str),
+                    data.drug.blocks["fingerprints"].values[drug_rows],
+                )
+            )
+        u = np.ascontiguousarray(best_u.loc[data.drug_ids.astype(str)].to_numpy())
+        v = np.ascontiguousarray(best_v.loc[data.sample_ids.astype(str)].to_numpy())
+        return np.einsum("ij,ji->i", u, v.T)
+
+    @staticmethod
+    def _new_rows(entity_ids: np.ndarray, pair_idx: np.ndarray, known: pd.Index) -> np.ndarray:
+        """Return the entity rows that pairs reference and that have no factors yet.
+
+        :param entity_ids: Entity ids of one side's feature table.
+        :param pair_idx: The entity row of each pair.
+        :param known: Ids that already have factors.
+        :returns: Sorted unique entity rows of unknown entities.
+        """
+        rows = np.unique(pair_idx)
+        return rows[~np.isin(entity_ids[rows].astype(str), known)]
 
     # ------------------------------------------------------------------
     # SRMF algorithm internals

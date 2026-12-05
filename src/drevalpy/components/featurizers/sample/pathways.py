@@ -10,7 +10,8 @@ import numpy as np
 
 from drevalpy.components.featurizers._dense import dense_result
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
-from drevalpy.data._msigdb import get_precily_gmt
+from drevalpy.components.featurizers.sample._msigdb import get_precily_gmt
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
@@ -31,8 +32,7 @@ class PathwaysSampleFeaturizer(Featurizer):
     samples in the expression matrix, so they must be computed per-split.
 
     The gene sets come from ``mdata.uns["pathways_gmt"]`` when the dataset carries them, and
-    otherwise from the MSigDB C2 CP v6.1 file that ``drevalpy.data._msigdb.get_precily_gmt``
-    downloads into the cache on first use.
+    otherwise from the MSigDB C2 CP v6.1 file, which is downloaded into the cache on first use.
     """
 
     input_views: ClassVar[tuple[str, ...]] = ("pathways",)
@@ -68,11 +68,11 @@ class PathwaysSampleFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: One block named after the view, labelled with the pathway names.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._fit_scores is None or self._fit_ids is None:
             msg = "PathwaysSampleFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         id_map = {str(id_): i for i, id_ in enumerate(self._fit_ids)}
         if all(str(id_) in id_map for id_ in ids):
             matrix = self._fit_scores[[id_map[str(id_)] for id_ in ids]]

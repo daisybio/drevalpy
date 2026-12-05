@@ -1,9 +1,10 @@
-"""Closed sets of choices shared across the package: error handling, accelerator, scope, prediction, randomization."""
+"""Closed sets of choices: error handling, accelerator, early stopping, scope, prediction, randomization, join."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import StrEnum
+from typing import NoReturn
 
 
 class OnError(StrEnum):
@@ -28,6 +29,15 @@ class Accelerator(StrEnum):
     REQUIRED = "required"
 
     @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown level with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown accelerator {value!r}. Available: {', '.join(cls)}")
+
+    @classmethod
     def strongest(cls, levels: Iterable[Accelerator]) -> Accelerator:
         """Return the strongest of *levels*, or ``NONE`` when there are none.
 
@@ -38,8 +48,21 @@ class Accelerator(StrEnum):
         return max(levels, key=order.index, default=cls.NONE)
 
 
+class EarlyStopping(StrEnum):
+    """Whether a model stops training early on a holdout of its training pairs."""
+
+    NONE = "none"
+    """The model trains for a fixed budget."""
+
+    OPTIONAL = "optional"
+    """The model stops early when it is given a holdout, and runs without one."""
+
+    REQUIRED = "required"
+    """The model cannot run without a holdout."""
+
+
 class ModelScope(StrEnum):
-    """Whether one model is fitted globally or independently per drug."""
+    """Whether a model fits one model on the pairs of all drugs (multi-drug) or one per drug (single-drug)."""
 
     MULTI_DRUG = "multi_drug"
     SINGLE_DRUG = "single_drug"
@@ -53,7 +76,7 @@ class PredictionMode(StrEnum):
 
 
 class RandomizationType(StrEnum):
-    """How a randomization test replaces the values of one view."""
+    """How a randomization test randomizes what the featurizers of a view output."""
 
     PERMUTATION = "permutation"
     """Shuffle the rows, so each sample or drug gets another one's values."""
@@ -63,9 +86,19 @@ class RandomizationType(StrEnum):
 
 
 class RandomizationMode(StrEnum):
-    """Which view a randomization test replaces: sample or drug, one view (``R``) or its complement (``C``)."""
+    """Which view a randomization test randomizes: sample or drug, one view (``R``) or its complement (``C``)."""
 
     SVRC = "SVRC"
     SVCC = "SVCC"
     SVRD = "SVRD"
     SVCD = "SVCD"
+
+
+class Join(StrEnum):
+    """How :func:`drevalpy.data.concat` combines views that disagree on feature names."""
+
+    EXACT = "exact"
+    """Every input carries the same feature names in each view they share."""
+
+    INNER = "inner"
+    """Keep only the feature names common to all inputs."""

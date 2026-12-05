@@ -49,6 +49,16 @@ class SelectionMask:
         """
         return SelectionMask(mask=self.mask, pair_seed=seed)
 
+    def of_drug(self, column: int) -> SelectionMask:
+        """Return the pairs of one drug.
+
+        :param column: Index of the drug in the response matrix.
+        :returns: A mask holding only the pairs of column *column*, with this mask's pair-order seed.
+        """
+        mask = np.zeros(self.shape, dtype=bool)
+        mask[:, column] = self.mask[:, column]
+        return SelectionMask(mask, self.pair_seed)
+
     @property
     def pairs(self) -> np.ndarray:
         """Pair indices as (n_pairs, 2) array.

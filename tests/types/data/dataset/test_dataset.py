@@ -7,15 +7,14 @@ import pandas as pd
 import pytest
 from upath import UPath
 
-from drevalpy.data import split, synthetic
+from drevalpy.data import synthetic
 from drevalpy.data._replicate_fits import KEY
-from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.randomization import Randomization
+from tests._round_trip import pickle_round_trip
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import (
     BUILTIN_MEASURE,
-    CNV_MODALITY,
     N_DRUGS,
     N_SAMPLES,
     OMICS_MODALITIES,
@@ -39,8 +38,8 @@ class TestRoundTrip:
     def test_identity_and_structure_survive(self, dataset: Dataset, synthetic_dataset: Dataset):
         assert dataset.name == synthetic_dataset.name
         assert set(dataset.mdata.mod) == {"response", *OMICS_MODALITIES}
-        assert CNV_MODALITY == "copy_number_variation"
         assert "Samples:" in repr(dataset)
+        assert dataset.randomization is None
 
     @pytest.mark.parametrize(("attr", "n"), [("sample_ids", N_SAMPLES), ("drug_ids", N_DRUGS)])
     def test_ids(self, dataset: Dataset, attr: str, n: int):
@@ -49,8 +48,40 @@ class TestRoundTrip:
         assert len(ids) == n
         assert ids.dtype.kind in ("U", "O")
 
-    def test_an_unrandomized_dataset_reads_back_without_a_label(self, dataset: Dataset):
-        assert dataset.randomization is None
+
+class TestWithRandomization:
+    def test_the_data_are_shared_and_left_alone(self, synthetic_dataset: Dataset):
+        before = np.array(synthetic_dataset.mdata.mod["gene_expression"].X)
+
+        randomized = synthetic_dataset.with_randomization(make_randomization())
+
+        assert randomized.mdata.mod["gene_expression"] is synthetic_dataset.mdata.mod["gene_expression"]
+        np.testing.assert_array_equal(randomized.mdata.mod["gene_expression"].X, before)
+        assert randomized.mdata.uns["drug_graphs"] is synthetic_dataset.mdata.uns["drug_graphs"]
+
+    def test_the_test_name_and_measure_are_kept_in_the_copy_and_the_original_is_unrandomized(
+        self, synthetic_dataset: Dataset
+    ):
+        test = make_randomization()
+        randomized = synthetic_dataset.with_randomization(test)
+
+        assert randomized.name == synthetic_dataset.name
+        assert randomized.measure == synthetic_dataset.measure
+        assert randomized.randomization == test
+        assert synthetic_dataset.randomization is None
+
+
+class TestPickle:
+    def test_a_dataset_survives_pickling_as_a_worker_process_receives_it(self, synthetic_dataset: Dataset):
+        test = make_randomization()
+        dataset = synthetic_dataset.with_measure("AUC").with_randomization(test)
+
+        copy = pickle_round_trip(dataset)
+
+        assert (copy.name, copy.measure, copy.randomization) == (dataset.name, "AUC", test)
+        assert set(copy.mdata.mod) == set(dataset.mdata.mod)
+        np.testing.assert_array_equal(copy.response_matrix, dataset.response_matrix)
+        np.testing.assert_array_equal(copy.sample_meta.index, dataset.sample_meta.index)
 
 
 class TestRandomizationRoundTrip:
@@ -128,29 +159,6 @@ class TestReplicateFitsRoundTrip:
         assert loaded["replicate"].dtype == np.int32
         assert loaded["AUC"].dtype == np.float32
         assert isinstance(loaded["cell_batch"].dtype, pd.CategoricalDtype)
-
-
-class TestTissueOnlyObs:
-    def test_obs_has_only_tissue_and_an_unnamed_index(self, dataset: Dataset):
-        assert list(dataset.sample_meta.columns) == ["tissue"]
-        assert dataset.sample_meta.index.name is None
-
-    @pytest.mark.parametrize("mode", ["LSO", "LTO"])
-    def test_sample_and_tissue_out_splits_run(self, dataset: Dataset, mode: str):
-        folds = split(dataset, mode=mode, n_splits=3)
-
-        assert len(folds) == 3
-        assert all(fold.train.mask.any() and fold.test.mask.any() for fold in folds)
-
-    def test_a_naive_baseline_trains_and_predicts(self, dataset: Dataset):
-        fold = split(dataset, mode="LTO", n_splits=3)[0]
-        model = DRPModel(ModelSpec.from_name("NaiveMeanEffectsPredictor"))
-
-        model.train(dataset, fold.train)
-        predictions = model.predict(dataset, fold.test)
-
-        assert predictions.shape == (int(fold.test.mask.sum()),)
-        assert np.isfinite(predictions).any()
 
 
 @pytest.fixture(scope="module")

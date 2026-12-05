@@ -39,6 +39,14 @@ class TestGroupedSummaryTable:
         counts = experiment.summary_group_counts(group_by="drug")
         assert counts.loc["DrugMean", "Pearson"] == counts.loc["Varying", "Pearson"] == 2
 
+    def test_group_summary_gives_both_tables(self) -> None:
+        experiment = ExperimentResult([_drug_run("M", [0.0, 2.0, 1.0, 3.0, 10.0, 11.0, 12.0, 13.0])])
+
+        means, counts = experiment.group_summary("drug")
+
+        assert means.equals(experiment.summary_table(group_by="drug"))
+        assert counts.equals(experiment.summary_group_counts("drug"))
+
     def test_each_metric_is_averaged_over_the_drugs(self) -> None:
         experiment = ExperimentResult([_drug_run("M", [0.0, 2.0, 1.0, 3.0, 10.0, 11.0, 12.0, 13.0])])
 

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from abc import ABC, abstractmethod
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
+from drevalpy.components._nan_threshold import warn_if_above_nan_threshold
 from drevalpy.components.hyperparameter_space import TunableComponent
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.errors import NotFittedError
@@ -16,8 +16,6 @@ from drevalpy.types.enums import Accelerator, ModelScope, PredictionMode
 
 if TYPE_CHECKING:
     from drevalpy.types.data.predictor_input import PredictorInput
-
-_logger = logging.getLogger(__name__)
 
 
 def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:
@@ -36,27 +34,28 @@ def _as_default_type(value: Any, spec: dict[str, Any] | None) -> Any:
 class Predictor(TunableComponent, ABC):
     """Train and predict drug response from a ``PredictorInput``.
 
-    Predictors take featurizer outputs and predict a response for each drug/sample pair in *data*.
-    Subclasses must be registered to the predictor registry using ``@register``,
-    so that they can be discovered and used in models.
-
-    ``sample_inputs`` and ``drug_inputs`` declare what each side's featurizer must emit
-    (see :mod:`drevalpy.components.predictors.inputs`). A fitted predictor is persisted by
-    pickling it, so fitted state lives in ordinary attributes.
+    A predictor maps featurizer outputs to a response for each pair in *data* and is registered with
+    ``@register``. ``sample_inputs`` and ``drug_inputs`` declare what each side's featurizer must emit
+    (see :mod:`drevalpy.components.predictors.inputs`). A fitted predictor is persisted by pickling,
+    so fitted state lives in ordinary attributes.
 
     ``fit`` and ``predict`` check what a subclass need not: ``predict`` before ``fit`` raises
-    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless at least one
-    early-stopping pair has features and a response (always set for a predictor that sets
-    ``requires_early_stopping``). A predictor reads its hyperparameters as the type of their declared default:
-    ``self._hyperparameters["epochs"]`` is already an ``int`` for an ``int`` default.
+    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless an early-stopping
+    pair has features and a response.
+
+    Early stopping costs pairs: the run cuts whole groups out of the validation set as the stopping
+    holdout, so tuning scores fewer pairs. A predictor that never stops early (any scikit-learn one)
+    sets neither flag below and keeps every validation pair; :attr:`~drevalpy.models.ModelSpec.early_stopping`
+    combines the flags with the featurizers' into the model's level.
     """
 
     sample_inputs: ClassVar[Inputs]
     drug_inputs: ClassVar[Inputs]
-    #: Whether the fit uses ``data.stopping`` when there is one. A predictor that requires early stopping
-    #: uses it by definition and leaves this unset.
+    #: Whether the fit stops early on ``data.stopping`` when there is one, and trains its full budget
+    #: without. A predictor that requires early stopping uses it by definition and leaves this unset.
     supports_early_stopping: ClassVar[bool] = False
-    #: Whether ``fit`` raises unless ``data.stopping`` holds a usable pair.
+    #: Whether ``fit`` raises unless ``data.stopping`` holds a usable pair: its training loop picks the
+    #: weights by the stopping loss and has no fixed-budget path.
     requires_early_stopping: ClassVar[bool] = False
     supported_modes: ClassVar[frozenset[PredictionMode]] = frozenset({PredictionMode.REGRESSION})
     scope: ClassVar[ModelScope] = ModelScope.MULTI_DRUG
@@ -95,7 +94,7 @@ class Predictor(TunableComponent, ABC):
             raise ValueError("Predictors require response values during fit")
         valid_mask = self._valid_pair_mask(data)
         valid_mask &= ~np.isnan(data.response)
-        self._warn_if_above_threshold(valid_mask, f"{type(self).__name__}.fit")
+        warn_if_above_nan_threshold(self, valid_mask, "fit")
         if not valid_mask.all():
             data = data[valid_mask]
         self._fit(self._filter_early_stopping(data))
@@ -186,23 +185,6 @@ class Predictor(TunableComponent, ABC):
         if rows.dtype == object:
             return np.array([all(item is not None for item in row.flat) for row in rows.reshape(len(rows), -1)])
         return np.ones(len(rows), dtype=bool)
-
-    def _warn_if_above_threshold(self, valid_mask: np.ndarray, context: str) -> None:
-        """Log a warning when the fraction of invalid pairs exceeds the threshold.
-
-        :param valid_mask: Boolean array (True = valid).
-        :param context: Human-readable label for the warning message.
-        """
-        if len(valid_mask) == 0:
-            return
-        invalid_frac = 1.0 - valid_mask.mean()
-        if invalid_frac > self.nan_threshold:
-            _logger.warning(
-                "%s: %.0f%% of pairs have NaN features (threshold: %.0f%%)",
-                context,
-                invalid_frac * 100,
-                self.nan_threshold * 100,
-            )
 
     def is_fitted(self) -> bool:
         """Return whether ``fit`` has completed on this predictor.

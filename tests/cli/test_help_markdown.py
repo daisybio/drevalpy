@@ -16,9 +16,10 @@ import typer.main
 from rich.console import Console
 from rich.markdown import Markdown
 from typer.core import TyperCommand, TyperGroup
+from typer.testing import CliRunner
 
 from drevalpy.cli.main import app
-from tests.cli._helpers import make_runner, plain
+from tests.cli._helpers import plain
 
 root = typer.main.get_command(app)
 
@@ -60,13 +61,15 @@ def test_help_text_renders_as_written(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", COMMANDS)
-def test_help_keeps_every_placeholder(name: str) -> None:
-    result = make_runner().invoke(
-        app, [*(name.split() if name != "drevalpy" else []), "--help"], env={"COLUMNS": "10000", "NO_COLOR": "1"}
+def test_dash_h_shows_the_help_with_every_placeholder_and_no_rst_literal(name: str) -> None:
+    result = CliRunner().invoke(
+        app, [*(name.split() if name != "drevalpy" else []), "-h"], env={"COLUMNS": "10000", "NO_COLOR": "1"}
     )
 
     assert result.exit_code == 0
     shown = _squash(plain(result.output))
+    assert "Usage" in shown
+    assert "``" not in shown
     for text in _helps(COMMANDS[name]):
         for placeholder in re.findall(r"<[^<>\s][^<>]*>", text):
             assert placeholder in shown, f"{placeholder} is dropped from `drevalpy {name} --help`"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 from dataclasses import dataclass, replace
@@ -16,13 +17,15 @@ from drevalpy._utils.seed import seed_everything
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor, SingleDrugRandomForestPredictor
-from drevalpy.registry.predictor import predictor_registry
+from drevalpy.execution._tracking import tracking_run
+from drevalpy.execution._training_log import log_epoch
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from drevalpy.types.enums import Accelerator, ModelScope
-from tests.components.predictors._helpers import pickle_round_trip, with_stopping
+from tests._fake_wandb import install_fake_wandb
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import with_stopping
 
 
 @dataclass
@@ -54,6 +57,15 @@ class _RecordingPredictor(SingleDrugPredictor):
 
     def _predict_drug(self, drug_id: str, model: _Fitted, batch: PredictorInput) -> np.ndarray:
         return np.full(len(batch), float(np.mean(model.batch.response)))
+
+
+class _LoggingPredictor(_RecordingPredictor):
+    """Log one epoch and one warning per drug, then fit as :class:`_RecordingPredictor` does."""
+
+    def _fit_drug(self, drug_id: str, batch: PredictorInput) -> _Fitted | None:
+        log_epoch(1, 1, {"train_loss": float(len(batch))})
+        logging.getLogger("drevalpy.tests").warning("fitted %s", drug_id)
+        return super()._fit_drug(drug_id, batch)
 
 
 def _batch(
@@ -121,7 +133,7 @@ def test_a_drug_batch_keeps_only_the_rows_its_pairs_and_stopping_pairs_use() -> 
     d1 = models["d1"].batch
     np.testing.assert_array_equal(d1.sample.entity_ids, ["s0", "s2", "s3"])
     np.testing.assert_array_equal(d1.sample.entity_ids[d1.sample_pair_idx], d1.sample_ids)
-    np.testing.assert_array_equal(d1.sample.matrix[d1.sample_pair_idx], [[4.0, 5.0], [0.0, 1.0], [4.0, 5.0]])
+    np.testing.assert_array_equal(d1.sample.concatenate()[d1.sample_pair_idx], [[4.0, 5.0], [0.0, 1.0], [4.0, 5.0]])
     assert d1.stopping is not None
     np.testing.assert_array_equal(d1.stopping.sample_ids, ["s3"])
     assert d1.stopping.sample is d1.sample
@@ -158,7 +170,9 @@ def test_a_drug_batch_keeps_only_its_own_row_of_the_drug_table() -> None:
         drug_batch = predictor._models[drug_id].batch
         assert drug_batch.drug is not None
         np.testing.assert_array_equal(drug_batch.drug.entity_ids, [drug_id])
-        np.testing.assert_array_equal(drug_batch.drug.matrix[drug_batch.drug_pair_idx], [[value]] * len(drug_batch))
+        np.testing.assert_array_equal(
+            drug_batch.drug.concatenate()[drug_batch.drug_pair_idx], [[value]] * len(drug_batch)
+        )
 
 
 @pytest.mark.parametrize("n_jobs", [1, pytest.param(2, marks=pytest.mark.slow)])
@@ -231,6 +245,23 @@ class TestFanOut:
         assert {model.pid for model in serial.values()} == {os.getpid()}
 
     @pytest.mark.parametrize("n_jobs", [1, 2])
+    def test_each_drug_logs_in_its_scope_and_workers_log_as_the_calling_process_does(
+        self, n_jobs: int, monkeypatch, caplog
+    ) -> None:
+        fake = install_fake_wandb(monkeypatch)
+
+        with caplog.at_level(logging.DEBUG, logger="drevalpy"), tracking_run("proj", name="r"):
+            _LoggingPredictor().fit(_batch({"d1": [0], "d2": [1, 2]}, n_jobs=n_jobs))
+
+        assert fake.runs[0].logged == [{"d1/epoch": 1.0, "d1/train_loss": 1.0}, {"d2/epoch": 1.0, "d2/train_loss": 2.0}]
+        assert caplog.messages == [
+            "d1: epoch 1/1, train_loss 1.0000",
+            "fitted d1",
+            "d2: epoch 1/1, train_loss 2.0000",
+            "fitted d2",
+        ]
+
+    @pytest.mark.parametrize("n_jobs", [1, 2])
     def test_an_error_for_one_drug_is_raised_for_all(self, n_jobs: int) -> None:
         with pytest.raises(RuntimeError, match="boom does not converge"):
             _fit(_batch({"d1": [0], "boom": [1], "d3": [2]}, n_jobs=n_jobs))
@@ -278,7 +309,6 @@ def _fitted_elastic_net(*, n_jobs: int = 1) -> SingleDrugElasticNetPredictor:
 def test_elastic_net_fits_one_estimator_per_drug_on_sample_features_only() -> None:
     predictor = _fitted_elastic_net()
 
-    assert SingleDrugElasticNetPredictor.drug_inputs.kind == "none"
     assert set(predictor._models) == {"d1", "d2"}
     assert {estimator.n_features_in_ for estimator in predictor._models.values()} == {3}
     query = ResponseTable(np.full(3, np.nan), np.array(["s0", "s0", "s0"]), np.array(["d1", "d2", "d3"]))
@@ -296,14 +326,3 @@ def test_pickle_round_trips_every_per_drug_estimator() -> None:
     assert restored.is_fitted() is True
     assert set(restored._models) == {"d1", "d2"}
     assert restored._hyperparameters["alpha"] == pytest.approx(0.1)
-
-
-def test_the_built_in_single_drug_predictors_run_on_the_cpu() -> None:
-    single_drug = {
-        name: cls.accelerator
-        for name, cls in ((name, predictor_registry.get(name)) for name in predictor_registry.names())
-        if cls.scope is ModelScope.SINGLE_DRUG
-    }
-
-    assert {"molir", "superfeltr", "singleDrugElasticNet", "singleDrugMorgoth"} <= set(single_drug)
-    assert set(single_drug.values()) == {Accelerator.NONE}

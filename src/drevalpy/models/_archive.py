@@ -29,7 +29,7 @@ from upath import UPath as Path
 from drevalpy.errors import DrEvalError
 
 FORMAT_NAME = "drevalpy-model"
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 PAYLOAD_MEMBER = "payload.joblib"
 
 

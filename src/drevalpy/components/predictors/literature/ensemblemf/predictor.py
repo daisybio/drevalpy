@@ -17,9 +17,9 @@ import numpy as np
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin
+from drevalpy.execution._training_log import fit_scope
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -33,12 +33,12 @@ _REFERENCE = LiteratureReference(
     repo_url="https://github.com/daisybio/drevalpy",
     citation_doi="10.1038/s41467-026-72903-w",
     citation_text=(
-        "EnsembleMF was contributed to DrEvalPy 1.6.1 (pull request 458) and has no publication of its own; "
+        "EnsembleMF was contributed to DrEvalPy in pull request 458 and has no publication of its own; "
         "the DOI above is the DrEval paper (Bernett et al., Nature Communications 2026) that describes the "
         "framework."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 model with the same network and ensemble training. Features are float32 "
+        "Port of the DrEvalPy 1.7.0 model with the same network and ensemble training. Features are float32 "
         "from the dataset featurizers, ids without a feature row are not scored here but get NaN like every "
         "predictor, and the 10% early-stopping fallback split uses a generator seeded from the seed "
         "hyperparameter."
@@ -57,8 +57,8 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
     """Ensemble of two-tower matrix-factorization networks consuming PredictorInput directly."""
 
     device_modules: ClassVar[tuple[str, ...]] = ("_nets",)
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("fingerprints"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("fingerprints")
     supports_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {
@@ -171,7 +171,7 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
         )
         self._nets = []
         for member in range(hp["n_ensemble"]):
-            with torch.random.fork_rng(**fork):
+            with torch.random.fork_rng(**fork), fit_scope(f"member{member}"):
                 if seed >= 0:
                     torch.manual_seed(seed + member)
                 net = self._build_net(len(drug_ids))

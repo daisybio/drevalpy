@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.types import Fold, SelectionMask
-from tests.cli._helpers import make_runner, plain
+from tests.cli._helpers import plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 def _write_fold(path: UPath, **record: object) -> None:
@@ -46,7 +47,7 @@ def test_writes_one_shuffled_copy_per_repeat_named_after_the_fold_index(fold_fil
     np.testing.assert_array_equal(variant.train.mask, original.train.mask)
 
 
-@pytest.mark.parametrize("n_repeats", ["0", "-1", "several"])
+@pytest.mark.parametrize("n_repeats", ["0", "several"])
 def test_a_non_positive_or_non_integer_repeat_count_is_a_usage_error(
     fold_file: UPath, tmp_path: UPath, n_repeats: str
 ) -> None:

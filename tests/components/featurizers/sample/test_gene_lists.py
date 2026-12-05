@@ -17,29 +17,15 @@ from drevalpy.components.featurizers.sample.gene_lists import (
     GENE_LISTS_BY_VIEW,
     GENE_LISTS_DIR,
     checked_view_gene_lists,
-    gene_names_from_list,
     resolve_gene_list,
-    resolve_gene_list_path,
     select_genes,
     view_gene_union,
     view_genes,
 )
 from drevalpy.components.featurizers.sample.gene_lists import _make_autoencoder_gene_list as script
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from tests.conftest import MockFeatureSource
-
-
-@pytest.mark.parametrize("suffix", [".parquet", ".csv"])
-@pytest.mark.parametrize(("column", "expected"), [("Symbol", ["A", "B"]), ("gene_name", ["A", "B"]), ("other", None)])
-def test_gene_names_read_known_columns_and_reject_unknown(tmp_path: UPath, suffix: str, column: str, expected) -> None:
-    path = tmp_path / f"genes{suffix}"
-    frame = pd.DataFrame({column: ["A", "B"]})
-    frame.to_parquet(path, index=False) if suffix == ".parquet" else frame.to_csv(path, index=False)
-    if expected is None:
-        with pytest.raises(InvalidInputError, match="recognized gene-name column"):
-            gene_names_from_list(path)
-    else:
-        assert gene_names_from_list(path) == expected
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
+from tests._feature_source import MockFeatureSource
 
 
 def test_view_genes_reads_the_whole_view_or_the_genes_of_a_list() -> None:
@@ -49,25 +35,6 @@ def test_view_genes_reads_the_whole_view_or_the_genes_of_a_list() -> None:
     assert view_genes(source, "gene_expression", None) == (*reversed(landmark), "EXTRA")
     assert view_genes(source, "gene_expression", "landmark_genes") == tuple(landmark)
     assert view_genes(_source("gene_expression", None), "gene_expression", None) is None
-
-
-def test_resolve_gene_list_path_uses_the_packaged_file() -> None:
-    path = resolve_gene_list_path("landmark_genes")
-    assert path.is_file()
-    assert path == GENE_LISTS_DIR / "landmark_genes.parquet"
-
-
-def test_resolve_gene_list_path_ignores_cache_dir(tmp_path: UPath, monkeypatch: pytest.MonkeyPatch) -> None:
-    gene_dir = tmp_path / "meta" / "gene_lists"
-    gene_dir.mkdir(parents=True)
-    pd.DataFrame({"Symbol": ["G1"]}).to_parquet(gene_dir / "landmark_genes.parquet", index=False)
-    monkeypatch.setenv("DREVALPY_CACHE_DIR", str(tmp_path))
-    assert resolve_gene_list_path("landmark_genes") == GENE_LISTS_DIR / "landmark_genes.parquet"
-
-
-def test_resolve_gene_list_path_lists_available_lists_when_missing() -> None:
-    with pytest.raises(UnknownNameError, match="Available gene lists: .*landmark_genes"):
-        resolve_gene_list_path("not_a_gene_list")
 
 
 def _source(view: str, names: tuple[str, ...] | None) -> MockFeatureSource:
@@ -145,7 +112,7 @@ def _write_dataset(path: Path, values: dict[str, list[float]], unit: str = "log2
     expression = ad.AnnData(X=matrix, obs=pd.DataFrame(index=[f"s{i}" for i in range(matrix.shape[0])]))
     expression.var_names = genes
     expression.uns["expression_unit"] = unit
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         md.MuData({"gene_expression": expression}).write(path)
 
 

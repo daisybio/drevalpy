@@ -95,18 +95,10 @@ def _load_entry_point(ep: importlib.metadata.EntryPoint) -> None:
 def discover_plugins() -> None:
     """Import installed packages declaring the ``drevalpy.plugins`` entry point.
 
-    Uses the ``importlib.metadata.entry_points`` API to find third-party packages
-    that register themselves under the ``drevalpy.plugins`` group.  Each entry point
-    is loaded (imported), which triggers any registration decorators the plugin
-    defines.
-
-    An idempotency guard ensures this function only performs discovery once per
-    process, regardless of how many times it is called. The guard is set before
-    loading anything, so a plugin that imports drevalpy does not recurse -- and so
-    a strict-mode failure does not re-run discovery on the next call.
-
-    When ``DREVALPY_STRICT_PLUGINS`` is set, the first plugin failure propagates. Otherwise
-    failures are recorded in :func:`get_failed_plugins`.
+    Importing a plugin runs its registration decorators. Discovery runs once per process: the guard
+    is set before anything loads, so a plugin that imports drevalpy does not recurse and a
+    strict-mode failure is not retried. With ``DREVALPY_STRICT_PLUGINS`` set the first failure
+    propagates; otherwise failures are recorded in :func:`get_failed_plugins`.
     """
     global _discovered
     if _discovered:

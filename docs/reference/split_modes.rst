@@ -103,9 +103,6 @@ Each fold records where it comes from, in these fields:
    * - ``n_splits``, ``validation_ratio``, ``random_state``
      - The number of folds of the split and the ``validation_ratio`` of ``split``; ``seed`` is recorded as
        ``random_state``
-   * - ``fold_id``
-     - First 12 characters of the SHA-256 of the train, test and validation masks, which ``split`` records
-       (``Fold.digest`` computes it); empty on a fold made by hand
    * - ``quality``
      - The curve-quality rule of the split, as written by ``CurveQuality.to_metadata()``: a
        mapping from each threshold that is set to its value, such as ``min_abs_fold_change``
@@ -116,7 +113,8 @@ Each fold records where it comes from, in these fields:
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
 
-In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
+``Fold.digest`` is the first 12 characters of the SHA-256 of the train, test and validation masks; a run's
+``fold_id`` is that digest. In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
 ``robustness_repeat``. Folds are ordered by study name. The
 sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell line measured in
 two studies is two samples, one per study, and the test study's cell lines may appear in training
@@ -129,8 +127,8 @@ boolean arrays ``train``, ``test`` and ``val``, and two JSON entries: ``pair_see
 Randomization tests
 -------------------
 
-A randomization test trains a model on a copy of the dataset in which some of the model's
-views are shuffled, to show how much the model depends on them.
+A randomization test trains a model with some of its views shuffled, to show how much the
+model depends on them.
 ``drevalpy.randomization(model, dataset, modes, *, randomization_type="permutation",
 seed=42)`` returns the randomized datasets; ``drevalpy experiment --randomization-modes MODE`` runs them.
 
@@ -154,26 +152,22 @@ seed=42)`` returns the randomized datasets; ``drevalpy experiment --randomizatio
      - drugs
      - One per drug view, with all other drug views randomized
 
-The views come from the model's configuration. A test that would change nothing is skipped
-with a warning and produces no dataset and no run:
+The views come from the model's configuration. ``SVCC`` and ``SVCD`` on a model with a single
+view would change nothing, because no other view is left to randomize: such a test is skipped
+with a warning and produces no dataset and no run.
 
-- ``SVCC`` and ``SVCD`` on a model with a single view, because no other view is left to
-  randomize;
-- a test whose view the dataset does not store, such as ``SVRD`` on a dataset without the
-  drug view.
-
-``Dataset.with_randomized_views`` itself raises ``KeyError`` for a view the dataset does not
-store. The drug graphs are the view ``drug_graph``, stored under ``uns["drug_graphs"]``.
-
-A model reads a randomized view as it is stored: the recorded settings of a randomized view are
-dropped from ``uns["precomputed_views"]``, so a featurizer with tuned settings, such as
-``fingerprints`` with another ``n_bits``, does not compute the view again from the unrandomized SMILES.
-It then reads the randomized view at the settings it was precomputed with. A featurizer that
-computes only from the SMILES, such as ``bpePharmaformer`` and ``smilesTokens``, reads no view, so
-a model built on it has no drug view to randomize. A drug without a stored graph still gets its
-graph computed from its SMILES. A model with no views, such as ``NaiveMeanEffectsPredictor``, gets no randomization
-runs. A mode code that is not in the table is ignored without an error. ``drevalpy.experiment``
-applies the tests to every model it is given.
+A randomized dataset holds the same data as the original. It records which views to randomize,
+and a model trained on it randomizes the output of each featurizer that reads one of those views,
+leaving the other featurizers alone, inside a concatenation too. The featurizer is fitted on
+the real input and runs at its own settings, so ``fingerprints`` tuned to another ``n_bits``
+randomizes fingerprints of that length, and a view the featurizer computes, such as a drug
+graph from the SMILES, is randomized as well. A featurizer that computes only from the SMILES,
+such as ``bpePharmaformer`` and ``smilesTokens``, reads no view, so a model built on it has no
+drug view to randomize. A featurizer that reads several views, such as ``molirOmics`` and
+``superfeltrOmics``, is randomized as a whole, so a test of one of its views randomizes the others
+too, and the model logs a warning. A model with no views, such as ``NaiveMeanEffectsPredictor``, gets no
+randomization runs. A mode code that is not in the table raises ``ValueError``.
+``drevalpy.experiment`` applies the tests to every model it is given.
 
 .. list-table::
    :header-rows: 1
@@ -182,23 +176,27 @@ applies the tests to every model it is given.
    * - Type
      - Effect
    * - ``permutation``
-     - The default. Rows are permuted across the samples or the drugs
+     - The default. Each sample or drug gets the featurizer output of another, its donor, by one
+       seeded permutation of the samples or drugs the featurizer can use. A sample or drug has the
+       same donor when the model is fitted and when it predicts
    * - ``invariant``
-     - Each row is drawn from a Gaussian with that row's mean and standard deviation (at
-       least ``1e-8``). The edges of drug graphs are also rewired, keeping the degree of every
-       node
+     - Each row of the output (the row of a sample or drug, or of each atom of a graph or
+       per-atom matrix) is drawn from a Gaussian with that row's mean and standard deviation
+       (at least ``1e-8``), seeded per sample or drug. The bonds of drug graphs are also
+       rewired, keeping the degree of every atom
 
 Each randomized dataset has a ``Randomization`` as its ``randomization``, which holds the ``mode``, the ``view``,
-the ``type``, the ``views``, the ``root_seed`` and the ``effective_seed``. The effective seed is derived from the SHA-256 of
-``[seed, type, mode, view, sorted views]``, so the same inputs give the same shuffle.
-``seed`` is ``--seed``.
+the ``type``, the ``views``, the ``root_seed`` and the ``effective_seed``; a model trained on the dataset
+randomizes the featurizer output of the ``views`` by the ``type`` and the ``effective_seed``. The effective
+seed is derived from the SHA-256 of ``[seed, type, mode, view, sorted views]``, so the same inputs give the
+same shuffle. ``seed`` is ``--seed``.
 
 ``drevalpy randomization MODEL DATASET MODES... -o OUTPUT_DIR`` takes a registered dataset
 name or the path of a ``.h5mu`` file. It writes one file per randomized dataset with
-``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. When every test is skipped it writes 0 files and exits with status 0.
-``Dataset.load`` restores the ``randomization`` label of such a file, so ``drevalpy run``
-records it in the run and ``drevalpy aggregate`` keeps those runs apart from the ordinary
-ones.
+``Dataset.save``, named ``<MODE>__<view>.h5mu``, and prints the number of files. When every test is
+skipped it writes 0 files and exits with status 0. ``Dataset.load`` restores the ``randomization`` of
+such a file, so ``drevalpy run`` randomizes the same views and records the randomization in the run,
+and ``drevalpy aggregate`` keeps those runs apart from the ordinary ones.
 
 Robustness tests
 ----------------

@@ -22,10 +22,10 @@ from drevalpy.registry.predictor import register
 class ElasticNetPredictor(SklearnTabularPredictor):
     """Elastic net predictor component.
 
-    The defaults are the first grid point of DrEvalPy 1.6.1: ``l1_ratio=0`` (a Ridge fit) with
+    The defaults are the first grid point of DrEvalPy 1.7.0: ``l1_ratio=0`` (a Ridge fit) with
     ``alpha=1``. At the extremes of ``l1_ratio`` (0 or 1), the estimator falls back to Ridge
     or Lasso; prefer the dedicated ``ridge`` / ``lasso`` predictors when that is
-    the intended model. The coordinate-descent settings are scikit-learn's own defaults, as in 1.6.1.
+    the intended model. The coordinate-descent settings are scikit-learn's own defaults, as in 1.7.0.
     """
 
     #: ``l1_ratio`` default of this predictor; the single-drug variant starts from a different mix.
@@ -65,7 +65,7 @@ class ElasticNetPredictor(SklearnTabularPredictor):
     description="ElasticNet fitted independently per drug on dense sample features.",
 )
 class SingleDrugElasticNetPredictor(SingleDrugSklearnPredictor, ElasticNetPredictor):
-    """Single-drug ElasticNet predictor component; starts from ``l1_ratio=0.2`` as in 1.6.1."""
+    """Single-drug ElasticNet predictor component; starts from ``l1_ratio=0.2`` as in DrEvalPy 1.7.0."""
 
     default_l1_ratio: ClassVar[float] = 0.2
 
@@ -75,9 +75,9 @@ class SingleDrugElasticNetPredictor(SingleDrugSklearnPredictor, ElasticNetPredic
     description="Lasso regression on dense features.",
 )
 class LassoPredictor(SklearnTabularPredictor):
-    """Lasso predictor component with the solver settings of DrEvalPy 1.6.1.
+    """Lasso predictor component with the solver settings of DrEvalPy 1.7.0.
 
-    ``selection="random"`` is seeded (``random_state=0``): 1.6.1 left it unseeded, so two fits on
+    ``selection="random"`` is seeded (``random_state=0``): 1.7.0 leaves it unseeded, so two fits on
     identical data could disagree.
     """
 
@@ -193,7 +193,7 @@ class SVRPredictor(SklearnTabularPredictor):
 class GradientBoostingPredictor(SklearnTabularPredictor):
     """Gradient boosting predictor component.
 
-    As in DrEvalPy 1.6.1, the seeded validation split (``validation_fraction``) and
+    As in DrEvalPy 1.7.0, the seeded validation split (``validation_fraction``) and
     ``n_iter_no_change`` take effect once scikit-learn turns early stopping on, which it does
     above 10000 training pairs.
     """

@@ -151,9 +151,10 @@ tuning option with ``--original``, and refuses an original run of another model 
 
 A **robustness test** repeats the fold with the order of the pairs shuffled.
 ``drevalpy robustness`` writes the shuffled copies of one fold file as fold files named
-``fold_<i>_repeat_<j>.npz``. A **randomization test** trains on datasets whose views are shuffled.
-``drevalpy randomization`` and ``drevalpy.randomization`` build the shuffled datasets for a model
-and a mode, and ``run`` trains on each. The run records the randomization and the robustness
+``fold_<i>_repeat_<j>.npz``. A **randomization test** trains the model with some of its views shuffled.
+``drevalpy randomization`` and ``drevalpy.randomization`` build the randomized datasets for a model
+and a mode: each holds the original data and the views to shuffle, and ``run`` trains on each,
+shuffling what the featurizers of those views output. The run records the randomization and the robustness
 repeat it belongs to, and the record survives ``save`` and ``load``. ``aggregate`` keeps these
 runs apart from the ordinary ones, so the summary still averages only the ordinary runs.
 
@@ -169,7 +170,7 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
 
       ``robustness`` takes one fold file and the number of copies. ``randomization`` takes the
       model, the dataset (a registered name or a file) and one or more modes, and writes one file
-      per shuffled dataset, named ``<MODE>__<view>.h5mu``:
+      per randomized dataset, named ``<MODE>__<view>.h5mu``:
 
       .. code-block:: bash
 
@@ -201,21 +202,21 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
       :sync: python
 
       ``NaiveMeanEffectsPredictor`` reads no views, so its list is empty. ``ElasticNet`` reads
-      ``gene_expression``, so ``SVRC`` gives one shuffled dataset:
+      ``gene_expression``, so ``SVRC`` gives one randomized dataset:
 
       .. code-block:: python
 
          baseline = ModelSpec.from_name("NaiveMeanEffectsPredictor")
          print(len(drevalpy.randomization(baseline, dataset, ["SVRC"])))
-         shuffled = drevalpy.randomization(spec, dataset, ["SVRC"])
-         print(len(shuffled))
+         randomized = drevalpy.randomization(spec, dataset, ["SVRC"])
+         print(len(randomized))
 
       .. code-block:: text
 
          0
          1
 
-      Train every fold, with its robustness copies, on the original and the shuffled datasets,
+      Train every fold, with its robustness copies, on the original and the randomized datasets,
       except for the original run itself:
 
       .. code-block:: python
@@ -223,7 +224,7 @@ skipped with a warning and gives no dataset; see :doc:`/how-to/run_stress_tests`
          stress_runs = []
          for fold, original in zip(folds, originals):
              for copy in [fold, *drevalpy.robustness(fold, 1)]:
-                 for variant in [dataset, *shuffled]:
+                 for variant in [dataset, *randomized]:
                      if copy is fold and variant is dataset:
                          continue
                      stress_runs.append(drevalpy.run(spec, variant, copy, tuning=None, original=original))

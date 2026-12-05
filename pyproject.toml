@@ -5,6 +5,7 @@ description = "Drug response evaluation of cancer drug response models in a fair
 authors = [{ name = "DrEvalPy development team" }]
 license = "MIT"
 readme = "README.md"
+# CI tests Python 3.11 to 3.14; raise the bound when it tests 3.15 too.
 requires-python = ">=3.11,<3.15"
 dependencies = [
     "numpy>=1.20",
@@ -15,12 +16,11 @@ dependencies = [
     "anndata",
     "joblib",
     "psutil",
-    "license-expression>=30.4",
     "networkx",
     "pyyaml",
     "pytorch-lightning>=2.5",
     "torch-geometric",
-    # multiqc pins kaleido 0.2.1, and plotly>=6.1 needs kaleido>=1.
+    # multiqc pins kaleido 0.2.1; plotly 6.1 deprecates it (6.1.0 writes no PNG) and 7 drops it.
     "plotly>=5.18,<6.1",
     "kaleido==0.2.1",
     "matplotlib",
@@ -33,7 +33,7 @@ dependencies = [
     "wandb>=0.24.0",
     "xgboost>=3.2.0",
     "lightgbm>=4.0.0",
-    "typer>=0.26,<0.27",
+    "typer>=0.29",
     "rich>=15.0.0",
     "gseapy>=1.1.0",
     "optuna",
@@ -41,7 +41,7 @@ dependencies = [
     "fsspec[s3,http]",
     "universal-pathlib",
     "filelock>=3.15.2",
-    "mudata>=0.3.10,<0.4", # 0.4 removed `mudata.set_options`
+    "mudata>=0.3.10",
     "rdkit>=2026.3.4",
     "transformers>=5.14.0",
     "multiqc>=1.35",
@@ -51,10 +51,12 @@ dependencies = [
 cpu = [
     "torch>=2.6",
 ]
+# cu132 is the newest CUDA build PyTorch publishes for the locked torch (cu134 starts at torch 2.15);
+# cu126 is the newest one that still covers Maxwell, Pascal and Volta GPUs and pre-580 drivers.
 cu126 = [
     "torch>=2.6",
 ]
-cu130 = [
+cu132 = [
     "torch>=2.6",
 ]
 # The MORGOTH forest of SingleDrugMorgoth. On Linux, morgoth requires fireducks, which pins
@@ -95,7 +97,9 @@ docs = [
 
 # src/ layout keeps this repo's tests/ and docs/ off sys.path of an editable install.
 [build-system]
-requires = ["uv_build>=0.12.3,<0.13.0"]
+# uv_build breaks its configuration between minor versions, so uv asks for this bound; without it a
+# published sdist stops building when the next minor version comes out.
+requires = ["uv_build>=0.13.0,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
@@ -109,7 +113,7 @@ conflicts = [
     [
         { extra = "cpu" },
         { extra = "cu126" },
-        { extra = "cu130" },
+        { extra = "cu132" },
     ],
 ]
 
@@ -117,7 +121,7 @@ conflicts = [
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
-    { index = "pytorch-cu130", extra = "cu130" },
+    { index = "pytorch-cu132", extra = "cu132" },
 ]
 curve-curator = { git = "https://github.com/nictru/curve_curator.git" }
 
@@ -132,8 +136,8 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [tool.ruff]

@@ -31,10 +31,21 @@ def listed(items: Sequence[object]) -> str:
     return f"{shown} and {extra} more" if extra > 0 else shown
 
 
-def _tidy(column: pd.Series, categorical: bool) -> pd.Series:
-    """Restore the dtype a column had before NaN filling made it ``object``."""
-    if categorical:
-        return column.astype("category")
+def _tidy(column: pd.Series, inputs: Sequence[pd.Series]) -> pd.Series:
+    """Give a stacked column back the dtype its *inputs* shared, where NaN filling changed it.
+
+    Categoricals come back over the union of the input categories in first-seen order, a float dtype
+    that every input had comes back as it was, and an ``object`` column of booleans becomes ``boolean``.
+    """
+    import pandas as pd
+
+    dtypes = [item.dtype for item in inputs]
+    if all(isinstance(dtype, pd.CategoricalDtype) for dtype in dtypes):
+        categories = list(dict.fromkeys(item for dtype in dtypes for item in dtype.categories))
+        return pd.Series(pd.Categorical(column.astype(object), categories=categories), index=column.index)
+    first = dtypes[0]
+    if all(dtype == first for dtype in dtypes) and column.dtype != first and first.kind == "f":
+        return column.astype(first)
     if column.dtype != object:
         return column
     column = column.infer_objects()
@@ -43,28 +54,26 @@ def _tidy(column: pd.Series, categorical: bool) -> pd.Series:
     return column
 
 
-def _is_categorical(frames: Sequence[pd.DataFrame], column: str) -> bool:
-    """Whether *column* is categorical in every frame that has it."""
-    import pandas as pd
-
-    dtypes = [frame[column].dtype for frame in frames if column in frame.columns]
-    return all(isinstance(dtype, pd.CategoricalDtype) for dtype in dtypes)
+def _present(frames: Sequence[pd.DataFrame], column: str) -> list[pd.Series]:
+    """Return the *column* of each frame that has it."""
+    return [frame[column] for frame in frames if column in frame.columns]
 
 
-def stack_obs(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
+def stack_obs(frames: Sequence[pd.DataFrame], *, ignore_index: bool = False) -> pd.DataFrame:
     """Stack ``obs`` tables row-wise; a column missing in one table is NaN there.
 
-    :param frames: Tables whose indexes are already unique across tables.
-    :returns: A new table with the union of the columns in first-seen order, keeping a
-        categorical dtype where every table had one.
+    :param frames: Tables whose indexes are already unique across tables, unless *ignore_index*.
+    :param ignore_index: Number the rows ``0..n-1`` instead of keeping the indexes.
+    :returns: A new table with the union of the columns in first-seen order, keeping the
+        dtypes the tables shared (see :func:`_tidy`).
     """
     import pandas as pd
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
-        stacked = pd.concat(list(frames), join="outer")
+        stacked = pd.concat(list(frames), join="outer", ignore_index=ignore_index)
     for column in stacked.columns:
-        stacked[column] = _tidy(stacked[column], _is_categorical(frames, column))
+        stacked[column] = _tidy(stacked[column], _present(frames, column))
     return stacked
 
 
@@ -105,5 +114,5 @@ def union_var(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
         for frame in frames:
             if column in frame.columns:
                 values = values.where(values.notna(), frame[column].astype(object).reindex(ids))
-        merged[column] = _tidy(values, _is_categorical(frames, column))
+        merged[column] = _tidy(values, _present(frames, column))
     return merged

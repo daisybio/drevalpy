@@ -124,7 +124,8 @@ result is the mean over folds.
 ``pandas.DataFrame`` with one row per model and one column per metric. With a ``group_by``
 each metric is computed within every group of a fold, averaged over the groups where it is
 defined, and then averaged over folds. ``summary_group_counts(group_by, dataset=None)``
-returns the mean number of groups behind each score. The accepted ``group_by`` values are:
+returns the mean number of groups behind each score, and ``group_summary(group_by, dataset=None)``
+returns both tables from one scoring pass. The accepted ``group_by`` values are:
 
 - ``"drug"``, ``"sample"`` and ``"study"``, read from the IDs of the pairs;
 - the name of a sample annotation column of the dataset (``dataset.sample_meta``), such as

@@ -30,7 +30,7 @@ given with ``-e``.
 Extension directories
 ---------------------
 
-``load_extension_dir`` does not descend into subdirectories.
+``load_extensions(directories=...)`` does not descend into subdirectories.
 
 #. It imports the ``*.py`` files in sorted order and skips ``__init__.py``. Importing a file
    runs its ``@register`` decorators.

@@ -21,7 +21,7 @@ from drevalpy.registry.predictor import register
 class LightGBMPredictor(SklearnTabularPredictor):
     """LightGBM regressor for dense tabular pair features.
 
-    The defaults are the first grid point of DrEvalPy 1.6.1 ``MultiViewLightGBM``: ``num_leaves=31``,
+    The defaults are the first grid point of DrEvalPy 1.7.0 ``MultiViewLightGBM``: ``num_leaves=31``,
     ``subsample=0.8``, ``colsample_bytree=0.6``, ``reg_alpha=0`` and ``reg_lambda=0``.
     """
 

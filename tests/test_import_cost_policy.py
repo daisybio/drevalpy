@@ -1,8 +1,9 @@
-"""Policy test: importing ``drevalpy`` must not drag in the heavy scientific stack.
+"""Policy test: importing ``drevalpy`` or ``drevalpy.plugin`` must not drag in the heavy scientific stack.
 
 The fix when this fails is a function-local import (plus ``if TYPE_CHECKING:`` for
 annotations), not an addition to the lists below; see "Import cost" in ``AGENTS.md``.
-One interpreter is spawned and all facts about a fresh ``import drevalpy`` are read from it.
+One interpreter is spawned and all facts about a fresh ``import drevalpy`` and ``import drevalpy.plugin``
+are read from it.
 """
 
 from __future__ import annotations
@@ -65,14 +66,15 @@ _CHILD_SCRIPT = textwrap.dedent(f"""
     import sys
 
     import drevalpy  # noqa: F401
+    import drevalpy.plugin  # noqa: F401
     from drevalpy.registry._builtins import get_skipped_builtin_modules
 
     print(json.dumps({{
         "leaked": sorted(name for name in {FORBIDDEN_STARTUP_IMPORTS!r} if name in sys.modules),
         "skipped": sorted(get_skipped_builtin_modules()),
         "n_predictors": len(drevalpy.registry.predictor.predictor_registry.names()),
-        "n_sample_featurizers": len(drevalpy.registry.featurizer.featurizer_registry("sample").names()),
-        "n_drug_featurizers": len(drevalpy.registry.featurizer.featurizer_registry("drug").names()),
+        "n_sample_featurizers": len(drevalpy.registry.featurizer.featurizer_registries["sample"].names()),
+        "n_drug_featurizers": len(drevalpy.registry.featurizer.featurizer_registries["drug"].names()),
     }}))
     """)
 

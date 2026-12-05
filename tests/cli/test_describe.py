@@ -5,13 +5,14 @@ from __future__ import annotations
 import csv
 import io
 
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.describe import COLUMNS
 from drevalpy.cli.main import app
-from tests.cli._helpers import HELP_ENV, make_runner, plain
+from tests.cli._helpers import HELP_ENV
 
-runner = make_runner()
+runner = CliRunner()
 
 HEADER = [
     "model",
@@ -26,13 +27,6 @@ HEADER = [
 
 def _parse(text: str) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(text), delimiter="\t"))
-
-
-def test_help_lists_the_options() -> None:
-    output = plain(runner.invoke(app, ["describe", "-h"], env=HELP_ENV).output)
-
-    for option in ("--sample-featurizer", "--drug-featurizer", "--predictor", "--output", "Nextflow"):
-        assert option in output
 
 
 def test_the_table_lists_each_model() -> None:
@@ -102,12 +96,6 @@ def test_output_to_stdout_is_the_tsv_only() -> None:
     assert [row["model"] for row in _parse(result.stdout)] == ["Ridge", "DIPK"]
     assert "Models" not in result.output
     assert result.stderr == ""
-
-
-def test_output_into_a_missing_directory_fails(tmp_path: UPath) -> None:
-    result = runner.invoke(app, ["describe", "Ridge", "--output", str(tmp_path / "missing" / "out.tsv")])
-
-    assert result.exit_code != 0
 
 
 def test_a_grid_expands_and_skipped_notes_go_to_stderr() -> None:

@@ -70,7 +70,7 @@ def _fold(**record) -> Fold:
 
 def test_from_fold_reads_the_dataset_and_the_fold_with_defaults():
     dataset = synthetic(name="data", n_samples=4, n_drugs=3).with_measure("pEC50")
-    named = RunIdentity.from_fold("model", dataset, _fold(split_mode="LPO", fold_index=2, fold_id="fold"))
+    named = RunIdentity.from_fold("model", dataset, _fold(split_mode="LPO", fold_index=2))
     randomized = dataset.with_randomization(make_randomization())
     bare = RunIdentity.from_fold("model", randomized, _fold(robustness_repeat=1, test_study="StudyA"))
 
@@ -79,8 +79,8 @@ def test_from_fold_reads_the_dataset_and_the_fold_with_defaults():
         "pEC50",
         "LPO",
         2,
-        "fold",
+        _fold().digest,
     )
     assert named.randomization is None
-    assert (bare.split_mode, bare.fold_index, bare.fold_id) == ("", 0, "")
+    assert (bare.split_mode, bare.fold_index) == ("", 0)
     assert (bare.randomization, bare.robustness_repeat, bare.test_study) == (make_randomization(), 1, "StudyA")

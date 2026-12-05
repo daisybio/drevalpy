@@ -55,13 +55,22 @@ training entities, ``fit``:
        by their pairs, and are ``None`` when there are none.
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
-       ``FeatureBlock``. Keep the order of ``ids``, which may be empty. ``result.matrix``
-       concatenates all numeric blocks in insertion order.
+       ``FeatureBlock``. Keep the order of ``ids``, which may be empty. A matrix predictor reads
+       ``result.concatenate()``, all numeric blocks side by side in insertion order.
+       A featurizer that learns in ``fit`` raises ``NotFittedError`` (from ``drevalpy.plugin``)
+       when ``transform`` runs before it.
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,
-``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES strings, drug graphs, tissue
-labels and dataset-level payloads.
+``target_genes(ids)``, ``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES strings,
+the target genes of each drug, drug graphs, tissue labels and dataset-level payloads.
+``target_genes`` returns one ``frozenset`` of gene symbols per drug, parsed from the curated
+``target_gene_all`` annotation (Probes & Drugs), with a complex such as ``MAP2K1,MAP2K2`` split
+into its genes and an empty set for a drug without an annotation.
+A sample view stored as a modality can carry layers, such as the raw ``counts`` behind
+``gene_expression``: ``source.layers(view)`` lists them, ``source.view(view, ids, layer="counts")``
+reads one with the view's column names (as does ``view_matrix(..., layer="counts")``), and
+``source.expression_unit(view, layer="counts")`` gives its unit.
 
 Model training calls both methods only with usable entity IDs: it drops the entities whose
 input row is entirely NaN (``valid_mask``) beforehand and pads NaN rows back in afterwards. The
@@ -79,7 +88,8 @@ cannot work is rejected when its configuration is built:
    featurizer that needs only entity IDs. ``valid_mask`` checks the first of them for all-NaN
    rows.
 ``output_blocks(config)``
-   The blocks the featurizer emits, as ``BlockSpec(name, format)``. The default is one
+   The blocks the featurizer emits, as a mapping from block name to ``FeatureFormat``, such as
+   ``{"ones": FeatureFormat.NUMERIC_MATRIX}``. The default is one
    ``numeric_matrix`` block named after the configured ``view``, else after the first input
    view. Override it when your blocks are named otherwise or are not numeric. Config validation
    compares these blocks with what the predictor reads.
@@ -138,7 +148,7 @@ side, as a subclass each. The two registrations may share the name. The built-in
    import numpy as np
 
    from drevalpy.plugin import (
-       BlockSpec,
+       FeatureFormat,
        Featurizer,
        dense_result,
        Side,
@@ -150,8 +160,8 @@ side, as a subclass each. The two registrations may share the name. The built-in
        """Emit one column of ones per entity."""
 
        @classmethod
-       def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
-           return (BlockSpec("ones"),)
+       def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
+           return {"ones": FeatureFormat.NUMERIC_MATRIX}
 
        def transform(self, source, ids):
            return dense_result(ids, "ones", np.ones((len(ids), 1)), None)
@@ -168,10 +178,10 @@ side, as a subclass each. The two registrations may share the name. The built-in
 
 .. code-block:: python
 
-   from drevalpy.registry.featurizer import featurizer_registry
+   from drevalpy.registry.featurizer import featurizer_registries
 
-   assert "myOnes" in featurizer_registry("sample")
-   assert "myOnes" in featurizer_registry("drug")
+   assert "myOnes" in featurizer_registries["sample"]
+   assert "myOnes" in featurizer_registries["drug"]
 
 .. _write-featurizer-stored:
 
@@ -190,8 +200,9 @@ own data and on its settings, can have its output stored in the dataset as a vie
   that lacks them.
 
 The base class implements ``fit``, ``transform`` and ``valid_mask``. It reads the view when the
-dataset holds it and either no settings are recorded for it (a view the dataset ships) or the
-recorded settings equal its own; otherwise it calls ``compute``. A model with tuned settings
+dataset holds it and the settings recorded for it equal its own, or, for a view without a record
+(a view the dataset ships), when its own settings are the defaults of
+``get_hyperparameter_space``; otherwise it calls ``compute``. A model with tuned settings
 therefore never reads a view that was computed with other ones. The built-in ``fingerprints``,
 ``chemberta``, ``smilesvec`` and ``bionic`` featurizers work this way.
 

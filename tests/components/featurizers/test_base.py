@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from drevalpy.components.featurizers.featurizer import Featurizer
-from drevalpy.models.config._constructor import requires_explicit_view
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry
+from drevalpy.models.config.featurizer import requires_explicit_view
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 _PROBE_VIEW = "gene_expression"
@@ -31,23 +29,6 @@ _LEAVES = [
 ]
 
 
-def test_every_featurizer_is_on_the_interface_and_registered_on_its_side() -> None:
-    assert _LEAVES
-    for side, registry in featurizer_registries.items():
-        for name, cls in registry.items():
-            assert issubclass(cls, Featurizer), name
-            assert (cls.name, cls.side) == (name, side)
-
-
-def test_shared_names_exist_on_both_sides_as_separate_classes() -> None:
-    sample, drug = set(featurizer_registry("sample").names()), set(featurizer_registry("drug").names())
-    assert sample & drug == {"constant", "oneHot", "concatFeaturizers", "view"}
-    for name in sample & drug:
-        assert get_featurizer(name, "sample") is not get_featurizer(name, "drug")
-    assert {"pca", "tissue", "scaledGeneExpression"} <= sample - drug
-    assert {"fingerprints", "drugGraph", "molgnet"} <= drug - sample
-
-
 @pytest.mark.parametrize(("side", "name"), _LEAVES)
 def test_every_featurizer_reports_its_views(side: Side, name: str) -> None:
     views = get_featurizer(name, side).views(_config(name, side))
@@ -55,47 +36,43 @@ def test_every_featurizer_reports_its_views(side: Side, name: str) -> None:
     assert all(isinstance(view, str) and view.strip() for view in views)
 
 
-@pytest.mark.parametrize("name", ["view", "pca"])
-def test_view_parameterized_featurizers_require_an_explicit_view(name: str) -> None:
-    cls = get_featurizer(name, Side.SAMPLE)
-    assert requires_explicit_view(cls)
-    assert cls.views({"view": "mutations"}) == ("mutations",)
+@pytest.mark.parametrize(
+    ("name", "side", "required"),
+    [
+        ("view", Side.SAMPLE, True),
+        ("pca", Side.SAMPLE, True),
+        ("scaledGeneExpression", Side.SAMPLE, False),
+        ("oneHot", Side.SAMPLE, False),
+        ("view", Side.DRUG, False),
+    ],
+)
+def test_only_view_parameterized_featurizers_require_an_explicit_view(name: str, side: Side, required: bool) -> None:
+    cls = get_featurizer(name, side)
+    assert requires_explicit_view(cls) is required
+    if required:
+        assert cls.views({"view": "mutations"}) == ("mutations",)
 
 
-def test_featurizers_with_input_views_need_no_explicit_view() -> None:
-    assert not requires_explicit_view(get_featurizer("scaledGeneExpression", Side.SAMPLE))
-    assert not requires_explicit_view(get_featurizer("oneHot", Side.SAMPLE))
-    assert not requires_explicit_view(get_featurizer("view", Side.DRUG))
-
-
-#: Built-in sample featurizers and their output format; the drug ones follow.
-_FORMATS = [
-    ("landmarkGenes", FeatureFormat.NUMERIC_MATRIX),
-    ("landmarkGenesReduced", FeatureFormat.NUMERIC_MATRIX),
-    ("pathways", FeatureFormat.NUMERIC_MATRIX),
-    ("dipkGeneExpression", FeatureFormat.NUMERIC_MATRIX),
-    ("pharmaFormerGeneExpression", FeatureFormat.NUMERIC_MATRIX),
-    ("sparsegoOntology", FeatureFormat.NUMERIC_MATRIX),
-    ("molirOmics", FeatureFormat.NUMERIC_MATRIX),
-    ("superfeltrOmics", FeatureFormat.NUMERIC_MATRIX),
-    ("view", FeatureFormat.NUMERIC_MATRIX),
-    ("pca", FeatureFormat.NUMERIC_MATRIX),
-    ("molgnet", FeatureFormat.RAGGED_SEQUENCE),
-    ("bpePharmaformer", FeatureFormat.NUMERIC_MATRIX),
-    ("smilesvec", FeatureFormat.NUMERIC_MATRIX),
-    ("drugGraph", FeatureFormat.GRAPH),
-]
+#: Built-in literature featurizers, the sample ones first.
+_LITERATURE = (
+    "geneList",
+    "pathways",
+    "dipkGeneExpression",
+    "pharmaFormerGeneExpression",
+    "sparsegoOntology",
+    "molirOmics",
+    "superfeltrOmics",
+    "view",
+    "pca",
+    "molgnet",
+    "bpePharmaformer",
+    "smilesvec",
+    "drugGraph",
+)
 
 
 def _side(name: str) -> Side:
-    return Side.SAMPLE if name in featurizer_registry(Side.SAMPLE) else Side.DRUG
-
-
-@pytest.mark.parametrize(("name", "expected_format"), _FORMATS)
-def test_literature_featurizer_output_formats(name: str, expected_format: FeatureFormat) -> None:
-    blocks = get_featurizer(name, _side(name)).output_blocks(_config(name, _side(name)))
-    assert blocks
-    assert {block.format for block in blocks} == {expected_format}
+    return Side.SAMPLE if name in featurizer_registries[Side.SAMPLE] else Side.DRUG
 
 
 #: Featurizers whose views the synthetic fixture deliberately does not carry: ``bionic``
@@ -103,7 +80,7 @@ def test_literature_featurizer_output_formats(name: str, expected_format: Featur
 _NO_FIXTURE_SOURCE = {"bionic"}
 
 
-@pytest.mark.parametrize("name", [name for name, _ in _FORMATS])
+@pytest.mark.parametrize("name", _LITERATURE)
 def test_literature_featurizer_views_exist_in_the_fixture(name: str, synthetic_dataset: Dataset) -> None:
     if name in _NO_FIXTURE_SOURCE:
         pytest.skip(f"{name} reads views the fixture cannot supply")

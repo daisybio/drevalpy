@@ -1,34 +1,22 @@
 """Build ``tcga_autoencoder_genes_available.parquet``, the gene space of the TCGA-pretrained autoencoder.
 
-This is a maintenance script, **not** part of the public API: nothing imports it and its name
-starts with an underscore, so component discovery and the API docs skip it. It needs the
-network (two public downloads) and is not run in CI.
+Maintenance script; nothing imports it. It downloads two public files and is not run in CI.
 
-Why this gene space exists: a model trained on gene expression and a model whose gene encoder is
-pretrained on TCGA tumours can only be compared if both see the same genes, otherwise the
-comparison mixes the effect of the pretraining with the effect of the gene set. The list is the
-largest gene set that fits all of these constraints:
+A model on gene expression and one whose encoder is pretrained on TCGA tumours compare fairly only
+on the same genes, so the list is the largest gene set that is
 
-* measured in the expression view of every given dataset, so every response dataset can use it;
-* covered by the Ion AmpliSeq panel, so a new sample sequenced with that panel has every feature
-  (the gene content is read from the public AmpliSeq for Illumina RNA manifest);
-* expressed above noise level, so the autoencoder does not learn from unexpressed genes;
-* mappable to TCGA, so the same genes exist in the pretraining data (the GENCODE v23 probemap
-  of the Xena Toil hub).
+* measured in the expression view of every given dataset;
+* covered by the Ion AmpliSeq panel (the AmpliSeq for Illumina RNA manifest), so a sample
+  sequenced with it has every feature;
+* expressed above noise level;
+* mappable to TCGA (the GENCODE v23 probemap of the Xena Toil hub).
 
-Expression noise is removed, but no top-variance selection is made, because that would remove
-driver genes; the bottleneck of the autoencoder does the dimensionality reduction.
+There is no top-variance selection, which would drop driver genes; the autoencoder's bottleneck
+reduces the dimension. The input is one ``<DATASET>.h5mu`` per dataset in ``--data-path`` (default:
+the drevalpy cache); the noise dataset must hold ``log2_tpm_plus_1`` values, the scale of the
+thresholds, and ``landmark_genes.parquet`` names genes the noise filter never drops.
 
-Inputs
-------
-One ``<DATASET>.h5mu`` per dataset in ``--data-path`` (default: the drevalpy cache directory, where
-``drevalpy.load`` puts them). Only the ``gene_expression`` modality is read. The noise dataset must
-hold ``log2(TPM + 1)`` values (``expression_unit`` of ``log2_tpm_plus_1``); the thresholds are
-defined on that scale. ``landmark_genes.parquet`` next to this script names the protected genes.
-
-Usage
------
-``python _make_autoencoder_gene_list.py [--data-path DIR] [--datasets CTRPv2 GDSC1 PDX_Bruna BeatAML2]``
+Usage: ``python _make_autoencoder_gene_list.py [--data-path DIR] [--datasets CTRPv2 GDSC1 PDX_Bruna BeatAML2]``
 """
 
 from __future__ import annotations

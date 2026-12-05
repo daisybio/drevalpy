@@ -9,7 +9,7 @@ from typing import Any
 from _generated_io import list_table, registry_description, write_text_if_changed
 
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
-from drevalpy.models.config._constructor import requires_explicit_view
+from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import PrecomputableFeaturizer
 from drevalpy.registry._builtins import builtin_names, get_skipped_builtin_modules, register_builtins
 from drevalpy.registry._component import component_license
@@ -24,7 +24,7 @@ GENERATED_CATALOGS = {
     "drug_featurizer": DOCS_DIR / "reference" / "_generated_drug_featurizers.rst",
     "predictor": DOCS_DIR / "reference" / "_generated_predictors.rst",
 }
-EXPECTED_BUILTIN_COMPONENT_COUNTS = {"sample_featurizer": 18, "drug_featurizer": 12, "predictor": 31}
+EXPECTED_BUILTIN_COMPONENT_COUNTS = {"sample_featurizer": 17, "drug_featurizer": 12, "predictor": 31}
 #: Built-in predictors per input kind; a predictor counts under ``matrix`` or ``blocks`` when either side has it.
 EXPECTED_PREDICTOR_INPUT_COUNTS = {"none": 1, "matrix": 15, "blocks": 15}
 
@@ -56,7 +56,7 @@ def _license_cell(cls: type[Any]) -> str:
 
 
 def _output_formats(cls: type[Any], config: dict[str, Any]) -> str:
-    formats = dict.fromkeys(spec.format.value for spec in cls.output_blocks(config))
+    formats = dict.fromkeys(block_format.value for block_format in cls.output_blocks(config).values())
     return ", ".join(f"``{fmt}``" for fmt in formats) or "Those of its children"
 
 
@@ -87,7 +87,7 @@ def _inputs_cell(inputs: Inputs) -> str:
         return "Blocks: any"
     parts = []
     for spec in inputs.specs:
-        names = [option.name for option in spec] if isinstance(spec, tuple) else [spec.name]
+        names = spec if isinstance(spec, tuple) else (spec,)
         parts.append(" or ".join(f"``{name}``" for name in names))
     return "Blocks: " + ", ".join(parts)
 

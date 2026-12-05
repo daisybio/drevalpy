@@ -1,4 +1,4 @@
-"""Tests for grouping wells into numbered dose series."""
+"""Tests for grouping wells into numbered concentration series."""
 
 from __future__ import annotations
 
@@ -13,17 +13,17 @@ METADATA = ("plate", "DATE")
 
 
 def _wells(*series: tuple) -> pd.DataFrame:
-    """Rows from ``(sample, drug, replicate, experiment, doses, date)`` tuples, one well per dose."""
+    """Rows from ``(sample, drug, replicate, experiment, concentrations, date)`` tuples, one well per concentration."""
     rows = []
-    for sample, drug, replicate, experiment, doses, date in series:
-        for position, dose in enumerate(doses):
+    for sample, drug, replicate, experiment, concentrations, date in series:
+        for position, concentration in enumerate(concentrations):
             rows.append(
                 {
                     "sample": sample,
                     "drug": drug,
                     "replicate": replicate,
                     "experiment": experiment,
-                    "concentration": dose,
+                    "concentration": concentration,
                     "intensity": 0.5,
                     "position": position,
                     "plate": replicate,
@@ -37,9 +37,9 @@ FIVE = [0.01, 0.1, 1.0, 10.0, 100.0]
 
 
 def _number(
-    wells: pd.DataFrame, metadata: tuple[str, ...] = METADATA, min_doses: int = 4
+    wells: pd.DataFrame, metadata: tuple[str, ...] = METADATA, min_concentrations: int = 4
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    return number_series(wells, metadata=metadata, min_doses=min_doses)
+    return number_series(wells, metadata=metadata, min_concentrations=min_concentrations)
 
 
 def _only_series_key(wells: pd.DataFrame) -> pd.DataFrame:
@@ -54,7 +54,7 @@ class TestSeries:
         assert viability.groupby("replicate").size().tolist() == [5, 5]
 
     def test_a_missing_well_does_not_move_wells_between_plates(self) -> None:
-        """Counting per dose would put P2's wells into replicate 0 where P1 lacks a dose."""
+        """Counting per concentration would put P2's wells into replicate 0 where P1 lacks a concentration."""
         wells = _wells(("c", "d", "P1", "e", FIVE[:4], "x"), ("c", "d", "P2", "e", FIVE, "x"))
         viability, _ = _number(wells)
         assert viability.groupby("replicate")["concentration"].apply(list).tolist() == [FIVE[:4], FIVE]
@@ -125,8 +125,8 @@ class TestRepeats:
         assert len(series) == 1
         assert viability.loc[viability["concentration"] == FIVE[0], "intensity"].item() == pytest.approx(0.3)
 
-    def test_a_single_repeated_dose_is_averaged_not_split(self) -> None:
-        """CTRPv2 puts some compounds on a plate at one dose in 32 wells; that is no dose series."""
+    def test_a_single_repeated_concentration_is_averaged_not_split(self) -> None:
+        """CTRPv2 puts some compounds on a plate at one concentration in 32 wells; that is no concentration series."""
         _, series = _number(_wells(("c", "d", "P1", "e", [1.0] * 4, "x")))
         assert series[["series_key", "n_doses"]].values.tolist() == [["P1", 1]]
 

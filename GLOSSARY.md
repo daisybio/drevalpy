@@ -20,18 +20,27 @@ One sample–drug combination with a measured response; the unit models train on
 and are scored on.
 _Avoid_: sample, observation, data point, instance
 
-**Dose series**:
-The wells of one pair measured over a range of doses in one go, such as on one
+**Concentration-response curve**:
+The curve fitted to the response of one pair over the drug concentrations it was
+measured at, whose summaries (`pEC50`, `LN_IC50`, `AUC`, ...) are the responses models
+predict. The measurements are drug concentrations in vitro, not doses given to a
+patient.
+_Avoid_: dose-response curve, dose (except in names CurveCurator or a published
+file owns)
+
+**Concentration series**:
+The wells of one pair measured over a range of concentrations in one go, such as on one
 plate; the input's `replicate` column labels it within its experiment. One curve is fitted to all series
 of a pair together, and with replicate fits to each series alone.
+_Avoid_: dose series
 
 **Biological replicate**:
-A dose series from another independently seeded culture of the sample, given by
+A concentration series from another independently seeded culture of the sample, given by
 the `experiment` column of the curation input (not an experiment in the
 evaluation sense).
 
 **Technical replicate**:
-A further dose series from the same culture, such as a second plate.
+A further concentration series from the same culture, such as a second plate.
 
 **Entity**:
 A sample or a drug: what one row of a view describes.
@@ -56,6 +65,12 @@ One named feature table on one side, such as the sample view
 `gene_expression` or the drug view `fingerprints`.
 _Avoid_: omics view, feature view, omics layer, modality (except when describing
 the stored file)
+
+**Target genes**:
+The genes a drug acts on, from the `target_gene_all` drug annotation of the
+curated datasets (Probes & Drugs); `FeatureSource.target_genes` reads them as one
+gene set per drug.
+_Avoid_: targets (alone), which reads as the response a model predicts
 
 **Precomputed view**:
 A view that `precompute` wrote from the output of a featurizer that needs no
@@ -134,6 +149,16 @@ _Avoid_: model specification, model recipe
 **Model**:
 A model spec that can be trained, used for prediction, saved and loaded.
 
+**Multi-drug model**:
+A model whose predictor fits one model on the pairs of all drugs
+(`ModelScope.MULTI_DRUG`); the default scope.
+_Avoid_: global model
+
+**Single-drug model**:
+A model whose predictor fits one model per drug, on that drug's pairs only
+(`ModelScope.SINGLE_DRUG`). It has no prediction for a drug it was not trained
+on, so a leave-drug-out split mode cannot score it.
+
 **Saved model**:
 The `.zip` archive `DRPModel.save` writes: the model spec and the pickled fitted
 components, under a format version.
@@ -150,6 +175,17 @@ one component owns it.
 A search-space entry of type `fixed`: a setting with a key and a default that
 tuning never draws, such as a solver's `random_state`.
 _Avoid_: non-tunable hyperparameter
+
+**Per-drug tuning**:
+How a single-drug model is tuned: one search per drug, trained on the drug's
+training pairs and scored on its validation pairs alone.
+_Avoid_: drug-wise tuning, per-drug HPO
+
+**Drug hyperparameters**:
+The values per-drug tuning chose for one drug of a single-drug model, which
+that drug is fitted with instead of the model's hyperparameters
+(`drug_hyperparameters`).
+_Avoid_: per-drug hyperparameters, drug-specific hyperparameters
 
 **Zoo preset**:
 A model spec shipped with DrEvalPy or loaded from a zoo file, selected by its
@@ -232,8 +268,12 @@ on it: a randomization test or a robustness test.
 _Avoid_: diagnostic
 
 **Randomization test**:
-A stress test that permutes or replaces one view before training, to measure
-how much the model relies on it.
+A stress test that permutes or replaces what the featurizers of one view output,
+in training and prediction, to measure how much the model relies on that view.
+
+**Donor**:
+In a permutation randomization test, the entity whose featurizer output another
+entity gets.
 
 **Robustness test**:
 A stress test that repeats training on the same split, each repeat with its own

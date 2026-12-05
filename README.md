@@ -54,7 +54,7 @@ and the Freie Universität Berlin (FU, Germany).
 ## Installation
 
 From source, with [uv](https://docs.astral.sh/uv/). PyTorch is an optional extra; pick the one matching your machine
-(`cpu`, `cu126` or `cu130`), or none if you do not need the neural-network predictors:
+(`cpu`, `cu126` or `cu132`), or none if you do not need the neural-network predictors:
 
 ```bash
 git clone https://github.com/daisybio/drevalpy.git

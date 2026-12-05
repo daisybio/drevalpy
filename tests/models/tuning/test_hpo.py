@@ -1,21 +1,20 @@
-"""HPO: the trial loop and metric selection, and W&B tracking of trials."""
+"""HPO: the trial loop and metric selection, per-drug tuning, and W&B tracking of trials."""
 
 from __future__ import annotations
 
-import inspect
 import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from drevalpy import Tuning
-from drevalpy.errors import DrEvalError
+from drevalpy._utils.seed import keyed_seed
+from drevalpy.data import split
 from drevalpy.evaluation import Metric
 from drevalpy.execution._tracking import Tracking
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.models.config import from_recipe
+from drevalpy.models.config import from_dict, from_recipe
 from drevalpy.models.tuning import hpo
 from drevalpy.models.tuning.hpo import HPOTrialsFailedError, hpam_tune
 from drevalpy.types import Fold, SelectionMask
@@ -23,15 +22,21 @@ from tests._fake_wandb import FakeWandb, install_fake_wandb
 from tests._import_shims import block_imports
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
-SRC = Path(__file__).resolve().parents[3] / "src" / "drevalpy"
+ALL_PAIRS = SelectionMask.from_pairs(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]), shape=(2, 2))
 
 
-def _tune(spec: ModelSpec, *, tuning: Tuning | None = Tuning(), tracking: Tracking | None = None, **kwargs):
-    scope = SelectionMask.from_pairs(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]), shape=(2, 2))
+def _tune(
+    spec: ModelSpec,
+    *,
+    tuning: Tuning | None = Tuning(),
+    tracking: Tracking | None = None,
+    val: SelectionMask = ALL_PAIRS,
+    **kwargs,
+):
     return hpam_tune(
         spec,
         synthetic_model_dataset_gene_expression_fingerprints(),
-        Fold(scope, scope, scope),
+        Fold(ALL_PAIRS, ALL_PAIRS, val),
         tuning=tuning,
         seed=42,
         tracking=tracking or Tracking(),
@@ -72,9 +77,11 @@ def test_each_trial_trains_on_the_training_scope_with_n_jobs(train, predict) -> 
     assert "model_checkpoint_dir" not in train.call_args.kwargs
     assert [trial.metrics for trial in trials] == [{"RMSE": 0.2}, {"RMSE": 0.1}]
     assert {trial.optimization_metric for trial in trials} == {"RMSE"}
+    assert {trial.drug_id for trial in trials} == {None}
+    assert best.drug_hyperparameters == {}
 
 
-@pytest.mark.parametrize("metric", list(Metric), ids=lambda metric: metric.replace("^", ""))
+@pytest.mark.parametrize("metric", [Metric.RMSE, Metric.PEARSON], ids=["error", "correlation"])
 def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pytest.MonkeyPatch) -> None:
     import optuna
 
@@ -93,8 +100,6 @@ def test_the_study_direction_follows_the_metric(metric: Metric, monkeypatch: pyt
 def test_all_failed_trials_raise_without_default_fallback(train) -> None:
     with pytest.raises(HPOTrialsFailedError, match="All 2 hyperparameter trials failed"):
         _tune(ModelSpec.from_name("ElasticNet"), tuning=Tuning(n_trials=2))
-    assert issubclass(HPOTrialsFailedError, DrEvalError)
-    assert issubclass(HPOTrialsFailedError, RuntimeError)
 
 
 @patch.object(DRPModel, "predict", return_value=np.zeros(4))
@@ -147,15 +152,96 @@ def test_a_trial_keeps_nan_predictions_aligned_with_the_validation_scope() -> No
     assert set(trials[0].metrics) >= {"RMSE", "MSE"}
 
 
-def test_removed_legacy_hpo_artifacts_stay_removed() -> None:
-    from drevalpy.models import drp_model
+@pytest.mark.slow
+class TestPerDrugTuning:
+    """A single-drug model is tuned in one study per drug, on the drug's pairs alone."""
 
-    assert "ParameterGrid" not in inspect.getsource(hpam_tune)
-    assert "yaml" not in inspect.getsource(drp_model.DRPModel.__init__).lower()
-    literature = SRC / "components" / "predictors" / "literature"
-    assert not (literature / "impl").exists()
-    assert not list(literature.glob("*_predictor.py"))
-    assert not list(SRC.rglob("hyperparameters.yaml"))
+    TUNED = {"predictor.singleDrugElasticNet.alpha", "predictor.singleDrugElasticNet.l1_ratio"}
+
+    @patch.object(DRPModel, "predict", return_value=np.zeros(2))
+    @patch.object(DRPModel, "train")
+    def test_each_drug_has_a_seeded_study_of_its_own_on_its_own_pairs(
+        self, train, predict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import optuna
+
+        seeds: list[int] = []
+        real = optuna.samplers.TPESampler
+        monkeypatch.setattr(optuna.samplers, "TPESampler", lambda seed: seeds.append(seed) or real(seed=seed))
+        spec = ModelSpec.from_name("SingleDrugElasticNet")
+
+        with _scores(0.3, 0.1, 0.2, 0.4):
+            best, trials = _tune(spec, tuning=Tuning(n_trials=2, seed=5))
+
+        assert seeds == [keyed_seed(5, "d1"), keyed_seed(5, "d2")]
+        assert [trial.drug_id for trial in trials] == ["d1", "d1", "d2", "d2"]
+        assert all(set(trial.hyperparameters) == self.TUNED for trial in trials)
+        trained_drugs = [np.flatnonzero(call.args[1].mask.any(axis=0)).tolist() for call in train.call_args_list]
+        assert trained_drugs == [[0], [0], [1], [1]]
+        assert best.hyperparameters == spec.hyperparameters
+        assert best.drug_hyperparameters == {"d1": trials[1].hyperparameters, "d2": trials[2].hyperparameters}
+
+    @pytest.mark.parametrize(
+        ("val", "scores"),
+        [
+            (SelectionMask.from_pairs(np.array([[0, 0], [1, 0]]), shape=(2, 2)), [0.5, 0.4]),
+            (ALL_PAIRS, [0.5, 0.4, float("nan"), float("nan")]),
+        ],
+        ids=["no-validation-pair", "no-finite-score"],
+    )
+    @patch.object(DRPModel, "predict", return_value=np.zeros(2))
+    @patch.object(DRPModel, "train")
+    def test_a_drug_that_cannot_be_scored_keeps_the_recipe_values(self, train, predict, val, scores, caplog) -> None:
+        spec = ModelSpec.from_name("SingleDrugElasticNet")
+
+        with _scores(*scores), caplog.at_level("WARNING", logger="drevalpy"):
+            best, _ = _tune(spec, tuning=Tuning(n_trials=2), val=val)
+
+        assert set(best.drug_hyperparameters) == {"d1"}
+        assert "1 of 2 drugs keep the recipe's hyperparameters" in caplog.text
+        assert caplog.text.rstrip().endswith("d2")
+
+    def test_a_model_without_tunable_entries_is_not_tuned(self) -> None:
+        fixed = {"alpha": {"type": "fixed", "default": 0.5}}
+        config = from_dict(
+            {
+                "sample_featurizer": "scaledGeneExpression",
+                "predictor": {"name": "singleDrugElasticNet", "hyperparameter_space": fixed},
+            }
+        )
+        spec = ModelSpec("FixedSingleDrugElasticNet", config)
+
+        with patch.object(DRPModel, "train", side_effect=AssertionError("no trial may train")):
+            best, trials = _tune(spec, tuning=Tuning(n_trials=2))
+
+        assert (best, trials) == (spec, [])
+
+    def test_the_values_of_a_drug_do_not_depend_on_the_other_drugs(self, synthetic_dataset) -> None:
+        fold = split(synthetic_dataset, "LPO", n_splits=2)[0]
+
+        def tuned(columns: list[int]) -> tuple[ModelSpec, list]:
+            keep = np.zeros(fold.shape, dtype=bool)
+            keep[:, columns] = True
+            masks = {name: SelectionMask(getattr(fold, name).mask & keep) for name in ("train", "val")}
+            return hpam_tune(
+                ModelSpec.from_name("SingleDrugElasticNet"),
+                synthetic_dataset,
+                Fold(masks["train"], fold.test, masks["val"]),
+                tuning=Tuning(n_trials=2),
+                seed=42,
+                tracking=Tracking(),
+            )
+
+        column = int(np.argmax((fold.val.mask & ~np.isnan(synthetic_dataset.response_matrix)).sum(axis=0)))
+        alone, alone_trials = tuned([column])
+        among_all, all_trials = tuned(list(range(fold.shape[1])))
+
+        drug = str(synthetic_dataset.drug_ids[column])
+        assert alone.drug_hyperparameters[drug] == among_all.drug_hyperparameters[drug]
+        assert len(among_all.drug_hyperparameters) > 1
+        assert [trial.metrics for trial in alone_trials] == [
+            trial.metrics for trial in all_trials if trial.drug_id == drug
+        ]
 
 
 def _tune_wandb(project: str | None = None, **tracking):

@@ -24,11 +24,6 @@ _Worker = TypeVar("_Worker", bound=Callable[..., Any])
 HELP_ENV = {"COLUMNS": "200", "NO_COLOR": "1", "TERM": "dumb"}
 
 
-def make_runner() -> CliRunner:
-    """Build a fresh ``CliRunner``."""
-    return CliRunner()
-
-
 def plain(text: str) -> str:
     """Strip terminal escape codes from captured CLI output."""
     return _ANSI_ESCAPE.sub("", text)
@@ -47,17 +42,6 @@ def patch_loader(monkeypatch: pytest.MonkeyPatch, worker: _Worker) -> _Worker:
     return worker
 
 
-class FakeMuData:
-    """Minimal ``mdata`` stand-in that records the paths it was asked to write."""
-
-    def __init__(self) -> None:
-        self.written: list[str] = []
-
-    def write(self, path: str) -> None:
-        self.written.append(path)
-        UPath(path).write_text("stub-h5mu")
-
-
 class FakeDataset:
     """Stand-in for ``Dataset`` with only the attributes the CLI touches."""
 
@@ -69,46 +53,16 @@ class FakeDataset:
     ) -> None:
         self.name = name
         self.randomization = None if randomization is None else make_randomization(*randomization)
-        self.mdata = FakeMuData()
         self.measure = measure
 
     def save(self, path: str | UPath) -> None:
         """Write like ``Dataset.save``, which creates the parent directory."""
         UPath(path).parent.mkdir(parents=True, exist_ok=True)
-        self.mdata.write(str(path))
+        UPath(path).write_text("stub-h5mu")
 
     def with_measure(self, measure: str) -> FakeDataset:
         """Return a copy with a different measure."""
         return FakeDataset(name=self.name, randomization=self.randomization, measure=measure)
-
-
-class Recorder:
-    """Callable that records every call's positional and keyword arguments."""
-
-    def __init__(self, return_value: Any = None) -> None:
-        self.return_value = return_value
-        self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        self.calls.append((args, kwargs))
-        return self.return_value
-
-    @property
-    def call_count(self) -> int:
-        """Number of times the recorder was invoked."""
-        return len(self.calls)
-
-    @property
-    def args(self) -> tuple[Any, ...]:
-        """Positional arguments of the single recorded call."""
-        assert self.call_count == 1, f"expected exactly one call, got {self.call_count}"
-        return self.calls[0][0]
-
-    @property
-    def kwargs(self) -> dict[str, Any]:
-        """Keyword arguments of the single recorded call."""
-        assert self.call_count == 1, f"expected exactly one call, got {self.call_count}"
-        return self.calls[0][1]
 
 
 def write_synthetic_fold(runner: CliRunner, directory: UPath) -> tuple[UPath, UPath]:
@@ -135,7 +89,7 @@ class GroupSurface:
     def test_bare_group_prints_help_and_exits_nonzero(self) -> None:
         from drevalpy.cli.main import app
 
-        result = make_runner().invoke(app, [self.path], env=HELP_ENV)
+        result = CliRunner().invoke(app, [self.path], env=HELP_ENV)
 
         assert "Usage" in plain(result.output)
         assert result.exit_code != 0
@@ -143,8 +97,8 @@ class GroupSurface:
     def test_help_lists_each_command_and_unknown_subcommand_is_a_usage_error(self) -> None:
         from drevalpy.cli.main import app
 
-        helped = make_runner().invoke(app, [self.path, "--help"], env=HELP_ENV)
-        unknown = make_runner().invoke(app, [self.path, "not-a-command"], env=HELP_ENV)
+        helped = CliRunner().invoke(app, [self.path, "--help"], env=HELP_ENV)
+        unknown = CliRunner().invoke(app, [self.path, "not-a-command"], env=HELP_ENV)
 
         assert all(command in plain(helped.output) for command in self.callbacks)
         assert unknown.exit_code == 2

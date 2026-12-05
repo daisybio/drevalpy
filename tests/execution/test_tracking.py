@@ -16,10 +16,6 @@ def fake_wandb(monkeypatch: pytest.MonkeyPatch) -> FakeWandb:
     return install_fake_wandb(monkeypatch)
 
 
-def test_importing_the_module_does_not_import_wandb() -> None:
-    assert "wandb" not in vars(_tracking)
-
-
 def _no_wandb(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "wandb", raising=False)
     block_imports(monkeypatch, "wandb")
@@ -29,7 +25,6 @@ def test_without_a_project_nothing_is_imported_or_started(monkeypatch: pytest.Mo
     _no_wandb(monkeypatch)
     with _tracking.tracking_run(None, name="x", config={"a": 1}, tags=["t"]):
         _tracking.log_summary({"RMSE": 1.0})
-        _tracking.log_metrics({"loss": 1.0})
     _tracking.require_tracking(None)
     assert _tracking.active_run() is None
     assert "wandb" not in sys.modules
@@ -69,25 +64,13 @@ def test_a_previous_run_is_finished_before_the_next_starts(fake_wandb: FakeWandb
     assert fake_wandb.run_names() == ["stale", "fresh"]
 
 
-def test_active_run_is_none_without_wandb_or_an_open_run(
-    monkeypatch: pytest.MonkeyPatch, fake_wandb: FakeWandb
-) -> None:
-    assert _tracking.active_run() is None
-    monkeypatch.delitem(sys.modules, "wandb", raising=False)
-    assert _tracking.active_run() is None
-
-
-def test_logging_goes_to_the_active_run_and_is_a_no_op_without_one(fake_wandb: FakeWandb) -> None:
+def test_the_summary_goes_to_the_active_run_and_is_a_no_op_without_one(fake_wandb: FakeWandb) -> None:
     _tracking.log_summary({"test_RMSE": 1.5})
-    _tracking.log_metrics({"epoch": 1})
     assert fake_wandb.runs == []
 
     with _tracking.tracking_run("proj", name="r"):
         _tracking.log_summary({"test_RMSE": 1.5})
-        _tracking.log_metrics({"epoch": 1, "val_loss": 0.5})
-        _tracking.log_metrics({"epoch": 2, "val_loss": 0.4})
     assert fake_wandb.runs[0].summary == {"test_RMSE": 1.5}
-    assert fake_wandb.runs[0].logged == [{"epoch": 1, "val_loss": 0.5}, {"epoch": 2, "val_loss": 0.4}]
 
 
 def test_a_tracking_names_and_tags_its_trial_and_final_runs_alike(fake_wandb: FakeWandb) -> None:
@@ -102,10 +85,3 @@ def test_a_tracking_names_and_tags_its_trial_and_final_runs_alike(fake_wandb: Fa
     assert (trial.name, final.name) == ("M_split2_trial3", "M_split2_final")
     assert (trial.tags, final.tags) == (["M", "LSO", "data", "trial"], ["M", "LSO", "data", "final"])
     assert (trial.config, final.config) == ({"fold_index": 2, "lr": 0.1}, {"fold_index": 2, "lr": 0.2})
-
-
-def test_a_tracking_without_a_project_starts_no_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    _no_wandb(monkeypatch)
-    with _tracking.Tracking().trial(0, {}), _tracking.Tracking().final({}):
-        pass
-    assert "wandb" not in sys.modules

@@ -100,7 +100,7 @@ with ``-e``; :doc:`load_extensions` shows how. The mode then works as the split 
 Filter on curve quality
 -----------------------
 
-The datasets ship every fitted dose-response curve, including the meaningless ones, so treating
+The datasets ship every fitted concentration-response curve, including the meaningless ones, so treating
 "has a response" as "usable" would train on junk. ``drevalpy.split`` and ``drevalpy.experiment`` therefore
 pass the user's ``CurveQuality`` rule to your splitter as ``quality`` (see :doc:`/reference/datasets`),
 together with the unfiltered dataset. ``observed_mask(dataset, quality)`` returns the boolean

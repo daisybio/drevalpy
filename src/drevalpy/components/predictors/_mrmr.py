@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.feature_selection import f_regression
 from sklearn.neighbors import KNeighborsRegressor
 
 
@@ -35,24 +36,6 @@ class MRMRSelector(TransformerMixin, BaseEstimator):
         self.k = k
         self.floor = floor
 
-    def _relevance(self, centered: np.ndarray, norm: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """Return the F-statistic of the univariate linear fit of *y* on each column.
-
-        :param centered: Column-centered feature matrix.
-        :param norm: Euclidean norm of each centered column.
-        :param y: Response vector.
-        :returns: One non-negative value per column; zero for columns without variance.
-        """
-        n, p = centered.shape
-        varies = norm > 0
-        y_centered = y - y.mean()
-        y_norm = np.sqrt((y_centered**2).sum())
-        r = np.zeros(p)
-        if y_norm > 0:
-            np.divide(centered.T @ y_centered, norm * y_norm, out=r, where=varies)
-        r2 = np.clip(r**2, 0.0, 1.0 - 1e-15)
-        return np.where(varies, r2 / (1.0 - r2) * (n - 2), 0.0)
-
     def fit(self, X: Any, y: Any) -> MRMRSelector:  # noqa: N803
         """Select the columns on the given rows.
 
@@ -72,7 +55,7 @@ class MRMRSelector(TransformerMixin, BaseEstimator):
         p = x.shape[1]
         centered = x - x.mean(axis=0)
         norm = np.sqrt((centered**2).sum(axis=0))
-        relevance = self._relevance(centered, norm, y)
+        relevance, _ = f_regression(x, y, force_finite=True)
 
         unit = np.zeros_like(centered)
         np.divide(centered, norm, out=unit, where=norm > 0)  # unit columns: correlation = dot product

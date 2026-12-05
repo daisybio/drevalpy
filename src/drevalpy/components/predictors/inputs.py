@@ -4,10 +4,12 @@ A predictor declares ``sample_inputs`` and ``drug_inputs``, each an :class:`Inpu
 
 * ``Inputs.none()`` - the predictor uses no features on that side (feature-free);
 * ``Inputs.matrix()`` - any numeric output, flattened into one design matrix;
-* ``Inputs.blocks(*specs)`` - the featurizer must emit every spec; a spec is a
-  :class:`~drevalpy.types.data.feature_format.BlockSpec` or a tuple of
-  alternative specs of which one must be emitted. ``Inputs.blocks()`` with no spec
+* ``Inputs.blocks(*specs)`` - the featurizer must emit every spec; a spec is a block name or a
+  tuple of alternative names of which one must be emitted. ``Inputs.blocks()`` with no spec
   takes the featurizer's blocks as they are.
+
+A predictor names blocks and does not restate their format: the featurizer that emits a block
+declares its :class:`~drevalpy.types.data.feature_format.FeatureFormat`.
 
 :func:`predictor_inputs` reads the declaration of a predictor class.
 """
@@ -18,10 +20,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 
-InputSpec = BlockSpec | tuple[BlockSpec, ...]
+#: One required block: its name, or a tuple of alternative names.
+InputSpec = str | tuple[str, ...]
 
 
 class InputKind(StrEnum):
@@ -60,7 +62,7 @@ class Inputs:
     def blocks(cls, *specs: InputSpec) -> Inputs:
         r"""Declare the named blocks the side's featurizer must emit.
 
-        :param \*specs: Required blocks; a tuple of specs means one of them.
+        :param \*specs: Names of the required blocks; a tuple of names means one of them.
         :returns: Block declaration.
         """
         return cls(InputKind.BLOCKS, tuple(specs))

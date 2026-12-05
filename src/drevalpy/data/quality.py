@@ -107,7 +107,7 @@ class CurveQuality:
                 values = transform(values)
             passed &= comparison(values, threshold) & ~np.isnan(values)
         if self.regulation is not None:
-            from drevalpy.curation._anndata import REGULATION_ENCODING
+            from drevalpy.curation._metrics import REGULATION_ENCODING
 
             unknown = sorted(set(self.regulation) - set(REGULATION_ENCODING))
             if unknown:

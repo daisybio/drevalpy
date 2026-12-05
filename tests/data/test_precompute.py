@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any, ClassVar
 
@@ -12,6 +11,7 @@ from upath import UPath
 
 from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
+from drevalpy.data._synthetic_drugs import FINGERPRINT_BITS
 from drevalpy.data.precompute import precompute, precompute_all
 from drevalpy.models._feature_preparation import prepare_features
 from drevalpy.registry.featurizer import register
@@ -60,7 +60,7 @@ def test_a_sample_view_is_written_with_its_settings_and_read_only_at_those_setti
     assert precompute(dataset, "scaledStub", "sample") == "scaled"
 
     assert cls.computed == [1.0]
-    assert precomputed_views(dataset.mdata) == {"sample": {"scaled": {"scale": 1.0}}}
+    assert precomputed_views(dataset.mdata)["sample"] == {"scaled": {"scale": 1.0}}
     ids = dataset.sample_ids
     source = FeatureSource(dataset, "sample")
     cls.computed.clear()
@@ -68,8 +68,8 @@ def test_a_sample_view_is_written_with_its_settings_and_read_only_at_those_setti
     other = prepare_features(cls(scale=2.0), source, ids, train_pair_ids=ids)
     assert cls.computed == [2.0]
     expected = FeatureSource(dataset, "sample").view("gene_expression", ids)[:, :1]
-    np.testing.assert_allclose(read.matrix, expected, rtol=1e-6)
-    np.testing.assert_allclose(other.matrix, expected * 2.0, rtol=1e-6)
+    np.testing.assert_allclose(read.concatenate(), expected, rtol=1e-6)
+    np.testing.assert_allclose(other.concatenate(), expected * 2.0, rtol=1e-6)
 
 
 @pytest.mark.slow
@@ -127,9 +127,9 @@ def test_an_unsupported_side_or_a_featurizer_that_needs_fitting_raises(synthetic
 def test_precompute_all_covers_eligible_featurizers_and_skips_the_rest(
     dataset: Dataset, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
 
-    featurizers = featurizer_registry("sample")
+    featurizers = featurizer_registries["sample"]
     eligible = _register("eligibleStub", input_views=("eligible",))
     absent = _register("absentStub", input_views=("absent",), source_views=("not_a_view",))
 
@@ -163,35 +163,22 @@ def test_fingerprints_are_written_at_their_defaults_and_other_bit_counts_compute
     assert not FingerprintsFeaturizer(n_bits=512).reads_view(source)
 
 
-def test_an_unrecorded_shipped_view_is_read_whatever_the_settings(synthetic_dataset: Dataset) -> None:
+def test_the_synthetic_fingerprints_record_their_bit_count_so_only_that_bit_count_reads_them(
+    synthetic_dataset: Dataset,
+) -> None:
     source = FeatureSource(synthetic_dataset, "drug")
 
+    assert source.view_settings("morgan_fingerprint") == FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS).settings
+    assert FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS).reads_view(source)
+    assert not FingerprintsFeaturizer().reads_view(source)
+
+
+@pytest.mark.slow
+def test_an_unrecorded_view_is_read_only_at_the_default_settings(dataset: Dataset) -> None:
+    del dataset.mdata.uns[PRECOMPUTED_VIEWS_KEY]
+    source = FeatureSource(dataset, "drug")
+
     assert source.view_settings("morgan_fingerprint") is None
-    assert FingerprintsFeaturizer(n_bits=512).reads_view(source)
-    assert precompute(synthetic_dataset, "fingerprints", "drug") is None
-
-
-def test_a_randomized_view_is_read_whatever_the_settings_it_was_recorded_with(dataset: Dataset) -> None:
-    recorded = FingerprintsFeaturizer().settings
-    dataset.mdata.uns[PRECOMPUTED_VIEWS_KEY] = json.dumps({"drug": {"morgan_fingerprint": recorded}})
-    tuned = FingerprintsFeaturizer(n_bits=512)
-    assert not tuned.reads_view(FeatureSource(dataset, "drug"))
-
-    randomized = dataset.with_randomized_views(["morgan_fingerprint"], random_state=0)
-    source = FeatureSource(randomized, "drug")
-    ids = np.asarray(randomized.response.var_names, dtype=str)
-
-    assert tuned.reads_view(source)
-    transformed = tuned.fit(source, ids).transform(source, ids).blocks["fingerprints"].values
-    np.testing.assert_array_equal(transformed, source.view("morgan_fingerprint", ids))
-    assert not np.array_equal(transformed, FeatureSource(dataset, "drug").view("morgan_fingerprint", ids))
-
-
-def test_randomizing_a_view_forgets_only_its_recorded_settings(dataset: Dataset) -> None:
-    record = {"drug": {"morgan_fingerprint": {"n_bits": 2048}, "chemberta": {"pooling": "mean"}}}
-    dataset.mdata.uns[PRECOMPUTED_VIEWS_KEY] = json.dumps(record)
-
-    randomized = dataset.with_randomized_views(["morgan_fingerprint"], random_state=0)
-
-    assert precomputed_views(randomized.mdata) == {"drug": {"chemberta": {"pooling": "mean"}}}
-    assert precomputed_views(dataset.mdata) == record
+    assert FingerprintsFeaturizer().reads_view(source)
+    assert not FingerprintsFeaturizer(n_bits=512).reads_view(source)
+    assert precompute(dataset, "fingerprints", "drug") is None

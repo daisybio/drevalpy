@@ -2,7 +2,7 @@
 
 ``molgnetPooled`` reads the node-level MolGNet embeddings that ``molgnet`` serves (a
 ``(n_atoms, 768)`` matrix per drug, taken from the ``molgnet_features`` view or computed from the
-SMILES) and reduces them over the atoms, as RandomForest-AE-MolGNet of drevalpy 1.6.1 does. A tree
+SMILES) and reduces them over the atoms, as RandomForest-AE-MolGNet of DrEvalPy 1.7.0 does. A tree
 ensemble cannot consume a variable-length node matrix. The output block is named
 ``molgnet_pooled``, which keeps it apart from the ragged ``molgnet_features`` block of DIPK.
 """
@@ -19,7 +19,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.errors import InvalidInputError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 _BLOCK = "molgnet_pooled"
@@ -100,13 +100,13 @@ class MolGNetPooledFeaturizer(Featurizer):
         return {"pooling": {"type": "categorical", "choices": list(POOLINGS), "default": "mean_max"}}
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single numeric ``molgnet_pooled`` block.
 
         :param config: Featurizer config; unused.
-        :returns: One numeric block spec.
+        :returns: The one block, a numeric matrix.
         """
-        return (BlockSpec(_BLOCK),)
+        return {_BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return the pooled vectors as one named ``molgnet_pooled`` block.

@@ -1,4 +1,4 @@
-"""Feature blocks, block specs, and the featurizer result: matrix materialization and row lookup."""
+"""Feature blocks and the featurizer result: block concatenation and row lookup."""
 
 from __future__ import annotations
 
@@ -6,52 +6,32 @@ import numpy as np
 import pytest
 
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 
 
-def test_feature_block_defaults_to_numeric() -> None:
-    values = np.array([[1.0, 2.0]], dtype=np.float64)
-    block = FeatureBlock(values, feature_names=("a", "b"))
-    assert block.format is FeatureFormat.NUMERIC_MATRIX
-    assert block.feature_names == ("a", "b")
-    np.testing.assert_array_equal(block.values, values)
-
-
-def test_block_spec_defaults_to_numeric_matrix() -> None:
-    assert BlockSpec("gene_expression") == BlockSpec("gene_expression", FeatureFormat.NUMERIC_MATRIX)
-
-
-def test_graph_and_ragged_blocks_preserve_object_dtype() -> None:
-    graph_payload = object()
-    graph = FeatureBlock(np.array([graph_payload], dtype=object), FeatureFormat.GRAPH)
-    ragged = FeatureBlock(np.array([np.array([1, 2, 3])], dtype=object), FeatureFormat.RAGGED_SEQUENCE)
-    assert graph.format is FeatureFormat.GRAPH
-    assert ragged.format is FeatureFormat.RAGGED_SEQUENCE
-    assert graph.values.dtype == object
-    assert ragged.values.dtype == object
-
-
-def test_matrix_covers_empty_one_and_many_numeric_blocks() -> None:
+def test_concatenate_covers_empty_one_and_many_numeric_blocks() -> None:
     ids = np.array(["a", "b"])
     first = FeatureBlock(np.array([[1.0], [2.0]]))
     second = FeatureBlock(np.array([[3.0], [4.0]]))
-    assert FeaturizerOutput(ids, {}).matrix.shape == (2, 0)
-    assert FeaturizerOutput(ids, {"a": first}).matrix is first.values
-    np.testing.assert_allclose(FeaturizerOutput(ids, {"a": first, "b": second}).matrix, [[1, 3], [2, 4]])
+    assert FeaturizerOutput(ids, {}).concatenate().shape == (2, 0)
+    assert FeaturizerOutput(ids, {"a": first}).concatenate() is first.values
+    both = FeaturizerOutput(ids, {"a": first, "b": second})
+    np.testing.assert_allclose(both.concatenate(), [[1, 3], [2, 4]])
+    assert both.concatenate() is both.concatenate()
 
 
-def test_matrix_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
+def test_concatenate_skips_non_numeric_blocks_and_rejects_malformed_numeric() -> None:
     ids = np.array(["a", "b"])
     numeric = FeatureBlock(np.ones((2, 1)))
     blocks = {
         "numeric": numeric,
         "graph": FeatureBlock(np.array([object(), object()], dtype=object), FeatureFormat.GRAPH),
     }
-    assert FeaturizerOutput(ids, blocks).matrix is numeric.values
+    assert FeaturizerOutput(ids, blocks).concatenate() is numeric.values
 
     bad_numeric = FeatureBlock(np.array([object()], dtype=object), FeatureFormat.NUMERIC_MATRIX)
     with pytest.raises(ValueError, match="two-dimensional numeric arrays"):
-        _ = FeaturizerOutput(np.array(["a"]), {"bad": bad_numeric}).matrix
+        FeaturizerOutput(np.array(["a"]), {"bad": bad_numeric}).concatenate()
 
 
 def test_result_rejects_mismatched_rows_and_scalars() -> None:

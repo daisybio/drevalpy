@@ -13,55 +13,47 @@ from drevalpy.components.featurizers.sample.pharmaformer_gene_expression import 
     PharmaFormerGeneExpressionFeaturizer,
 )
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
-from drevalpy.errors import InvalidInputError
-from tests.components.featurizers.sample._helpers import pickled, use_gene_lists
-from tests.conftest import MockFeatureSource
+from drevalpy.errors import InvalidInputError, NotFittedError
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
+from tests.components.featurizers.sample._helpers import use_gene_lists
 
 
-def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:
-    features = MockFeatureSource(
+def _three_views(n_samples: int = 3, *, named: bool = True) -> MockFeatureSource:
+    return MockFeatureSource(
         {
             f"cl{i}": {
                 "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
                 "mutations": np.array([i, 1], dtype=np.float32),
                 "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
             }
-            for i in range(3)
+            for i in range(n_samples)
         },
         meta_info={
             "gene_expression": ["a", "b", "c"],
             "mutations": ["m1", "m2"],
             "copy_number_variation_gistic": ["c1", "c2"],
-        },
+        }
+        if named
+        else None,
     )
+
+
+def test_molir_omics_selects_expression_and_round_trips_through_pickle() -> None:
+    features = _three_views()
     featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert set(blocks) == {"gene_expression", "mutations", "copy_number_variation_gistic"}
     assert blocks["gene_expression"].values.shape == (2, 2)
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
-    (gene_expression, *_) = MOLIROmicsFeaturizer.output_blocks({})
-    assert gene_expression.name == "gene_expression"
+    assert list(MOLIROmicsFeaturizer.output_blocks({})) == list(blocks)
 
 
 def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width() -> None:
-    features = MockFeatureSource(
-        {
-            f"cl{i}": {
-                "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
-                "mutations": np.array([i, 1], dtype=np.float32),
-                "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
-            }
-            for i in range(3)
-        },
-        meta_info={
-            "gene_expression": ["a", "b", "c"],
-            "mutations": ["m1", "m2"],
-            "copy_number_variation_gistic": ["c1", "c2"],
-        },
-    )
+    features = _three_views()
     featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(np.array(["cl0", "cl1"])))
 
     blocks = featurizer.transform(features, np.array([], dtype=str)).blocks
@@ -74,23 +66,13 @@ def test_molir_omics_transforms_no_samples_into_empty_blocks_of_the_fitted_width
 
 
 def test_molir_omics_unfitted_and_without_metadata() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         MOLIROmicsFeaturizer().transform(MockFeatureSource({}), np.array(["cl0"]))
-    assert set(MOLIROmicsFeaturizer.get_hyperparameter_space()) == {"n_gene_expression_features"}
-    features = MockFeatureSource(
-        {
-            f"cl{i}": {
-                "gene_expression": np.array([i, i * 2, 1], dtype=np.float32),
-                "mutations": np.array([i, 1], dtype=np.float32),
-                "copy_number_variation_gistic": np.array([2, i], dtype=np.float32),
-            }
-            for i in range(2)
-        }
-    )
+    features = _three_views(2, named=False)
 
-    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(features.identifiers))
+    featurizer = MOLIROmicsFeaturizer(n_gene_expression_features=2).fit(features, FitEntities(features.entity_ids()))
 
-    blocks = featurizer.transform(features, features.identifiers).blocks
+    blocks = featurizer.transform(features, features.entity_ids()).blocks
     assert blocks["gene_expression"].feature_names is None
     assert blocks["gene_expression"].values.shape == (2, 2)
 
@@ -146,7 +128,7 @@ def test_molir_omics_gene_lists_select_each_view_and_name_the_variance_selection
     assert blocks["copy_number_variation_gistic"].feature_names == ("c1", "c2", "c3")
     assert set(blocks["gene_expression"].feature_names) <= {"a", "b", "d"}
     assert blocks["gene_expression"].values.shape == (3, 2)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     np.testing.assert_allclose(
         restored.transform(_molir_omics(), ids).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
@@ -183,13 +165,13 @@ def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> 
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert all(block.values.shape == (2, 2) for block in blocks.values())
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
 
 
 def test_superfeltr_omics_without_metadata_and_before_fit() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         SuperFELTROmicsFeaturizer().transform(MockFeatureSource({}), np.array(["cl0"]))
     features = MockFeatureSource(
         {
@@ -202,9 +184,9 @@ def test_superfeltr_omics_without_metadata_and_before_fit() -> None:
         }
     )
 
-    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, FitEntities(features.identifiers))
+    featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, FitEntities(features.entity_ids()))
 
-    blocks = featurizer.transform(features, features.identifiers).blocks
+    blocks = featurizer.transform(features, features.entity_ids()).blocks
     assert blocks["gene_expression"].feature_names == ()
     assert sum(block.values.shape[1] for block in blocks.values()) == 6
 
@@ -261,7 +243,7 @@ def test_superfeltr_omics_gene_lists_restrict_the_variance_selection_per_view(
 
     assert blocks["mutations"].feature_names == ("mutations3",)
     assert blocks["gene_expression"].feature_names == ("gene_expression3",)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_lists == {"mutations": "two"}
     np.testing.assert_allclose(
         restored.transform(_superfeltr_omics(), ids).blocks["gene_expression"].values,
@@ -289,16 +271,16 @@ def _features() -> MockFeatureSource:
 def test_pharmaformer_gene_expression_round_trips_through_pickle() -> None:
     features = _features()
     featurizer = PharmaFormerGeneExpressionFeaturizer()
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         featurizer.transform(features, np.array(["cl0"]))
     featurizer.fit(features, FitEntities(np.array(["cl0", "cl1"]), train_pairs=np.array(["cl0", "cl1", "cl0"])))
     blocks = featurizer.transform(features, np.array(["cl0", "cl2"])).blocks
     assert blocks["gene_expression"].feature_names == ("a", "b")
     np.testing.assert_allclose(
-        pickled(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
+        pickle_round_trip(featurizer).transform(features, np.array(["cl0", "cl2"])).blocks["gene_expression"].values,
         blocks["gene_expression"].values,
     )
-    assert featurizer.transform(features, np.array([], dtype=str)).matrix.shape == (0, 2)
+    assert featurizer.transform(features, np.array([], dtype=str)).concatenate().shape == (0, 2)
 
 
 def _scaler_mean(featurizer: PharmaFormerGeneExpressionFeaturizer) -> np.ndarray:
@@ -327,10 +309,10 @@ def test_pharmaformer_gene_expression_gene_list_selects_and_round_trips(
 
     assert blocks["gene_expression"].feature_names == ("b",)
     assert blocks["gene_expression"].values.shape == (2, 1)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
     np.testing.assert_allclose(
-        restored.transform(features, np.array(["cl0", "cl2"])).matrix, blocks["gene_expression"].values
+        restored.transform(features, np.array(["cl0", "cl2"])).concatenate(), blocks["gene_expression"].values
     )
 
 

@@ -10,7 +10,7 @@ import pytest
 from drevalpy.data import synthetic
 from drevalpy.execution._randomization import randomization
 from drevalpy.models import ModelSpec
-from drevalpy.types.enums import RandomizationMode, RandomizationType
+from drevalpy.types.enums import RandomizationType
 from drevalpy.types.randomization import Randomization
 
 
@@ -27,8 +27,7 @@ class _StubConfig:
 
 
 class _StubDataset:
-    def __init__(self, missing: tuple[str, ...] = ()) -> None:
-        self.missing = missing
+    def __init__(self) -> None:
         self.calls: list[tuple[list[str], Randomization]] = []
         self.tag = "dataset"
         self.randomization: Randomization | None = None
@@ -36,9 +35,6 @@ class _StubDataset:
     def with_randomization(self, randomization: Randomization) -> _StubDataset:
         views = list(randomization.views)
         self.calls.append((views, randomization))
-        for view in views:
-            if view in self.missing:
-                raise KeyError(f"View '{view}' not found in any storage location of the dataset.")
         child = _StubDataset()
         child.tag = f"dataset({','.join(views)})"
         child.randomization = randomization
@@ -69,13 +65,6 @@ def test_modes_select_the_right_views(mode, model_kwargs, expected) -> None:
     dataset = _StubDataset()
     randomization(_stub_model(**model_kwargs), dataset, [mode])
     assert [views for views, _ in dataset.calls] == expected
-
-
-@pytest.mark.parametrize("mode", [RandomizationMode.SVRC, "SVRC"])
-def test_a_mode_is_a_member_or_its_name(mode: RandomizationMode | str) -> None:
-    dataset = _StubDataset()
-    randomization(_stub_model(samples=["expr", "mut"]), dataset, [mode])
-    assert [views for views, _ in dataset.calls] == [["expr"], ["mut"]]
 
 
 def test_an_unknown_mode_is_rejected() -> None:
@@ -126,20 +115,14 @@ def test_effective_seeds_are_stable_distinct_and_order_independent() -> None:
     assert len(set(forward.values())) == 2
 
 
-def test_missing_view_and_empty_complement_are_skipped_with_warnings(caplog: pytest.LogCaptureFixture) -> None:
+def test_an_empty_complement_is_skipped_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level("WARNING", logger="drevalpy.execution._randomization"):
-        results = randomization(
-            _stub_model(samples=["expr"], drugs=["fp"]), _StubDataset(missing=("fp",)), ["SVRC", "SVRD"]
-        )
-        assert [result.randomization.key for result in results] == [("SVRC", "expr")]
-        assert "Skipping the SVRD randomization test of 'fp'" in caplog.text
-
         results = randomization(_stub_model(samples=["expr"], drugs=["fp", "smiles"]), _StubDataset(), ["SVCC", "SVCD"])
     assert [result.randomization.key for result in results] == [("SVCD", "fp"), ("SVCD", "smiles")]
     assert "Skipping the SVCC randomization test of 'expr': no other view to randomize" in caplog.text
 
 
-def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pytest.LogCaptureFixture) -> None:
+def test_real_model_config_views_and_real_dataset(synthetic_dataset) -> None:
     spec = ModelSpec.from_name("ElasticNet")
     stub = _StubDataset()
     randomization(spec, stub, ["SVRC", "SVRD"])
@@ -152,10 +135,14 @@ def test_real_model_config_views_and_real_dataset(synthetic_dataset, caplog: pyt
     test = results[0].randomization
     assert (test.root_seed, test.views) == (0, ("gene_expression",))
 
-    with caplog.at_level("WARNING", logger="drevalpy.execution._randomization"):
-        bare = synthetic(n_samples=6, n_drugs=2, n_tissues=2)
-        assert randomization(spec, bare, ["SVRD", "SVCD", "SVCC"]) == []
-    assert "'morgan_fingerprint'" in caplog.text
+
+def test_a_view_the_dataset_does_not_store_is_randomized_all_the_same() -> None:
+    bare = synthetic(n_samples=6, n_drugs=2, n_tissues=2)
+    assert "morgan_fingerprint" not in bare.mdata.mod["response"].varm
+
+    results = randomization(ModelSpec.from_name("ElasticNet"), bare, ["SVRD"])
+
+    assert [result.randomization.key for result in results] == [("SVRD", "morgan_fingerprint")]
 
 
 class TestArgumentForms:
@@ -176,8 +163,7 @@ class TestArgumentForms:
         assert [d.randomization for d in by_name] == [d.randomization for d in by_object] != []
 
 
-@pytest.mark.parametrize("model", ["PharmaFormer", "PaccMann"])
-def test_a_model_computing_from_the_smiles_has_no_drug_view_to_randomize(synthetic_dataset, model: str) -> None:
+def test_a_model_computing_from_the_smiles_has_no_drug_view_to_randomize(synthetic_dataset) -> None:
     assert "bpe_smiles" in synthetic_dataset.mdata.mod["response"].varm
 
-    assert randomization(ModelSpec.from_name(model), synthetic_dataset, ["SVRD", "SVCD"]) == []
+    assert randomization(ModelSpec.from_name("PaccMann"), synthetic_dataset, ["SVRD", "SVCD"]) == []

@@ -5,30 +5,26 @@ sample and drug features, metadata, and auxiliary model data backed by an
 .h5mu file. Its name and randomization live in ``mdata.uns`` only, so they
 survive ``save`` and ``load`` without a second copy.
 
-``mudata`` and ``pandas`` are imported lazily. This module is on the critical
-path of ``import drevalpy`` (the registration path reaches it through
-:mod:`drevalpy.types`), and ``mudata`` costs ~0.3s because it pulls in
-``anndata``, ``dask.array``, ``zarr`` and ``scipy.stats``. Every annotation
-referring to them is a string thanks to ``from __future__ import annotations``,
-so only the handful of runtime uses need a function-local import. See
-``tests/test_import_cost_policy.py``.
+``mudata`` and ``pandas`` are imported inside the functions that use them: this module is on the
+``import drevalpy`` path, and ``mudata`` alone costs about 0.3 s. See ``tests/test_import_cost_policy.py``.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from upath import UPath as Path
 
 from drevalpy.errors import UnknownNameError
-from drevalpy.types.enums import RandomizationType
 from drevalpy.types.randomization import Randomization
 
 from ._anndata import layer_names, to_dense
-from ._randomization import randomized_mdata
+from ._mudata import no_pull_on_update
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import mudata as md
     import pandas as pd
 
@@ -42,20 +38,15 @@ DEFAULT_MEASURE = "LN_IC50"
 class Dataset:
     """Single entry point for all dataset access in drevalpy.
 
-    Wraps a MuData object containing a "response" modality (sample x drug
-    matrix with pEC50 as X) plus any number of sample feature modalities
-    (gene_expression, proteomics, etc.). Every other curve metric - ``LN_IC50``,
-    ``AUC``, ``IC50``, the goodness-of-fit columns - is a named layer; see
-    :func:`drevalpy.curation.curate`.
+    Wraps a MuData object with a ``response`` modality (sample x drug, pEC50 as ``X``, every other
+    curve metric such as ``LN_IC50`` or ``AUC`` a named layer; see :func:`drevalpy.curation.curate`)
+    and any number of sample views. Drug features are ``response.varm`` entries, drug graphs
+    ``mdata.uns["drug_graphs"]`` and other model data further ``mdata.uns`` keys; featurizers read
+    them through a :class:`~drevalpy.types.data.feature_source.FeatureSource`.
 
-    :attr:`measure` names the response that models are trained on and scored against, and
-    :attr:`response_matrix` returns it: :data:`DEFAULT_MEASURE` (``LN_IC50``) by default, or the
-    measure ``X`` holds when the dataset has no such layer, and any layer after :meth:`with_measure`.
-
-    Drug features are stored as ``response.varm`` entries, drug graphs in
-    ``mdata.uns["drug_graphs"]``, and model-specific auxiliary data in other
-    ``mdata.uns`` keys. Featurizers read the views through a
-    :class:`~drevalpy.types.data.feature_source.FeatureSource`.
+    :attr:`measure` names the response models train and are scored on, and :attr:`response_matrix`
+    returns it: :data:`DEFAULT_MEASURE` by default, the measure of ``X`` when the dataset lacks that
+    layer, and any layer after :meth:`with_measure`.
     """
 
     def __init__(
@@ -93,7 +84,7 @@ class Dataset:
         import mudata as md
 
         resolved = Path(path)
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             mdata = md.read_h5mu(resolved)
 
         stored_name = mdata.uns.get("dataset_name")
@@ -106,12 +97,10 @@ class Dataset:
 
         :param path: Output file path.
         """
-        import mudata as md
-
         resolved = Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
 
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             self._mdata.write(str(resolved))
 
     @property
@@ -252,44 +241,29 @@ class Dataset:
     # Randomization
     # ------------------------------------------------------------------
 
-    def with_randomized_views(
-        self,
-        views: list[str],
-        randomization_type: RandomizationType = RandomizationType.PERMUTATION,
-        random_state: int | None = None,
-    ) -> Dataset:
-        """Return a copy of this Dataset with specified views randomized, and no randomization label.
-
-        For sample views (modalities or obsm keys), rows are permuted across
-        samples. For drug views (varm keys), rows are permuted across drugs.
-        For uns dict keys, values are reassigned to shuffled keys.
-
-        Raises ``KeyError`` if a view is not found in any storage location.
-
-        :param views: View names to randomize.
-        :param randomization_type: ``permutation`` shuffles rows; ``invariant`` replaces
-            each row with a random draw matching its mean and std. A value that is
-            not a :class:`RandomizationType` is rejected.
-        :param random_state: Seed for reproducibility.
-        :returns: A new Dataset with the specified views randomized, whose :attr:`randomization` is ``None``.
-        """
-        new_mdata = randomized_mdata(self._mdata, views, RandomizationType(randomization_type), random_state)
-        new_mdata.uns.pop("randomization", None)
-        return Dataset(new_mdata, name=self.name, measure=self._measure)
-
     def with_randomization(self, randomization: Randomization) -> Dataset:
         """Return a copy of this Dataset made for a randomization test, which it records as its :attr:`randomization`.
 
-        The copy is :meth:`with_randomized_views` of the test's views, type and effective seed.
+        The data are not changed, and the copy shares the modalities of this dataset. A model trained on
+        the copy randomizes the output of each featurizer that reads one of the test's views; see
+        :doc:`/reference/split_modes`.
 
-        :param randomization: The test, with the views, type and seed to randomize by.
-        :returns: A new Dataset with the views of *randomization* randomized.
+        :param randomization: The test, with the views, type and seed the model randomizes by.
+        :returns: The copy.
         """
-        dataset = self.with_randomized_views(
-            list(randomization.views), randomization.type, randomization.effective_seed
-        )
-        dataset._mdata.uns["randomization"] = randomization.to_json()
-        return dataset
+        uns = {**self._mdata.uns, "randomization": randomization.to_json()}
+        return _assemble(dict(self._mdata.mod), self._mdata.obs.copy(), uns, self.name, self._measure)
+
+    def __reduce__(self) -> tuple[Callable[..., Dataset], tuple[Any, ...]]:
+        """Pickle the dataset through its modalities, ``obs`` and ``uns``, as a worker process receives it.
+
+        A MuData itself does not survive pickling: its backing-file manager holds a weak reference that is
+        dead for a MuData in memory.
+
+        :returns: The function that rebuilds the dataset, and its arguments.
+        """
+        mdata = self._mdata
+        return _assemble, (dict(mdata.mod), mdata.obs, dict(mdata.uns), self.name, self._measure)
 
     # ------------------------------------------------------------------
     # Dunder methods
@@ -318,3 +292,24 @@ class Dataset:
             lines.append(f"        {mod}: {shape[0]} × {shape[1]}")
 
         return "\n".join(lines)
+
+
+def _assemble(
+    modalities: dict[str, Any], obs: pd.DataFrame, uns: dict[str, Any], name: str, measure: str | None
+) -> Dataset:
+    """Build a dataset on a new MuData that shares *modalities*.
+
+    :param modalities: The AnnData of every modality, by name.
+    :param obs: The MuData's ``obs``.
+    :param uns: The MuData's ``uns``.
+    :param name: Dataset name.
+    :param measure: The response measure to train on, as for :class:`Dataset`.
+    :returns: The dataset.
+    """
+    import mudata as md
+
+    with no_pull_on_update():
+        mdata = md.MuData(modalities)
+    mdata.obs = obs
+    mdata.uns.update(uns)
+    return Dataset(mdata, name=name, measure=measure)

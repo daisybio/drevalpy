@@ -17,6 +17,7 @@ from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types import SelectionMask
+from drevalpy.types.enums import EarlyStopping
 from drevalpy.types.results.run import RunResult
 
 FINAL_MODEL_MODULE = importlib.import_module("drevalpy._final_model")
@@ -115,7 +116,7 @@ class TestScopes:
     def test_an_early_stopping_model_sets_aside_a_seeded_quarter_of_the_validation_slice(
         self, synthetic_dataset, recorded_fits, monkeypatch
     ) -> None:
-        monkeypatch.setattr(ModelSpec, "supports_early_stopping", property(lambda spec: True))
+        monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda spec: EarlyStopping.OPTIONAL))
         n_validation = max(1, int(int(_observed(synthetic_dataset).sum()) * FINAL_MODEL_MODULE.VALIDATION_RATIO))
 
         for seed in (1, 1, 2):
@@ -155,13 +156,6 @@ class TestTuning:
         assert not (fold.train.mask & fold.val.mask).any()
         assert fold.val.mask.any()
         assert recorded_fits[0]["scope"] == fold.train | fold.val
-
-    @pytest.mark.slow
-    def test_tuning_a_real_model_returns_a_fitted_model(self, synthetic_dataset) -> None:
-
-        fitted = drevalpy.final_model("ElasticNet", synthetic_dataset, tuning=Tuning(n_trials=2))
-
-        assert np.isfinite(fitted.predict(synthetic_dataset, SelectionMask(_observed(synthetic_dataset)))).all()
 
 
 class TestInputs:

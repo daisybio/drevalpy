@@ -1,6 +1,6 @@
 """DIPK gene-expression autoencoder featurizer.
 
-The featurizer follows drevalpy 1.6.1: the autoencoder is fitted on the *unique* samples
+The featurizer follows DrEvalPy 1.7.0: the autoencoder is fitted on the *unique* samples
 (and unique early-stopping samples), and every sample profile is z-scored on its own
 (``ddof=1``) after the gene selection and the log step, as the published DIPK preparation
 does. The shared training and encoding, and the rule for the log step, are in
@@ -16,7 +16,6 @@ import numpy as np
 from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
     BLOCK,
     AutoencoderGeneExpressionFeaturizer,
-    autoencoder_hyperparameter_space,
     is_linear_expression,
 )
 from drevalpy.registry.featurizer import register
@@ -25,7 +24,7 @@ from drevalpy.types.enums import Accelerator
 
 
 def _zscore_rows(matrix: np.ndarray) -> np.ndarray:
-    """Z-score every row on its own with the sample standard deviation, like 1.6.1.
+    """Z-score every row on its own with the sample standard deviation, like DrEvalPy 1.7.0.
 
     Rows are processed one at a time with 1-D reductions so the summation order, and with it the
     result, equals ``(x - np.mean(x)) / np.std(x, ddof=1)`` of the published preparation.
@@ -40,20 +39,6 @@ def _zscore_rows(matrix: np.ndarray) -> np.ndarray:
     for i, row in enumerate(matrix):
         out[i] = (row - np.mean(row)) / np.std(row, ddof=1)
     return out
-
-
-def dipk_preprocess(source: FeatureSource, matrix: np.ndarray, view: str = "gene_expression") -> np.ndarray:
-    """Apply DIPK's expression preparation: ``log2(x + 1)`` for linear units, then a per-sample z-score.
-
-    :param source: Feature source the matrix came from; the ``expression_unit`` of its *view* decides the
-        log step.
-    :param matrix: Raw gene-expression matrix, one sample per row, already restricted to the encoder's genes.
-    :param view: Name of the gene-expression view.
-    :returns: Matrix of z-scored profiles.
-    """
-    if is_linear_expression(source, view):
-        matrix = np.log2(matrix + 1)
-    return _zscore_rows(matrix)
 
 
 @register(
@@ -98,17 +83,31 @@ class DIPKGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return the tunable autoencoder settings.
+        """Return the autoencoder settings: the learning rate and batch size are tuned.
+
+        Epochs and patience are fixed, as for ``aeGeneExpression``: early stopping decides when training ends.
 
         :returns: Hyperparameter search space mapping.
         """
-        return autoencoder_hyperparameter_space(epochs=1000, patience=3, max_patience=20)
+        return {
+            "epochs_autoencoder": {"type": "fixed", "default": 1000},
+            "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
+            "patience_autoencoder": {"type": "fixed", "default": 3},
+            "batch_size_autoencoder": {
+                "type": "categorical",
+                "choices": [32, 64, 128, 256, 512, 1024],
+                "default": 1024,
+            },
+        }
 
     def _preprocess(self, source: FeatureSource, matrix: np.ndarray) -> np.ndarray:
         """Apply DIPK's expression preparation to *matrix*.
 
         :param source: Feature source the matrix came from.
         :param matrix: Gene-expression matrix restricted to the fitted genes.
-        :returns: Matrix of z-scored profiles.
+        :returns: Matrix of z-scored profiles: ``log2(x + 1)`` first for a linear expression unit, then a z-score
+            of each sample.
         """
-        return dipk_preprocess(source, matrix, self._view)
+        if is_linear_expression(source, self._view):
+            matrix = np.log2(matrix + 1)
+        return _zscore_rows(matrix)

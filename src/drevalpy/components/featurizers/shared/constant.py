@@ -10,7 +10,7 @@ import numpy as np
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 
@@ -18,14 +18,14 @@ class ConstantFeaturizer(Featurizer):
     """Emit a single column of ones for every entity."""
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the ``constant`` block.
 
         :param config: Unused construction kwargs.
         :returns: One numeric ``constant`` block.
         """
         _ = config
-        return (BlockSpec("constant"),)
+        return {"constant": FeatureFormat.NUMERIC_MATRIX}
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return a ``(len(ids), 1)`` float32 ``constant`` block of ones.

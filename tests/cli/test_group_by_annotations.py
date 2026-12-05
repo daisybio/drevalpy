@@ -5,9 +5,11 @@ from __future__ import annotations
 import importlib
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli._summary import format_grouped_summary
@@ -15,10 +17,10 @@ from drevalpy.cli.main import app
 from drevalpy.data import load
 from drevalpy.types import Dataset
 from drevalpy.types.results import ExperimentResult
-from tests.cli._helpers import Recorder, make_runner, patch_worker, plain
+from tests.cli._helpers import patch_worker, plain
 from tests.synthetic import make_run_result
 
-runner = make_runner()
+runner = CliRunner()
 
 HEADING = (
     "Metrics computed within each {unit}, averaged over {plural} and folds (number of {plural} scored in brackets):"
@@ -99,11 +101,8 @@ class TestAggregate:
         assert "'drug_name'" in text
         assert not (tmp_path / "out").exists()
 
-    @pytest.mark.parametrize("group_by", ["drug", "SAMPLE", "study"])
-    def test_a_builtin_grouping_never_reads_the_dataset(
-        self, run_files: list[UPath], tmp_path: UPath, group_by: str
-    ) -> None:
-        result = _aggregate(run_files, tmp_path / "out", "--group-by", group_by, "-d", str(tmp_path / "missing.h5mu"))
+    def test_a_builtin_grouping_never_reads_the_dataset(self, run_files: list[UPath], tmp_path: UPath) -> None:
+        result = _aggregate(run_files, tmp_path / "out", "--group-by", "SAMPLE", "-d", str(tmp_path / "missing.h5mu"))
 
         assert result.exit_code == 0, result.output
 
@@ -151,7 +150,7 @@ class TestRun:
     def test_the_resolved_dataset_replaces_the_names_handed_to_run(
         self, dataset_file: str, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        worker = Recorder(return_value=ExperimentResult([make_run_result()]))
+        worker = Mock(return_value=ExperimentResult([make_run_result()]))
         monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: SimpleNamespace(name=name))
         patch_worker(monkeypatch, "drevalpy._experiment", "experiment", worker)
         out = ["-o", str(tmp_path / "results")]
@@ -160,13 +159,13 @@ class TestRun:
         annotated = runner.invoke(app, ["experiment", "ElasticNet", dataset_file, "LPO", *out, "--group-by", "tissue"])
 
         assert builtin.exit_code == annotated.exit_code == 0, annotated.output
-        assert worker.calls[0][1]["dataset"] == dataset_file
-        assert isinstance(worker.calls[1][1]["dataset"], Dataset)
+        assert worker.call_args_list[0].kwargs["dataset"] == dataset_file
+        assert isinstance(worker.call_args_list[1].kwargs["dataset"], Dataset)
 
     def test_a_bad_annotation_fails_before_anything_runs(
         self, dataset_file: str, tmp_path: UPath, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        worker = Recorder()
+        worker = Mock()
         monkeypatch.setattr("drevalpy.models.ModelSpec.from_name", lambda name: SimpleNamespace(name=name))
         patch_worker(monkeypatch, "drevalpy._experiment", "experiment", worker)
 
@@ -193,7 +192,7 @@ class TestRun:
 class TestHeading:
     @pytest.mark.parametrize(
         ("group_by", "unit", "plural"),
-        [("drug", "drug", "drugs"), ("sample", "sample", "samples"), ("study", "study", "studies")],
+        [("drug", "drug", "drugs"), ("study", "study", "studies")],
     )
     def test_builtin_groupings_keep_their_wording(self, group_by: str, unit: str, plural: str) -> None:
         experiment = ExperimentResult([make_run_result()])

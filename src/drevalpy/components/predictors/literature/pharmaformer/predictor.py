@@ -23,7 +23,6 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -78,8 +77,8 @@ _REFERENCE = LiteratureReference(
 class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
     """Registered PharmaFormer predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("bpe_smiles"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("bpe_smiles")
     requires_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {
@@ -146,7 +145,6 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
                 patience=self._hyperparameters["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 model_name="PharmaFormer",
-                verbose=True,
             ),
             Epoch(train_loader, batch_loss),
             Epoch(val_loader, batch_loss),

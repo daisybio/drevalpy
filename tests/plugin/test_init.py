@@ -18,10 +18,12 @@ REPO_ROOT = UPath(__file__).resolve().parents[2]
 
 EXPECTED_ORIGINS: dict[str, str] = {
     "Accelerator": "drevalpy.types.enums",
-    "BlockSpec": "drevalpy.types.data.feature_format",
     "CurveQuality": "drevalpy.data.quality",
     "Dataset": "drevalpy.types.data.dataset._dataset",
+    "DevicePicklingMixin": "drevalpy.components.predictors.literature._torch_training",
     "DrEvalError": "drevalpy.errors",
+    "EarlyStoppingRun": "drevalpy.components.predictors.literature._torch_training",
+    "Epoch": "drevalpy.components.predictors.literature._torch_training",
     "ExperimentResult": "drevalpy.types.results.experiment",
     "FeatureBlock": "drevalpy.types.data.feature_block",
     "FeatureFormat": "drevalpy.types.data.feature_format",
@@ -31,6 +33,7 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "FeatureSource": "drevalpy.types.data.feature_source",
     "Featurizer": "drevalpy.components.featurizers.featurizer",
     "FitEntities": "drevalpy.components.featurizers.featurizer",
+    "FixedEpochRun": "drevalpy.components.predictors.literature._torch_training",
     "FeaturizerOutput": "drevalpy.types.data.feature_block",
     "Inputs": "drevalpy.components.predictors.inputs",
     "InvalidInputError": "drevalpy.errors",
@@ -39,6 +42,7 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "PredictorInput": "drevalpy.types.data.predictor_input",
     "ModelResult": "drevalpy.types.results.model",
     "ModelScope": "drevalpy.types.enums",
+    "NotFittedError": "drevalpy.errors",
     "Plot": "drevalpy.visualization.base",
     "PlotRequirement": "drevalpy.visualization.requirements",
     "PredictionMode": "drevalpy.types.enums",
@@ -54,10 +58,15 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "Validation": "drevalpy.registry.splitter._validation",
     "all_nan_rows_mask": "drevalpy.components.featurizers.featurizer",
     "dense_result": "drevalpy.components.featurizers._dense",
+    "fit_scope": "drevalpy.execution._training_log",
     "load_extensions": "drevalpy.registry._extensions",
+    "log_epoch": "drevalpy.execution._training_log",
     "observed_mask": "drevalpy.data.splitters._folds",
+    "run_epoch": "drevalpy.components.predictors.literature._torch_training",
     "save_png": "drevalpy.visualization.base",
     "show": "drevalpy.visualization.base",
+    "train_for_epochs": "drevalpy.components.predictors.literature._torch_training",
+    "train_with_early_stopping": "drevalpy.components.predictors.literature._torch_training",
     "view_matrix": "drevalpy.components.featurizers._dense",
 }
 
@@ -161,8 +170,8 @@ class TestFacadeIsSelfContained:
                 def transform(self, source, ids):
                     return dense_result(ids, "probe", np.zeros((len(ids), 1)), None)
 
-            from drevalpy.registry.featurizer import featurizer_registry
-            print("facadeProbe" in featurizer_registry("sample").names())
+            from drevalpy.registry.featurizer import featurizer_registries
+            print("facadeProbe" in featurizer_registries["sample"].names())
             """
         )
 

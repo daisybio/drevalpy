@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from drevalpy.evaluation import Metric, evaluate
+from drevalpy.evaluation._pairs import Pairs
 from drevalpy.registry.visualization import register
 from drevalpy.types.results import ModelResult
 from drevalpy.visualization.base import Plot, Section, embedded_png_html
@@ -33,17 +34,13 @@ def _pooled_predictions(result: ModelResult) -> tuple[np.ndarray, np.ndarray]:
     :param result: Model result whose non-randomized runs to pool.
     :returns: Two aligned ``float64`` arrays, empty when nothing is scorable.
     """
-    truths: list[np.ndarray] = []
-    predictions: list[np.ndarray] = []
-    for run in result.select_runs():
-        truth = np.asarray(run.ground_truth, dtype=np.float64)
-        prediction = np.asarray(run.predictions, dtype=np.float64)
-        keep = np.isfinite(truth) & np.isfinite(prediction)
-        truths.append(truth[keep])
-        predictions.append(prediction[keep])
-    if not truths:
+    runs = result.select_runs()
+    if not runs:
         return np.empty(0), np.empty(0)
-    return np.concatenate(truths), np.concatenate(predictions)
+    pairs = Pairs.finite(
+        np.concatenate([run.predictions for run in runs]), np.concatenate([run.ground_truth for run in runs])
+    )
+    return pairs.y_true, pairs.y_pred
 
 
 def _score_label(name: str, score: float) -> str:

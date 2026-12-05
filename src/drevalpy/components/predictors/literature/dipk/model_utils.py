@@ -3,8 +3,6 @@
 import torch
 import torch.nn as nn
 
-from drevalpy._utils.accelerator import select_device
-
 features_dim_gene = 512
 features_dim_bionic = 512
 
@@ -12,13 +10,12 @@ features_dim_bionic = 512
 class MultiHeadAttentionLayer(nn.Module):
     """Custom multi-head attention layer for the DIPK model."""
 
-    def __init__(self, hid_dim: int, n_heads: int, dropout: float, device: str | torch.device | int | None) -> None:
+    def __init__(self, hid_dim: int, n_heads: int, dropout: float) -> None:
         """Initialize the multi-head attention layer.
 
         :param hid_dim: Width of the query, key, value and output projections; split evenly across the heads.
         :param n_heads: Number of attention heads.
         :param dropout: Dropout probability applied to the attention weights.
-        :param device: Device on which the attention scaling constant is created, e.g. "cuda" or "cpu".
         :raises ValueError: If ``hid_dim`` is not divisible by ``n_heads``.
         """
         super().__init__()
@@ -40,10 +37,8 @@ class MultiHeadAttentionLayer(nn.Module):
 
         # Dropout and scaling factor
         self.dropout = nn.Dropout(dropout)
-        # A buffer, so that moving the module (e.g. to the CPU for saving) moves it too.
-        self.register_buffer(
-            "scale", torch.sqrt(torch.tensor(self.head_dim, dtype=torch.float32, device=device)), persistent=False
-        )
+        # A buffer, so that moving the module (to the device, or to the CPU for saving) moves it too.
+        self.register_buffer("scale", torch.sqrt(torch.tensor(self.head_dim, dtype=torch.float32)), persistent=False)
         self.scale: torch.Tensor
 
     def forward(
@@ -96,9 +91,8 @@ class AttentionLayer(nn.Module):
         super().__init__()
         self.fc_layer_0 = nn.Linear(features_dim_gene, 768)
         self.fc_layer_1 = nn.Linear(features_dim_bionic, 768)
-        device = select_device()
-        self.attention_0 = MultiHeadAttentionLayer(hid_dim=768, n_heads=heads, dropout=0.3, device=device)
-        self.attention_1 = MultiHeadAttentionLayer(hid_dim=768, n_heads=heads, dropout=0.3, device=device)
+        self.attention_0 = MultiHeadAttentionLayer(hid_dim=768, n_heads=heads, dropout=0.3)
+        self.attention_1 = MultiHeadAttentionLayer(hid_dim=768, n_heads=heads, dropout=0.3)
 
     def forward(
         self, molgnet_features: torch.Tensor, mask: torch.Tensor, gene_expression: torch.Tensor, bionic: torch.Tensor

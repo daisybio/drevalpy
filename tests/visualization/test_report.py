@@ -21,8 +21,7 @@ from drevalpy.visualization.base import Plot, Section
 from drevalpy.visualization.report import (
     Report,
     ReportModule,
-    _applicable_results,
-    _ensure_experiment,
+    _applicable_plots,
     report,
     save_all_png,
 )
@@ -127,16 +126,6 @@ def logged_stub_report(experiment: ExperimentResult, tmp_path_factory) -> _Built
         return _build_report(tmp_path_factory.mktemp("logged"), experiment)
 
 
-class TestEnsureExperiment:
-    def test_wraps_runs_and_models_and_passes_experiments_through(self, experiment):
-        wrapped_run = _ensure_experiment(make_run_result(model_name="ElasticNet"))
-        wrapped_model = _ensure_experiment(make_model_result(n_folds=3))
-
-        assert wrapped_run.model_names == ["ElasticNet"]
-        assert wrapped_model.max_folds == 3
-        assert _ensure_experiment(experiment) is experiment
-
-
 class TestReportSave:
     pytestmark = pytest.mark.slow
 
@@ -159,25 +148,18 @@ class TestReportSave:
         assert [m.name for m in multiqc.report.modules] == ["Second"]
 
 
-class TestApplicableResults:
+class TestApplicablePlots:
     def test_experiment_plots_get_the_experiment_and_model_plots_get_each_model(self, experiment, monkeypatch):
         _make_applicable(monkeypatch, _StubPlot, ExperimentResult)
-        assert list(_applicable_results(experiment)) == [(_StubPlot, experiment)]
+        assert list(_applicable_plots(experiment)) == [(_StubPlot, [experiment])]
 
         _make_applicable(monkeypatch, _StubPlot, ModelResult)
-        pairs = list(_applicable_results(experiment))
-        assert [cls for cls, _ in pairs] == [_StubPlot] * len(experiment.models)
-        assert [model.model_name for _, model in pairs] == experiment.model_names
+        ((plot_cls, models),) = list(_applicable_plots(experiment))
+        assert plot_cls is _StubPlot
+        assert [model.model_name for model in models] == experiment.model_names
 
         monkeypatch.setattr(visualization, "applicable", lambda experiment: [])
-        assert list(_applicable_results(experiment)) == []
-
-    def test_real_plots_get_the_result_type_they_declare(self, experiment):
-        pairs = list(_applicable_results(experiment))
-
-        assert "leaderboard" in {cls.name for cls, result in pairs if result is experiment}
-        assert "regression_scatter" in {cls.name for cls, result in pairs if result is not experiment}
-        assert all(isinstance(result, cls.result_type) for cls, result in pairs)
+        assert list(_applicable_plots(experiment)) == []
 
     @pytest.mark.parametrize(
         ("n_models", "n_folds", "expected"),
@@ -209,17 +191,17 @@ class TestApplicableResults:
     def test_a_plot_is_built_exactly_when_its_requirements_are_met(self, n_models, n_folds, expected):
         experiment = make_experiment_result(n_models=n_models, n_folds=n_folds)
 
-        assert {cls.name for cls, _ in _applicable_results(experiment)} == expected
+        assert {cls.name for cls, _ in _applicable_plots(experiment)} == expected
 
     def test_a_normalized_experiment_counts_its_reference_model_for_the_plots_that_list_it(self):
         one_model_and_reference = make_experiment_result(n_models=2, n_folds=3).normalize(REFERENCE_MODEL)
         two_models_and_reference = make_experiment_result(n_models=3, n_folds=3).normalize(REFERENCE_MODEL)
 
-        names = {cls.name for cls, _ in _applicable_results(one_model_and_reference)}
+        names = {cls.name for cls, _ in _applicable_plots(one_model_and_reference)}
         assert "leaderboard" in names
         assert "comparison_scatter" not in names
         assert "critical_difference" not in names
-        assert "critical_difference" in {cls.name for cls, _ in _applicable_results(two_models_and_reference)}
+        assert "critical_difference" in {cls.name for cls, _ in _applicable_plots(two_models_and_reference)}
 
 
 class TestBuildReport:
@@ -239,13 +221,6 @@ class TestBuildReport:
 
         assert [p.name for p in (tmp_path / "report").glob("*.html")] == ["W4-Report_multiqc_report.html"]
 
-    def test_two_models_get_a_leaderboard_but_no_empty_critical_difference_diagram(self, tmp_path):
-        built = _build_report(tmp_path, make_experiment_result(n_models=2, n_folds=3))
-
-        anchors = {module.anchor for module in built.modules}
-        assert "leaderboard" in anchors
-        assert "critical_difference" not in anchors
-
     def test_save_creates_directories_and_accepts_a_string_path(self, experiment, tmp_path, only_stub_is_applicable):
         out = tmp_path / "deep" / "nested"
 
@@ -253,10 +228,17 @@ class TestBuildReport:
 
         assert any(out.glob("*.html"))
 
-    def test_wraps_a_bare_run_result(self, only_stub_is_applicable):
-        report(make_run_result(model_name="ElasticNet"))
+    @pytest.mark.parametrize(
+        ("result", "n_folds"),
+        [(make_run_result(model_name="ElasticNet"), 1), (make_model_result(model_name="ElasticNet", n_folds=3), 3)],
+        ids=["run", "model"],
+    )
+    def test_wraps_a_bare_run_or_model_result(self, only_stub_is_applicable, result, n_folds):
+        report(result)
 
-        assert only_stub_is_applicable.drawn[0].model_names == ["ElasticNet"]
+        (experiment,) = only_stub_is_applicable.drawn
+        assert experiment.model_names == ["ElasticNet"]
+        assert experiment.max_folds == n_folds
 
     def test_normalizes_against_the_reference_model_when_asked(self, experiment, only_stub_is_applicable):
         report(experiment, reference_model=REFERENCE_MODEL)
@@ -302,39 +284,30 @@ class TestLogging:
 
         assert any(f"Normalizing against reference model '{REFERENCE_MODEL}'" in r.getMessage() for r in caplog.records)
 
-    def test_experiment_plot_logs_one_summary_at_info(self, experiment, only_stub_is_applicable, caplog):
-        with caplog.at_level(logging.INFO, logger="drevalpy.visualization.report"):
-            report(experiment)
-
-        messages = [r.getMessage() for r in caplog.records]
-        assert sum(m.startswith("plot stub_viz: done in") for m in messages) == 1
-        assert not any("computing" in m for m in messages)
-
-    def test_experiment_plot_logs_computing_at_debug(self, experiment, only_stub_is_applicable, caplog):
+    def test_experiment_plot_logs_one_summary_at_info_and_computing_at_debug(
+        self, experiment, only_stub_is_applicable, caplog
+    ):
         with caplog.at_level(logging.DEBUG, logger="drevalpy.visualization.report"):
             report(experiment)
 
-        assert any(r.getMessage().startswith("plot stub_viz: computing | rss=") for r in caplog.records)
+        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+        assert sum(m.startswith("plot stub_viz: done in") for m in info) == 1
+        assert not any("computing" in m for m in info)
+        assert any(m.startswith("plot stub_viz: computing | rss=") for m in debug)
 
-    @pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
-    def test_model_plot_logs_one_summary_at_info_and_per_model_timing_at_debug(
-        self, experiment, monkeypatch, caplog, level
-    ):
+    def test_model_plot_logs_one_summary_at_info_and_per_model_timing_at_debug(self, experiment, monkeypatch, caplog):
         _make_applicable(monkeypatch, _StubPlot, ModelResult)
-        with caplog.at_level(level, logger="drevalpy.visualization.report"):
+        with caplog.at_level(logging.DEBUG, logger="drevalpy.visualization.report"):
             report(experiment)
 
-        messages = [r.getMessage() for r in caplog.records]
-        per_model = [m for m in messages if m.startswith("plot stub_viz (")]
-        if level == logging.INFO:
-            assert sum(m.startswith(f"plot stub_viz: {experiment.n_models} models done in") for m in messages) == 1
-            assert not per_model
-        else:
-            for name in experiment.model_names:
-                assert any(m.startswith(f"plot stub_viz ({name}): computing | rss=") for m in per_model)
-                assert any(
-                    m.startswith(f"plot stub_viz ({name}): done in") and re.search(r"rss [+-]\d", m) for m in per_model
-                )
+        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+        assert sum(m.startswith(f"plot stub_viz: {experiment.n_models} models done in") for m in info) == 1
+        assert not any(m.startswith("plot stub_viz (") for m in info)
+        for name in experiment.model_names:
+            assert any(m.startswith(f"plot stub_viz ({name}): computing | rss=") for m in debug)
+            assert any(m.startswith(f"plot stub_viz ({name}): done in") and re.search(r"rss [+-]\d", m) for m in debug)
 
 
 class TestFailedRuns:

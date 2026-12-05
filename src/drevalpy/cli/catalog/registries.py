@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 EntryName = Annotated[
     str | None,
     typer.Argument(
-        metavar="[NAME]",
+        metavar="NAME",
         help="Show the metadata of a single entry instead of the whole table.",
     ),
 ]
@@ -69,19 +69,19 @@ def list_predictors(name: EntryName = None) -> None:
 def list_sample_featurizers(name: EntryName = None) -> None:
     """List registered featurizers usable on the sample side."""
     from drevalpy.registry._component import featurizer_component_metadata
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
     from drevalpy.types.data.feature_source import Side
 
-    _show(featurizer_registry(Side.SAMPLE), "Sample featurizers", name, featurizer_component_metadata)
+    _show(featurizer_registries[Side.SAMPLE], "Sample featurizers", name, featurizer_component_metadata)
 
 
 def list_drug_featurizers(name: EntryName = None) -> None:
     """List registered featurizers usable on the drug side."""
     from drevalpy.registry._component import featurizer_component_metadata
-    from drevalpy.registry.featurizer import featurizer_registry
+    from drevalpy.registry.featurizer import featurizer_registries
     from drevalpy.types.data.feature_source import Side
 
-    _show(featurizer_registry(Side.DRUG), "Drug featurizers", name, featurizer_component_metadata)
+    _show(featurizer_registries[Side.DRUG], "Drug featurizers", name, featurizer_component_metadata)
 
 
 def list_splitters(name: EntryName = None) -> None:

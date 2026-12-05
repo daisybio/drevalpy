@@ -1,23 +1,11 @@
 """Deterministic in-memory synthetic datasets for tutorials, tests and plugins.
 
-Every dataset registered with drevalpy is fetched from a credentialed S3 bucket,
-so an offline test run, a tutorial and any third-party plugin's CI cannot use
-one. :func:`synthetic` produces a :class:`~drevalpy.types.data.dataset.Dataset`
-with the same structural slots a published ``.h5mu`` has, entirely in memory.
+The registered datasets are fetched from a credentialed S3 bucket, which offline tests, tutorials
+and plugin CI cannot reach. :func:`synthetic` builds a :class:`~drevalpy.types.data.dataset.Dataset`
+with the slots of a published ``.h5mu`` in memory; the opt-in views beyond ``gene_expression`` live
+in :mod:`drevalpy.data._synthetic_omics` and :mod:`drevalpy.data._synthetic_drugs`.
 
-The default output carries the ``response`` modality and one
-``gene_expression`` view, so the zoo's expression-based models run on it. Pass
-*omics* to choose other sample views, or ``()`` for responses only. The opt-in
-*sample_views*, *drug_views*, *uns_payloads* and *extra_layers* add what the
-rest of the zoo reads; they live in :mod:`drevalpy.data._synthetic_omics` and
-:mod:`drevalpy.data._synthetic_drugs`.
-
-Response model
---------------
-Real screens show a Simpson-like pattern: drugs differ so much in average
-potency that pooled scores look high even when a model ranks samples poorly
-within each drug. The simulated responses reproduce it. With ``S`` samples,
-``D`` drugs, ``T`` tissues and ``K = 3`` hidden factors::
+Response model, with ``S`` samples, ``D`` drugs, ``T`` tissues and ``K = 3`` hidden factors::
 
     y[s, d] = 2 + drug[d] + tissue[t(s)] + z[s] . a + z[s] . w[d] + noise[s, d]
     drug[d]   = 1.5 * Phi^-1((d + 0.5) / D), randomly permuted
@@ -28,19 +16,14 @@ within each drug. The simulated responses reproduce it. With ``S`` samples,
     noise     ~ N(0, 0.5^2)
     omics X[s] = 6 + z[s] . L + N(0, 0.5^2),  L ~ N(0, 1)^(K x n_features)
 
-The drug means are spread by quantile rather than drawn, because with only a
-handful of drugs random draws made the pooled score swing between seeds. The
-effect sizes are fixed module constants, not parameters. Every omics view mixes
-the same ``z``, so features carry signal and permuting a view visibly hurts.
+The large drug effect reproduces the Simpson-like pattern of real screens: pooled scores look high
+even when a model ranks samples poorly within each drug. The drug means are spread by quantile
+rather than drawn, because random draws over a handful of drugs made the pooled score swing between
+seeds. Every omics view mixes the same ``z``, so permuting a view visibly hurts. ``response.X`` is in
+pEC50 units; the ``LN_IC50``, ``AUC`` and ``IC50`` layers derive from it.
 
-``response.X`` is in pEC50 units and the ``LN_IC50`` layer is derived from it, as
-are the optional ``AUC`` and ``IC50`` layers. Views other than expression and
-proteomics reshape the same signal into their own value range (0/1 mutation calls,
-beta values, GISTIC integers).
-
-``mudata``, ``anndata`` and ``pandas`` are imported inside the functions that
-need them: this module is re-exported by :mod:`drevalpy.data`, which sits on the
-critical path of ``import drevalpy`` (see ``tests/test_import_cost_policy.py``).
+``mudata``, ``anndata`` and ``pandas`` are imported inside the functions, because
+:mod:`drevalpy.data` re-exports this module on the ``import drevalpy`` path.
 """
 
 from __future__ import annotations
@@ -54,6 +37,7 @@ import numpy as np
 from drevalpy.data._synthetic_drugs import (
     MAX_SYNTHETIC_DRUGS,
     SMILES,
+    TARGET_GENES,
     add_drug_views,
     add_uns_payloads,
 )
@@ -67,7 +51,9 @@ from drevalpy.data._synthetic_omics import (
 )
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.views import SMILES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
+from drevalpy.types.data.dataset._dataset import DEFAULT_MEASURE
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
+from drevalpy.types.data.views import SMILES_COLUMN, TARGET_GENES_COLUMN, TISSUE_IDENTIFIER, stored_view_name
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -82,12 +68,6 @@ N_TISSUES: Final = 6
 #: Minimum view width and the number of genes the pathway and ontology payloads cover. Each
 #: view is at least as wide as the union of its shipped gene lists, which is far above this.
 N_FEATURES: Final = 16
-
-#: A curve-metric layer name the curation pipeline really emits. ``response.X``
-#: holds pEC50, which curation does not duplicate as a layer, so the dataset
-#: derives this one from ``X`` the way a real fit would - see
-#: :func:`drevalpy.curation.curate`.
-MEASURE: Final = "LN_IC50"
 
 DATASET_NAME: Final = "SYNTHETIC"
 SEED: Final = 3
@@ -193,11 +173,13 @@ def _response_anndata(
             {
                 "drug_name": [f"synthdrug{index}" for index in range(n_drugs)],
                 SMILES_COLUMN: list(SMILES[:n_drugs]),
+                TARGET_GENES_COLUMN: list(TARGET_GENES[:n_drugs]),
             },
             index=pd.Index(drug_ids, name="pubchem_id"),
         ),
     )
-    response.layers[MEASURE] = _ln_ic50_from_pec50(matrix)
+    # ``X`` holds pEC50, which curation does not duplicate as a layer; derive the default measure from it.
+    response.layers[DEFAULT_MEASURE] = _ln_ic50_from_pec50(matrix)
     for layer_name in extra_layers:
         response.layers[layer_name] = _EXTRA_LAYERS[layer_name](matrix)
     for name, layer in _quality_layers(rng, matrix, low_quality_fraction=low_quality_fraction).items():
@@ -210,7 +192,7 @@ def _ln_ic50_from_pec50(pec50: np.ndarray) -> np.ndarray:
 
     Uses the ideal-curve identity ``EC50 [uM] = 10 ** (6 - pEC50)``, i.e. the
     ``IC50 == EC50`` case of the closed-form solution
-    :func:`drevalpy.curation._postprocess._compute_ic50` inverts. That keeps the
+    :func:`drevalpy.curation._metrics._compute_ic50` inverts. That keeps the
     layer monotone in ``X`` and on a plausible scale without pretending the
     fixture has curve plateaus it never fitted.
 
@@ -310,14 +292,12 @@ def synthetic(
 ) -> Dataset:
     """Build a deterministic in-memory dataset with a Simpson-like response structure.
 
-    Drugs differ strongly in average potency, so a baseline predicting each
-    drug's mean scores a high pooled correlation but ranks samples no better
-    than chance within a drug. Hidden sample factors drive both the response and
-    every omics view, so a model reading the features can beat that baseline.
-
-    Everything beyond the response and the default ``gene_expression`` view is
-    opt-in, so the default dataset stays small and cheap. The extras are what the
-    zoo's other models read: fingerprints, graphs, pathway sets and ontologies.
+    Drugs differ strongly in average potency, so a baseline predicting each drug's mean scores a
+    high pooled correlation but ranks samples no better than chance within a drug. Hidden sample
+    factors drive both the response and every omics view, so a model reading the features can beat
+    that baseline. Every drug has a SMILES and a ``target_gene_all`` target annotation, a few of
+    them ``unknown``. Everything beyond these, the response and the ``gene_expression`` view is
+    opt-in.
 
     Raises ``ValueError`` if a name in *sample_views*, *drug_views*, *uns_payloads* or
     *extra_layers* is unknown, or if a payload needs more landmark genes than are packaged.
@@ -398,7 +378,7 @@ def synthetic(
     modalities: dict[str, ad.AnnData] = {"response": response}
     modalities.update({stored_view_name(public_name): modality for public_name, modality in built.items()})
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(modalities)
     mdata.obs = response.obs.copy()
     dataset = Dataset(mdata, name=name)

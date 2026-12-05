@@ -79,10 +79,16 @@ for samples and drugs and regularizes them with similarity matrices.
   solution. The regularization defaults are the local ones.
 - Samples and drugs are factorized in sorted identifier order, as in drevalpy 1.6.1,
   so a seeded fit starts from the same initial factors for the same entities.
-- The published method predicts only for samples and drugs represented in the
-  fitted factors. Here, a sample or a drug that was not seen in training receives
-  the training mean response: if *either* the sample or the drug is unknown, the
-  prediction is the mean. Known pairs are predicted by the factorization.
+- The model is transductive, like the published method, which factorizes every
+  sample and drug of its similarity matrices. A sample or a drug without a training
+  response gets its factors from its similarity to the others: when a prediction
+  asks for one, the model factorizes again over the training entities and the new
+  ones of that call, with the responses of the training pairs only. The prediction
+  for a new entity therefore depends on which other new entities are predicted with
+  it. Pairs of training entities alone are predicted from the factors of the fit.
+  The drug similarity weight ``lambda_d`` defaults to 0, as in DrEvalPy 1.6.1, so a
+  drug without a training response gets zero factors and each of its pairs is
+  predicted as 0; under ``LDO``, set ``lambda_d`` above 0.
 - The model does not support early stopping.
 
 MOLIR
@@ -108,11 +114,21 @@ It is a single-drug model: one network is trained for each drug.
   position.
 - The triplet loss that shapes the encoders is weighted by gamma, and triplets are
   drawn from the NumPy random stream, which is seeded for each fit.
+- The width of each encoder is tuned over 64 and 16, the grid of DrEvalPy 1.6.1;
+  the other settings are fixed.
 - Training uses Adagrad as in the published model, but with one shared learning
   rate for all parameter groups, where the published code exposes separate rates.
   The published class-weighted sampling is removed because the response is
   continuous. Early stopping and best-weights selection on the early-stopping scope
   are added.
+- The regression head keeps the published dropout on its single output, and the
+  concatenated embedding is normalized over the mini-batch, so its scale depends on
+  how many pairs are scored together. Both shrink the predictions towards zero, and
+  on the few pairs of one drug the fit does not reach the drug's mean response. MOLIR
+  therefore scores well below the other single-drug models in RMSE and R² on
+  responses far from zero, such as ``LN_IC50``, and less so in correlation. A per-drug
+  response transformation, ``--response-transformation drug_mean``, centres each
+  drug's responses and closes most of the gap; DrEvalPy 1.6.1 behaves the same way.
 
 SuperFELTR
 ----------
@@ -130,6 +146,8 @@ SuperFELTR (Super.FELT) trains one encoder per omics type, then a classifier.
 - The alignment of equally wide inputs by feature name and the seeded triplets are
   shared with MOLIR.
 - Early stopping and best-weights selection use the early-stopping scope.
+- The regression head keeps the published dropout on its single output, which
+  shrinks the predictions as in MOLIR; ``drug_mean`` helps here too.
 
 PharmaFormer
 ------------
@@ -258,7 +276,7 @@ ported without change of architecture.
 - The expression is the ``gene_list_paccmann_network_prop`` list with a scaler
   fitted on the training *pairs*, so a sample counts once for every drug it was
   measured with. That is what 1.6.1 did, and the ``fit_on_pairs`` option of
-  ``landmarkGenes`` keeps it. The list has 1,955 genes here, not 1,957: the
+  ``geneList`` keeps it. The list has 1,955 genes here, not 1,957: the
   re-curated cell-line screens no longer measure ``PRRC2B`` and ``S100A7L2``. The
   features are float32, where 1.6.1 used double precision.
 - The predictor stops on the early-stopping scope and restores the weights of its
@@ -274,15 +292,15 @@ learns the response and a class, sensitive or resistant, at once, and
 ``impact_classification`` (lambda in the paper) sets the share of the classification in the
 split criterion. The prediction is the regression output. SingleDrugMorgoth fits one forest per
 drug, on the ``mrmr_k`` genes that mRMR selects as most relevant to the response of the drug.
-It is a port of the 1.x SingleDrugMorgoth, from the development branch of DrEvalPy 1.6, and
-the forest is the one of the ``morgoth`` package.
+It is a port of the SingleDrugMorgoth of DrEvalPy 1.7.0, and the forest is the one of the
+``morgoth`` package.
 
 - The class of a pair comes from the ``regulation`` response layer, the verdict of
   CurveCurator: 1 (sensitive) for a curve that goes down (-1), 0 for one that stays flat (0) or
   goes up (1). Pairs without a verdict are not trained on, and a drug left without any pair is
   predicted NaN. 1.x read the same verdicts as the strings ``"down"``, ``"not"`` and ``"up"``.
 - A dataset without a ``regulation`` layer gets a warning, and the class is then 1 for the
-  responses below the ``threshold_quantile`` quantile of the drug, as in 1.6.1. For pEC50, where
+  responses below the ``threshold_quantile`` quantile of the drug, as in 1.7.0. For pEC50, where
   a high value is sensitive, that class marks the resistant pairs.
 - The expression is the ``scaledGeneExpression`` featurizer with ``transform: arcsinh`` on the
   ``landmark_genes`` list. Its scaler is fitted on all training samples, not once per drug as in

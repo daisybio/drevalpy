@@ -9,12 +9,13 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import dense_result
+from drevalpy.components.featurizers._dense import dense_result, required_smiles
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
+from drevalpy.errors import NotFittedError
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 
@@ -87,27 +88,22 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         }
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single ``bpe_smiles`` block.
 
         :param config: Featurizer config; unused.
-        :returns: One numeric block spec.
+        :returns: The one block, a numeric matrix.
         """
-        return (BlockSpec(_BLOCK),)
+        return {_BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
-        """Learn BPE codes from training SMILES.
+        """Learn BPE codes from training SMILES; a source without SMILES raises ``ValueError``.
 
         :param source: Drug feature source.
         :param entities: The usable entity IDs to fit on.
         :returns: This featurizer, fitted.
-        :raises ValueError: If the source has no SMILES for the training drugs.
         """
-        smiles = source.smiles(entities.train)
-        if smiles is None:
-            msg = "Cannot learn BPE codes: no SMILES available."
-            raise ValueError(msg)
-        self._bpe = self._learn_bpe(smiles)
+        self._bpe = self._learn_bpe(required_smiles(source, entities.train, "learn BPE codes"))
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
@@ -119,19 +115,14 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         :param source: Drug feature source.
         :param ids: Drug IDs to encode, in output order.
         :returns: Result with a ``(n_drugs, max_length)`` block.
-        :raises RuntimeError: If called before the featurizer is fitted.
-        :raises ValueError: If the source has no SMILES for the requested drugs.
+        :raises NotFittedError: If called before the featurizer is fitted.
         """
         if self._bpe is None:
             msg = "BpePharmaformerDrugFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             return dense_result(ids, _BLOCK, np.empty((0, self._max_length), dtype=np.float32), None)
-        smiles = source.smiles(ids)
-        if smiles is None:
-            msg = "Cannot encode BPE: no SMILES available."
-            raise ValueError(msg)
-        return dense_result(ids, _BLOCK, self._apply_bpe(smiles), None)
+        return dense_result(ids, _BLOCK, self._apply_bpe(required_smiles(source, ids, "encode BPE")), None)
 
     def _learn_bpe(self, smiles: np.ndarray) -> object:
         """Learn BPE codes from a set of SMILES strings.

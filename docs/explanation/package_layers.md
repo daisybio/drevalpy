@@ -50,7 +50,7 @@ If you are looking for where a particular piece of code lives, start here:
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | CLI commands or Python entry points (`experiment`, `run`, `final_model`) | `cli/`, `_experiment.py`, `_run.py`, `_final_model.py`, `_predict.py` |
 | Third-party plugin API or plugin conformance tests                       | `plugin/`, `testing/`                                                 |
-| Fitting dose-response curves from well tables                            | `curation/`                                                           |
+| Fitting concentration-response curves from well tables                   | `curation/`                                                           |
 | Loading, splitting, concatenating, or precomputing datasets              | `data/`                                                               |
 | Model recipes, specs, hyperparameter tuning, or the model zoo            | `models/`                                                             |
 | Fold execution, tracking, randomization, or robustness tests             | `execution/`                                                          |
@@ -83,8 +83,8 @@ These modules are the front doors into DrEvalPy:
 These five packages carry out the main stages of a drug-response workflow, from curve fitting to
 reporting:
 
-- **`curation/`** fits dose-response curves from raw well tables using CurveCurator.
-  {py:func}`~drevalpy.curation.curate` groups wells into dose series, fits pooled and replicate
+- **`curation/`** fits concentration-response curves from raw well tables using CurveCurator.
+  {py:func}`~drevalpy.curation.curate` groups wells into concentration series, fits pooled and replicate
   curves, and returns an {py:class}`anndata.AnnData`, importing heavy libraries (`anndata`,
   `pandas`, `curve_curator`) only when called. It depends only on `errors.py` from
   Layer 1. See {doc}`dataset_lifecycle`.
@@ -100,8 +100,9 @@ reporting:
   {doc}`/how-to/train_save_load`.
 - **`execution/`** drives fold execution, progress tracking, and stress tests:
   {py:func}`~drevalpy.execution._randomization.randomization` and
-  {py:func}`~drevalpy.execution._robustness.robustness`. PyTorch training helpers in `components/`
-  also read `execution._tracking.active_run` to log training progress.
+  {py:func}`~drevalpy.execution._robustness.robustness`. Training loops in `components/`
+  report each epoch through `execution._training_log.log_epoch`, which writes the log line and the
+  W&B row; plugins call it as `drevalpy.plugin.log_epoch`.
 - **`visualization/`** builds plots and the MultiQC HTML report:
   {py:class}`~drevalpy.visualization.base.Plot`,
   {py:class}`~drevalpy.visualization.requirements.PlotRequirement`,

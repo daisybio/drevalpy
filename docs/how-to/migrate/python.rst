@@ -220,7 +220,8 @@ The 1.x result files map to these calls:
 - ``predictions/predictions_split_N.csv``: one ``RunResult`` per fold in
   ``result.models[i].runs``.
 - ``best_hpams/best_hpams_split_N.json``: ``RunResult.best_hyperparameters``, under qualified keys
-  such as ``predictor.elasticNet.alpha``.
+  such as ``predictor.elasticNet.alpha``. The values each drug of a single-drug model was tuned to
+  are in ``RunResult.drug_hyperparameters``.
 
 .. code-block:: python
 
@@ -301,6 +302,6 @@ Stress tests
 
 The randomization and robustness tests keep their names. In ``experiment`` pass
 ``randomization_modes=["SVCC"]`` and ``robustness_repeats=2``. As functions,
-``drevalpy.randomization`` and ``drevalpy.robustness`` build the changed
-datasets and splits. A robustness test reshuffles the order of the pairs and
+``drevalpy.randomization`` and ``drevalpy.robustness`` build the randomized
+datasets and the shuffled splits. A robustness test reshuffles the order of the pairs and
 keeps the seed. :doc:`/how-to/run_stress_tests` has the details.

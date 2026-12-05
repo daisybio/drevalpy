@@ -23,22 +23,6 @@ logger = logging.getLogger(__name__)
 #: Response layer with the CurveCurator verdict of each pair: -1 down, 0 not, 1 up, NaN none.
 REGULATION = "regulation"
 
-#: Hyperparameters passed on to ``MorgothRegressor`` unchanged.
-_FOREST_PARAMETERS = (
-    "n_estimators",
-    "min_samples_leaf",
-    "max_features",
-    "max_depth",
-    "criterion_class",
-    "criterion_reg",
-    "impact_classification",
-    "sample_weights",
-    "tree_weights",
-    "threshold_quantile",
-    "random_state",
-    "fast_split",
-)
-
 _REFERENCE = LiteratureReference(
     repo_url="https://github.com/volkamerlab/MORGOTH",
     citation_doi="10.1039/D5DD00284B",
@@ -47,7 +31,7 @@ _REFERENCE = LiteratureReference(
         "multivariate random forest approach, Digital Discovery 2026."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 SingleDrugMorgoth wrapper around the morgoth package, with its threshold rule, "
+        "Port of the DrEvalPy 1.7.0 SingleDrugMorgoth wrapper around the morgoth package, with its threshold rule, "
         "pool handling and vectorized split search. The expression scaler is fitted on all training samples rather "
         "than per drug, and the class comes from the regulation layer coded -1/0/1 instead of strings."
     ),
@@ -66,7 +50,7 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
     Each tree learns the response and a class at once. The class is 1 (sensitive) for pairs whose
     ``regulation`` is -1 (down) and 0 for 0 (not) and 1 (up); pairs without a verdict (NaN) are not
     trained on, and a drug left without pairs predicts NaN. Without a ``regulation`` layer the class is
-    1 for responses below the ``threshold_quantile`` quantile of the drug, as in DrEvalPy 1.6.1; for
+    1 for responses below the ``threshold_quantile`` quantile of the drug, as in DrEvalPy 1.7.0; for
     pEC50, where high is sensitive, that class marks the resistant pairs.
     """
 
@@ -78,8 +62,9 @@ class SingleDrugMorgothPredictor(SingleDrugSklearnPredictor):
         from drevalpy.components.predictors._mrmr import MRMRSelector
         from drevalpy.components.predictors.literature.morgoth._forest import MorgothRegressor
 
-        forest = MorgothRegressor(**{name: self._hyperparameters[name] for name in _FOREST_PARAMETERS})
-        return Pipeline([("mrmr", MRMRSelector(k=self._hyperparameters["mrmr_k"])), ("morgoth", forest)])
+        params = self._estimator_params()
+        mrmr_k = params.pop("mrmr_k")
+        return Pipeline([("mrmr", MRMRSelector(k=mrmr_k)), ("morgoth", MorgothRegressor(**params))])
 
     def _fit(self, data: PredictorInput) -> None:
         """Warn once when the dataset has no ``regulation`` layer, then fit one forest per drug.

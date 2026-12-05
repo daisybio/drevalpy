@@ -45,10 +45,9 @@ def predict_cmd(
     checkpoint = _checkpoint_path(UPath(model))
     result = predict(DRPModel.load(checkpoint), dataset)
 
-    out = output if output.endswith(".npz") else f"{output}.npz"
-    result.save(out)
+    result.save(output)
     identity = result.identity
     typer.echo(
         f"Predictions: {identity.model_name} on {identity.dataset_name} ({identity.measure}), "
-        f"{len(result.predictions)} pairs, {result.n_scored} scored -> {out}"
+        f"{len(result.predictions)} pairs, {result.n_scored} scored -> {output}"
     )

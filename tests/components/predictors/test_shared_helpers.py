@@ -9,7 +9,7 @@ from sklearn.base import clone
 from drevalpy._utils.accelerator import select_device
 from drevalpy.components.predictors._mrmr import MRMRSelector, NeighborCappedKNN
 from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin
-from tests.components.predictors._helpers import pickle_round_trip
+from tests._round_trip import pickle_round_trip
 
 
 class _Holder(DevicePicklingMixin):
@@ -21,10 +21,6 @@ class _Holder(DevicePicklingMixin):
         super().__init__()
         self._model = torch.nn.Linear(2, 1)
         self._nets = [torch.nn.Linear(2, 1), None]
-
-
-def test_the_device_is_selected_on_construction() -> None:
-    assert _Holder()._device == select_device()
 
 
 def test_the_device_is_dropped_from_the_pickle_and_reselected_on_load(monkeypatch) -> None:

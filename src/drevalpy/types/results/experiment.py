@@ -95,6 +95,16 @@ class ExperimentResult:
         return len(self.models)
 
     @property
+    def n_ranked_models(self) -> int:
+        """Number of models a ranking compares: the models, and the reference model of a normalized result."""
+        return self.n_models + (1 if self.reference_runs else 0)
+
+    @property
+    def ranked_runs(self) -> list[RunResult]:
+        """The runs a ranking compares: the ordinary runs of every model, and the reference model's runs."""
+        return [run for model in self.models for run in model.select_runs()] + list(self.reference_runs)
+
+    @property
     def max_folds(self) -> int:
         """Maximum number of folds across models."""
         return max((m.n_folds for m in self.models), default=0)
@@ -160,7 +170,9 @@ class ExperimentResult:
         :param dataset: Dataset the runs were made on; needed only for an annotation grouping.
         :returns: Means over folds, indexed by model name.
         """
-        return self._summary("mean", group_by, dataset)
+        if group_by is None:
+            return _model_by_metric({model.model_name: model.aggregate_metrics for model in self.models}, "mean")
+        return self.group_summary(group_by, dataset)[0]
 
     def summary_group_counts(self, group_by: GroupBy, dataset: Dataset | None = None) -> pd.DataFrame:
         """Count the groups with a defined score behind ``summary_table(group_by=..., dataset=...)``.
@@ -172,25 +184,20 @@ class ExperimentResult:
         :returns: The mean over folds of the number of groups where the metric is defined, indexed by model name
             like :meth:`summary_table`. The counts are the same for every model scored on the same pairs.
         """
-        return self._summary("n_groups", group_by, dataset)
+        return self.group_summary(group_by, dataset)[1]
 
-    def _summary(self, statistic: str, group_by: GroupBy | None, dataset: Dataset | None) -> pd.DataFrame:
-        """Build the model-by-metric table of one statistic.
+    def group_summary(self, group_by: GroupBy, dataset: Dataset | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Score every run within its groups once, and return the means and the group counts.
 
-        :param statistic: ``"mean"``, or ``"n_groups"`` for a grouped summary.
-        :param group_by: ``None`` for pooled metrics, else the grouping of ``aggregate_group_metrics``.
-        :param dataset: Dataset an annotation grouping reads.
-        :returns: The table, indexed by model name; a model missing a metric gets NaN.
+        ``summary_table(group_by=...)`` and :meth:`summary_group_counts` each call this and keep one table; call
+        it to get both without scoring the runs twice. Raises ``ValueError`` as :meth:`summary_table` does.
+
+        :param group_by: ``"drug"``, ``"sample"``, ``"study"`` or an annotation column of ``dataset``.
+        :param dataset: Dataset the runs were made on; needed only for an annotation grouping.
+        :returns: ``(summary_table(group_by=group_by, dataset=dataset), summary_group_counts(group_by, dataset))``.
         """
-        import pandas as pd
-
-        rows = {}
-        for model in self.models:
-            aggregate = (
-                model.aggregate_metrics if group_by is None else model.aggregate_group_metrics(group_by, dataset)
-            )
-            rows[model.model_name] = {metric: stats[statistic] for metric, stats in aggregate.items()}
-        return pd.DataFrame.from_dict(rows, orient="index", dtype=float)
+        aggregates = {model.model_name: model.aggregate_group_metrics(group_by, dataset) for model in self.models}
+        return _model_by_metric(aggregates, "mean"), _model_by_metric(aggregates, "n_groups")
 
     def save(self, directory: str | Path) -> None:
         """Save to a directory tree, in the layout :doc:`/reference/results` describes.
@@ -247,6 +254,23 @@ class ExperimentResult:
             metric_str = ", ".join(f"{k}={v['mean']:.4f}" for k, v in agg.items()) if agg else "no metrics"
             lines.append(f"        {m.model_name} ({m.n_folds} folds): {metric_str}")
         return "\n".join(lines)
+
+
+def _model_by_metric(aggregates: dict[str, dict[str, dict[str, float]]], statistic: str) -> pd.DataFrame:
+    """Build the model-by-metric table of one statistic.
+
+    :param aggregates: Per model name, the metric -> statistics mapping of ``aggregate_metrics`` or
+        ``aggregate_group_metrics``.
+    :param statistic: ``"mean"``, or ``"n_groups"`` of a grouped summary.
+    :returns: The table, indexed by model name; a model missing a metric gets NaN.
+    """
+    import pandas as pd
+
+    rows = {
+        name: {metric: stats[statistic] for metric, stats in aggregate.items()}
+        for name, aggregate in aggregates.items()
+    }
+    return pd.DataFrame.from_dict(rows, orient="index", dtype=float)
 
 
 def _run_array_bytes(run: RunResult) -> int:

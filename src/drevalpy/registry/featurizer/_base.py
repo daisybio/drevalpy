@@ -27,21 +27,6 @@ featurizer_registries: Mapping[Side, Registry[type[Any]]] = MappingProxyType(
 )
 
 
-def _side(side: Side | str) -> Side:
-    """Return *side* as a :class:`Side`.
-
-    :param side: A side, or its value.
-    :returns: The side.
-    :raises ValueError: If *side* is not ``"sample"`` or ``"drug"``.
-    """
-    try:
-        return Side(side)
-    except ValueError:
-        available = ", ".join(sorted(s.value for s in Side))
-        msg = f"Unknown featurizer side {side!r}. Available: {available}"
-        raise ValueError(msg) from None
-
-
 def _validate_views(name: str, cls: type[Any], attr: str) -> None:
     """Raise ``TypeError`` when the view declaration *attr* is not a tuple of names.
 
@@ -100,13 +85,13 @@ def register(
     :param reference: Optional literature citation metadata.
     :param accelerator: ``"optional"`` when the featurizer uses a torch accelerator
         if there is one, ``"required"`` when it cannot run without one.
-    :param license: SPDX license of the code the featurizer was ported from; required with a
-        *reference*. Without one, the featurizer has the license of the package that ships it.
+    :param license: SPDX license of the code the featurizer was ported from. Without one, the
+        featurizer has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the featurizer downloads.
     :param replace: Replace a featurizer already registered under *name* on *side* instead of raising.
     :returns: Class decorator that registers and returns the decorated class.
     """
-    resolved = _side(side)
+    resolved = Side(side)
 
     def validate(registered_name: str, cls: type[Any]) -> None:
         validate_component_hyperparameter_space(registered_name, cls)
@@ -134,15 +119,6 @@ def register(
     return decorator
 
 
-def featurizer_registry(side: Side | str) -> Registry[type[Any]]:
-    """Return the registry of the featurizers of *side*.
-
-    :param side: ``Side.SAMPLE`` or ``Side.DRUG``.
-    :returns: That side's registry.
-    """
-    return featurizer_registries[_side(side)]
-
-
 def get(name: str, side: Side | str) -> type[Any]:
     """Return the featurizer class registered under *name* on *side*.
 
@@ -154,7 +130,7 @@ def get(name: str, side: Side | str) -> type[Any]:
     :returns: Featurizer class registered under *name* on *side*.
     :raises UnknownNameError: If *name* is not registered on *side*.
     """
-    resolved = _side(side)
+    resolved = Side(side)
     registry = featurizer_registries[resolved]
     if name not in registry:
         other = Side.DRUG if resolved is Side.SAMPLE else Side.SAMPLE

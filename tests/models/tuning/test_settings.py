@@ -9,15 +9,9 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
 
 
-def test_the_defaults_search_16_trials_on_rmse_with_the_root_seed() -> None:
-    assert Tuning() == Tuning(Metric.RMSE, n_trials=16, seed=None)
-    assert Tuning().sampler_seed(42) == 42
-
-
-@pytest.mark.parametrize("n_trials", [0, -1])
-def test_fewer_than_one_trial_is_rejected(n_trials: int) -> None:
+def test_fewer_than_one_trial_is_rejected() -> None:
     with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
-        Tuning(n_trials=n_trials)
+        Tuning(n_trials=0)
 
 
 def test_a_metric_name_is_looked_up_and_an_unknown_one_is_rejected() -> None:

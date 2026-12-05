@@ -1,6 +1,6 @@
 """The leaderboard table: one row per model with the four ranked metrics.
 
-The columns follow the 1.6.1 ``create_leaderboard.load_results`` table:
+The columns follow the DrEvalPy 1.7.0 ``create_leaderboard.load_results`` table:
 
 * ``PCC``: the Pearson correlation of the predictions, normalized when the experiment was normalized
   against a reference model;
@@ -61,18 +61,17 @@ def build_leaderboard_df(result: ExperimentResult) -> pd.DataFrame:
     """Build the aggregated leaderboard table from an ExperimentResult.
 
     :param result: Experiment to rank. The reference model of a normalized experiment is included
-        as a baseline row, as in 1.6.1.
+        as a baseline row, as in DrEvalPy 1.7.0.
     :returns: One row per model with the mean and standard deviation of every metric over folds, the
         ``is_baseline`` flag (names starting with ``Naive``), sorted by ``PCC`` descending.
     """
     import pandas as pd
 
     normalized = result.normalized_by is not None
-    runs = [run for model in result.models for run in model.select_runs()] + list(result.reference_runs)
     columns = ["algorithm"]
     for name in METRIC_COLUMNS:
         columns += [name, f"{name}_std"]
-    df = pd.DataFrame([_run_row(run, normalized) for run in runs], columns=["algorithm", *METRIC_COLUMNS])
+    df = pd.DataFrame([_run_row(run, normalized) for run in result.ranked_runs], columns=["algorithm", *METRIC_COLUMNS])
     if df.empty:
         return pd.DataFrame(columns=[*columns, "is_baseline"])
 

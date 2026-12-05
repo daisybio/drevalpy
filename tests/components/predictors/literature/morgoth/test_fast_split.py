@@ -103,9 +103,11 @@ def _split(
 
 @pytest.mark.slow
 @pytest.mark.parametrize("output_format", ["multioutput", "classification", "regression"])
-@pytest.mark.parametrize("integer_valued", [False, True])
-@pytest.mark.parametrize("weighted", [False, True])
-@pytest.mark.parametrize("min_leaf", [1, 5])
+@pytest.mark.parametrize(
+    ("integer_valued", "weighted", "min_leaf"),
+    # Every pair of the three settings occurs once.
+    [(False, False, 1), (False, True, 5), (True, False, 5), (True, True, 1)],
+)
 def test_fast_split_search_equals_original(
     output_format: str, integer_valued: bool, weighted: bool, min_leaf: int
 ) -> None:

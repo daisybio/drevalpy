@@ -1,9 +1,9 @@
 """Concatenating featurizer, registered as ``concatFeaturizers`` on both sides.
 
 Each child is fitted and transformed on the entities that are usable for every child, and the
-children's named numeric blocks are collected into one :class:`FeaturizerOutput`. Block
-predictors read each child's block by name; matrix predictors get the blocks horizontally
-concatenated via :attr:`FeaturizerOutput.matrix`.
+children's named numeric blocks are collected into one :class:`FeaturizerOutput`; this class
+concatenates nothing. Block predictors read each child's block by name; matrix predictors read
+the blocks side by side, from :meth:`FeaturizerOutput.concatenate`.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import numpy as np
 from drevalpy.components.featurizers.featurizer import CONCAT, Featurizer, FitEntities
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 
@@ -42,14 +42,14 @@ class ConcatFeaturizer(Featurizer):
         self._children = list(featurizers)
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return no blocks of its own: the config layer collects the children's blocks.
 
         :param config: Unused construction kwargs.
-        :returns: An empty tuple.
+        :returns: An empty mapping.
         """
         _ = config
-        return ()
+        return {}
 
     @classmethod
     def views(cls, config: Mapping[str, Any]) -> tuple[str, ...]:
@@ -87,8 +87,8 @@ class ConcatFeaturizer(Featurizer):
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Transform with every child and combine their named numeric blocks into one result.
 
-        Named blocks stay addressable individually in ``result.blocks``, and
-        ``result.matrix`` concatenates all numeric blocks horizontally in child order.
+        Named blocks stay addressable individually in ``result.blocks``, in child order, so
+        ``result.concatenate()`` puts the children's columns side by side in that order.
 
         :param source: Feature source of the featurizer's side.
         :param ids: Entity IDs usable for every child, in output order.

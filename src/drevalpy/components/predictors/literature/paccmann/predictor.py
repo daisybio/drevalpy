@@ -20,13 +20,13 @@ from drevalpy.components.predictors.literature._torch_training import (
     DevicePicklingMixin,
     EarlyStoppingRun,
     Epoch,
-    run_epoch,
+    FixedEpochRun,
+    train_for_epochs,
     train_with_early_stopping,
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_block import FeatureBlock
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -76,7 +76,7 @@ _REFERENCE = LiteratureReference(
         "Attention-Based Convolutional Encoders, Molecular Pharmaceutics 2019."
     ),
     deviations=(
-        "Port of the DrEvalPy 1.6.1 reimplementation of the multimodal attention network, not the upstream "
+        "Port of the DrEvalPy 1.7.0 reimplementation of the multimodal attention network, not the upstream "
         "code. Keeps the pytoda atom tokenizer and draws each row's SMILES from a fixed bank of 20 "
         "randomized variants per drug in every batch; stops on a disjoint validation set and scales "
         "expression on the training pairs."
@@ -94,11 +94,8 @@ _REFERENCE = LiteratureReference(
 class PaccMannPredictor(DevicePicklingMixin, Predictor):
     """Registered PaccMann predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("gene_expression"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(
-        BlockSpec(TOKENS_BLOCK),
-        BlockSpec(VARIANTS_BLOCK),
-    )
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks(TOKENS_BLOCK, VARIANTS_BLOCK)
     supports_early_stopping: ClassVar[bool] = True
 
     fixed_hyperparameters = {
@@ -211,8 +208,12 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         optimizer = optim.Adam(model.parameters(), lr=hp["learning_rate"], weight_decay=hp["weight_decay"])
         train_loss = self._batch_loss(model, self._architecture["n_variants"])
         if val_loader is None:
-            for _ in range(hp["epochs"]):
-                run_epoch(model, train_loader, train_loss, optimizer)
+            train_for_epochs(
+                model,
+                FixedEpochRun(epochs=hp["epochs"]),
+                Epoch(train_loader, train_loss),
+                optimizer,
+            )
             return
         train_with_early_stopping(
             model,

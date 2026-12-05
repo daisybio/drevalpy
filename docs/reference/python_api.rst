@@ -79,16 +79,14 @@ Registries and extension loading
 
 ``drevalpy.registry`` holds the registries for featurizers, predictors, splitters,
 visualizations and datasets, the plugin discovery state and the
-extension loaders. Importing it discovers the installed ``drevalpy.plugins`` entry points.
+extension loader ``load_extensions``. Importing it discovers the installed ``drevalpy.plugins``
+entry points.
 
 .. autosummary::
    :toctree: _autosummary
    :nosignatures:
 
    drevalpy.registry.load_extensions
-   drevalpy.registry.load_extension_dir
-   drevalpy.registry.load_extension_file
-   drevalpy.registry.load_extension_module
    drevalpy.registry.discover_plugins
    drevalpy.registry.get_loaded_plugins
    drevalpy.registry.get_failed_plugins

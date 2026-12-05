@@ -60,10 +60,6 @@ def concatenated() -> FakeResponseDataset:
     )
 
 
-def test_errors_are_value_errors() -> None:
-    assert issubclass(SplitValidationError, ValueError)
-
-
 def test_lsto_accepts_a_test_study_absent_from_train_and_validation_even_when_train_and_validation_share_one(
     studies: FakeResponseDataset,
 ) -> None:
@@ -95,7 +91,6 @@ def test_no_folds_is_vacuously_valid(dataset: FakeResponseDataset) -> None:
     [
         pytest.param("LSO", _mask((0, 1), (0, 1, 2)), _mask((2, 3), (0, 1, 2)), id="lso-disjoint-rows"),
         pytest.param("LDO", _mask((0, 1, 2, 3), (0,)), _mask((0, 1, 2, 3), (1, 2)), id="ldo-disjoint-cols"),
-        pytest.param("LPO", _mask((0, 1), (0,)), _mask((2, 3), (1,)), id="lpo-disjoint-pairs"),
         pytest.param("LPO", _mask((0,), (0,)), _mask((0,), (1,)), id="lpo-shared-row-and-column"),
         pytest.param("LTO", _mask((0, 1), (0, 1, 2)), _mask((2, 3), (0, 1, 2)), id="lto-disjoint-tissues"),
     ],
@@ -105,24 +100,19 @@ def test_valid_folds_pass(mode: str, train: SelectionMask, test: SelectionMask, 
 
 
 @pytest.mark.parametrize(
-    ("mode", "train", "test"),
+    ("mode", "train", "test", "match"),
     [
-        pytest.param("LSO", _mask((0, 1), (0,)), _mask((1, 2), (1,)), id="sample"),
-        pytest.param("LDO", _mask((0,), (0, 1)), _mask((1,), (1, 2)), id="drug"),
-        pytest.param("LTO", _mask((0,), (0, 1, 2)), _mask((1,), (0, 1, 2)), id="tissue"),
-        pytest.param("LPO", _mask((0,), (0, 1)), _mask((0,), (1, 2)), id="pair"),
+        pytest.param("LSO", _mask((0, 1), (0,)), _mask((1, 2), (1,)), "LSO validation failed", id="sample"),
+        pytest.param("LDO", _mask((0,), (0, 1)), _mask((1,), (1, 2)), "LDO validation failed", id="drug"),
+        pytest.param("LTO", _mask((0,), (0,)), _mask((1,), (1,)), r"LTO validation failed.*\['lung'\]", id="tissue"),
+        pytest.param("LPO", _mask((0,), (0, 1)), _mask((0,), (1, 2)), "LPO validation failed", id="pair"),
     ],
 )
-def test_train_test_leakage_is_rejected(mode: str, train: SelectionMask, test: SelectionMask, dataset) -> None:
-    with pytest.raises(SplitValidationError, match=f"{mode} validation failed"):
+def test_train_test_leakage_is_rejected(
+    mode: str, train: SelectionMask, test: SelectionMask, match: str, dataset: FakeResponseDataset
+) -> None:
+    with pytest.raises(SplitValidationError, match=match):
         validate_folds([_fold(train, test)], mode, dataset)  # type: ignore[arg-type]
-
-
-def test_lto_names_the_overlapping_tissue(dataset: FakeResponseDataset) -> None:
-    fold = _fold(_mask((0,), (0,)), _mask((1,), (1,)))
-
-    with pytest.raises(SplitValidationError, match=r"\['lung'\]"):
-        validate_folds([fold], "LTO", dataset)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

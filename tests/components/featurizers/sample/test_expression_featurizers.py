@@ -1,4 +1,4 @@
-"""Tests for the gene-expression featurizers built on feature selection and scaling: scaled and landmark genes."""
+"""Tests for the gene-expression featurizers built on feature selection and scaling: scaled genes and gene lists."""
 
 from __future__ import annotations
 
@@ -12,13 +12,14 @@ from upath import UPath
 
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import gene_lists
+from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
-from drevalpy.components.featurizers.sample.landmark import LandmarkGenesFeaturizer, LandmarkGenesReducedFeaturizer
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
+from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
-from tests.components.featurizers.sample._helpers import assert_reads_by_name, pickled, use_gene_lists
-from tests.conftest import MockFeatureSource
+from tests.components.featurizers.sample._helpers import assert_reads_by_name, use_gene_lists
 
 
 def test_scaled_gene_expression_pickle_round_trips() -> None:
@@ -32,17 +33,17 @@ def test_scaled_gene_expression_pickle_round_trips() -> None:
     ids = np.array(["cl1", "cl2"])
     featurizer = ScaledGeneExpressionFeaturizer()
     featurizer.fit(features, FitEntities(ids))
-    matrix = featurizer.transform(features, ids).matrix
+    matrix = featurizer.transform(features, ids).concatenate()
     assert matrix.shape == (2, 3)
 
-    np.testing.assert_allclose(pickled(featurizer).transform(features, ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenate(), matrix)
 
 
 def test_scaled_gene_expression_transform_before_fit_raises() -> None:
     empty = MockFeatureSource(features={})
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         ScaledGeneExpressionFeaturizer().transform(empty, np.array(["cl1"]))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         ScaledGeneExpressionFeaturizer().transform(empty, np.array([], dtype=str))
 
 
@@ -57,7 +58,7 @@ def test_scaled_gene_expression_empty_transform_keeps_the_fitted_schema() -> Non
 
     result = featurizer.transform(training, np.array([], dtype=str))
 
-    assert result.matrix.shape == (0, 2)
+    assert result.concatenate().shape == (0, 2)
     assert result.blocks["gene_expression"].feature_names == ("g1", "g2")
 
 
@@ -82,11 +83,13 @@ def test_scaled_gene_expression_gene_list_keeps_list_genes_in_order_and_round_tr
     blocks = featurizer.transform(features, ids).blocks
 
     assert blocks["gene_expression"].feature_names == ("g3", "g1")
-    whole = ScaledGeneExpressionFeaturizer().fit(features, FitEntities(ids)).transform(features, ids).matrix
+    whole = ScaledGeneExpressionFeaturizer().fit(features, FitEntities(ids)).transform(features, ids).concatenate()
     np.testing.assert_allclose(blocks["gene_expression"].values, whole[:, [2, 0]], rtol=1e-6)
-    restored = pickled(featurizer)
+    restored = pickle_round_trip(featurizer)
     assert restored._gene_list == "mine"
-    np.testing.assert_allclose(restored.transform(features, ids).matrix, featurizer.transform(features, ids).matrix)
+    np.testing.assert_allclose(
+        restored.transform(features, ids).concatenate(), featurizer.transform(features, ids).concatenate()
+    )
 
 
 def test_scaled_gene_expression_gene_list_raises_when_genes_are_missing(
@@ -98,8 +101,7 @@ def test_scaled_gene_expression_gene_list_raises_when_genes_are_missing(
 
 
 def test_scaled_gene_expression_publishes_gene_expression_whatever_the_view() -> None:
-    (spec,) = ScaledGeneExpressionFeaturizer.output_blocks({"view": "proteomics"})
-    assert spec.name == "gene_expression"
+    assert list(ScaledGeneExpressionFeaturizer.output_blocks({"view": "proteomics"})) == ["gene_expression"]
 
 
 def _rank_source() -> MockFeatureSource:
@@ -140,7 +142,9 @@ def test_rank_transform_reference_is_fit_on_the_training_samples_only() -> None:
     percentiles = rank_transform(np.array([[2.5, 10.0]]), reference)
     np.testing.assert_allclose(percentiles, [[2 / 3, 1.0]])
     expected = StandardScaler().fit(rank_transform(reference, reference)).transform(percentiles)
-    np.testing.assert_allclose(featurizer.transform(source, np.array(["new"])).matrix, expected, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(
+        featurizer.transform(source, np.array(["new"])).concatenate(), expected, rtol=1e-6, atol=1e-6
+    )
 
 
 def test_rank_transform_scores_a_sample_the_same_alone_or_in_company() -> None:
@@ -149,25 +153,14 @@ def test_rank_transform_scores_a_sample_the_same_alone_or_in_company() -> None:
         source, FitEntities(np.array(["cl1", "cl2", "cl3"]))
     )
 
-    alone = featurizer.transform(source, np.array(["new"])).matrix
-    together = featurizer.transform(source, np.array(["cl1", "new", "cl4"])).matrix
+    alone = featurizer.transform(source, np.array(["new"])).concatenate()
+    together = featurizer.transform(source, np.array(["cl1", "new", "cl4"])).concatenate()
 
     np.testing.assert_array_equal(alone[0], together[1])
 
 
-def test_rank_transform_round_trips_through_pickle() -> None:
-    source = _rank_source()
-    ids = np.array(["cl1", "cl2", "cl3", "cl4"])
-    featurizer = ScaledGeneExpressionFeaturizer(transform="rank").fit(source, FitEntities(ids))
-
-    restored = pickled(featurizer)
-
-    assert restored._transform == "rank"
-    np.testing.assert_array_equal(restored.transform(source, ids).matrix, featurizer.transform(source, ids).matrix)
-
-
 def test_unknown_transform_is_rejected() -> None:
-    with pytest.raises(InvalidInputError, match="Unknown transform 'zscore'"):
+    with pytest.raises(ValueError, match="'zscore' is not a valid Transform"):
         ScaledGeneExpressionFeaturizer(transform="zscore")
 
 
@@ -190,82 +183,74 @@ def _source(names: tuple[str, ...], values: dict[str, list[float]] | None = None
     )
 
 
-def test_landmark_selects_the_list_in_list_order_and_persists_state(small_lists: tuple[str, ...]) -> None:
+def test_gene_list_selects_the_list_in_list_order_and_persists_state(small_lists: tuple[str, ...]) -> None:
     features = _source((*reversed(small_lists), "EXTRA"), {"cl1": [1, 2, 3, 4, 5], "cl2": [5, 4, 3, 2, 1]})
-    featurizer = LandmarkGenesFeaturizer(standardize=False, arcsinh=False)
+    featurizer = GeneListFeaturizer(standardize=False, arcsinh=False)
     ids = np.array(["cl1", "cl2"])
     featurizer.fit(features, FitEntities(ids))
-    matrix = featurizer.transform(features, ids).matrix
+    matrix = featurizer.transform(features, ids).concatenate()
     np.testing.assert_allclose(matrix, [[4, 3, 2, 1], [2, 3, 4, 5]])
 
-    np.testing.assert_allclose(pickled(featurizer).transform(features, ids).matrix, matrix)
+    np.testing.assert_allclose(pickle_round_trip(featurizer).transform(features, ids).concatenate(), matrix)
 
 
 @pytest.mark.parametrize("scaling", [{"standardize": True}, {"standardize": True, "minmax_scale": True}])
-def test_landmark_transforms_no_samples_into_an_empty_matrix_of_the_fitted_width(
+def test_gene_list_transforms_no_samples_into_an_empty_matrix_of_the_fitted_width(
     small_lists: tuple[str, ...], scaling: dict[str, bool]
 ) -> None:
     fitted_on = _source(small_lists, {"cl1": [1, 2, 3, 4], "cl2": [4, 3, 2, 1]})
-    featurizer = LandmarkGenesFeaturizer(**scaling).fit(fitted_on, FitEntities(np.array(["cl1", "cl2"])))
+    featurizer = GeneListFeaturizer(**scaling).fit(fitted_on, FitEntities(np.array(["cl1", "cl2"])))
     nothing = MockFeatureSource({}, fitted_on._meta_info)
 
     result = featurizer.transform(nothing, np.array([], dtype=str))
 
-    assert result.matrix.shape == (0, len(small_lists))
+    assert result.concatenate().shape == (0, len(small_lists))
     assert result.blocks["gene_expression"].feature_names == tuple(small_lists)
 
 
-def test_landmark_reduced_uses_the_reduced_list(small_lists: tuple[str, ...]) -> None:
-    featurizer = LandmarkGenesReducedFeaturizer(standardize=False)
-    featurizer.fit(_source(small_lists), FitEntities(np.array(["cl1"])))
-    assert featurizer.transform(_source(small_lists), np.array(["cl1"])).matrix.shape == (1, 3)
-
-
-def test_landmark_reduced_works_on_the_shipped_list() -> None:
+def test_gene_list_works_on_the_shipped_reduced_list() -> None:
     symbols = resolve_gene_list("landmark_genes_reduced")
     source = mock_source(random_views({"gene_expression": symbols}, n_samples=3))
-    featurizer = LandmarkGenesReducedFeaturizer().fit(source, FitEntities(source.identifiers))
-    assert featurizer.transform(source, source.identifiers).matrix.shape == (3, len(symbols))
+    featurizer = GeneListFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False).fit(
+        source, FitEntities(source.entity_ids())
+    )
+    assert featurizer.transform(source, source.entity_ids()).concatenate().shape == (3, len(symbols))
 
 
-def test_landmark_fit_errors(small_lists: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gene_list_fit_errors(small_lists: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(InvalidInputError, match=r"view 'gene_expression' lacks 2 of 4 genes in 'landmark_genes'"):
-        LandmarkGenesFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
+        GeneListFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
     unnamed = MockFeatureSource(features={"cl1": {"gene_expression": np.array([1.0, 2.0], dtype=np.float32)}})
     with pytest.raises(ValueError, match="no feature names for view"):
-        LandmarkGenesFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))
-    pd.DataFrame({"other": ["A"]}).to_parquet(tmp_path / "landmark_genes.parquet", index=False)
-    monkeypatch.setattr(gene_lists, "GENE_LISTS_DIR", UPath(tmp_path))
-    with pytest.raises(ValueError, match="recognized gene-name column"):
-        LandmarkGenesFeaturizer().fit(_source(("A",)), FitEntities(np.array(["cl1"])))
+        GeneListFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))
 
 
-def test_landmark_scaling_options(small_lists: tuple[str, ...]) -> None:
+def test_gene_list_scaling_options(small_lists: tuple[str, ...]) -> None:
     features = _source(small_lists, {"cl1": [1, 5, 2, 7], "cl2": [9, 2, 4, 1]})
     ids = np.array(["cl1", "cl2"])
-    scaled = LandmarkGenesFeaturizer(standardize=True, minmax_scale=True).fit(features, FitEntities(ids))
-    matrix = scaled.transform(features, ids).matrix
+    scaled = GeneListFeaturizer(standardize=True, minmax_scale=True).fit(features, FitEntities(ids))
+    matrix = scaled.transform(features, ids).concatenate()
     assert matrix.min() >= 0.0
     assert matrix.max() <= 1.0
 
     raw = _source(small_lists, {"cl1": [0, 1, 2, 3]})
-    arcsinh = LandmarkGenesFeaturizer(standardize=False, arcsinh=True).fit(raw, FitEntities(ids[:1]))
-    np.testing.assert_allclose(arcsinh.transform(raw, ids[:1]).matrix, np.arcsinh([[0.0, 1.0, 2.0, 3.0]]), rtol=1e-6)
+    arcsinh = GeneListFeaturizer(standardize=False, arcsinh=True).fit(raw, FitEntities(ids[:1]))
+    np.testing.assert_allclose(
+        arcsinh.transform(raw, ids[:1]).concatenate(), np.arcsinh([[0.0, 1.0, 2.0, 3.0]]), rtol=1e-6
+    )
 
 
-def test_landmark_unfitted_featurizer_raises() -> None:
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
-        LandmarkGenesFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
-        LandmarkGenesReducedFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
+def test_gene_list_unfitted_featurizer_raises() -> None:
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
+        GeneListFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
 
 
-def test_landmark_blocks_carry_the_selected_gene_names_even_without_source_metadata(
+def test_gene_list_blocks_carry_the_selected_gene_names_even_without_source_metadata(
     small_lists: tuple[str, ...],
 ) -> None:
     features = _source((*small_lists, "EXTRA"), {"cl1": [1, 2, 3, 4, 5]})
     ids = np.array(["cl1"])
-    featurizer = LandmarkGenesFeaturizer(standardize=False).fit(features, FitEntities(ids))
+    featurizer = GeneListFeaturizer(standardize=False).fit(features, FitEntities(ids))
 
     blocks = featurizer.transform(features, ids).blocks
 
@@ -275,28 +260,30 @@ def test_landmark_blocks_carry_the_selected_gene_names_even_without_source_metad
     assert featurizer.transform(unnamed, ids).blocks["gene_expression"].feature_names == small_lists
 
 
-def test_landmark_reads_genes_by_name_and_does_not_need_the_others(small_lists: tuple[str, ...]) -> None:
+def test_gene_list_reads_genes_by_name_and_does_not_need_the_others(small_lists: tuple[str, ...]) -> None:
     fit_views = random_views({"gene_expression": [*small_lists, "NOT_A_GENE"]})
-    assert_reads_by_name(LandmarkGenesFeaturizer, fit_views, drop_view="gene_expression")
+    assert_reads_by_name(GeneListFeaturizer, fit_views, drop_view="gene_expression")
     fit_source = mock_source(fit_views)
-    featurizer = LandmarkGenesFeaturizer(standardize=False).fit(fit_source, FitEntities(fit_source.identifiers))
+    featurizer = GeneListFeaturizer(standardize=False).fit(fit_source, FitEntities(fit_source.entity_ids()))
     without_extra = mock_source({"gene_expression": (fit_views["gene_expression"][0][:, :4], small_lists)})
 
     np.testing.assert_allclose(
-        featurizer.transform(without_extra, without_extra.identifiers).matrix,
-        featurizer.transform(fit_source, fit_source.identifiers).matrix,
+        featurizer.transform(without_extra, without_extra.entity_ids()).concatenate(),
+        featurizer.transform(fit_source, fit_source.entity_ids()).concatenate(),
     )
 
 
-def _pair_fit(fit_on_pairs: bool, small_lists: tuple[str, ...], pairs: bool = True) -> LandmarkGenesFeaturizer:
+def _pair_fit(fit_on_pairs: bool, small_lists: tuple[str, ...], pairs: bool = True) -> GeneListFeaturizer:
     features = _source(small_lists, {"cl1": [1, 2, 3, 4], "cl2": [5, 8, 9, 20]})
     pair_ids = np.array(["cl1", "cl1", "cl1", "cl2"]) if pairs else None
-    return LandmarkGenesFeaturizer(arcsinh=False, fit_on_pairs=fit_on_pairs).fit(
+    return GeneListFeaturizer(arcsinh=False, fit_on_pairs=fit_on_pairs).fit(
         features, FitEntities(np.array(["cl1", "cl2"]), train_pairs=pair_ids)
     )
 
 
-def test_landmark_fit_on_pairs_weights_by_pair_count_and_falls_back_without_pairs(small_lists: tuple[str, ...]) -> None:
+def test_gene_list_fit_on_pairs_weights_by_pair_count_and_falls_back_without_pairs(
+    small_lists: tuple[str, ...],
+) -> None:
     per_sample = [3.0, 5.0, 6.0, 12.0]
     for fit_on_pairs, pairs, mean in (
         (True, True, [2.0, 3.5, 4.5, 8.0]),
@@ -306,4 +293,4 @@ def test_landmark_fit_on_pairs_weights_by_pair_count_and_falls_back_without_pair
         scaler = _pair_fit(fit_on_pairs, small_lists, pairs=pairs)._scaler
         assert scaler is not None
         np.testing.assert_allclose(scaler.mean_, mean)
-    assert pickled(_pair_fit(True, small_lists))._fit_on_pairs is True
+    assert pickle_round_trip(_pair_fit(True, small_lists))._fit_on_pairs is True

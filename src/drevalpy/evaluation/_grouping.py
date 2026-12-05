@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 
 from drevalpy.types.data.feature_source import Side
-from drevalpy.types.data.views import STUDY_SEPARATOR
+from drevalpy.types.data.views import STUDY_SEPARATOR, UNKNOWN_ANNOTATION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,7 +119,7 @@ def _clean_annotation(column: pd.Series) -> pd.Series:
     values = column.astype(object)
     text = values.astype(str)
     stripped = text.str.strip().str.lower()
-    undefined = values.isna() | stripped.eq("") | stripped.eq("unknown")
+    undefined = values.isna() | stripped.eq("") | stripped.eq(UNKNOWN_ANNOTATION)
     labels = text.to_numpy(dtype=object)
     labels[undefined.to_numpy()] = np.nan
     return pd.Series(labels, index=column.index.astype(str), dtype=object)

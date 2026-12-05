@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 
 from drevalpy.components.predictors._lightning_training import LightningRun, reload_best_weights, run_lightning_fit
-from drevalpy.components.predictors._pair_loader import collect_predictions, pair_loader
+from drevalpy.components.predictors._pair_loader import collect_predictions, concatenated_forward, pair_loader
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.registry.predictor import register
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from drevalpy.components.predictors.neural_network.network import FeedForwardNetwork
 
 
-#: Layer widths DrEvalPy 1.6.1 tuned over: the union of the ``SimpleNeuralNetwork`` and
+#: Layer widths DrEvalPy 1.7.0 tunes over: the union of the ``SimpleNeuralNetwork`` and
 #: ``MultiViewNeuralNetwork`` grids.
 UNITS_PER_LAYER_CHOICES: list[list[int]] = [
     [32, 16, 8, 4],
@@ -60,9 +60,9 @@ class NeuralNetworkPredictor(Predictor):
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
         """Return the hyperparameter space.
 
-        :returns: Search-space specs for the layer widths (the 1.6.1 grids of ``SimpleNeuralNetwork`` and
+        :returns: Search-space specs for the layer widths (the 1.7.0 grids of ``SimpleNeuralNetwork`` and
             ``MultiViewNeuralNetwork``), dropout, epoch budget and mini-batch size; the defaults are the first
-            grid point of DrEvalPy 1.6.1 ``SimpleNeuralNetwork``. The early-stopping patience is fixed at 5, as
+            grid point of DrEvalPy 1.7.0 ``SimpleNeuralNetwork``. The early-stopping patience is fixed at 5, as
             it was there.
         """
         return {
@@ -100,12 +100,9 @@ class NeuralNetworkPredictor(Predictor):
         :param data: Input batch.
         :returns: Total feature dimensionality per pair.
         """
-        dim = 0
-        if data.sample.matrix.size > 0 and data.sample.matrix.ndim == 2:
-            dim += data.sample.matrix.shape[1]
-        if data.drug is not None and data.drug.matrix.size > 0 and data.drug.matrix.ndim == 2:
-            dim += data.drug.matrix.shape[1]
-        return dim
+        tables = (data.sample,) if data.drug is None else (data.sample, data.drug)
+        matrices = (table.concatenate() for table in tables)
+        return sum(matrix.shape[1] for matrix in matrices if matrix.size > 0)
 
     def _build_pair_loader(
         self, data: PredictorInput, *, shuffle: bool, drop_last: bool = False, response: bool = True
@@ -119,8 +116,10 @@ class NeuralNetworkPredictor(Predictor):
         :returns: DataLoader.
         """
         batch_size = max(1, min(self._hyperparameters["batch_size"], len(data)))
-        samples = (data.sample.matrix,) if data.sample.matrix.size > 0 else ()
-        drug = data.drug.matrix if data.drug is not None and data.drug.matrix.size > 0 else None
+        sample_matrix = data.sample.concatenate()
+        drug_matrix = None if data.drug is None else data.drug.concatenate()
+        samples = (sample_matrix,) if sample_matrix.size > 0 else ()
+        drug = drug_matrix if drug_matrix is not None and drug_matrix.size > 0 else None
         return pair_loader(
             data, *samples, drug=drug, batch_size=batch_size, shuffle=shuffle, drop_last=drop_last, response=response
         )
@@ -151,7 +150,6 @@ class NeuralNetworkPredictor(Predictor):
                 patience=self._hyperparameters["patience"],
                 checkpoint_dir=data.training_context.checkpoint_dir,
                 devices=1,
-                logger=False,
             ),
         )
         reload_best_weights(model, checkpoint)
@@ -162,12 +160,9 @@ class NeuralNetworkPredictor(Predictor):
         :param data: Featurized pairs to score.
         :returns: Predicted responses.
         """
-        import torch
-
         if self._model is None or len(data) == 0:
             return np.full(len(data), np.nan, dtype=np.float64)
 
         loader = self._build_pair_loader(data, shuffle=False, response=False)
-
-        model = self._model
-        return collect_predictions(model, loader, lambda tensors: model(torch.cat(tensors, dim=1)))
+        forward = concatenated_forward(self._model)
+        return collect_predictions(self._model, loader, lambda tensors: forward(*tensors))

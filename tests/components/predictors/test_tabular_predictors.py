@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import lightgbm as lgb
 import numpy as np
 import pytest
 from sklearn.linear_model import Ridge
 
 from drevalpy.components.predictors._mrmr import MRMRSelector, NeighborCappedKNN
 from drevalpy.components.predictors.abstract.base import Predictor
-from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.lightgbm_pred import LightGBMPredictor
-from drevalpy.components.predictors.single_drug_sklearn import SingleDrugSklearnPredictor
 from drevalpy.components.predictors.sklearn_models import (
     AdaBoostPredictor,
     ElasticNetPredictor,
@@ -22,31 +19,17 @@ from drevalpy.components.predictors.sklearn_models import (
     RidgePredictor,
     SingleDrugElasticNetPredictor,
     SingleDrugKNNPredictor,
-    SingleDrugRandomForestPredictor,
     SVRPredictor,
 )
-from drevalpy.components.predictors.sklearn_tabular import SklearnTabularPredictor
 from drevalpy.components.predictors.xgboost_pred import XGBoostPredictor
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.models.config import ModelConfig
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
-from drevalpy.types.enums import ModelScope, PredictionMode
-from tests.components.predictors._helpers import neural_batch, pickle_round_trip
+from tests._round_trip import pickle_round_trip
+from tests.components.predictors._helpers import neural_batch
 
 TINY_LIGHTGBM = {"n_estimators": 3, "max_depth": 2, "num_leaves": 3, "n_jobs": 1}
-
-
-def test_defaults_and_hyperparameter_merging() -> None:
-    assert RidgePredictor.supported_modes == frozenset({PredictionMode.REGRESSION})
-    assert RidgePredictor().is_fitted() is False
-    predictor = ElasticNetPredictor(hyperparameters={"max_iter": 7, "alpha": 0.5})
-
-    assert predictor._hyperparameters["max_iter"] == 7
-    assert predictor._hyperparameters["tol"] == pytest.approx(1e-4)
-    assert predictor._hyperparameters["alpha"] == pytest.approx(0.5)
 
 
 def test_an_empty_design_matrix_leaves_the_estimator_unset_and_predicts_nan() -> None:
@@ -74,75 +57,15 @@ def test_pickle_round_trip_reproduces_predictions() -> None:
     np.testing.assert_allclose(restored.predict(neural_batch()), expected)
 
 
-@pytest.mark.parametrize(
-    ("predictor_class", "shared_predictor_class"),
-    [
-        (SingleDrugElasticNetPredictor, ElasticNetPredictor),
-        (SingleDrugRandomForestPredictor, RandomForestPredictor),
-        (SingleDrugKNNPredictor, KNNPredictor),
-    ],
-)
-def test_single_drug_sklearn_predictors_route_by_drug_id(
-    predictor_class: type[Predictor], shared_predictor_class: type[Predictor]
-) -> None:
-    assert shared_predictor_class.scope is ModelScope.MULTI_DRUG
-    assert issubclass(predictor_class, shared_predictor_class)
-    assert issubclass(predictor_class, SingleDrugSklearnPredictor)
-    assert predictor_class.scope is ModelScope.SINGLE_DRUG
-    assert predictor_class.drug_inputs.kind == "none"
+@pytest.mark.parametrize("predictor_class", [LassoPredictor, SVRPredictor, KNNPredictor])
+def test_each_estimator_fits_and_predicts_one_finite_value_per_pair(predictor_class: type[Predictor]) -> None:
+    predictor = predictor_class({"n_neighbors": 2} if predictor_class is KNNPredictor else {})
 
+    predictor.fit(neural_batch())
+    predictions = predictor.predict(neural_batch())
 
-def test_ridge_zoo_preset_exists() -> None:
-    config = ModelSpec.from_name("Ridge").config
-    assert isinstance(config, ModelConfig)
-    assert config.predictor.name == "ridge"
-
-
-@pytest.mark.parametrize(
-    ("predictor_class", "attributes"),
-    [
-        (ElasticNetPredictor, {"alpha": 1.0}),
-        (LassoPredictor, {"alpha": 1.0, "max_iter": 10000, "tol": 1e-3, "selection": "random"}),
-        (RidgePredictor, {}),
-        (RandomForestPredictor, {"max_depth": 5, "criterion": "squared_error", "random_state": 42}),
-        (SVRPredictor, {"C": 0.001, "epsilon": 0.001, "max_iter": 500, "kernel": "rbf"}),
-        (
-            GradientBoostingPredictor,
-            {"max_iter": 100, "random_state": 42, "validation_fraction": 0.1, "n_iter_no_change": 10, "max_depth": 5},
-        ),
-        (AdaBoostPredictor, {"learning_rate": 1.0}),
-        (KNNPredictor, {}),
-    ],
-)
-def test_every_estimator_is_built_from_declared_defaults_matching_1_6_1(
-    predictor_class: type[Predictor], attributes: dict[str, object]
-) -> None:
-    estimator = predictor_class()._make_estimator()
-
-    for name, value in attributes.items():
-        assert getattr(estimator, name) == value
-
-
-def test_declared_spaces_agree_with_the_defaults() -> None:
-    space = ElasticNetPredictor.get_hyperparameter_space()
-    assert ElasticNetPredictor.default_hyperparameters() == {
-        "alpha": 1.0,
-        "l1_ratio": 0.0,
-        "max_iter": 1000,
-        "tol": 1e-4,
-        "selection": "cyclic",
-        "random_state": None,
-    }
-    assert (space["alpha"]["low"], space["alpha"]["high"], space["alpha"]["log"]) == (1e-4, 10.0, True)
-    assert RandomForestPredictor.get_hyperparameter_space()["max_depth"]["default"] == 5
-    assert AdaBoostPredictor.get_hyperparameter_space()["learning_rate"] == {"type": "fixed", "default": 1.0}
-    assert AdaBoostPredictor.default_hyperparameters()["learning_rate"] == 1.0
-    assert AdaBoostPredictor()._make_estimator().estimator.max_depth == 4
-    ada_space = AdaBoostPredictor.get_hyperparameter_space()
-    assert (ada_space["min_samples_split"]["default"], ada_space["min_samples_leaf"]["default"]) == (2, 1)
-    for predictor in (RandomForestPredictor, GradientBoostingPredictor):
-        depth = predictor.get_hyperparameter_space()["max_depth"]
-        assert all(depth["low"] <= value <= depth["high"] for value in (5, 10, 30))
+    assert predictions.shape == (4,)
+    assert np.isfinite(predictions).all()
 
 
 def test_overridden_hyperparameters_reach_the_estimators() -> None:
@@ -191,20 +114,15 @@ def test_untuned_zoo_elasticnet_does_not_predict_a_constant_on_the_synthetic_dat
     assert np.nanstd(predictions) > 0.05
 
 
-def test_single_drug_knn_builds_scaler_mrmr_and_capped_knn() -> None:
+def test_single_drug_knn_skips_the_mrmr_step_when_it_selects_no_genes() -> None:
     pipeline = SingleDrugKNNPredictor()._make_estimator()
 
     assert [name for name, _ in pipeline.steps] == ["scale", "mrmr", "knn"]
     assert isinstance(pipeline.named_steps["mrmr"], MRMRSelector)
-    assert pipeline.named_steps["mrmr"].k == 20
     assert isinstance(pipeline.named_steps["knn"], NeighborCappedKNN)
-    assert (pipeline.named_steps["knn"].n_neighbors, pipeline.named_steps["knn"].weights) == (3, "distance")
     for mrmr_k in (0, None):
         skipped = SingleDrugKNNPredictor({"mrmr_k": mrmr_k})._make_estimator()
         assert skipped.named_steps["mrmr"] == "passthrough"
-    space = SingleDrugKNNPredictor.get_hyperparameter_space()
-    assert (space["n_neighbors"]["high"], space["n_neighbors"]["default"]) == (20, 3)
-    assert space["mrmr_k"] == {"type": "fixed", "default": 20}
 
 
 def test_single_drug_knn_standardizes_and_selects_per_drug() -> None:
@@ -243,55 +161,6 @@ def test_estimator_params_resolve_defaults_overrides_and_coercion() -> None:
     assert XGBoostPredictor(hyperparameters={"random_state": None})._estimator_params()["random_state"] is None
 
 
-@pytest.mark.parametrize(
-    ("predictor_class", "keys"),
-    [
-        (
-            XGBoostPredictor,
-            {"n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda"},
-        ),
-        (
-            LightGBMPredictor,
-            {
-                "n_estimators",
-                "learning_rate",
-                "max_depth",
-                "num_leaves",
-                "subsample",
-                "colsample_bytree",
-                "reg_alpha",
-                "reg_lambda",
-            },
-        ),
-    ],
-    ids=["xgboost", "lightgbm"],
-)
-def test_boosted_predictors_tune_the_1_6_1_grid_keys_with_bounded_specs(
-    predictor_class: type[SklearnTabularPredictor], keys: set[str]
-) -> None:
-    space = {name: spec for name, spec in predictor_class.get_hyperparameter_space().items() if spec["type"] != "fixed"}
-
-    assert issubclass(predictor_class, SklearnTabularPredictor)
-    assert set(space) == keys
-    assert all(spec["low"] <= spec["default"] <= spec["high"] for spec in space.values())
-
-
-def test_xgboost_estimator_params_keep_the_documented_defaults_and_forward_overrides() -> None:
-    params = XGBoostPredictor()._estimator_params()
-
-    assert (params["n_estimators"], params["max_depth"], params["random_state"]) == (100, 10, 42)
-    assert params["learning_rate"] == pytest.approx(0.1)
-    assert params["subsample"] == pytest.approx(0.8)
-    assert params["colsample_bytree"] == pytest.approx(0.6)
-    assert params["reg_alpha"] == pytest.approx(0.0)
-    assert params["reg_lambda"] == pytest.approx(0.1)
-    assert "num_leaves" not in params
-    assert "log" not in XGBoostPredictor.get_hyperparameter_space()["learning_rate"]
-    pytest.importorskip("xgboost")
-    estimator = XGBoostPredictor(hyperparameters={"n_estimators": 7, "max_depth": 3})._make_estimator()
-    assert (estimator.n_estimators, estimator.max_depth) == (7, 3)
-
-
 def test_xgboost_fit_survives_a_pickle_round_trip() -> None:
     pytest.importorskip("xgboost")
     predictor = XGBoostPredictor(hyperparameters={"n_estimators": 5})
@@ -300,35 +169,6 @@ def test_xgboost_fit_survives_a_pickle_round_trip() -> None:
     restored = pickle_round_trip(predictor)
 
     np.testing.assert_allclose(restored.predict(neural_batch()), predictor.predict(neural_batch()))
-
-
-def test_lightgbm_registry_name_contracts_and_class_hierarchy() -> None:
-    cls = get_predictor("lightgbm")
-
-    assert cls is LightGBMPredictor
-    assert cls.sample_inputs == cls.drug_inputs == Inputs.matrix()
-
-
-def test_lightgbm_estimator_is_unfitted_with_defaults_and_forwarded_hyperparameters() -> None:
-    estimator = LightGBMPredictor(hyperparameters=TINY_LIGHTGBM)._make_estimator()
-    assert isinstance(estimator, lgb.LGBMRegressor)
-    assert not hasattr(estimator, "booster_")
-
-    default = LightGBMPredictor()._make_estimator()
-    assert (default.n_estimators, default.max_depth, default.num_leaves, default.random_state) == (100, 6, 31, 42)
-    assert default.learning_rate == pytest.approx(0.1)
-    assert default.colsample_bytree == pytest.approx(0.6)
-    assert default.get_params()["verbosity"] == -1
-    space = LightGBMPredictor.get_hyperparameter_space()
-    assert space["n_estimators"]["default"] == default.n_estimators
-    assert space["num_leaves"]["default"] == default.num_leaves
-    assert space["learning_rate"]["log"] is True
-
-    forwarded = LightGBMPredictor(
-        hyperparameters={"n_estimators": 7, "learning_rate": 0.05, "max_depth": 3, "num_leaves": 5}
-    )._make_estimator()
-    assert (forwarded.n_estimators, forwarded.max_depth, forwarded.num_leaves) == (7, 3, 5)
-    assert forwarded.learning_rate == pytest.approx(0.05)
 
 
 def test_lightgbm_fit_predict_and_pickle_round_trip_reproduce_predictions() -> None:

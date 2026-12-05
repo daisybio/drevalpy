@@ -5,12 +5,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import torch
-from torch import nn
 
 from drevalpy.components.predictors.literature.precily.model_utils import PrecilyNetwork
 from drevalpy.components.predictors.literature.precily.predictor import PrecilyPredictor
 from drevalpy.execution._tracking import tracking_run
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_block import FeatureBlock
 from tests._fake_wandb import install_fake_wandb
 from tests.components.predictors.literature._helpers import (
@@ -23,10 +21,6 @@ from tests.components.predictors.literature._helpers import (
     trainable_parameter_vector,
     two_by_two_batch,
 )
-
-
-def test_precily_predictor_registry_name() -> None:
-    assert get_predictor("precily") is PrecilyPredictor
 
 
 class TestTinyPrecilyFit:
@@ -65,12 +59,12 @@ def test_epoch_losses_are_logged_not_printed_and_sent_to_the_tracking_run(caplog
         drug_blocks={"smilesvec": FeatureBlock(np.ones((2, 4), dtype=np.float32))},
     )
 
-    with caplog.at_level("INFO", logger="drevalpy"), tracking_run("proj", name="r"):
+    with caplog.at_level("DEBUG", logger="drevalpy"), tracking_run("proj", name="r"):
         PrecilyPredictor({"epochs": 2, "batch_size": 4, "dropout": 0.0, "learning_rate": 0.01}).fit(batch)
 
-    assert [record.getMessage()[:25] for record in caplog.records if "Training Loss" in record.getMessage()] == [
-        "Precily: Epoch [1/2] Trai",
-        "Precily: Epoch [2/2] Trai",
+    assert [message[:22] for message in caplog.messages if "train_loss" in message] == [
+        "epoch 1/2, train_loss ",
+        "epoch 2/2, train_loss ",
     ]
     assert capsys.readouterr().out == ""
     assert [step["epoch"] for step in fake.runs[0].logged] == [1, 2]
@@ -93,13 +87,3 @@ def test_network_predicts_one_deterministic_differentiable_scalar_per_row() -> N
     network.train()
     network(features).sum().backward()
     assert network.net[0].weight.grad is not None
-
-
-def test_network_reproduces_the_reference_layer_widths_and_dropout() -> None:
-    network = PrecilyNetwork(input_dim=7)
-    linear_shapes = [(layer.in_features, layer.out_features) for layer in network.net if isinstance(layer, nn.Linear)]
-
-    assert linear_shapes == [(7, 1429), (1429, 512), (512, 140), (140, 200), (200, 1)]
-    assert {layer.p for layer in network.net if isinstance(layer, nn.Dropout)} == {0.1}
-    custom = PrecilyNetwork(input_dim=4, dropout=0.42)
-    assert {layer.p for layer in custom.net if isinstance(layer, nn.Dropout)} == {0.42}

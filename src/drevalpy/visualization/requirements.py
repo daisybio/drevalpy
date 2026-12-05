@@ -46,7 +46,7 @@ def requirements_met(experiment: ExperimentResult, requirements: frozenset[PlotR
     :param requirements: Requirements to check.
     :returns: True if all requirements are met.
     """
-    n_ranked = experiment.n_models + (1 if experiment.reference_runs else 0)
+    n_ranked = experiment.n_ranked_models
     available = {
         PlotRequirement.MULTIPLE_MODELS: experiment.n_models >= 2,
         PlotRequirement.MULTIPLE_RANKED_MODELS: n_ranked >= 2,

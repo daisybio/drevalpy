@@ -20,14 +20,14 @@ def randomization_cmd(
     output: Annotated[str, typer.Option("--output", "-o", help="Output directory for the randomized .h5mu files.")],
     randomization_type: Annotated[
         RandomizationType,
-        typer.Option("--randomization-type", "-t", case_sensitive=False, help="How to replace the view."),
+        typer.Option("--randomization-type", "-t", case_sensitive=False, help="How to randomize the view."),
     ] = RandomizationType.PERMUTATION,
     seed: Annotated[int, typer.Option("--seed", help="Random seed.")] = 42,
 ) -> None:
     """Generate randomized datasets for feature importance testing.
 
-    Produces copies of the dataset with views shuffled according to the randomization modes, based on the
-    model's views.
+    Writes one copy of the dataset per test of the randomization modes, from the model's views. A copy holds
+    the original data and the views a model trained on it shuffles.
     """
     from rich.progress import Progress
 

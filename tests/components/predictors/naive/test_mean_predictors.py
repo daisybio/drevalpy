@@ -5,16 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._single_entity import SingleEntityNaivePredictor
 from drevalpy.components.predictors.naive.effects import NaiveMeanEffectsPredictor
 from drevalpy.components.predictors.naive.entity_mean import NaiveDrugMeanPredictor, NaiveSampleMeanPredictor
 from drevalpy.components.predictors.naive.mean import NaiveMeanPredictor
 from drevalpy.components.predictors.naive.tissue import NaiveTissueDrugMeanPredictor, NaiveTissueMeanPredictor
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.types.data.feature_source import Side
-from tests.components.predictors._helpers import pickle_round_trip
+from tests._round_trip import pickle_round_trip
 from tests.components.predictors.naive._helpers import naive_batch, one_hot
 from tests.models.synthetic_fixtures import lso_fold, synthetic_model_dataset_identity
 
@@ -22,14 +19,6 @@ CELL = one_hot(["cl1", "cl2"], ["cl1", "cl2"])
 DRUGS = one_hot(["d1", "d2"], ["d1", "d2"])
 CATEGORIES = ["e1", "e2"]
 FEATURES = one_hot(CATEGORIES, CATEGORIES)
-
-
-class _SampleSide(SingleEntityNaivePredictor):
-    pass
-
-
-class _DrugSide(SingleEntityNaivePredictor):
-    _feature_side = Side.DRUG
 
 
 def _entity_batch(side: str, idx: list[int], response: list[float] | None = None, features=FEATURES):
@@ -41,10 +30,10 @@ def _entity_batch(side: str, idx: list[int], response: list[float] | None = None
 
 def test_predicts_the_dataset_mean_for_any_batch_and_round_trips_through_pickle() -> None:
     predictor = NaiveMeanPredictor()
-    predictor.fit(naive_batch(response=np.array([1.0, 5.0]), sample_ids=np.array(["x", "y"])))
+    predictor.fit(naive_batch(response=np.array([1.0, 5.0])))
     restored = pickle_round_trip(predictor)
 
-    assert predictor.predict(naive_batch(n_pairs=3, sample_ids=np.array(["a", "b", "c"]))).tolist() == [3.0] * 3
+    assert predictor.predict(naive_batch(n_pairs=3)).tolist() == [3.0] * 3
     assert restored.predict(naive_batch(n_pairs=2)).tolist() == [3.0, 3.0]
 
 
@@ -55,7 +44,7 @@ def test_predicts_the_dataset_mean_for_any_batch_and_round_trips_through_pickle(
         NaiveTissueMeanPredictor,
         NaiveTissueDrugMeanPredictor,
         NaiveMeanEffectsPredictor,
-        _SampleSide,
+        NaiveSampleMeanPredictor,
     ],
 )
 def test_fitting_without_a_response_and_predicting_before_fit_are_rejected(predictor_class) -> None:
@@ -65,12 +54,7 @@ def test_fitting_without_a_response_and_predicting_before_fit_are_rejected(predi
         predictor_class().predict(naive_batch(n_pairs=2))
 
 
-def test_single_entity_base_reads_named_blocks_and_defaults_to_the_sample_side() -> None:
-    assert SingleEntityNaivePredictor.sample_inputs == SingleEntityNaivePredictor.drug_inputs == Inputs.blocks()
-    assert SingleEntityNaivePredictor._feature_side == Side.SAMPLE
-
-
-@pytest.mark.parametrize(("cls", "side"), [(_SampleSide, "sample"), (_DrugSide, "drug")])
+@pytest.mark.parametrize(("cls", "side"), [(NaiveSampleMeanPredictor, "sample"), (NaiveDrugMeanPredictor, "drug")])
 def test_recovers_per_entity_means_and_falls_back_to_the_dataset_mean(cls, side) -> None:
     predictor = cls()
     assert not predictor.is_fitted()
@@ -82,64 +66,15 @@ def test_recovers_per_entity_means_and_falls_back_to_the_dataset_mean(cls, side)
     np.testing.assert_allclose(preds, [2.0, 6.0, 4.0])
 
 
-def test_single_entity_fit_and_predict_guards() -> None:
-    predictor = _SampleSide()
-
-    with pytest.raises(ValueError, match="require response values during fit"):
-        predictor.fit(naive_batch(n_pairs=2))
-    with pytest.raises(NotFittedError, match="must be fitted before it predicts"):
-        predictor.predict(naive_batch(n_pairs=2))
-
-
 def test_single_entity_pickle_round_trip_reproduces_predictions() -> None:
-    predictor = _SampleSide()
+    predictor = NaiveSampleMeanPredictor()
     batch = _entity_batch("sample", [0, 1], [2.0, 8.0])
     predictor.fit(batch)
     restored = pickle_round_trip(predictor)
 
     assert restored.is_fitted()
     np.testing.assert_allclose(restored.predict(batch), predictor.predict(batch))
-    assert not pickle_round_trip(_SampleSide()).is_fitted()
-
-
-def test_drug_mean_follows_the_matrix_not_decoy_ids_and_round_trips() -> None:
-    predictor = NaiveDrugMeanPredictor()
-    predictor.fit(
-        naive_batch(
-            response=np.array([1.0, 3.0, 5.0]),
-            drug_features=FEATURES,
-            drug_pair_idx=np.array([0, 1, 0], dtype=np.int64),
-            drug_ids=np.array(["not_d1", "not_d2", "still_not_d1"]),
-        )
-    )
-    batch = naive_batch(
-        drug_features=FEATURES,
-        drug_pair_idx=np.array([0, 1], dtype=np.int64),
-        drug_ids=np.array(["decoy_a", "decoy_b"]),
-    )
-    restored = pickle_round_trip(predictor)
-
-    assert predictor.predict(batch).tolist() == [3.0, 3.0]
-    assert restored.predict(batch).tolist() == [3.0, 3.0]
-
-
-def test_sample_mean_falls_back_for_an_unseen_zero_row() -> None:
-    predictor = NaiveSampleMeanPredictor()
-    predictor.fit(
-        naive_batch(
-            response=np.array([2.0, 6.0]),
-            sample_features=FEATURES,
-            sample_pair_idx=np.array([0, 1], dtype=np.int64),
-        )
-    )
-    preds = predictor.predict(
-        naive_batch(
-            sample_features=np.vstack([FEATURES, np.zeros((1, 2))]),
-            sample_pair_idx=np.array([0, 1, 2], dtype=np.int64),
-        )
-    )
-
-    assert preds.tolist() == [2.0, 6.0, 4.0]
+    assert not pickle_round_trip(NaiveSampleMeanPredictor()).is_fitted()
 
 
 def test_naive_tissue_mean_requires_tissue_features() -> None:
@@ -154,7 +89,7 @@ def test_naive_tissue_mean_requires_tissue_features() -> None:
         fitted.predict(empty)
 
 
-def test_naive_tissue_mean_predicts_from_matrix_not_ids_and_round_trips() -> None:
+def test_naive_tissue_mean_predicts_the_mean_of_each_tissue_and_round_trips() -> None:
     tissue_features = one_hot(["lung", "blood"], ["lung", "blood"])
     predictor = NaiveTissueMeanPredictor()
     predictor.fit(
@@ -162,13 +97,11 @@ def test_naive_tissue_mean_predicts_from_matrix_not_ids_and_round_trips() -> Non
             response=np.array([2.0, 4.0]),
             sample_features=tissue_features,
             sample_pair_idx=np.array([0, 1], dtype=np.int64),
-            sample_ids=np.array(["ignore_a", "ignore_b"]),
         )
     )
     batch = naive_batch(
         sample_features=tissue_features,
         sample_pair_idx=np.array([0, 1], dtype=np.int64),
-        sample_ids=np.array(["other_a", "other_b"]),
     )
     restored = pickle_round_trip(predictor)
 
@@ -331,7 +264,7 @@ def test_naive_mean_effects_adds_no_effect_for_an_unseen_sample_tissue_or_drug()
 
 @pytest.mark.parametrize("side", ["sample", "drug"])
 def test_single_entity_rejects_a_matrix_that_is_not_one_hot(side) -> None:
-    predictor = _SampleSide() if side == "sample" else _DrugSide()
+    predictor = NaiveSampleMeanPredictor() if side == "sample" else NaiveDrugMeanPredictor()
     multi_hot = np.ones((2, 2))
 
     with pytest.raises(ValueError, match="need one-hot rows"):

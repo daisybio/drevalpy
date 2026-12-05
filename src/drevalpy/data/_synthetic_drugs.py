@@ -1,6 +1,6 @@
 """Drug-side views and ``uns`` payloads of :func:`drevalpy.data.synthetic`.
 
-Only *raw* data is authored: the SMILES. Everything a featurizer can derive from
+Only *raw* data is authored: the SMILES and the drug targets. Everything a featurizer can derive from
 them is derived by the real featurizer, so the dataset cannot drift away from what
 the library computes: Morgan fingerprints and molecular graphs, and the BPE merges
 learned by ``subword-nmt``. The views that come from pretrained weights in
@@ -58,6 +58,43 @@ SMILES: Final = (
     "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
     "CN(C)C(=N)N=C(N)N",
     "CN1CCCC1C2=CN=CC=C2",
+)
+
+#: The ``target_gene_all`` annotation of each drug of :data:`SMILES`, in the format of the curated
+#: datasets. Most are the drug's known targets; drug 7 is ``unknown`` so the default eight drugs
+#: include an unannotated one, and drug 2 lists a complex (``EGFR,ERBB2``).
+TARGET_GENES: Final = (
+    "EGFR",
+    "EGFR",
+    "EGFR|EGFR,ERBB2|ERBB2",
+    "ABL1|KIT|PDGFRA|PDGFRB",
+    "BRAF|FLT3|KDR|RAF1",
+    "FLT3|KDR|KIT|PDGFRB",
+    "ABL1|KIT|LCK|SRC",
+    "unknown",
+    "DHFR|TYMS",
+    "RRM1|RRM2",
+    "TYMS",
+    "ESR1|ESR2",
+    "unknown",
+    "TOP1",
+    "HDAC1|HDAC2|HDAC3|HDAC6",
+    "POLA1",
+    "HPRT1",
+    "RRM1,RRM2",
+    "PTGS2",
+    "PDE5A",
+    "SLC6A4",
+    "GABRA1,GABRB2,GABRG2",
+    "ADRB1|ADRB2",
+    "ADRB1",
+    "VKORC1",
+    "PTGS1|PTGS2",
+    "PTGS1|PTGS2",
+    "unknown",
+    "ADORA1|ADORA2A",
+    "unknown",
+    "CHRNA4,CHRNB2",
 )
 
 #: Most drugs :func:`synthetic` can build; one SMILES per drug.
@@ -135,20 +172,22 @@ def _drug_graphs(dataset: Dataset) -> dict[str, dict[str, np.ndarray]]:
     return {str(drug_id): _graph_to_dict(graph) for drug_id, graph in zip(drug_ids, graphs, strict=True)}
 
 
-def _fingerprints(dataset: Dataset) -> np.ndarray:
-    """Featurize every drug's SMILES into Morgan fingerprints with the real featurizer."""
+def _add_fingerprints(dataset: Dataset) -> None:
+    """Store the Morgan fingerprints of every drug's SMILES, computed with the real featurizer, with their settings.
+
+    The fingerprints have :data:`FINGERPRINT_BITS` bits rather than the default, so their settings are
+    recorded and only a ``fingerprints`` featurizer with that ``n_bits`` reads them.
+
+    :param dataset: Dataset modified in place; its drugs need ``canonical_smiles``.
+    """
     from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
-    from drevalpy.components.featurizers.featurizer import FitEntities
+    from drevalpy.data.precompute import record_settings
     from drevalpy.types.data.feature_source import FeatureSource, Side
 
-    drug_ids = dataset.drug_ids
+    featurizer = FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS)
     source = FeatureSource(dataset, Side.DRUG)
-    return (
-        FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS)
-        .fit(source, FitEntities(drug_ids))
-        .transform(source, drug_ids)
-        .matrix
-    )
+    dataset.mdata.mod["response"].varm[featurizer.view] = featurizer.compute(source, dataset.drug_ids)
+    record_settings(dataset, Side.DRUG, featurizer.view, featurizer.settings)
 
 
 def add_drug_views(dataset: Dataset, views: Sequence[str], rng: np.random.Generator) -> None:
@@ -164,7 +203,7 @@ def add_drug_views(dataset: Dataset, views: Sequence[str], rng: np.random.Genera
     response = dataset.mdata.mod["response"]
     for view in views:
         if view == "morgan_fingerprint":
-            response.varm[view] = _fingerprints(dataset)
+            _add_fingerprints(dataset)
         else:
             response.varm[view] = rng.normal(size=(response.n_vars, _NOISE_WIDTH[view])).astype(np.float32)
 

@@ -4,15 +4,15 @@ Create a dataset from your own screen
 .. interface: both
 
 DrEvalPy loads datasets from ``.h5mu`` files (see :doc:`/reference/datasets`). It has no loader
-for CSV or other formats. This page shows how to turn your own dose-response measurements into
-such a file: fit the dose-response curves, add the annotations the benchmark needs, and save the
+for CSV or other formats. This page shows how to turn your own concentration-response measurements into
+such a file: fit the concentration-response curves, add the annotations the benchmark needs, and save the
 result. The file then works as ``--dataset path.h5mu`` and as ``drevalpy.load("path.h5mu")``.
 
 The example is a tiny simulated screen of 6 samples and 3 drugs, so it runs in seconds. A real
 screen has the same shape and takes longer: fitting costs a fraction of a second per curve.
 
-Prepare the dose-response table
--------------------------------
+Prepare the concentration-response table
+----------------------------------------
 
 ``curate`` reads a long table with one row per well. Four columns are required:
 
@@ -27,7 +27,7 @@ Prepare the dose-response table
 
 ``intensity``
    The measured response at that concentration. The example uses the fraction of viable cells,
-   which falls as the dose rises.
+   which falls as the concentration rises.
 
 The identifiers are labels. They become the sample and drug IDs of the dataset, so each sample
 and each drug needs one unique label.
@@ -39,17 +39,17 @@ If you measured replicates, three optional columns describe them:
    biological replicates.
 
 ``replicate``
-   One dose series within its experiment, such as one plate. The series of one experiment are
+   One concentration series within its experiment, such as one plate. The series of one experiment are
    technical replicates of each other. The labels only need to differ within an experiment:
    ``P1`` of experiment ``E1`` and ``P1`` of ``E2`` are two series.
 
 ``position``
-   The order of the wells. If every dose of a series was measured k ≥ 2 times, ``curate`` sorts
+   The order of the wells. If every concentration of a series was measured k ≥ 2 times, ``curate`` sorts
    the wells by position and splits the series into k series. Without ``position``, repeated
-   doses are averaged.
+   concentrations are averaged.
 
 For example, these wells hold two experiments of the pair ``S0`` × ``drugA``, the first with
-two plates (only the lowest doses are shown):
+two plates (only the lowest concentrations are shown):
 
 .. list-table::
    :header-rows: 1
@@ -90,9 +90,9 @@ biological replicate of both. The
 pooled curve of a pair is fitted to every well of every series. Without ``replicate`` each pair
 is one series, and without ``experiment`` all series of a pair belong to one experiment.
 
-A series needs at least ``min_doses`` distinct doses (default 4, ``--min-doses`` on the command
-line). A shorter series is left out of the fit, and a pair without any series that long is
-missing from the result.
+A series needs at least ``min_concentrations`` distinct concentrations (default 4,
+``--min-concentrations`` on the command line). A shorter series is left out of the fit, and a
+pair without any series that long is missing from the result.
 
 ``curate`` raises ``InvalidInputError`` for any other column. To keep a column, such as a plate
 barcode or a seeding date, list it with ``metadata=("Seeding_Date",)`` (``--metadata
@@ -154,7 +154,7 @@ The table has 6 samples × 3 drugs × 7 concentrations = 126 rows, which make 18
 Fit the curves
 --------------
 
-``curate`` fits a dose-response curve to every sample-drug pair. It returns, for each pair, the
+``curate`` fits a concentration-response curve to every sample-drug pair. It returns, for each pair, the
 pEC50 and the other curve summaries and quality measures, as one table of samples by drugs.
 
 .. tab-set::
@@ -370,8 +370,7 @@ works the same after the CLI and the Python route above.
              "CC(=O)NC1=CC=C(C=C1)O",
          ]
 
-         with md.set_options(pull_on_update=False):
-             mdata = md.MuData({"response": response})
+         mdata = md.MuData({"response": response})
          mdata.obs = response.obs.copy()
          Dataset(mdata, name="MyScreen").save("my_screen.h5mu")
 
@@ -394,14 +393,12 @@ works the same after the CLI and the Python route above.
              "CC(=O)NC1=CC=C(C=C1)O",
          ]
 
-         with md.set_options(pull_on_update=False):
-             mdata = md.MuData({"response": response})
+         mdata = md.MuData({"response": response})
          mdata.obs = response.obs.copy()
          Dataset(mdata, name="MyScreen").save("my_screen.h5mu")
 
 Each list holds one value per row of the AnnData, in the order of ``response.obs_names`` and
 ``response.var_names``. In your own data, fill the columns from your metadata tables. The
-``set_options`` call makes ``MuData`` keep the global annotations under their plain names. The
 name you give the ``Dataset`` is what results and reports show as the dataset name. The ``.h5mu``
 file layout is in :doc:`/reference/datasets`.
 
@@ -589,8 +586,8 @@ selection, and the error names the list, the view and the number of missing gene
       A recipe passes no gene list, so the second call trains on the four genes.
 
 There are two ways to proceed. Add the missing genes to the view, or opt out of the list. A
-featurizer that takes ``gene_list`` keeps the whole view when it is ``None`` (``landmarkGenes``
-takes ``gene_list_stem`` instead). A recipe string sets no list, as above, and a zoo file in an
+featurizer that takes ``gene_list`` keeps the whole view when it is ``None`` (``geneList``
+always reads a list, ``landmark_genes`` by default). A recipe string sets no list, as above, and a zoo file in an
 extension directory sets the option by name (``gene_list: null``); see :doc:`/reference/recipes`
 and :doc:`/reference/datasets`. Opting out changes what the model reads, so its scores are no
 longer those of the preset.

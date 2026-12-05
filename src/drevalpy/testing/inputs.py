@@ -17,6 +17,7 @@ from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
+from drevalpy.types.data.selection_mask import SelectionMask
 
 N_SAMPLE_FEATURES = 8
 N_DRUG_FEATURES = 4
@@ -30,15 +31,8 @@ def observed_pairs(dataset: Dataset, *, layers: Collection[str] = ()) -> Respons
     :param layers: Response layers to read at the same pairs; names the dataset does not have are left out.
     :returns: Response pairs for the non-NaN entries, in row-major order.
     """
-    matrix = dataset.response_matrix
-    rows, columns = np.nonzero(~np.isnan(matrix))
-    available = set(dataset.measures())
-    return ResponseTable(
-        response=matrix[rows, columns].astype(np.float64),
-        sample_ids=np.asarray(dataset.sample_ids)[rows],
-        drug_ids=np.asarray(dataset.drug_ids)[columns],
-        layers={name: dataset.get_response_layer(name)[rows, columns] for name in layers if name in available},
-    )
+    observed = SelectionMask(~np.isnan(dataset.response_matrix))
+    return ResponseTable.from_dataset(dataset, observed, layers=layers)
 
 
 def build_synthetic_input(

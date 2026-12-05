@@ -35,11 +35,6 @@ def _morgoth_module() -> types.ModuleType:
     return sys.modules["morgoth.morgoth"]
 
 
-def test_import_morgoth_returns_the_forest_class() -> None:
-    """The returned class is the package's MORGOTH."""
-    assert import_morgoth() is _morgoth_module().MORGOTH
-
-
 def test_missing_morgoth_raises_the_install_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without the package, the error names the extra to install."""
     monkeypatch.setitem(sys.modules, "morgoth.morgoth", None)

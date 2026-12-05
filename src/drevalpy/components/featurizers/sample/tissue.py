@@ -11,7 +11,7 @@ from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.shared.one_hot import OneHotCategoryEncoder
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 _MISSING_MESSAGE = "TissueFeaturizer requires tissue annotations in sample_input"
@@ -39,14 +39,14 @@ class TissueFeaturizer(Featurizer):
         self._allow_missing = bool(allow_missing)
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Declare the one-hot ``tissue`` block.
 
         :param config: Unused.
-        :returns: The ``tissue`` block spec.
+        :returns: The ``tissue`` block, a numeric matrix.
         """
         _ = config
-        return (BlockSpec("tissue"),)
+        return {"tissue": FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Learn the tissue vocabulary from the training samples.

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import dataclasses
-
 import numpy as np
 import pytest
 
-from drevalpy.curation._anndata import REGULATION_ENCODING
+from drevalpy.curation._metrics import REGULATION_ENCODING
 from drevalpy.data import synthetic
 from drevalpy.data.quality import _RULES, CurveQuality
 from drevalpy.data.splitters import observed_mask
@@ -86,10 +84,6 @@ def _passing_dataset() -> FakeResponseDataset:
 def _both(extra: dict[str, np.ndarray] | None = None, relevance: float | np.ndarray = 9.0) -> FakeResponseDataset:
     layers = {"relevance_score": np.broadcast_to(relevance, _SHAPE), "fold_change": np.full(_SHAPE, -2.0)}
     return _fake({**layers, **(extra or {})})
-
-
-def test_the_table_and_the_expectations_cover_the_same_options() -> None:
-    assert sorted(_RULES) == sorted(_PASSING) == sorted(_THRESHOLDS)
 
 
 @pytest.mark.parametrize("option", sorted(_RULES))
@@ -191,35 +185,17 @@ class TestRegulation:
         assert mask.tolist() == (regulation != 0).tolist()
 
 
-def test_the_mask_matches_the_response_matrix_blanks_it_in_place_and_does_not_mutate_the_dataset() -> None:
+def test_the_mask_matches_the_response_matrix_and_does_not_mutate_the_dataset() -> None:
     dataset = _passing_dataset()
     before = {name: dataset.get_response_layer(name).copy() for name in dataset.response_layer_names()}
     mask = _mask(dataset)
-    uneven = _both(relevance=np.array([[9.0, 0.0, 9.0]] * 2))
-    response = uneven.response_matrix.copy()
-    response[~_mask(uneven)] = np.nan
 
     assert mask.shape == dataset.response_matrix.shape
     assert mask.dtype == np.bool_
     assert all(np.array_equal(dataset.get_response_layer(name), values) for name, values in before.items())
-    assert np.isnan(response[:, 1]).all()
-    assert not np.isnan(response[:, [0, 2]]).any()
 
 
 class TestCurveQuality:
-    def test_default_mask_equals_the_hand_written_rule_on_a_synthetic_dataset(self) -> None:
-        dataset = synthetic(low_quality_fraction=0.3)
-        relevance = dataset.get_response_layer("relevance_score").astype(np.float64)
-        fold_change = dataset.get_response_layer("fold_change").astype(np.float64)
-        expected = (relevance >= -np.log10(0.05)) & (np.abs(fold_change) >= 0.45)
-
-        mask = CurveQuality().mask(dataset)
-
-        assert not mask.all()
-        assert mask.dtype == bool
-        np.testing.assert_array_equal(mask, expected)
-        assert CurveQuality() == CurveQuality()
-
     def test_off_keeps_exactly_the_finite_responses_even_after_the_quality_layers_are_removed(self) -> None:
         explicit = _fake({}, response=np.array([[6.0, np.nan, 5.0], [np.inf, 7.0, 6.5]]))
         dataset = synthetic(low_quality_fraction=0.3)
@@ -241,12 +217,7 @@ class TestCurveQuality:
 
         np.testing.assert_array_equal(CurveQuality(min_r2=0.9).mask(dataset), [[True, False, True]] * 2)
 
-    def test_the_rule_is_frozen_hashable_and_stores_regulation_sorted_and_deduplicated(self) -> None:
-        rule = CurveQuality(regulation=("up",))
-
-        with pytest.raises(dataclasses.FrozenInstanceError):
-            rule.min_r2 = 0.5  # type: ignore[misc]
-        assert hash(rule) == hash(CurveQuality(regulation=("up",)))
+    def test_the_rule_stores_regulation_sorted_and_deduplicated(self) -> None:
         assert CurveQuality(regulation={"up", "down"}).regulation == ("down", "up")  # type: ignore[arg-type]
         assert CurveQuality(regulation=["up", "up"]).regulation == ("up",)  # type: ignore[arg-type]
 

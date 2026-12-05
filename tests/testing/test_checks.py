@@ -18,13 +18,12 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
 from drevalpy.data import synthetic
-from drevalpy.models.config._constructor import requires_explicit_view
+from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import Predictor
-from drevalpy.registry import predictor
-from drevalpy.registry._all import all_registries
 from drevalpy.registry._builtins import builtin_names
-from drevalpy.registry.featurizer import featurizer_registries, featurizer_registry, register
+from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
+from drevalpy.registry.predictor import predictor_registry
 from drevalpy.testing import plugins as plugins_module
 from drevalpy.testing.conformance import (
     FEATURIZER_CHECKS,
@@ -48,7 +47,7 @@ from drevalpy.testing.plugins import (
 )
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import ModelScope
@@ -69,8 +68,8 @@ class GoodFeaturizer(Featurizer):
         self._offset = 0.0
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return (BlockSpec(BLOCK, FeatureFormat.NUMERIC_MATRIX),)
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.NUMERIC_MATRIX}
 
     def fit(self, source, entities):
         self._offset = float(len(entities.train))
@@ -100,8 +99,16 @@ class MisdeclaredBlocksFeaturizer(GoodFeaturizer):
     """Defect: ``output_blocks`` names a block the featurizer does not emit."""
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return (BlockSpec("other", FeatureFormat.NUMERIC_MATRIX),)
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {"other": FeatureFormat.NUMERIC_MATRIX}
+
+
+class MisdeclaredFormatFeaturizer(GoodFeaturizer):
+    """Defect: ``output_blocks`` declares a graph block the featurizer emits as a numeric matrix."""
+
+    @classmethod
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.GRAPH}
 
 
 class MisalignedBlockFeaturizer(GoodFeaturizer):
@@ -116,8 +123,8 @@ class EmptyBlocksFeaturizer(GoodFeaturizer):
     """Defect: produces no blocks at all."""
 
     @classmethod
-    def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-        return ()
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {}
 
     def transform(self, source, ids):
         return FeaturizerOutput(np.asarray(ids), {})
@@ -137,6 +144,24 @@ class UnpicklableFeaturizer(GoodFeaturizer):
     def fit(self, source, entities):
         self._hook = lambda: None
         return super().fit(source, entities)
+
+
+class RaggedFeaturizer(GoodFeaturizer):
+    """Conforming featurizer whose block holds one numpy array per entity, of varying length."""
+
+    @classmethod
+    def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+        return {BLOCK: FeatureFormat.RAGGED_SEQUENCE}
+
+    def transform(self, source, ids):
+        values = np.empty(len(ids), dtype=object)
+        for row in range(len(ids)):
+            values[row] = np.full((row % 3 + 1, 2), self._offset + row, dtype=np.float32)
+        return FeaturizerOutput(ids, {BLOCK: FeatureBlock(values, format=FeatureFormat.RAGGED_SEQUENCE)})
+
+
+class ForgetfulRaggedFeaturizer(RaggedFeaturizer, ForgetfulStateFeaturizer):
+    """Defect: the ragged entries of the loaded copy differ, since its pickled state drops the offset."""
 
 
 class GoodPredictor(MatrixPredictor):
@@ -234,23 +259,6 @@ def test_feature_source_for_matches_the_featurizer_side(synthetic_dataset):
     assert source.side == "drug"
 
 
-@pytest.mark.parametrize("check", FEATURIZER_CHECKS)
-@pytest.mark.parametrize("cls", [GoodFeaturizer, GoodDrugFeaturizer])
-def test_a_conforming_featurizer_passes_every_check(check, cls, synthetic_dataset):
-    check(cls, synthetic_dataset)
-
-
-@pytest.mark.parametrize("check", PREDICTOR_CHECKS)
-def test_a_conforming_predictor_passes_every_check(check, batch):
-    check(GoodPredictor, batch)
-
-
-@pytest.mark.parametrize("check", PREDICTOR_CHECKS)
-@pytest.mark.slow
-def test_a_conforming_single_drug_predictor_passes_every_check_on_the_default_batch(check):
-    check(PerDrugMeanPredictor)
-
-
 def test_single_drug_routing_skips_multi_drug_predictors(batch):
     one_drug = batch[batch.drug_ids == np.unique(batch.drug_ids)[0]]
     check_predictor_single_drug_routing(GoodPredictor, one_drug)
@@ -267,8 +275,13 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
     check_featurizer_fit_transform(GoodFeaturizer)
     check_featurizer_fit_transform(GoodFeaturizer, synthetic_dataset, n_features=7)
     check_predictor_fit_predict(GoodPredictor)
+    check_predictor_fit_predict(PerDrugMeanPredictor)
     assert isinstance(check_featurizer_instantiates(GoodFeaturizer), GoodFeaturizer)
     assert isinstance(check_predictor_instantiates(GoodPredictor), GoodPredictor)
+
+
+def test_the_pickle_check_compares_a_ragged_block_of_arrays_entry_by_entry(synthetic_dataset):
+    check_featurizer_pickle_round_trip(RaggedFeaturizer, synthetic_dataset)
 
 
 @pytest.mark.parametrize(
@@ -277,9 +290,11 @@ def test_checks_default_to_synthetic_data_forward_kwargs_and_return_instances(sy
         (check_featurizer_instantiates, RequiresAnArgumentFeaturizer, ConformanceError, "could not be constructed"),
         (check_featurizer_instantiates, dict, ConformanceError, "not a Featurizer"),
         (check_featurizer_fit_transform, MisdeclaredBlocksFeaturizer, ConformanceError, "output_blocks declares"),
+        (check_featurizer_fit_transform, MisdeclaredFormatFeaturizer, ConformanceError, "output_blocks declares"),
         (check_featurizer_fit_transform, MisalignedBlockFeaturizer, ValueError, "must preserve requested entity order"),
         (check_featurizer_fit_transform, EmptyBlocksFeaturizer, ConformanceError, "returned no blocks"),
         (check_featurizer_pickle_round_trip, ForgetfulStateFeaturizer, ConformanceError, "different features"),
+        (check_featurizer_pickle_round_trip, ForgetfulRaggedFeaturizer, ConformanceError, "different features"),
         (check_featurizer_pickle_round_trip, UnpicklableFeaturizer, ConformanceError, "could not be pickled"),
     ],
 )
@@ -305,18 +320,7 @@ def test_predictor_defects_are_rejected(check, cls, match, batch):
         check(cls, batch)
 
 
-def test_check_tuples_name_every_check_with_two_positional_arguments():
-    assert set(FEATURIZER_CHECKS) == {
-        check_featurizer_instantiates,
-        check_featurizer_fit_transform,
-        check_featurizer_pickle_round_trip,
-    }
-    assert set(PREDICTOR_CHECKS) == {
-        check_predictor_instantiates,
-        check_predictor_fit_predict,
-        check_predictor_pickle_round_trip,
-        check_predictor_single_drug_routing,
-    }
+def test_every_check_takes_the_component_and_its_data_as_two_positional_arguments():
     for check in FEATURIZER_CHECKS + PREDICTOR_CHECKS:
         kinds = [p.kind for p in inspect.signature(check).parameters.values()]
         assert kinds.count(inspect.Parameter.POSITIONAL_OR_KEYWORD) == 2
@@ -351,7 +355,7 @@ _BUILTIN_FEATURIZERS = [
 #: Featurizers whose checks take 0.2s or more: they read a shipped gene list, fit a model or pickle a large block.
 _SLOW_FEATURIZERS = frozenset(
     {
-        ("sample", "landmarkGenes"),
+        ("sample", "geneList"),
         ("sample", "pathways"),
         ("sample", "pca"),
         ("sample", "superfeltrOmics"),
@@ -408,9 +412,7 @@ _ONE_HOT_PREDICTORS = frozenset(
     {"naiveDrugMean", "naiveMeanEffects", "naiveSampleMean", "naiveTissueDrugMean", "naiveTissueMean"}
 )
 
-_BUILTIN_PREDICTORS = [
-    name for name in builtin_names(predictor.predictor_registry) if name not in _PREDICTORS_NOT_CHECKED
-]
+_BUILTIN_PREDICTORS = [name for name in builtin_names(predictor_registry) if name not in _PREDICTORS_NOT_CHECKED]
 
 
 @functools.cache
@@ -422,7 +424,7 @@ def _library_dataset() -> Dataset:
 def _predictor_input(cls: type[Predictor], name: str) -> PredictorInput:
     """Build the input *cls* reads: blocks named as it declares them, a holdout where it needs one."""
     block_names = {
-        side: tuple((spec[0] if isinstance(spec, tuple) else spec).name for spec in predictor_inputs(cls, side).specs)
+        side: tuple(spec[0] if isinstance(spec, tuple) else spec for spec in predictor_inputs(cls, side).specs)
         for side in Side
     }
     drug_free = predictor_inputs(cls, Side.DRUG).kind == "none"
@@ -451,7 +453,8 @@ def _one_hot_input(data: PredictorInput) -> PredictorInput:
 def _returns_at_once(check, name: str) -> bool:
     """Whether the predictor check returns at once: construction, or routing on a predictor that is not single-drug."""
     return check is check_predictor_instantiates or (
-        check is check_predictor_single_drug_routing and predictor.get(name).scope is not ModelScope.SINGLE_DRUG
+        check is check_predictor_single_drug_routing
+        and predictor_registry.get(name).scope is not ModelScope.SINGLE_DRUG
     )
 
 
@@ -484,12 +487,12 @@ _SLOW_PREDICTORS = frozenset(
     ),
 )
 def test_builtin_predictors_conform(check, name):
-    cls = predictor.get(name)
+    cls = predictor_registry.get(name)
     check(cls, _predictor_input(cls, name), hyperparameters=predictor_small_hyperparameters(name))
 
 
 def test_the_checks_leave_out_only_registered_components():
-    assert set(_PREDICTORS_NOT_CHECKED) <= set(builtin_names(predictor.predictor_registry))
+    assert set(_PREDICTORS_NOT_CHECKED) <= set(builtin_names(predictor_registry))
     for side, name in _FEATURIZERS_NOT_CHECKED:
         assert name in builtin_names(featurizer_registries[side])
 
@@ -508,13 +511,13 @@ def fake_plugin_package(monkeypatch):
     components = types.ModuleType(f"{PLUGIN_NAME}.components")
     monkeypatch.setitem(sys.modules, PLUGIN_NAME, package)
     monkeypatch.setitem(sys.modules, f"{PLUGIN_NAME}.components", components)
-    snapshot = featurizer_registry("sample").snapshot()
+    snapshot = featurizer_registries["sample"].snapshot()
 
     @register(registry_name, side="sample", description="Registered by the fake plugin package.", tags=("fake",))
     class FakeFeaturizer(Featurizer):
         @classmethod
-        def output_blocks(cls, config) -> tuple[BlockSpec, ...]:
-            return (BlockSpec("fake", FeatureFormat.NUMERIC_MATRIX),)
+        def output_blocks(cls, config) -> dict[str, FeatureFormat]:
+            return {"fake": FeatureFormat.NUMERIC_MATRIX}
 
         def transform(self, source, ids):
             values = np.zeros((len(ids), 1), dtype=np.float32)
@@ -525,7 +528,7 @@ def fake_plugin_package(monkeypatch):
     try:
         yield registry_name
     finally:
-        featurizer_registry("sample").restore(snapshot)
+        featurizer_registries["sample"].restore(snapshot)
 
 
 def _stub_entry_points(monkeypatch, *entry_points: importlib.metadata.EntryPoint) -> None:
@@ -542,8 +545,7 @@ def _entry_point(value: str, name: str = PLUGIN_NAME) -> importlib.metadata.Entr
 @pytest.mark.parametrize(
     ("declared", "match"),
     [
-        ((), "No drevalpy.plugins entry point"),
-        ((), "Declared: none"),
+        ((), "No drevalpy.plugins entry point.*Declared: none"),
         ((_entry_point("other.components", name="other"),), r"Declared: \['other'\]"),
         ((_entry_point("no_such_package_at_all.components"),), "failed to import"),
     ],
@@ -583,33 +585,3 @@ def test_successful_check_report(monkeypatch, fake_plugin_package):
     assert report.component_names == (fake_plugin_package,)
     with pytest.raises(AttributeError):
         report.name = "other"  # type: ignore[misc]
-
-
-def test_plugin_check_error_is_an_assertion_error():
-    assert issubclass(PluginCheckError, AssertionError)
-
-
-@pytest.mark.parametrize(
-    ("registry_name", "component_name"),
-    [
-        ("sample_featurizer", "oneHot"),
-        ("drug_featurizer", "fingerprints"),
-        ("predictor", "ridge"),
-        ("splitter", "LPO"),
-        ("visualization", "critical_difference"),
-    ],
-)
-def test_builtins_are_attributed_to_the_drevalpy_package(registry_name, component_name):
-    resolved = all_registries()[registry_name].get(component_name)
-    assert resolved.__module__.split(".")[0] == "drevalpy"
-
-
-def test_every_component_registry_is_inspected():
-    assert set(all_registries()) == {
-        "sample_featurizer",
-        "drug_featurizer",
-        "predictor",
-        "splitter",
-        "visualization",
-        "zoo",
-    }

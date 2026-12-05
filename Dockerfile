@@ -26,8 +26,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends procps libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-LABEL image.author.name="Judith Bernett"
-LABEL image.author.email="judith.bernett@tum.de"
+LABEL image.author.name="Nico Trummer"
+LABEL image.author.email="nictru32@gmail.com"
 
 COPY --link --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"

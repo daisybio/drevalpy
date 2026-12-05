@@ -2,7 +2,7 @@
 
 Reimplementation of the MCA architecture from Manica et al., Molecular Pharmaceutics 2019
 (https://pubs.acs.org/doi/10.1021/acs.molpharmaceut.9b00520), as released at
-https://github.com/PaccMann/paccmann_predictor. Ported near-verbatim from DrEvalPy 1.6.1.
+https://github.com/PaccMann/paccmann_predictor. Ported near-verbatim from DrEvalPy 1.7.0.
 
 ``torch`` is imported at module scope: the predictor imports this module inside the methods that need it,
 so ``import drevalpy`` stays free of the training stack. See ``tests/test_import_cost_policy.py``.
@@ -10,7 +10,7 @@ so ``import drevalpy`` stays free of the training stack. See ``tests/test_import
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import torch
@@ -22,25 +22,25 @@ class PaccMannConfig:
     """Resolved, typed configuration for PaccMannNetwork.
 
     smiles_vocabulary_size, smiles_padding_length, and number_of_genes are derived from the training data;
-    every other field is a model hyperparameter, see ``PaccMannPredictor.default_hyperparameters`` for the
-    defaults.
+    every other field except ``kernel_sizes`` is a model hyperparameter, whose default is declared by
+    ``PaccMannPredictor.default_hyperparameters``, not here.
     """
 
     smiles_vocabulary_size: int
     smiles_embedding_size: int
     smiles_padding_length: int
     number_of_genes: int
-    molecule_heads: list[int] = field(default_factory=lambda: [4, 4, 4, 4])
-    gene_heads: list[int] = field(default_factory=lambda: [2, 2, 2, 2])
-    filters: list[int] = field(default_factory=lambda: [64, 64, 64])
+    molecule_heads: list[int]
+    gene_heads: list[int]
+    filters: list[int]
+    dropout: float
+    batch_norm: bool
+    smiles_attention_size: int
+    gene_attention_size: int
+    molecule_temperature: float
+    gene_temperature: float
+    stacked_dense_hidden_sizes: list[int]
     kernel_sizes: list[tuple[int, int]] | None = None
-    dropout: float = 0.5
-    batch_norm: bool = False
-    smiles_attention_size: int = 64
-    gene_attention_size: int = 1
-    molecule_temperature: float = 1.0
-    gene_temperature: float = 1.0
-    stacked_dense_hidden_sizes: list[int] = field(default_factory=lambda: [1024, 512])
 
     @property
     def resolved_kernel_sizes(self) -> list[tuple[int, int]]:

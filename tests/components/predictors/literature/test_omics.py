@@ -14,8 +14,6 @@ from drevalpy.components.predictors.literature._omics import (
     make_omics_loaders,
     omic_feature_names,
 )
-from drevalpy.components.predictors.literature.molir.predictor import MOLIRPredictor
-from drevalpy.components.predictors.literature.superfeltr.predictor import SuperFELTRPredictor
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
@@ -60,7 +58,6 @@ def _trained_names() -> dict[str, tuple[str, ...] | None]:
 
 
 def test_feature_names_are_recorded_by_block_name() -> None:
-    assert OMIC_BLOCK_NAMES == ("gene_expression", "mutations", "copy_number_variation_gistic")
     assert omic_feature_names(_batch()) == _trained_names()
 
 
@@ -91,14 +88,6 @@ def test_a_same_width_reordering_is_aligned_to_the_training_columns() -> None:
     expression, _, _ = aligned_pair_matrices(batch, _trained_names())
 
     np.testing.assert_allclose(expression, EXPRESSION[[0, 0, 1, 1]])
-
-
-@pytest.mark.parametrize("predictor_cls", [MOLIRPredictor, SuperFELTRPredictor])
-def test_the_shell_is_shared_and_routes_by_drug_id(predictor_cls: type[SingleDrugOmicsPredictor]) -> None:
-    assert issubclass(predictor_cls, SingleDrugOmicsPredictor)
-    assert tuple(spec.name for spec in predictor_cls.sample_inputs.specs) == OMIC_BLOCK_NAMES
-    assert predictor_cls.drug_inputs.kind == "none"
-    assert predictor_cls().is_fitted() is False
 
 
 class _RecordingPredictor(SingleDrugOmicsPredictor):

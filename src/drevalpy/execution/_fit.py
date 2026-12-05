@@ -107,7 +107,10 @@ def fit(
     )
     model = DRPModel(best_spec, response_transformation=response_transformation)
     best = model.hyperparameters
+    drug_best = model.drug_hyperparameters
     logger.info("Best hyperparameters: %s", best)
+    if drug_best:
+        logger.info("Drug hyperparameters of %d drugs: %s", len(drug_best), drug_best)
     with tracking.final(best):
         seed_everything(rng_seed)
         training = fold.train_val
@@ -128,6 +131,7 @@ def fit(
         sample_ids=test.sample_ids,
         drug_ids=test.drug_ids,
         best_hyperparameters=best,
+        drug_hyperparameters=drug_best,
         metrics=metrics,
         execution=execution,
         trials=trials or None,

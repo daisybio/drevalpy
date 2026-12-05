@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
+from drevalpy.components.featurizers._dense import required_smiles
 from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     BASE_VOCABULARY,
     build_vocabulary,
@@ -19,10 +20,10 @@ from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     randomize_smiles,
 )
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
-from drevalpy.errors import InvalidInputError
+from drevalpy.errors import InvalidInputError, NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 TOKENS_BLOCK = "smiles_tokens"
@@ -74,16 +75,13 @@ class SmilesTokensFeaturizer(Featurizer):
         return {}
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the ``smiles_tokens`` and ``smiles_token_variants`` blocks.
 
         :param config: Featurizer config; unused.
-        :returns: Two numeric block specs.
+        :returns: Both block names, each a numeric matrix.
         """
-        return (
-            BlockSpec(TOKENS_BLOCK),
-            BlockSpec(VARIANTS_BLOCK),
-        )
+        return dict.fromkeys((TOKENS_BLOCK, VARIANTS_BLOCK), FeatureFormat.NUMERIC_MATRIX)
 
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Flag drugs that have a non-empty SMILES string.
@@ -98,17 +96,13 @@ class SmilesTokensFeaturizer(Featurizer):
         return np.array([isinstance(value, str) and bool(value) for value in smiles], dtype=bool)
 
     def _smiles(self, source: FeatureSource, entity_ids: np.ndarray) -> list[str]:
-        """Read the SMILES string of every drug.
+        """Read the SMILES string of every drug; a source without SMILES raises ``ValueError``.
 
         :param source: Feature source providing drug views.
         :param entity_ids: Drug identifiers.
         :returns: One SMILES string per identifier.
-        :raises ValueError: If the source has no SMILES.
         """
-        smiles = source.smiles(entity_ids)
-        if smiles is None:
-            raise ValueError("Cannot tokenize SMILES: no SMILES available.")
-        return [str(value) for value in smiles]
+        return [str(value) for value in required_smiles(source, entity_ids, "tokenize SMILES")]
 
     def _build_bank(self, unique_smiles: list[str]) -> list[list[str]]:
         """Draw the equivalent SMILES of each training molecule, or keep the molecule alone.
@@ -145,10 +139,10 @@ class SmilesTokensFeaturizer(Featurizer):
         :param source: Drug feature source.
         :param ids: Drug IDs to encode, in output order.
         :returns: Result with the ``smiles_tokens`` and ``smiles_token_variants`` blocks.
-        :raises RuntimeError: If called before the featurizer is fitted.
+        :raises NotFittedError: If called before the featurizer is fitted.
         """
         if not self._is_fitted:
-            raise RuntimeError("SmilesTokensFeaturizer must be fit before transform")
+            raise NotFittedError("SmilesTokensFeaturizer must be fit before transform")
         smiles = self._smiles(source, ids)
         length = self._padding_length
         tokens = encode_smiles(smiles, self._vocabulary, length)

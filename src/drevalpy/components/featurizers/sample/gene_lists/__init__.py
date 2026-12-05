@@ -25,15 +25,12 @@ __all__ = [
     "GENE_LISTS_BY_VIEW",
     "GENE_LISTS_DIR",
     "checked_view_gene_lists",
-    "gene_names_from_list",
     "resolve_gene_list",
-    "resolve_gene_list_path",
     "select_genes",
     "view_gene_union",
     "view_genes",
 ]
 
-_GENE_NAME_COLUMNS = ("Symbol", "gene_name", "symbol", "Gene", "gene")
 #: How many missing genes the error message names.
 _MISSING_PREVIEW = 5
 
@@ -72,53 +69,21 @@ GENE_LISTS_BY_VIEW: Final[Mapping[str, tuple[str, ...]]] = {
 }
 
 
-def resolve_gene_list_path(
-    gene_list_stem: str,
-) -> Path:
-    """Resolve ``{stem}.parquet`` among the gene lists shipped with the package.
-
-    :param gene_list_stem: Gene-list filename stem without ``.parquet``.
-    :returns: Path to the resolved gene-list file.
-    :raises UnknownNameError: If no matching gene-list file exists; the message lists the shipped ones.
-    """
-    path = GENE_LISTS_DIR / f"{gene_list_stem}.parquet"
-    if path.is_file():
-        return path
-    available = ", ".join(sorted(candidate.stem for candidate in GENE_LISTS_DIR.glob("*.parquet")))
-    msg = f"Gene list {gene_list_stem!r} not found in {GENE_LISTS_DIR}. Available gene lists: {available}"
-    raise UnknownNameError(msg)
-
-
-def gene_names_from_list(path: Path | str) -> list[str]:
-    """Return ordered gene symbols from a gene-list Parquet or CSV file.
-
-    The shipped lists are Parquet; a ``.csv`` path is read as CSV. Accepts common column
-    names (``Symbol``, ``gene_name``, …).
-
-    :param path: Path to a gene-list file.
-    :returns: Ordered gene symbol strings.
-    :raises InvalidInputError: If the file has no recognized gene-name column.
-    """
-    import pandas as pd
-
-    gene_info = pd.read_csv(path) if str(path).lower().endswith(".csv") else pd.read_parquet(str(path))
-    for column in _GENE_NAME_COLUMNS:
-        if column in gene_info.columns:
-            return [str(value) for value in gene_info[column].tolist()]
-    msg = (
-        f"Gene list {path} has no recognized gene-name column; "
-        f"expected one of {list(_GENE_NAME_COLUMNS)}, got {list(gene_info.columns)}"
-    )
-    raise InvalidInputError(msg)
-
-
 def resolve_gene_list(name: str) -> tuple[str, ...]:
     """Return the genes of a shipped gene list, in file order and without repeats.
 
     :param name: Gene-list name, the filename stem such as ``landmark_genes``.
     :returns: Ordered, de-duplicated gene symbols.
+    :raises UnknownNameError: If no such list is shipped; the message lists the shipped ones.
     """
-    return tuple(dict.fromkeys(gene_names_from_list(resolve_gene_list_path(name))))
+    import pandas as pd
+
+    path = GENE_LISTS_DIR / f"{name}.parquet"
+    if not path.is_file():
+        available = ", ".join(sorted(candidate.stem for candidate in GENE_LISTS_DIR.glob("*.parquet")))
+        msg = f"Gene list {name!r} not found in {GENE_LISTS_DIR}. Available gene lists: {available}"
+        raise UnknownNameError(msg)
+    return tuple(dict.fromkeys(str(symbol) for symbol in pd.read_parquet(str(path), columns=["Symbol"])["Symbol"]))
 
 
 def select_genes(source: FeatureSource, view: str, name: str) -> tuple[str, ...]:

@@ -2,9 +2,9 @@
 
 ``wandb`` is imported inside the functions that use it, never at module scope: it is on
 the import-cost policy's forbidden list, and a run without a project must not pay for it.
-Code that only reads the active run (``log_summary``, ``log_metrics``, ``active_run``)
-looks ``wandb`` up in ``sys.modules`` instead of importing it: a run can only be active
-if something already imported the module.
+Code that only reads the active run (``log_summary``, ``active_run``, and the per-epoch rows of
+:mod:`drevalpy.execution._training_log`) looks ``wandb`` up in ``sys.modules`` instead of importing
+it: a run can only be active if something already imported the module.
 """
 
 from __future__ import annotations
@@ -113,18 +113,6 @@ def log_summary(metrics: Mapping[str, float]) -> None:
     run = active_run()
     if run is not None:
         run.summary.update(dict(metrics))
-
-
-def log_metrics(metrics: Mapping[str, float]) -> None:
-    """Log one step of per-epoch metrics to the active W&B run.
-
-    Does nothing when no run is active. Lightning predictors get the same curves through
-    the logger attached in ``run_lightning_fit``; this is for hand-written training loops.
-
-    :param metrics: Metric name to value, such as ``{"epoch": 3, "val_loss": 0.4}``.
-    """
-    if active_run() is not None:
-        sys.modules["wandb"].log(dict(metrics))
 
 
 def active_run() -> Any | None:

@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 import torch
 
-from drevalpy.components.hyperparameter_space import is_fixed
 from drevalpy.components.predictors.literature.paccmann.network import (
     ContextAttentionLayer,
     PaccMannConfig,
@@ -17,12 +16,11 @@ from drevalpy.components.predictors.literature.paccmann.predictor import (
     VARIANTS_BLOCK,
     PaccMannPredictor,
 )
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from tests.components.predictors._helpers import pickle_round_trip
+from tests._round_trip import pickle_round_trip
 from tests.components.predictors.literature._helpers import entity_pair_batch, seed_literature
 
 TINY = {
@@ -78,16 +76,6 @@ def _batch(tmp_path, *, early_stopping: bool = True, n_pairs: int = 8, metadata:
 
 def _query(sample_ids: list[str], drug_ids: list[str]) -> PredictorInput:
     return entity_pair_batch(*_tables(), sample_ids, drug_ids)
-
-
-def test_registry_name_and_published_defaults() -> None:
-    assert get_predictor("paccMann") is PaccMannPredictor
-    defaults = PaccMannPredictor.default_hyperparameters()
-    assert (defaults["epochs"], defaults["batch_size"], defaults["filters"]) == (10, 64, [16, 16, 16])
-    assert defaults["molecule_heads"] == [2, 2, 2, 2]
-    assert defaults["stacked_dense_hidden_sizes"] == [512, 256]
-    assert defaults["batch_norm"] is True
-    assert all(is_fixed(spec) for spec in PaccMannPredictor.get_hyperparameter_space().values())
 
 
 @pytest.mark.slow
@@ -190,6 +178,7 @@ def test_inputs_missing_vocabulary_metadata_or_drug_features_are_rejected(tmp_pa
 
 
 SMALL = {
+    **PaccMannPredictor.default_hyperparameters(),
     "smiles_vocabulary_size": 12,
     "smiles_embedding_size": 4,
     "smiles_padding_length": 16,

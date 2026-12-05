@@ -13,8 +13,9 @@ import pytest
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
-from drevalpy.types.data.feature_source import FeatureSource, Side
-from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, SMILES_COLUMN
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
+from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, SMILES_COLUMN, TARGET_GENES_COLUMN
 from tests.synthetic import BPE_LENGTH, CHEMBERTA_DIM, FINGERPRINT_BITS, N_GENES, N_PATHWAYS
 
 SAMPLES = np.array(["cl1", "cl2", "cl3"])
@@ -52,7 +53,7 @@ def _dataset(
             var=pd.DataFrame(index=["GENE1", "GENE2"]),
         )
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(mods)
     if tissue:
         mdata.obs = response.obs.copy()
@@ -76,7 +77,7 @@ def drug_source(synthetic_dataset: Dataset) -> FeatureSource:
 
 
 def test_an_unknown_side_is_rejected(synthetic_dataset: Dataset):
-    with pytest.raises(ValueError, match="Unknown feature source side 'cell'"):
+    with pytest.raises(ValueError, match="Unknown side 'cell'"):
         FeatureSource(synthetic_dataset, "cell")  # type: ignore[arg-type]
 
 
@@ -85,6 +86,8 @@ def test_side_specific_accessors_reject_the_wrong_side(sample_source: FeatureSou
         sample_source.smiles(DRUGS)
     with pytest.raises(ValueError, match="requires a 'drug' FeatureSource"):
         sample_source.graphs(DRUGS)
+    with pytest.raises(ValueError, match="requires a 'drug' FeatureSource"):
+        sample_source.target_genes(DRUGS)
     with pytest.raises(ValueError, match="requires a 'sample' FeatureSource"):
         drug_source.tissue(SAMPLES)
     with pytest.raises(ValueError, match="requires a 'sample' FeatureSource"):
@@ -210,6 +213,24 @@ class TestDrugViews:
 
         assert np.isnan(smiles.astype(float)).all()
 
+    def test_target_genes_split_targets_and_complexes_into_genes(self):
+        dataset = _dataset()
+        dataset.response.var[TARGET_GENES_COLUMN] = pd.Categorical(["BCL2|BAK1,BCL2L1| MCL1 ", "unknown"])
+
+        genes = FeatureSource(dataset, "drug").target_genes(np.array(["d1", "d2", "not-a-drug"]))
+
+        assert genes == [frozenset({"BCL2", "BAK1", "BCL2L1", "MCL1"}), frozenset(), frozenset()]
+
+    @pytest.mark.parametrize("entry", [None, "", "UNKNOWN", "|unknown,"])
+    def test_a_missing_or_unknown_annotation_names_no_gene(self, entry: str | None):
+        dataset = _dataset()
+        dataset.response.var[TARGET_GENES_COLUMN] = [entry, "EGFR"]
+
+        assert FeatureSource(dataset, "drug").target_genes(DRUGS) == [frozenset(), frozenset({"EGFR"})]
+
+    def test_target_genes_are_none_without_the_annotation(self):
+        assert FeatureSource(_dataset(), "drug").target_genes(DRUGS) is None
+
     def test_graphs(self, synthetic_dataset: Dataset, drug_source: FeatureSource):
         graphs = drug_source.graphs(np.array([synthetic_dataset.drug_ids[0], "NOT_A_DRUG"]))
 
@@ -253,7 +274,6 @@ class TestContains:
             ("pathway_features", True),
             ("tissue", True),
             ("response", False),
-            ("chemberta", False),
             ("absent_view", False),
         ],
     )
@@ -264,19 +284,14 @@ class TestContains:
         ("view", "expected"),
         [
             ("chemberta", True),
-            ("morgan_fingerprint", True),
             ("canonical_smiles", True),
+            ("target_gene_all", True),
             ("drug_graph", True),
             ("gene_expression", False),
-            ("molgnet_features", False),
         ],
     )
     def test_drug_views(self, drug_source: FeatureSource, view: str, expected: bool):
         assert (view in drug_source) is expected
-
-    def test_sides(self, sample_source: FeatureSource, drug_source: FeatureSource):
-        assert sample_source.side is Side.SAMPLE
-        assert drug_source.side is Side.DRUG
 
 
 _SAMPLES = np.array(["s1", "s2"])

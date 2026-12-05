@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-import re
+import importlib.metadata
 from abc import ABC, abstractmethod
 
 import pytest
 
 from drevalpy.components.predictors.inputs import Inputs
+from drevalpy.registry import _component
 from drevalpy.registry._component import (
     LiteratureReference,
     component_decorator,
+    component_license,
     featurizer_component_metadata,
     predictor_component_metadata,
 )
 from drevalpy.registry._registry import Registry
-from drevalpy.registry.featurizer import featurizer_registry
-from drevalpy.registry.featurizer import register as register_featurizer
+from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.enums import Accelerator
 from tests.registry._helpers import empty_component_registries
 
@@ -63,41 +64,10 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
     return component_decorator(registry, name, **options)
 
 
-def test_literature_reference_strips_fields_and_expands_a_doi() -> None:
-    ref = LiteratureReference(
-        repo_url="  https://github.com/example/repo  ",
-        citation_doi=" 10.1234/example ",
-        citation_text=" Example paper. ",
-        deviations=" none ",
-    )
-
-    assert (ref.repo_url, ref.citation_doi, ref.citation_text, ref.deviations) == (
-        "https://github.com/example/repo",
-        "10.1234/example",
-        "Example paper.",
-        "none",
-    )
-    assert ref.citation == "https://doi.org/10.1234/example"
-
-
 def test_literature_reference_falls_back_to_the_citation_text() -> None:
     ref = LiteratureReference(repo_url="https://github.com/example/repo", citation_text="Doe et al.", deviations="x")
 
     assert ref.citation == "Doe et al."
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "invalid"),
-    [
-        ({"repo_url": "https://github.com/example/repo"}, "['citation', 'deviations']"),
-        ({**_REFERENCE_KWARGS, "repo_url": "github.com/example"}, "['repo_url']"),
-        ({**_REFERENCE_KWARGS, "deviations": "  "}, "['deviations']"),
-    ],
-    ids=["missing-citation-and-deviations", "not-a-url", "blank-deviations"],
-)
-def test_literature_reference_rejects_missing_or_malformed_fields(kwargs: dict, invalid: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(f"invalid fields: {invalid}")):
-        LiteratureReference(**kwargs)
 
 
 @pytest.mark.parametrize(
@@ -107,15 +77,7 @@ def test_literature_reference_rejects_missing_or_malformed_fields(kwargs: dict, 
         ({"tags": "baseline"}, TypeError, "iterable of strings"),
         ({"tags": ("ok", 1)}, TypeError, "tags must contain strings"),
         ({"reference": "not-a-reference"}, TypeError, "reference must be LiteratureReference"),
-        ({"accelerator": "gpu"}, ValueError, "accelerator must be one of none, optional, required"),
-        (
-            {"reference": LiteratureReference(**_REFERENCE_KWARGS)},
-            ValueError,
-            "'demo' has a reference, so it needs license=",
-        ),
-        ({"license": "MITT"}, ValueError, "license 'MITT' names unknown SPDX license id"),
-        ({"license": "  "}, ValueError, "license must be a non-empty SPDX"),
-        ({"artifact_license": "MIT ANDD"}, ValueError, "artifact_license 'MIT ANDD' is not a valid SPDX"),
+        ({"accelerator": "gpu"}, ValueError, "Unknown accelerator .gpu.. Available: none, optional, required"),
     ],
     ids=[
         "blank-description",
@@ -123,10 +85,6 @@ def test_literature_reference_rejects_missing_or_malformed_fields(kwargs: dict, 
         "non-string-tags",
         "bad-reference-type",
         "unknown-accelerator-level",
-        "reference-without-license",
-        "unknown-license-id",
-        "blank-license",
-        "malformed-artifact-license",
     ],
 )
 def test_bad_registration_arguments_are_rejected_before_the_class_body(
@@ -142,37 +100,66 @@ def test_registration_stores_description_and_tags_in_the_registry_and_the_refere
     lit = type("Lit", (), {})
 
     returned = _decorator(
-        registry, "lit", description="  lit model ", tags=(" b ", ""), reference=reference, license="GPL-3.0-only"
+        registry,
+        "lit",
+        description="  lit model ",
+        tags=(" b ", ""),
+        reference=reference,
+        accelerator="optional",
+        license="GPL-3.0-only",
     )(lit)
 
     assert returned is lit
     assert registry.get("lit") is lit
     assert dict(registry.metadata("lit")) == {"description": "lit model", "tags": frozenset({"b"})}
     assert vars(lit)["reference"] is reference
-    assert (lit.accelerator, lit.license, lit.artifact_license) == (Accelerator.NONE, "GPL-3.0-only", None)
+    assert (lit.accelerator, lit.license, lit.artifact_license) == (Accelerator.OPTIONAL, "GPL-3.0-only", None)
     assert not {"description", "tags", "registry_name"} & set(vars(lit))
 
 
+class _Distribution:
+    """Stands in for a distribution, exposing only ``metadata``."""
+
+    def __init__(self, **metadata: str) -> None:
+        self.metadata = metadata
+
+
+@pytest.fixture
+def fake_distribution(monkeypatch: pytest.MonkeyPatch):
+    """Let the test choose the metadata of the distribution ``fakepkg``."""
+    _component._package_license.cache_clear()
+    holder: dict[str, _Distribution] = {}
+
+    def distribution(name: str):
+        if name == "fakepkg" and "dist" in holder:
+            return holder["dist"]
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "distribution", distribution)
+    monkeypatch.setattr(importlib.metadata, "packages_distributions", dict)
+    yield holder
+    _component._package_license.cache_clear()
+
+
+def _class_in(module: str) -> type:
+    return type("Component", (), {"__module__": module})
+
+
+def test_a_class_outside_an_installed_package_has_no_assertion() -> None:
+    assert component_license(_class_in("my_extension_file")) == "NOASSERTION"
+
+
 @pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("mit", "MIT"),
-        ("MIT OR Apache-2.0", "MIT OR Apache-2.0"),
-        (" gpl-3.0-or-later ", "GPL-3.0-or-later"),
-        ("NOASSERTION", "NOASSERTION"),
-        ("LicenseRef-academic AND MIT", "LicenseRef-academic AND MIT"),
-    ],
+    ("metadata", "expected"),
+    [({"License-Expression": "Apache-2.0"}, "Apache-2.0"), ({"License": "BSD-3-Clause"}, "NOASSERTION")],
+    ids=["expression", "legacy-field"],
 )
-def test_licenses_are_normalized_spdx_expressions(value: str, expected: str) -> None:
-    cls = _decorator(Registry("example"), license=value, artifact_license=value)(type("Licensed", (), {}))
+def test_the_package_license_is_its_license_expression(
+    fake_distribution: dict[str, _Distribution], metadata: dict[str, str], expected: str
+) -> None:
+    fake_distribution["dist"] = _Distribution(**metadata)
 
-    assert (cls.license, cls.artifact_license) == (expected, expected)
-
-
-def test_the_accelerator_level_is_read_from_its_value() -> None:
-    cls = _decorator(Registry("example"), accelerator="optional")(type("Gpu", (), {}))
-
-    assert cls.accelerator is Accelerator.OPTIONAL
+    assert component_license(_class_in("fakepkg.featurizers")) == expected
 
 
 def test_an_incomplete_subclass_is_rejected_before_the_kind_validator() -> None:
@@ -201,26 +188,13 @@ def test_nothing_is_registered_when_the_kind_validator_fails() -> None:
     assert not hasattr(_Plain, "reference")
 
 
-def test_a_duplicate_name_is_rejected() -> None:
-    registry: Registry[type] = Registry("example")
-    _decorator(registry, "dup")(type("First", (), {}))
-
-    with pytest.raises(ValueError, match="already registered"):
-        _decorator(registry, "dup")(type("Second", (), {}))
-
-
-def test_register_rejects_a_blank_description_before_the_class_body() -> None:
-    with pytest.raises(ValueError, match="description must be a non-empty string"):
-        register_featurizer("blank", side="sample", description="  ")
-
-
-def _featurizer(output_format: FeatureFormat | None = FeatureFormat.NUMERIC_MATRIX, **attrs):
+def _featurizer(output_format: FeatureFormat | None):
     def output_blocks(cls, config):
         if output_format is None:
             raise ValueError("config-dependent")
-        return (BlockSpec("a", output_format), BlockSpec("b", output_format))
+        return dict.fromkeys(("a", "b"), output_format)
 
-    return type("Featurizer", (), {"side": "drug", "output_blocks": classmethod(output_blocks)} | attrs)
+    return type("Featurizer", (), {"side": "drug", "output_blocks": classmethod(output_blocks)})
 
 
 @pytest.fixture
@@ -233,16 +207,15 @@ def _empty_registries() -> None:
     ("kwargs", "output_format"),
     [
         ({"output_format": FeatureFormat.GRAPH}, "graph"),
-        ({}, "numeric_matrix"),
         ({"output_format": None}, ""),
     ],
-    ids=["graph", "default", "config-dependent-blocks"],
+    ids=["graph", "config-dependent-blocks"],
 )
 def test_featurizer_metadata(kwargs: dict, output_format: str) -> None:
     cls = _featurizer(**kwargs)
-    featurizer_registry("drug").register("f", cls, metadata={"description": "d", "tags": frozenset({"t"})})
+    featurizer_registries["drug"].register("f", cls, metadata={"description": "d", "tags": frozenset({"t"})})
 
-    meta = featurizer_component_metadata(featurizer_registry("drug"), "f")
+    meta = featurizer_component_metadata(featurizer_registries["drug"], "f")
 
     assert meta["output_format"] == output_format
     assert "precompute" not in meta

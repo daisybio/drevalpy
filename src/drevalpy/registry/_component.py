@@ -1,21 +1,23 @@
 """Registration of predictor and featurizer classes, and the catalog facts listed for them.
 
 The predictor and featurizer ``register`` decorators share :func:`component_decorator`: it
-checks the description, tags, reference, accelerator level and licenses when the decorator is
-created, then rejects a class with unimplemented abstract members (a component that forgets
-``_fit`` would otherwise only fail when an experiment instantiates it), runs the kind's own checks
-and registers the class. The description and tags live once, in the registry entry's metadata; the
-class gets its ``reference``, ``accelerator``, ``license`` and ``artifact_license``.
+checks the description, tags, reference type and accelerator level when the decorator is created,
+then rejects a class with unimplemented abstract members (a component that forgets ``_fit`` would
+otherwise only fail when an experiment instantiates it), runs the kind's own checks and registers
+the class. The description and tags live once, in the registry entry's metadata; the class gets its
+``reference``, ``accelerator``, ``license`` and ``artifact_license``. The licenses and the
+reference's fields are plain text shown in the catalog, stored as given.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
+from functools import cache
 from typing import Any, TypeVar
 
 from drevalpy.components.predictors.inputs import predictor_inputs
-from drevalpy.registry._license import distribution_license, spdx
 from drevalpy.registry._registry import Registry
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.enums import Accelerator
@@ -27,34 +29,16 @@ C = TypeVar("C", bound=type[Any])
 class LiteratureReference:
     """Repository, citation, and integration-deviation notes for a literature port.
 
-    Every field is stripped of surrounding whitespace. ``repo_url`` must be an ``http(s)`` URL,
-    and a citation (``citation_text`` or ``citation_doi``) and ``deviations`` must be given.
+    :param repo_url: URL of the original code.
+    :param citation_text: The publication, as text.
+    :param citation_doi: The publication's DOI, such as ``10.1234/example``.
+    :param deviations: How the port differs from the original.
     """
 
     repo_url: str
     citation_text: str = ""
     citation_doi: str = ""
     deviations: str = ""
-
-    def __post_init__(self) -> None:
-        """Strip every field and reject a reference with missing or malformed fields.
-
-        :raises ValueError: If ``repo_url``, the citation or ``deviations`` is missing or invalid.
-        """
-        for field in fields(self):
-            object.__setattr__(self, field.name, getattr(self, field.name).strip())
-        invalid = [
-            name
-            for name, valid in (
-                ("repo_url", self.repo_url.startswith(("http://", "https://"))),
-                ("citation", bool(self.citation_text or self.citation_doi)),
-                ("deviations", bool(self.deviations)),
-            )
-            if not valid
-        ]
-        if invalid:
-            msg = f"reference has invalid fields: {invalid}"
-            raise ValueError(msg)
 
     @property
     def citation(self) -> str:
@@ -83,28 +67,29 @@ def _clean_tags(tags: Iterable[str] | None) -> frozenset[str]:
     return frozenset(cleaned)
 
 
-def _accelerator(value: Accelerator | str) -> Accelerator:
-    """Return *value* as an :class:`Accelerator` level.
-
-    :param value: A level, or its value.
-    :returns: The level.
-    :raises ValueError: If *value* is not ``"none"``, ``"optional"`` or ``"required"``.
-    """
-    try:
-        return Accelerator(value)
-    except ValueError:
-        valid = ", ".join(level.value for level in Accelerator)
-        msg = f"accelerator must be one of {valid}, got {value!r}"
-        raise ValueError(msg) from None
+@cache
+def _package_license(top_level: str) -> str:
+    """Return the ``License-Expression`` of the installed distribution of *top_level*, else ``NOASSERTION``."""
+    for name in [*importlib.metadata.packages_distributions().get(top_level, []), top_level]:
+        try:
+            return importlib.metadata.distribution(name).metadata.get("License-Expression") or "NOASSERTION"
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return "NOASSERTION"
 
 
 def component_license(cls: type[Any]) -> str:
     """Return the license of a component's code: its declared ``license``, else its package's.
 
+    The package is the installed distribution of the top-level module of ``cls.__module__``, and
+    its license is its ``License-Expression`` metadata. A class from a file that is not part of an
+    installed package (an extension file, a test module), or from a package without that field,
+    has ``NOASSERTION``.
+
     :param cls: Component class.
     :returns: An SPDX license expression.
     """
-    return getattr(cls, "license", None) or distribution_license(cls)
+    return getattr(cls, "license", None) or _package_license(cls.__module__.partition(".")[0])
 
 
 def component_decorator(
@@ -133,16 +118,14 @@ def component_decorator(
     :param accelerator: Whether the component uses a torch accelerator, set as the
         class's ``accelerator``.
     :param license: SPDX license of the code the component was ported from, set as the class's
-        ``license``. Required with a *reference*; ``None`` otherwise means the license of the
-        package that ships the component.
+        ``license``; ``None`` means the license of the package that ships the component.
     :param artifact_license: SPDX license of the third-party files the component downloads, set
         as the class's ``artifact_license``; ``None`` when it downloads none.
     :param replace: Replace a component already registered under *name* instead of raising.
     :param validate: Invariants of the component kind, called as ``validate(name, cls)``.
     :returns: Decorator that registers and returns the decorated class.
-    :raises ValueError: If *description* is blank, *accelerator* is not a level, a
-        license is not a valid SPDX expression, a *reference* comes without a *license*, or
-        (when decorating) the class still has unimplemented abstract members.
+    :raises ValueError: If *description* is blank, *accelerator* is not a level, or (when
+        decorating) the class still has unimplemented abstract members.
     :raises TypeError: If *reference* is not a :class:`LiteratureReference`; bad *tags* raise
         ``TypeError`` too.
     """
@@ -153,15 +136,7 @@ def component_decorator(
     if reference is not None and not isinstance(reference, LiteratureReference):
         msg = f"reference must be LiteratureReference, got {type(reference).__name__}"
         raise TypeError(msg)
-    level = _accelerator(accelerator)
-    if reference is not None and license is None:
-        msg = (
-            f"{registry.kind} '{name}' has a reference, so it needs license=: the SPDX license of the "
-            "code it was ported from, or 'NOASSERTION' when that code has none"
-        )
-        raise ValueError(msg)
-    code_license = None if license is None else spdx(license, field="license")
-    files_license = None if artifact_license is None else spdx(artifact_license, field="artifact_license")
+    level = Accelerator(accelerator)
     metadata = {"description": stripped, "tags": _clean_tags(tags)}
 
     def decorate(cls: C) -> C:
@@ -176,8 +151,8 @@ def component_decorator(
         registry.register(name, cls, metadata=metadata, replace=replace)
         cls.reference = reference
         cls.accelerator = level
-        cls.license = code_license
-        cls.artifact_license = files_license
+        cls.license = license
+        cls.artifact_license = artifact_license
         return cls
 
     return decorate
@@ -216,7 +191,7 @@ def _output_format(cls: type[Any]) -> str:
         blocks = cls.output_blocks({})
     except Exception:  # noqa: BLE001 - a config-dependent featurizer has no default-config blocks
         return ""
-    return ", ".join(dict.fromkeys(block.format.value for block in blocks))
+    return ", ".join(dict.fromkeys(block_format.value for block_format in blocks.values()))
 
 
 def featurizer_component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, Any]:

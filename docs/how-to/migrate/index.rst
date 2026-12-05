@@ -37,11 +37,11 @@ What changed
 - Hyperparameter tuning is an Optuna search of ``--tuning-trials`` trials per
   fold. 1.x tried every combination of a grid in ``hyperparameters.yaml``.
 - A single-drug model, such as ``SingleDrugElasticNet``,
-  ``SingleDrugRandomForest``, ``MOLIR`` or ``SuperFELTR``, still fits one model
-  per drug, but v2 tunes one set of hyperparameters for all its drugs: each trial
-  fits every drug with the same values and is scored by one validation score
-  pooled over the pairs of all drugs. 1.x tuned each drug separately. The tuned
-  values and the scores of these models can therefore differ from 1.x.
+  ``SingleDrugRandomForest``, ``MOLIR`` or ``SuperFELTR``, is still tuned per
+  drug, as in 1.x: one Optuna search of ``--tuning-trials`` trials per drug,
+  scored on the drug's validation pairs. A run records the values of each drug
+  in ``RunResult.drug_hyperparameters``. See
+  :ref:`how-to/tune_hyperparameters:Tune a single-drug model`.
 
 .. _migrate-files:
 
@@ -75,7 +75,7 @@ checks when you try:
      - ``DRPModel.load`` raises ``ValueError``: the checkpoint path "must be an
        archive file path, not a directory".
    * - A saved model of another format version
-     - Format version 3 (``FORMAT_VERSION`` in ``drevalpy/models/_archive.py``).
+     - Format version 4 (``FORMAT_VERSION`` in ``drevalpy/models/_archive.py``).
      - ``UnsupportedCheckpointFormatError`` naming the stored version and the
        one this release reads; retrain the model and save it again.
 
@@ -206,7 +206,8 @@ column is a zoo preset; check yours with ``drevalpy list zoo-presets``.
        nearest-neighbour regressor per drug.
    * - ``DrugGNN``
      - ``DrugGNN``
-     -
+     - Trains in 32-bit precision. The ``precision`` and ``log_every_n_steps`` hyperparameters,
+       which 1.x read but its ``hyperparameters.yaml`` never set, are gone.
    * - ``DIPK`` (class ``DIPKModel``)
      - ``DIPK``
      -

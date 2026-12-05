@@ -12,18 +12,14 @@ LStO    the study of its sample
 LPO     its (source sample, drug)
 ======  ==============================
 
-The source sample is the ``source_sample_id`` sample column that
-:func:`drevalpy.data.concat` writes, so a sample measured in two studies is one group;
-a dataset without that column uses the row ID. The splitters cut along these groups,
-the validators check them, and the early-stopping split draws whole groups.
+The source sample is the ``source_sample_id`` column that :func:`drevalpy.data.concat` writes, so
+a sample measured in two studies is one group; without that column it is the row ID. The
+splitters, the validators and the early-stopping split all use these groups. A mode is one
+:class:`LeakageGroups` entry of :data:`MODES` plus its name in :data:`Validation`.
 
-Everything that differs between the modes is one :class:`LeakageGroups` entry of
-:data:`MODES`, so adding a mode is one entry there plus its name in :data:`Validation`.
-
-Group IDs are numbered so the built-in folds of a dataset that is not concatenated
-are the folds the per-mode code produced: by first appearance in row-major order for
-LSO, LDO and LPO (row index, column index, flat pair index), and by sorted label for
-LTO and LStO.
+Group IDs are numbered by first appearance in row-major order for LSO, LDO and LPO and by sorted
+label for LTO and LStO, so a dataset that is not concatenated gets the folds of the earlier
+per-mode splitters.
 """
 
 from __future__ import annotations
@@ -61,6 +57,8 @@ class LeakageGroups:
 
     #: The groups in the plural, for messages (``"tissues"``).
     unit: str
+    #: One group in the singular, capitalized, for titles (``"Tissue"``).
+    entity: str
     #: Group ID of every pair, shape (n_samples, n_drugs).
     groups: Callable[[Dataset], np.ndarray]
     #: Names of the groups of the pairs at the given (rows, columns), for messages.
@@ -118,10 +116,9 @@ def _studies(dataset: Dataset) -> np.ndarray:
 
 def _first_appearance(values: np.ndarray) -> np.ndarray:
     """Return the ID of each value, numbering the distinct *values* 0, 1, ... by first appearance."""
-    _, first, inverse = np.unique(values, return_index=True, return_inverse=True)
-    rank = np.empty(len(first), dtype=np.int64)
-    rank[np.argsort(first, kind="stable")] = np.arange(len(first))
-    return rank[inverse.ravel()]
+    import pandas as pd
+
+    return pd.factorize(values)[0]
 
 
 def _per_row(dataset: Dataset, row_groups: np.ndarray) -> np.ndarray:
@@ -164,12 +161,20 @@ def _sample_drug_labels(dataset: Dataset, rows: np.ndarray, columns: np.ndarray)
 
 
 MODES: dict[Validation, LeakageGroups] = {
-    Validation.LSO: LeakageGroups("samples", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO),
-    Validation.LDO: LeakageGroups("drugs", _drug_groups, _drug_labels, cut=Validation.LDO),
-    Validation.LTO: LeakageGroups("tissues", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO),
+    Validation.LSO: LeakageGroups(
+        "samples", "Sample", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO
+    ),
+    Validation.LDO: LeakageGroups("drugs", "Drug", _drug_groups, _drug_labels, cut=Validation.LDO),
+    Validation.LTO: LeakageGroups(
+        "tissues", "Tissue", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO
+    ),
     # A study holds many samples and drugs, so validation and early stopping are cut by
     # (source sample, drug): a sample measured in two training studies stays on one side.
-    Validation.LStO: LeakageGroups("studies", _by_sorted_label(_studies), _row_labels(_studies), cut=Validation.LPO),
-    Validation.LPO: LeakageGroups("(sample, drug) pairs", _sample_drug_groups, _sample_drug_labels, cut=Validation.LPO),
+    Validation.LStO: LeakageGroups(
+        "studies", "Study", _by_sorted_label(_studies), _row_labels(_studies), cut=Validation.LPO
+    ),
+    Validation.LPO: LeakageGroups(
+        "(sample, drug) pairs", "Pair", _sample_drug_groups, _sample_drug_labels, cut=Validation.LPO
+    ),
 }
 """The leakage groups of every split mode."""

@@ -235,12 +235,12 @@ Fit your own raw data
 ---------------------
 
 The 1.x raw-data scripts read a CSV with the columns ``dose``, ``response``,
-``sample``, ``drug`` and an optional ``replicate``, with doses in µM. ``drevalpy
+``sample``, ``drug`` and an optional ``replicate``, with concentrations in µM. ``drevalpy
 curation curate`` reads a table with one row per well and the columns ``drug``,
 ``sample``, ``concentration`` and ``intensity``, again in µM, and optional
 columns for the replicates. A 1.x ``replicate`` numbered extra measurements of
-one curve; in v2 it labels one dose series, such as a plate. It fits a
-dose-response curve per pair and writes an ``.h5ad`` file. ``experiment`` needs an
+one curve; in v2 it labels one concentration series, such as a plate. It fits a
+concentration-response curve per pair and writes an ``.h5ad`` file. ``experiment`` needs an
 ``.h5mu`` file with the feature tables added, as
 :doc:`/how-to/bring_your_own_data` describes.
 

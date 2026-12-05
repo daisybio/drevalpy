@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 from drevalpy.cli.main import app
 from drevalpy.errors import UnknownNameError
-from tests.cli._helpers import FakeDataset, Recorder, make_runner, patch_loader, plain
+from tests.cli._helpers import FakeDataset, patch_loader, plain
 
-runner = make_runner()
+runner = CliRunner()
 
 
 @pytest.fixture()
@@ -18,30 +21,20 @@ def dataset() -> FakeDataset:
 
 
 @pytest.fixture()
-def loader(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Recorder:
-    return patch_loader(monkeypatch, Recorder(return_value=dataset))
+def loader(monkeypatch: pytest.MonkeyPatch, dataset: FakeDataset) -> Mock:
+    return patch_loader(monkeypatch, Mock(return_value=dataset))
 
 
-def test_loads_by_name_and_writes_to_the_requested_path(
-    loader: Recorder, dataset: FakeDataset, tmp_path: UPath
-) -> None:
+def test_loads_by_name_and_writes_to_the_requested_path(loader: Mock, dataset: FakeDataset, tmp_path: UPath) -> None:
     out = tmp_path / "nested" / "deeper" / "out.h5mu"
 
     result = runner.invoke(app, ["load", "TOYv1", "-o", str(out)])
 
     assert result.exit_code == 0, result.output
-    assert loader.args == ("TOYv1",)
+    assert loader.call_args.args == ("TOYv1",)
     assert out.parent.is_dir()
-    assert dataset.mdata.written == [str(out)]
+    assert out.read_text(encoding="utf-8") == "stub-h5mu"
     assert f"Wrote TOYv1 to {out}" in plain(result.output)
-
-
-def test_a_path_is_forwarded_unchanged(loader: Recorder, tmp_path: UPath) -> None:
-    source = tmp_path / "local.h5mu"
-
-    runner.invoke(app, ["load", str(source), "-o", str(tmp_path / "out.h5mu")])
-
-    assert loader.args == (str(source),)
 
 
 def test_a_loader_error_is_reported_without_a_traceback_and_writes_no_file(

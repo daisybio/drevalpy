@@ -9,8 +9,6 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from itertools import groupby
-from operator import itemgetter
 from typing import TYPE_CHECKING
 
 from upath import UPath
@@ -148,24 +146,23 @@ def _normalized(experiment: ExperimentResult, reference_model: str | None) -> Ex
     return normalized
 
 
-def _applicable_results(
+def _applicable_plots(
     experiment: ExperimentResult,
-) -> Iterator[tuple[type[Plot], ExperimentResult | ModelResult]]:
-    """Pair every applicable plot with each result it consumes.
+) -> Iterator[tuple[type[Plot], list[ExperimentResult | ModelResult]]]:
+    """Pair every applicable plot with the results it consumes.
 
     :param experiment: Experiment to visualize.
-    :yields: ``(plot class, result)``: the whole experiment for an experiment-level plot,
+    :yields: ``(plot class, targets)``: the whole experiment for an experiment-level plot,
         each model for a plot whose ``result_type`` is ``ModelResult``.
     """
     import drevalpy.visualization.plots  # noqa: F401
     from drevalpy.registry.visualization import applicable
 
     for plot_cls in applicable(experiment):
-        if plot_cls.result_type is ModelResult:
-            for model in experiment.models:
-                yield plot_cls, model
-        else:
-            yield plot_cls, experiment
+        targets: list[ExperimentResult | ModelResult] = (
+            list(experiment.models) if plot_cls.result_type is ModelResult else [experiment]
+        )
+        yield plot_cls, targets
 
 
 def _plot_module(plot: Plot, target: ExperimentResult | ModelResult) -> ReportModule | None:
@@ -222,10 +219,9 @@ def report(
     log_stage(logger, "report: experiment ready")
 
     modules: list[ReportModule] = []
-    for plot_cls, pairs in groupby(_applicable_results(experiment), key=itemgetter(0)):
+    for plot_cls, targets in _applicable_plots(experiment):
         plot_started = time.monotonic()
         plot = plot_cls()
-        targets = [target for _, target in pairs]
         modules.extend(module for target in targets if (module := _plot_module(plot, target)) is not None)
         n_models = len(targets)
         scope = f"{n_models} model{'s' * (n_models != 1)} " if plot_cls.result_type is ModelResult else ""
@@ -258,14 +254,15 @@ def save_all_png(
     out.mkdir(parents=True, exist_ok=True)
 
     skipped: list[str] = []
-    for plot_cls, target in _applicable_results(experiment):
+    for plot_cls, targets in _applicable_plots(experiment):
         plot = plot_cls()
-        figure = plot.figure(target)
-        if not is_matplotlib_figure(figure) and not plotly_png_supported():
-            skipped.append(plot.name)
-            continue
-        stem = f"{plot.name}_{safe_filename(target.model_name)}" if isinstance(target, ModelResult) else plot.name
-        write_png(figure, out / f"{stem}.png")
+        for target in targets:
+            figure = plot.figure(target)
+            if not is_matplotlib_figure(figure) and not plotly_png_supported():
+                skipped.append(plot.name)
+                continue
+            stem = f"{plot.name}_{safe_filename(target.model_name)}" if isinstance(target, ModelResult) else plot.name
+            write_png(figure, out / f"{stem}.png")
     if skipped:
         logger.warning(
             "Skipped the Plotly plots %s: PNG export hangs on Windows with Kaleido 0.2.1.",

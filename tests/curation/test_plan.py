@@ -1,22 +1,47 @@
-"""Tests for drevalpy.curation._plan: the plan, its files and the assembled result."""
+"""Tests for drevalpy.curation._plan: the chunks, their fits and the assembled result."""
 
 from __future__ import annotations
 
-import json
-
+import anndata
 import numpy as np
 import pandas as pd
 import pytest
-from upath import UPath
 
-from drevalpy.curation import Chunk, Plan, collect, plan
-from drevalpy.curation._fit import FitOptions, Source
-from drevalpy.curation._plan import read_fitted, run_chunks, write_fitted
+from drevalpy.curation import collect, curate, fit_chunk, plan
+from drevalpy.curation._curvecurator import PRE_NORM_SIGNAL_QUALITY, STATUS_COLUMN, Status
+from drevalpy.curation._plan import Plan, split
+from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
-from tests.curation.conftest import build_dose_response_df, build_replicated_wells
+from tests.curation._helpers import (
+    build_concentration_response_df,
+    build_normalizable_df,
+    build_replicated_wells,
+    fit_table,
+)
 
 
-def _plan(max_chunk_size: int = FitOptions.max_chunk_size) -> Plan:
+def _viability(n_pairs: int = 6) -> pd.DataFrame:
+    """Long viability table: noisy curves for ``n_pairs`` pairs."""
+    rng = np.random.default_rng(0)
+    rows = []
+    for pair in range(n_pairs):
+        ec50 = 10 ** rng.uniform(-2, 1)
+        for concentration in [1e-3, 1e-2, 1e-1, 1.0, 10.0]:
+            response = 1 / (1 + (concentration / ec50) ** 1.5) + rng.normal(0, 0.02)
+            rows.append(
+                {"sample": f"CL{pair}", "drug": f"D{pair % 2}", "concentration": concentration, "intensity": response}
+            )
+    return pd.DataFrame(rows)
+
+
+def _two_groups() -> pd.DataFrame:
+    """DrugY tops out two decades above DrugX, giving two concentration-range groups."""
+    frame = _viability(4)
+    frame.loc[(frame["drug"] == "D1") & (frame["concentration"] == 10.0), "concentration"] = 100.0
+    return frame
+
+
+def _plan(max_chunk_size: int = 2000) -> Plan:
     return plan(
         build_replicated_wells(),
         replicate_fits=True,
@@ -30,81 +55,155 @@ class TestPlan:
     def test_the_replicate_fit_has_its_own_chunks(self) -> None:
         work = _plan(max_chunk_size=1)
 
-        assert {chunk.fit for chunk in work.chunks} == {Source.POOLED, Source.REPLICATE}
-        assert all(len(chunk.frame) == 1 for chunk in work.chunks)
-        assert len({chunk.name for chunk in work.chunks}) == len(work.chunks)
+        assert {chunk.attrs["fit"] for chunk in work.chunks.values()} == {POOLED, REPLICATE}
+        assert all(len(chunk) == 1 for chunk in work.chunks.values())
+        assert work.series is not None
 
-    def test_without_replicate_fits_there_is_only_the_pooled_fit(self) -> None:
-        work = plan(build_dose_response_df(), fit_speed="fast")
+    def test_without_replicate_fits_there_is_only_the_pooled_fit_and_no_series_table(self) -> None:
+        work = plan(build_concentration_response_df(), fit_speed="fast")
 
-        assert {chunk.fit for chunk in work.chunks} == {Source.POOLED}
+        assert {chunk.attrs["fit"] for chunk in work.chunks.values()} == {POOLED}
+        assert work.series is None
 
     def test_a_missing_fit_is_named(self) -> None:
-        work = _plan()
-
         with pytest.raises(InvalidInputError, match="pooled-00000"):
-            collect(work, {})
+            collect(_plan(), {})
 
 
-class TestFiles:
-    def test_a_plan_round_trips(self, tmp_path: UPath) -> None:
-        work = _plan(max_chunk_size=2)
+class TestSplit:
+    def test_an_empty_table_has_no_chunks(self) -> None:
+        assert split(_viability().iloc[:0], POOLED, "fast", False, 2000) == {}
 
-        work.save(tmp_path / "plan")
-        read = Plan.load(tmp_path / "plan")
+    def test_chunks_partition_the_curves_restart_their_index_and_carry_their_group_and_options(self) -> None:
+        chunks = split(_viability(5), REPLICATE, "fast", False, 2)
 
-        assert read.replicate_fits
-        assert [chunk.name for chunk in read.chunks] == [chunk.name for chunk in work.chunks]
-        for ours, theirs in zip(work.chunks, read.chunks, strict=True):
-            assert (ours.fit, ours.group, ours.info, ours.options) == (
-                theirs.fit,
-                theirs.group,
-                theirs.info,
-                theirs.options,
-            )
-            pd.testing.assert_frame_equal(ours.frame, theirs.frame)
-        pd.testing.assert_frame_equal(read.series, work.series.reset_index(drop=True), check_dtype=False)
+        assert list(chunks) == ["replicate-00000", "replicate-00001", "replicate-00002"]
+        assert [chunk.index.tolist() for chunk in chunks.values()] == [[0, 1], [0, 1], [0]]
+        assert chunks["replicate-00000"].attrs == {
+            "fit": REPLICATE,
+            "group": 0,
+            "concentrations": [0.0, 0.001, 0.01, 0.1, 1.0, 10.0],
+            "n_replicates": 1,
+            "fit_speed": "fast",
+        }
 
-    def test_plan_json_holds_nothing_a_chunk_file_holds(self, tmp_path: UPath) -> None:
-        work = _plan(max_chunk_size=2)
+    def test_each_concentration_range_group_has_its_concentrations_and_index(self) -> None:
+        first, second = split(_two_groups(), POOLED, "fast", False, 2000).values()
 
-        work.save(tmp_path)
+        assert (first.attrs["group"], second.attrs["group"]) == (0, 1)
+        assert first.attrs["concentrations"] != second.attrs["concentrations"]
 
-        description = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
-        assert set(description) == {"format", "replicate_fits", "chunks"}
-        assert description["chunks"] == [chunk.name for chunk in work.chunks]
+    def test_chunks_are_prenormalized_when_the_group_is_normalized(self) -> None:
+        normalized = split(build_normalizable_df(), POOLED, "fast", True, 2)
+        plain = split(build_normalizable_df(), POOLED, "fast", False, 2)
 
-    def test_equal_chunks_are_equal_files(self, tmp_path: UPath) -> None:
-        chunk = _plan().chunks[0]
+        assert all(PRE_NORM_SIGNAL_QUALITY in chunk.columns for chunk in normalized.values())
+        assert all(PRE_NORM_SIGNAL_QUALITY not in chunk.columns for chunk in plain.values())
+        assert [len(chunk) for chunk in normalized.values()] == [len(chunk) for chunk in plain.values()]
 
-        chunk.save(tmp_path / "a.parquet")
-        chunk.save(tmp_path / "b.parquet")
 
-        assert (tmp_path / "a.parquet").read_bytes() == (tmp_path / "b.parquet").read_bytes()
+@pytest.mark.slow
+def test_fit_chunk_returns_one_row_per_curve() -> None:
+    [chunk] = split(_viability(), POOLED, "fast", False, 2000).values()
 
-    def test_a_parquet_file_that_is_no_chunk_is_rejected(self, tmp_path: UPath) -> None:
-        pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "x.parquet")
+    assert len(fit_chunk(chunk)) == len(chunk)
 
-        with pytest.raises(ValueError, match="not a curation chunk"):
-            Chunk.load(tmp_path / "x.parquet")
 
-    def test_a_plan_of_another_format_is_rejected(self, tmp_path: UPath) -> None:
-        _plan().save(tmp_path)
-        description = json.loads((tmp_path / "plan.json").read_text())
-        (tmp_path / "plan.json").write_text(json.dumps({**description, "format": 0}))
+@pytest.mark.slow
+def test_the_result_does_not_depend_on_the_chunk_size() -> None:
+    pd.testing.assert_frame_equal(fit_table(_viability()), fit_table(_viability(), max_chunk_size=2))
 
-        with pytest.raises(ValueError, match="format 0"):
-            Plan.load(tmp_path)
 
-    @pytest.mark.slow
-    def test_fits_written_and_read_back_assemble_to_the_same_result(self, tmp_path: UPath) -> None:
-        work = _plan(max_chunk_size=2)
-        fitted = run_chunks(work.chunks, max_workers=1)
-        for name, frame in fitted.items():
-            write_fitted(frame, tmp_path / f"{name}.parquet")
-        read = {name: read_fitted(tmp_path / f"{name}.parquet") for name in fitted}
+@pytest.mark.slow
+class TestCombineStatus:
+    def test_every_attempted_curve_of_every_group_has_a_fitted_row(self) -> None:
+        fits = fit_table(_two_groups())
 
-        direct, via_files = collect(work, fitted), collect(work, read)
+        assert sorted(fits["sample"]) == ["CL0", "CL1", "CL2", "CL3"]
+        assert set(fits[STATUS_COLUMN]) == {Status.FITTED}
+        assert {"pEC50", "AUC", "signal_quality"} <= set(fits.columns)
 
-        np.testing.assert_array_equal(direct.X, via_files.X)
-        pd.testing.assert_frame_equal(direct.uns["replicate_fits"], via_files.uns["replicate_fits"])
+    def test_a_curve_curvecurator_drops_comes_back_as_failed_with_nan_metrics(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from curve_curator import quantification
+
+        real = quantification.run_pipeline
+
+        def drops_cl0(chunk_df: pd.DataFrame, config: dict) -> pd.DataFrame:
+            result = real(chunk_df, config)
+            return result[~result["Name"].str.startswith("CL0|")]
+
+        monkeypatch.setattr("curve_curator.quantification.run_pipeline", drops_cl0)
+        fits = fit_table(_viability())
+
+        failed = fits[fits[STATUS_COLUMN] == Status.FIT_FAILED]
+        assert failed["sample"].tolist() == ["CL0"]
+        assert failed["pEC50"].isna().all()
+
+    def test_a_group_whose_every_curve_is_dropped_gives_failed_rows(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from curve_curator import quantification
+
+        real = quantification.run_pipeline
+
+        def no_curve_left_of_d1(chunk_df: pd.DataFrame, config: dict) -> pd.DataFrame:
+            if chunk_df["Name"].str.endswith("|D1").all():
+                raise SystemExit
+            return real(chunk_df, config)
+
+        monkeypatch.setattr("curve_curator.quantification.run_pipeline", no_curve_left_of_d1)
+        fits = fit_table(_two_groups()).set_index("drug")[STATUS_COLUMN]
+
+        assert set(fits.loc["D0"]) == {Status.FITTED}
+        assert set(fits.loc["D1"]) == {Status.FIT_FAILED}
+
+    def test_an_empty_table_gives_an_empty_result(self) -> None:
+        fits = fit_table(_viability().iloc[:0])
+
+        assert fits.empty
+        assert list(fits.columns) == ["sample", "drug", STATUS_COLUMN]
+
+
+@pytest.mark.slow
+def test_the_steps_assemble_the_anndata_curate_returns() -> None:
+    work = _plan(max_chunk_size=2)
+    assert len(work.chunks) > 2
+
+    result = collect(work, {name: fit_chunk(chunk) for name, chunk in work.chunks.items()})
+
+    expected = curate(
+        build_replicated_wells(), replicate_fits=True, metadata=("plate_date",), fit_speed="fast", max_workers=1
+    )
+    assert list(result.obs_names) == list(expected.obs_names)
+    np.testing.assert_array_equal(result.X, expected.X)
+    assert result.layers.keys() == expected.layers.keys()
+    for name in expected.layers.keys():
+        np.testing.assert_array_equal(result.layers[name], expected.layers[name], err_msg=name)
+    pd.testing.assert_frame_equal(result.uns["replicate_fits"], expected.uns["replicate_fits"])
+
+
+@pytest.mark.slow
+class TestNormalizedFitIsCoreCountIndependent:
+    """Regression: ``normalize=True`` used to run per parallel chunk, so output depended on the worker count."""
+
+    @staticmethod
+    def _curate(*, max_workers: int, normalize: bool) -> anndata.AnnData:
+        return curate(build_normalizable_df(), max_workers=max_workers, normalize=normalize, fit_speed="fast")
+
+    def test_serial_and_pooled_fits_are_identical(self) -> None:
+        serial = self._curate(max_workers=1, normalize=True)
+        pooled = self._curate(max_workers=4, normalize=True)
+
+        assert serial.obs_names.tolist() == pooled.obs_names.tolist()
+        assert serial.var_names.tolist() == pooled.var_names.tolist()
+        np.testing.assert_array_equal(serial.X, pooled.X)
+        assert set(serial.layers) == set(pooled.layers)
+        for name in serial.layers.keys():
+            np.testing.assert_array_equal(serial.layers[name], pooled.layers[name], err_msg=name)
+
+    def test_normalization_changes_the_result_but_signal_quality_reflects_the_raw_controls(self) -> None:
+        normalized = self._curate(max_workers=1, normalize=True)
+        plain = self._curate(max_workers=1, normalize=False)
+
+        assert not np.allclose(normalized.X, plain.X, equal_nan=True)
+        np.testing.assert_allclose(normalized.layers["signal_quality"], plain.layers["signal_quality"])

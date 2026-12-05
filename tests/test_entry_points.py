@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 from upath import UPath
 
 import drevalpy
 from drevalpy import ModelSpec, Tuning
 from drevalpy.cli.main import app
 from drevalpy.types.results import ExperimentResult, RunResult
-from tests.cli._helpers import make_runner
 
 pytestmark = pytest.mark.slow
 
@@ -81,7 +81,7 @@ def test_the_python_steps_give_the_runs_of_experiment(dataset, experiment_runs) 
 
 
 def test_the_cli_commands_give_the_runs_of_experiment_of_that_fold(tmp_path: UPath, experiment_runs) -> None:
-    runner = make_runner()
+    runner = CliRunner()
 
     def invoke(*args: str) -> None:
         result = runner.invoke(app, [*args])

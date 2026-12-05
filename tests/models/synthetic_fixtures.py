@@ -6,7 +6,7 @@ import numpy as np
 
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.response_table import ResponseTable
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 
 def multi_drug_response() -> ResponseTable:
@@ -71,7 +71,9 @@ def synthetic_model_dataset(
     files read as clones of each other.
 
     :param n_features_per_view: Columns in each sample modality.
-    :param fingerprint_width: Columns of the ``morgan_fingerprint`` in ``response.varm``.
+    :param fingerprint_width: Columns of the ``morgan_fingerprint`` in ``response.varm``. The view records
+        no settings, so only ``fingerprints`` at its defaults reads it; at other settings, as in a
+        tuning trial, it computes from the drugs' SMILES.
     :param extra_views: Further sample modalities to attach, named after the
         views a featurizer reads; see :data:`_VIEW_SPECS`.
     :returns: The assembled ``Dataset``.
@@ -81,14 +83,14 @@ def synthetic_model_dataset(
     import pandas as pd
 
     from drevalpy.types.data.dataset import Dataset
-    from drevalpy.types.data.views import stored_view_name
+    from drevalpy.types.data.views import SMILES_COLUMN, stored_view_name
 
     cl_ids = np.array(["cl1", "cl2"])
     drug_ids = np.array(["d1", "d2"])
     response_ad = ad.AnnData(
         X=np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32),
         obs=pd.DataFrame({"cell_line_name": cl_ids, "tissue": ["Lung", "Blood"]}, index=cl_ids),
-        var=pd.DataFrame(index=drug_ids),
+        var=pd.DataFrame({SMILES_COLUMN: ["CCO", "c1ccccc1"]}, index=drug_ids),
     )
     response_ad.varm["morgan_fingerprint"] = np.eye(2, fingerprint_width, dtype=np.float32)
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 
 import anndata as ad
@@ -13,11 +12,11 @@ import pytest
 from upath import UPath
 
 import drevalpy
-from drevalpy import data
 from drevalpy.data._concat import concat
 from drevalpy.data._replicate_fits import KEY, SAMPLE_COLUMN
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from tests.data._replicate_fits_table import fits_table
 from tests.synthetic import make_randomization
 
@@ -36,8 +35,8 @@ def _second() -> Dataset:
 
 
 def _rebuilt(dataset: Dataset, **extra: ad.AnnData) -> Dataset:
-    md.set_options(pull_on_update=False)
-    mdata = md.MuData({**dataset.mdata.mod, **extra})
+    with no_pull_on_update():
+        mdata = md.MuData({**dataset.mdata.mod, **extra})
     mdata.obs = dataset.mdata.obs.reindex(mdata.obs_names)
     return Dataset(mdata, name=dataset.name)
 
@@ -52,16 +51,6 @@ def _extra_response(dataset: Dataset, seed: int = 0) -> ad.AnnData:
     )
     extra.layers["LN_IC50"] = np.asarray(source.layers["LN_IC50"])
     return extra
-
-
-def test_signature_and_export() -> None:
-    parameters = inspect.signature(concat).parameters
-
-    assert list(parameters) == ["datasets", "join", "name"]
-    assert parameters["join"].kind is inspect.Parameter.KEYWORD_ONLY
-    assert parameters["join"].default == "exact"
-    assert parameters["name"].default is None
-    assert data.concat is concat
 
 
 def test_rows_are_prefixed_in_input_order_and_obs_gains_study_and_source_id() -> None:
@@ -345,7 +334,7 @@ def test_rejected_inputs() -> None:
         concat([_first(), randomized])
     with pytest.raises(InvalidInputError, match="already have a 'study'"):
         concat([combined, drevalpy.synthetic(name="THIRD", n_samples=6)])
-    with pytest.raises(InvalidInputError, match="join must be"):
+    with pytest.raises(ValueError, match="'outer' is not a valid Join"):
         concat([_first(), _second()], join="outer")  # type: ignore[arg-type]
 
 

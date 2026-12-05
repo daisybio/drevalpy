@@ -14,16 +14,19 @@ import zipfile
 from collections.abc import Iterator
 from typing import Any
 
-import numpy as np
 import pytest
 from upath import UPath
 
 import drevalpy.registry  # noqa: F401  -- registers the built-ins and discovers plugins
 import tests.registry._helpers  # noqa: F401  -- captures the built-in component state before any test module registers
+from drevalpy.data import split
+from drevalpy.models import ModelSpec
 from drevalpy.registry._all import restore_all, snapshot_all
+from drevalpy.types import Fold
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.feature_source import FeatureSource, Side
+from drevalpy.types.enums import EarlyStopping
 from tests._trusted_subprocess import run_trusted_python
+from tests.execution._stub_model import FIT_MODULE, StubModel
 from tests.synthetic import build_synthetic_dataset
 
 REPO_ROOT = UPath(__file__).resolve().parents[1]
@@ -125,77 +128,6 @@ def built_wheel_contents(tmp_path_factory: pytest.TempPathFactory) -> frozenset[
         return frozenset(archive.namelist())
 
 
-class MockFeatureSource(FeatureSource):
-    """In-memory feature source: per-entity view values and optional names or ``uns`` metadata."""
-
-    def __init__(
-        self,
-        features: dict[str, dict[str, Any]],
-        meta_info: dict[str, Any] | None = None,
-        *,
-        side: Side = Side.SAMPLE,
-    ):
-        """Initialize with features dict and optional metadata.
-
-        :param features: Mapping of entity_id -> {view_name -> feature_array}; ``"tissue"`` holds the label.
-        :param meta_info: Optional mapping of view_name -> feature names, or of ``uns`` key -> value.
-        :param side: Entity side the source serves.
-        """
-        self.side = side
-        self._features = features
-        self._meta_info = meta_info or {}
-
-    @property
-    def identifiers(self) -> np.ndarray:
-        """All entity IDs of the mock."""
-        return np.array(list(self._features.keys()))
-
-    @property
-    def features(self) -> dict[str, dict[str, Any]]:
-        """Direct access to the backing features dict."""
-        return self._features
-
-    def __contains__(self, name: str) -> bool:
-        """Report the views that have feature names."""
-        return self.feature_names(name) is not None
-
-    def view(self, name: str, ids: np.ndarray) -> np.ndarray:
-        """Return (len(ids), n_features) float array for a dense numeric view; no ids give zero rows."""
-        if len(ids) == 0:
-            return np.empty((0, len(self.feature_names(name) or ())), dtype=np.float64)
-        rows = [np.asarray(self._features[str(eid)][name], dtype=np.float64).ravel() for eid in ids]
-        return np.vstack(rows)
-
-    def feature_names(self, name: str) -> tuple[str, ...] | None:
-        """Return ordered feature/column names for a view, or None."""
-        meta = self._meta_info.get(name)
-        return tuple(str(n) for n in meta) if meta is not None else None
-
-    def view_settings(self, name: str) -> dict[str, Any] | None:
-        """No view of a mock records settings."""
-        return None
-
-    def expression_unit(self, name: str) -> str | None:
-        """No view of a mock records a unit."""
-        return None
-
-    def smiles(self, ids: np.ndarray) -> np.ndarray | None:
-        """A mock has no SMILES."""
-        return None
-
-    def tissue(self, ids: np.ndarray) -> np.ndarray | None:
-        """Return the ``"tissue"`` value of every entity, NaN where it has none."""
-        labels = []
-        for eid in ids:
-            raw = self._features.get(str(eid), {}).get("tissue")
-            labels.append(np.nan if raw is None else np.asarray(raw).reshape(-1)[0])
-        return np.array(labels, dtype=object)
-
-    def uns(self, key: str) -> Any:
-        """Return arbitrary metadata (e.g. ontology structures)."""
-        return self._meta_info.get(key)
-
-
 #: Thread-count settings of OpenMP (torch, LightGBM, XGBoost), the BLAS builds and joblib's ``n_jobs=-1``.
 _THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LOKY_MAX_CPU_COUNT")
 
@@ -229,3 +161,34 @@ def pytest_configure(config: pytest.Config) -> None:
     matplotlib.use("Agg")
     config.option.tbstyle = "short"
     _limit_threads_per_worker()
+
+
+@pytest.fixture
+def stub_model(monkeypatch):
+    cls = type("_FreshStubModel", (StubModel,), {"instances": []})
+    cls.recipe = ModelSpec("StubModel", ModelSpec.from_name("ElasticNet").config)
+    monkeypatch.setattr(FIT_MODULE, "DRPModel", cls)
+    monkeypatch.setattr(
+        ModelSpec,
+        "early_stopping",
+        property(lambda spec: EarlyStopping.OPTIONAL if cls.early_stopping else EarlyStopping.NONE),
+    )
+    return cls
+
+
+@pytest.fixture
+def folds(synthetic_dataset) -> list[Fold]:
+    return split(synthetic_dataset, "LSO", n_splits=2)
+
+
+@pytest.fixture
+def tuner(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Replace ``hpam_tune``; the kwargs of its last call are collected in the returned dict."""
+    seen: dict[str, Any] = {}
+
+    def fake_tune(spec, dataset, fold, **kwargs: Any):
+        seen.update(kwargs, spec=spec, fold=fold, dataset=dataset)
+        return spec.with_hyperparameters({"predictor.elasticNet.alpha": 0.2}), []
+
+    monkeypatch.setattr(FIT_MODULE, "hpam_tune", fake_tune)
+    return seen

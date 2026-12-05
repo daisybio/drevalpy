@@ -9,7 +9,9 @@ import pytest
 from drevalpy.components.predictors.literature._torch_training import (
     EarlyStoppingRun,
     Epoch,
+    FixedEpochRun,
     run_epoch,
+    train_for_epochs,
     train_with_early_stopping,
 )
 from drevalpy.execution._tracking import tracking_run
@@ -58,14 +60,8 @@ class _CountingModel:
         return self._module.parameters()
 
 
-def _run(tmp_path, *, epochs: int, patience: int, verbose: bool = False) -> EarlyStoppingRun:
-    return EarlyStoppingRun(
-        epochs=epochs,
-        patience=patience,
-        checkpoint_dir=tmp_path,
-        model_name="Scripted",
-        verbose=verbose,
-    )
+def _run(tmp_path, *, epochs: int, patience: int) -> EarlyStoppingRun:
+    return EarlyStoppingRun(epochs=epochs, patience=patience, checkpoint_dir=tmp_path, model_name="Scripted")
 
 
 def _drive(model, run: EarlyStoppingRun, val_losses: list[float]) -> list[int]:
@@ -128,18 +124,17 @@ def test_checkpoints_are_written_per_model_and_runs_do_not_collide(tmp_path) -> 
     assert all(p.name.startswith("version-") and p.name.endswith("_best_Scripted_model.pth") for p in written)
 
 
-def test_progress_is_silent_unless_the_run_is_verbose(tmp_path, caplog) -> None:
+def test_each_epoch_is_one_debug_line_and_nothing_is_logged_at_info(tmp_path, caplog) -> None:
     with caplog.at_level(logging.INFO):
         _drive(_CountingModel(), _run(tmp_path, epochs=1, patience=1), [1.0])
     assert caplog.messages == []
 
-    with caplog.at_level(logging.INFO):
-        _drive(_CountingModel(), _run(tmp_path, epochs=10, patience=1, verbose=True), [1.0, 2.0])
-    output = "\n".join(caplog.messages)
-    assert "Scripted: Epoch [1/10] Training Loss:" in output
-    assert "Scripted: Epoch [1/10] Validation Loss:" in output
-    assert "Scripted: Reloading the best model" in output
-    assert "Scripted: Early stopping triggered at epoch 2" in caplog.messages
+    with caplog.at_level(logging.DEBUG, logger="drevalpy"):
+        _drive(_CountingModel(), _run(tmp_path, epochs=10, patience=1), [1.0, 2.0])
+    assert caplog.messages == [
+        "epoch 1/10, train_loss 1.0000, val_loss 1.0000",
+        "epoch 2/10, train_loss 1.0000, val_loss 2.0000",
+    ]
 
 
 def test_each_epoch_is_logged_to_the_active_tracking_run_only(tmp_path, monkeypatch) -> None:
@@ -213,3 +208,32 @@ def test_run_epoch_over_an_empty_loader_returns_zero() -> None:
     model, _ = _linear_model_and_loader()
 
     assert run_epoch(model, [], _squared_error(model), None) == 0.0
+
+
+def test_train_for_epochs_runs_the_whole_budget_keeps_the_last_weights_and_logs_each_epoch(monkeypatch, caplog) -> None:
+    import torch
+
+    fake = install_fake_wandb(monkeypatch)
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    run = FixedEpochRun(epochs=3)
+
+    with caplog.at_level(logging.DEBUG, logger="drevalpy"), tracking_run("proj", name="r"):
+        train_for_epochs(model, run, Epoch(loader, _squared_error(model)), optimizer)
+
+    assert [entry["epoch"] for entry in fake.runs[0].logged] == [1, 2, 3]
+    assert fake.runs[0].logged[0]["train_loss"] > fake.runs[0].logged[-1]["train_loss"]
+    assert caplog.messages[-1].startswith("epoch 3/3, train_loss ")
+    assert model.weight.item() == pytest.approx(2.0, abs=1.0)
+
+
+def test_run_epoch_clips_the_gradient_norm_before_each_step() -> None:
+    import torch
+
+    model, loader = _linear_model_and_loader()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
+
+    run_epoch(model, loader[:1], _squared_error(model), optimizer, max_grad_norm=0.5)
+
+    # The gradient of (w * 1 - 2) ** 2 at w = 0 is -4; clipped to norm 0.5, one step of lr 1 moves w by 0.5.
+    assert model.weight.item() == pytest.approx(0.5)

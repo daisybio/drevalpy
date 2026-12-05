@@ -1,11 +1,9 @@
 """Top-level pipeline: :func:`experiment` runs, in one process, the steps a pipeline runs as separate jobs.
 
-Its body is those steps in order, each the public function of the same name as a ``drevalpy`` command: ``split``,
-``robustness``, per model ``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test
-and ``aggregate``. ``describe`` is no step of an experiment, because a pipeline uses it only to route its jobs to CPU
-or GPU nodes.
-
-What a workflow manager does for separate jobs, ``experiment`` does itself, each in one place:
+Its body calls, in order, the public function of each ``drevalpy`` command: ``split``, ``robustness``, per model
+``randomization``, ``run`` for each original run, ``run(original=...)`` for each stress test and ``aggregate``
+(``describe`` only routes pipeline jobs to CPU or GPU nodes). What a workflow manager does for separate jobs,
+``experiment`` does itself, each in one place:
 
 - **Resume** (Nextflow's ``-resume``): each run is ``store.load(identity) or store.save(run(...))``. With an
   ``output_dir``, the :class:`~drevalpy.types.results._store.RunStore` saves every run as soon as it finishes and
@@ -41,7 +39,6 @@ from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
 from drevalpy.execution._robustness import robustness
-from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Dataset, Fold
@@ -118,7 +115,7 @@ def _settings(
 ) -> dict[str, Any]:
     r"""Return the arguments of ``experiment`` that decide its results, as the JSON that ``metadata.json`` records.
 
-    :param models: The models, recorded by name, configuration and hyperparameters.
+    :param models: The models, recorded as :meth:`ModelSpec.dump <drevalpy.models.spec.ModelSpec.dump>` writes them.
     :param dataset: The dataset, recorded by its name and measure only.
     :param response_transformation: Recorded by its class name and ``get_params``.
     :param quality: Recorded by ``to_metadata``.
@@ -133,14 +130,7 @@ def _settings(
             "params": response_transformation.get_params(deep=False),
         }
     settings = {
-        "models": [
-            {
-                "name": model.name,
-                "config": model.config.model_dump(mode="json"),
-                "hyperparameters": thaw_value(model.hyperparameters),
-            }
-            for model in models
-        ],
+        "models": [model.dump() for model in models],
         "dataset": {"name": dataset.name, "measure": dataset.measure},
         "response_transformation": transformation,
         "quality": quality.to_metadata(),
@@ -183,7 +173,7 @@ def experiment(  # complexipy: ignore
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
     :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
         ``RandomizationMode``.
-    :param randomization_type: How to replace the view.
+    :param randomization_type: How to randomize the view.
     :param tuning: Hyperparameter search of each model; ``None`` fits each recipe's own values. Only the original
         dataset on each original fold is tuned; its randomized datasets and robustness folds reuse the best
         hyperparameters found there.

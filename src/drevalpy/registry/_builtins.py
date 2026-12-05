@@ -30,10 +30,11 @@ BUILTIN_MODULES: tuple[str, ...] = (
     f"{_FEATURIZERS}.shared.constant",
     f"{_FEATURIZERS}.shared.one_hot",
     f"{_FEATURIZERS}.shared.concat",
+    f"{_FEATURIZERS}.shared.view",
     f"{_FEATURIZERS}.sample.ae_gene_expression",
     f"{_FEATURIZERS}.sample.bionic",
     f"{_FEATURIZERS}.sample.dipk_gene_expression",
-    f"{_FEATURIZERS}.sample.landmark",
+    f"{_FEATURIZERS}.sample.gene_list",
     f"{_FEATURIZERS}.sample.molir_omics",
     f"{_FEATURIZERS}.sample.normalized_proteomics",
     f"{_FEATURIZERS}.sample.pathways",
@@ -43,7 +44,6 @@ BUILTIN_MODULES: tuple[str, ...] = (
     f"{_FEATURIZERS}.sample.sparsego_ontology",
     f"{_FEATURIZERS}.sample.superfeltr_omics",
     f"{_FEATURIZERS}.sample.tissue",
-    f"{_FEATURIZERS}.sample.view",
     f"{_FEATURIZERS}.drug.bpe_pharmaformer",
     f"{_FEATURIZERS}.drug.chemberta",
     f"{_FEATURIZERS}.drug.drug_graph",
@@ -52,7 +52,6 @@ BUILTIN_MODULES: tuple[str, ...] = (
     f"{_FEATURIZERS}.drug.molgnet_pooled",
     f"{_FEATURIZERS}.drug.smiles_tokens",
     f"{_FEATURIZERS}.drug.smilesvec",
-    f"{_FEATURIZERS}.drug.view",
     f"{_PREDICTORS}.naive.effects",
     f"{_PREDICTORS}.naive.entity_mean",
     f"{_PREDICTORS}.naive.mean",
@@ -110,16 +109,12 @@ def _try_import(module_name: str) -> Exception | None:
 def register_builtins() -> None:
     """Import every module in :data:`BUILTIN_MODULES`, so their decorators register the built-ins.
 
-    A module that fails is retried once right away: under ``import drevalpy``,
-    ``shared.concat`` first meets ``models.config`` while that package is still
-    initializing. The failed attempt leaves the already-imported ``models.config``
-    submodules in :data:`sys.modules`, so the second attempt gets past the cycle. A module that fails
-    twice is recorded in :func:`get_skipped_builtin_modules` and reported at WARNING
-    level, because a skipped module means its components silently disappear from the
-    registries. Calling this again retries only the skipped modules.
+    A module that fails is recorded in :func:`get_skipped_builtin_modules` and reported
+    at WARNING level, because a skipped module means its components silently disappear
+    from the registries. Calling this again retries only the skipped modules.
     """
     for module_name in BUILTIN_MODULES:
-        exc = _try_import(module_name) and _try_import(module_name)
+        exc = _try_import(module_name)
         if exc is None:
             continue
         _SKIPPED_MODULES[module_name] = "".join(traceback.format_exception(exc))

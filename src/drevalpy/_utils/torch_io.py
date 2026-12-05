@@ -1,4 +1,4 @@
-"""Trusted PyTorch serialization boundary for drevalpy.
+"""Trusted loading of PyTorch state dicts for drevalpy.
 
 ``torch`` is imported inside the functions that call it. Predictor modules
 reach this module while ``drevalpy.registry`` registers builtins, so a
@@ -11,17 +11,6 @@ from __future__ import annotations
 from typing import Any
 
 from upath import UPath as Path
-
-
-def save_torch_payload(payload: Any, destination: Path | str) -> None:
-    """Serialize ``payload`` with ``torch.save`` to a path.
-
-    :param payload: Object to serialize.
-    :param destination: Output path.
-    """
-    import torch
-
-    torch.save(payload, destination)
 
 
 def load_state_dict(
@@ -38,8 +27,7 @@ def load_state_dict(
     """
     import torch
 
-    kwargs: dict[str, Any] = {} if map_location is None else {"map_location": map_location}
-    data = torch.load(Path(source), weights_only=True, **kwargs)  # noqa: S614
+    data = torch.load(Path(source), weights_only=True, map_location=map_location)  # noqa: S614
     if not isinstance(data, dict):
         msg = "torch payload must be a state dict mapping"
         raise TypeError(msg)

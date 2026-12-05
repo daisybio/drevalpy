@@ -67,7 +67,7 @@ training. The same checks apply to the validation split used for tuning and
 early stopping (see :doc:`training_lifecycle`).
 
 ``split`` hands a curve-quality rule to the splitter, and the built-in splitters drop the
-pairs whose fitted dose-response curve fails it, so that models are trained and scored only on
+pairs whose fitted concentration-response curve fails it, so that models are trained and scored only on
 measurements that are distinguishable from noise. The default rule keeps pairs
 with a relevance score of at least ``-log10(0.05)`` and an absolute fold change
 of at least 0.45. It is a setting of the experiment, chosen once for all models,
@@ -139,13 +139,14 @@ There are four randomization modes, named by what stays intact:
   randomize all the others.
 
 A test that would change nothing is skipped with a warning and produces no run: *SVCC* or
-*SVCD* on a model with a single view has no other view to randomize, and a drug-view mode
-on a dataset without that drug view has nothing to randomize. Such a run would only repeat
-the ordinary one under a randomization label.
+*SVCD* on a model with a single view has no other view to randomize. Such a run would only
+repeat the ordinary one under a randomization label.
 
-Two kinds of scrambling are available. A *permutation* shuffles rows across
-entities, which keeps each feature's distribution but breaks the link to the
-response. An *invariant* scramble draws new values that match each row's mean
+The scrambling applies to what the featurizer of a view outputs, at the
+settings the model runs with, so it reaches the features the model actually sees.
+Two kinds of scrambling are available. A *permutation* gives each entity the
+output of another, which keeps each feature's distribution but breaks the link
+to the response. An *invariant* scramble draws new values that match each row's mean
 and standard deviation, and rewires graphs while preserving their degrees, so
 that coarse statistics survive but the specific content does not. Naive
 baselines have no views, so there is nothing to randomize and they produce no

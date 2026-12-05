@@ -20,16 +20,24 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class TrialResult:
-    """Output of a single HPO trial."""
+    """Output of a single HPO trial.
+
+    A trial of a single-drug model, which is tuned per drug, names its drug in ``drug_id``, and its predictions are
+    those of the drug's validation pairs; a trial of a multi-drug model has ``drug_id=None``.
+    """
 
     hyperparameters: dict[str, Any]
     metrics: dict[str, float]
     optimization_metric: str
     predictions: np.ndarray
+    drug_id: str | None = None
 
     def __repr__(self) -> str:
         """Return a formatted summary."""
-        lines = ["TrialResult", "    Hyperparameters:"]
+        lines = ["TrialResult"]
+        if self.drug_id is not None:
+            lines.append(f"    Drug: {self.drug_id}")
+        lines.append("    Hyperparameters:")
         for k, v in self.hyperparameters.items():
             lines.append(f"        {k}: {v}")
         lines.append("    Metrics:")
@@ -43,15 +51,16 @@ class TrialResult:
 class RunResult:
     """Output of a single Run.
 
-    ``raw_metrics`` and ``raw_per_drug_pearson`` are empty and ``None`` until
-    :meth:`~drevalpy.types.results.ExperimentResult.normalize` replaces ``predictions``,
-    ``ground_truth`` and ``metrics`` by their residuals against the reference model. They keep
-    what the leaderboard still needs from before that: the pooled ``metrics`` and the mean over
-    drugs of the per-drug Pearson, both of the unnormalized predictions.
+    After :meth:`~drevalpy.types.results.ExperimentResult.normalize` replaces ``predictions``,
+    ``ground_truth`` and ``metrics`` by their residuals against the reference model,
+    ``raw_metrics`` and ``raw_per_drug_pearson`` keep what the leaderboard needs of the unnormalized
+    predictions (pooled metrics, mean per-drug Pearson); before, they are empty and ``None``.
 
-    ``execution`` records how the run was made: the ``config`` of the model, the ``scopes`` of the fold with their
-    counts and checksums, the ``hpo`` settings and the ``seed``. A run that was not fitted, such as a prediction file,
-    leaves it empty.
+    ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per
+    drug has ``drug_hyperparameters`` with each drug's tuned values; a drug without an entry could not
+    be tuned and used ``best_hyperparameters``. ``execution`` records how the run was made (model
+    ``config``, fold ``scopes`` with counts and checksums, ``hpo`` settings, ``seed``) and is empty for
+    a run that was not fitted, such as a prediction file.
     """
 
     identity: RunIdentity
@@ -60,6 +69,7 @@ class RunResult:
     sample_ids: np.ndarray
     drug_ids: np.ndarray
     best_hyperparameters: dict[str, Any] = field(default_factory=dict)
+    drug_hyperparameters: dict[str, dict[str, Any]] = field(default_factory=dict)
     metrics: dict[str, float] = field(default_factory=dict)
     execution: dict[str, Any] = field(default_factory=dict)
     trials: list[TrialResult] | None = None
@@ -92,6 +102,8 @@ class RunResult:
         ]
         if self.best_hyperparameters:
             lines += ["    Hyperparameters:", *entries(self.best_hyperparameters)]
+        if self.drug_hyperparameters:
+            lines.append(f"    Drug hyperparameters: {len(self.drug_hyperparameters)} drugs")
         if self.metrics:
             lines += ["    Metrics:", *entries(self.metrics, "{:.4f}".format)]
         if self.trials:

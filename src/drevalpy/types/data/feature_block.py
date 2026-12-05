@@ -33,8 +33,8 @@ class FeatureBlock:
 class FeaturizerOutput:
     """Named feature blocks aligned to unique entities.
 
-    Block predictors read ``blocks[name]`` directly. Matrix predictors read :attr:`matrix`,
-    which horizontally concatenates all numeric blocks in insertion order (skipping the others).
+    Block predictors read ``blocks[name]`` directly. Matrix predictors read the blocks
+    concatenated into one matrix, from :meth:`concatenate`.
     """
 
     entity_ids: np.ndarray
@@ -46,9 +46,20 @@ class FeaturizerOutput:
             if block.values.shape[:1] != self.entity_ids.shape:
                 raise ValueError(f"Feature block {name!r} rows must match entity_ids")
 
+    def concatenate(self) -> np.ndarray:
+        """Concatenate the numeric blocks horizontally, in block order.
+
+        This is where the blocks of a featurizer, such as the children of ``concatFeaturizers``,
+        become one matrix. Non-numeric blocks are left out, and a single block comes back as it is.
+        The matrix is built once per output and reused, since a single-drug predictor reads it once
+        per drug. Raises ``ValueError`` if a numeric block is not a two-dimensional numeric array.
+
+        :returns: One row per entity; no columns when there is no numeric block.
+        """
+        return self._concatenated
+
     @cached_property
-    def matrix(self) -> np.ndarray:
-        """Materialize all numeric blocks as one 2D matrix."""
+    def _concatenated(self) -> np.ndarray:
         arrays = [block.values for block in self.blocks.values() if block.format == FeatureFormat.NUMERIC_MATRIX]
         if not arrays:
             return np.empty((len(self.entity_ids), 0), dtype=np.float32)

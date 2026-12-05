@@ -8,16 +8,15 @@ import numpy as np
 import pytest
 
 from drevalpy.components.featurizers._dense import (
-    FeatureMismatchError,
     PrecomputableFeaturizer,
     dense_result,
     view_matrix,
 )
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec, FeatureFormat
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
-from tests.conftest import MockFeatureSource
+from tests._feature_source import MockFeatureSource
 
 
 class _PassThrough(Featurizer):
@@ -43,19 +42,15 @@ def _source(names: tuple[str, ...] = ("g0", "g1")) -> MockFeatureSource:
     )
 
 
-def test_an_unregistered_featurizer_has_no_side() -> None:
-    assert not hasattr(Featurizer, "side")
-
-
 @pytest.mark.parametrize(
     ("cls", "config", "expected"),
     [
-        (_PassThrough, {}, (BlockSpec("expr", FeatureFormat.NUMERIC_MATRIX),)),
-        (_PassThrough, {"view": "other"}, (BlockSpec("other", FeatureFormat.NUMERIC_MATRIX),)),
-        (_IdOnly, {}, ()),
+        (_PassThrough, {}, {"expr": FeatureFormat.NUMERIC_MATRIX}),
+        (_PassThrough, {"view": "other"}, {"other": FeatureFormat.NUMERIC_MATRIX}),
+        (_IdOnly, {}, {}),
     ],
 )
-def test_output_blocks_default_to_the_view(cls: type[Featurizer], config: dict[str, Any], expected: tuple) -> None:
+def test_output_blocks_default_to_the_view(cls: type[Featurizer], config: dict[str, Any], expected: dict) -> None:
     assert cls.output_blocks(config) == expected
 
 
@@ -108,14 +103,9 @@ def test_fit_transform_aligns_to_fitted_names_and_emits_one_float32_block() -> N
 
     assert list(result.blocks) == ["expr"]
     assert result.blocks["expr"].feature_names == ("g0", "g1")
-    assert result.matrix.dtype == np.float32
-    np.testing.assert_array_equal(result.matrix, [[6.0, 5.0], [2.0, 1.0]])
+    assert result.concatenate().dtype == np.float32
+    np.testing.assert_array_equal(result.concatenate(), [[6.0, 5.0], [2.0, 1.0]])
     np.testing.assert_array_equal(result.entity_ids, ids)
-
-
-def test_view_matrix_raises_when_a_fitted_feature_is_absent() -> None:
-    with pytest.raises(FeatureMismatchError, match="missing 1 of the 2"):
-        view_matrix(_source(("g0", "g9")), "expr", np.array(["a"]), ("g0", "g1"))
 
 
 @pytest.mark.parametrize(
@@ -135,10 +125,13 @@ class _RecordedSource(MockFeatureSource):
     """A source whose precomputed ``cached`` view records the settings it was computed with."""
 
     def __init__(self, recorded: dict[str, Any] | None, *, has_view: bool = True) -> None:
-        names = {"cached": ["c0", "c1"]} if has_view else {}
+        cached = {"cached": ["c0", "c1"]} if has_view else {}
         super().__init__(
-            {key: {"cached": np.array(row), "raw": np.array([10.0, 20.0])} for key, row in _CACHED.items()},
-            {**names, "raw": ["r0", "r1"]},
+            {
+                key: {**({"cached": np.array(row)} if has_view else {}), "raw": np.array([10.0, 20.0])}
+                for key, row in _CACHED.items()
+            },
+            {**cached, "raw": ["r0", "r1"]},
         )
         self._recorded = recorded
 
@@ -180,7 +173,7 @@ class TestPrecomputableFeaturizer:
         result = featurizer.transform(source, self.IDS[:1])
 
         assert result.blocks["cached"].feature_names == ("c0", "c1")
-        np.testing.assert_array_equal(result.matrix, [[1.0, 2.0]])
+        np.testing.assert_array_equal(result.concatenate(), [[1.0, 2.0]])
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, False]
 
     @pytest.mark.parametrize(
@@ -192,9 +185,15 @@ class TestPrecomputableFeaturizer:
 
         result = featurizer.transform(source, self.IDS)
 
-        np.testing.assert_array_equal(result.matrix, [[20.0, 40.0], [20.0, 40.0]])
+        np.testing.assert_array_equal(result.concatenate(), [[20.0, 40.0], [20.0, 40.0]])
         assert result.blocks["cached"].feature_names is None
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, True]
+
+    def test_a_view_without_a_record_counts_as_built_at_the_default_settings(self) -> None:
+        source = _RecordedSource(None)
+
+        assert _Scaled().reads_view(source)
+        assert not _Scaled(5).reads_view(source)
 
     def test_the_block_class_attribute_names_the_emitted_block(self) -> None:
         class _Named(_Scaled):
@@ -203,4 +202,4 @@ class TestPrecomputableFeaturizer:
         source = _RecordedSource(None)
 
         assert list(_Named().fit(source, FitEntities(self.IDS)).transform(source, self.IDS).blocks) == ["scaled"]
-        assert _Named.output_blocks({}) == (BlockSpec("scaled", FeatureFormat.NUMERIC_MATRIX),)
+        assert _Named.output_blocks({}) == {"scaled": FeatureFormat.NUMERIC_MATRIX}

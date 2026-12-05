@@ -65,7 +65,7 @@ syntax.
           ────────────────────────────────────────────────────────────────────────────────────────────────────────────
           AdaBoostDecisionTree   scaledGeneExpression:fingerprints:adaboost    multi_drug   regression        built-in
           DIPK                   dipkGeneExpression+bionic:molgnet:dipk        multi_drug   regression        built-in
-          DrugGNN                landmarkGenes:drugGraph:drugGNN               multi_drug   regression        built-in
+          DrugGNN                geneList:drugGraph:drugGNN                    multi_drug   regression        built-in
           ElasticNet             scaledGeneExpression:fingerprints:elasticNet  multi_drug   regression        built-in
           EnsembleMF             scaledGeneExpression:fingerprints:ensembleMF  multi_drug   regression        built-in
           ...
@@ -98,7 +98,7 @@ syntax.
 
       The registries are in ``drevalpy.registry``. Each has ``names()`` for the names,
       ``to_dataframe()`` for a pandas data frame, and ``metadata(name)`` for one entry. Each
-      side has a featurizer registry of its own, ``featurizer_registry(side)``.
+      side has a featurizer registry of its own, ``featurizer_registries[side]``.
       The zoo is in ``drevalpy.models.zoo``.
 
       .. code-block:: python
@@ -108,8 +108,8 @@ syntax.
 
          print(len(zoo.list_zoo_names()), zoo.list_zoo_names()[:4])
          print(registry.predictor.predictor_registry.names()[:4])
-         print(registry.featurizer.featurizer_registry("sample").names()[:4])
-         print(registry.featurizer.featurizer_registry("drug").names()[:4])
+         print(registry.featurizer.featurizer_registries["sample"].names()[:4])
+         print(registry.featurizer.featurizer_registries["drug"].names()[:4])
 
       The calls print:
 

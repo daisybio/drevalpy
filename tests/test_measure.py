@@ -11,10 +11,11 @@ from upath import UPath
 import drevalpy
 from drevalpy import predict
 from drevalpy.data import CurveQuality, split, synthetic
-from drevalpy.errors import InvalidInputError, UnknownNameError
+from drevalpy.errors import InvalidInputError, NotFittedError, UnknownNameError
 from drevalpy.models import DRPModel, ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.results.experiment import ExperimentResult
+from tests.synthetic import make_randomization
 
 
 @pytest.fixture(scope="module")
@@ -51,7 +52,7 @@ class TestDatasetView:
             dataset.with_measure("auc")
 
     def test_a_randomized_copy_keeps_the_measure(self, dataset: Dataset) -> None:
-        randomized = dataset.with_measure("LN_IC50").with_randomized_views(["gene_expression"], random_state=1)
+        randomized = dataset.with_measure("LN_IC50").with_randomization(make_randomization())
 
         assert randomized.measure == "LN_IC50"
 
@@ -146,5 +147,5 @@ class TestFittedModel:
             predict(model, dataset.with_measure("pEC50"))
 
     def test_an_untrained_model_cannot_predict(self, dataset: Dataset) -> None:
-        with pytest.raises(InvalidInputError, match="must be trained or loaded"):
+        with pytest.raises(NotFittedError, match="must be trained or loaded"):
             predict(DRPModel(ModelSpec.from_name("NaiveDrugMeanPredictor")), dataset)

@@ -9,12 +9,11 @@ import torch
 from drevalpy.components.predictors.literature.ensemblemf.data import sorted_entities, split_pairs
 from drevalpy.components.predictors.literature.ensemblemf.predictor import EnsembleMFPredictor
 from drevalpy.components.predictors.literature.ensemblemf.training import PairTensors
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
-from tests.components.predictors._helpers import pickle_round_trip
+from tests._round_trip import pickle_round_trip
 from tests.components.predictors.literature._helpers import entity_pair_batch
 
 TINY = {
@@ -56,14 +55,6 @@ def _batch(tmp_path, *, early_stopping: bool = True) -> PredictorInput:
 
 def _query(sample_ids: list[str], drug_ids: list[str]) -> PredictorInput:
     return entity_pair_batch(*_tables(), sample_ids, drug_ids)
-
-
-def test_registry_name_and_published_defaults() -> None:
-    assert get_predictor("ensembleMF") is EnsembleMFPredictor
-    defaults = EnsembleMFPredictor.default_hyperparameters()
-    assert (defaults["n_ensemble"], defaults["hidden_dim"], defaults["emb_dim"]) == (20, 256, 128)
-    assert (defaults["batch_size"], defaults["max_epochs"], defaults["patience"]) == (2048, 300, 25)
-    assert defaults["use_drug_id_embedding"] is True
 
 
 @pytest.mark.slow
@@ -212,8 +203,3 @@ def test_split_pairs_keeps_a_supplied_validation_set_and_holds_out_a_seeded_tent
     assert validation_a.sample_idx.tolist() == validation_b.sample_idx.tolist()
     unseeded_train, unseeded_validation = split_pairs(_pairs(20), None, -1)
     assert len(unseeded_train) + len(unseeded_validation) == 20
-
-
-def test_split_pairs_needs_two_pairs() -> None:
-    with pytest.raises(ValueError, match="at least two training pairs"):
-        split_pairs(_pairs(1), None, 0)

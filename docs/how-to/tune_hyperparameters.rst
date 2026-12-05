@@ -75,6 +75,21 @@ not a result to report.
 a stress test reuse the best hyperparameters of the original run on the same fold; see
 :doc:`/how-to/run_stress_tests`.
 
+Tune a single-drug model
+------------------------
+
+A single-drug model, such as ``SingleDrugElasticNet``, ``MOLIR`` or ``SuperFELTR``, is tuned per
+drug: every drug gets a search of its own, of ``--tuning-trials`` trials, trained on the drug's
+training pairs and scored on its validation pairs alone, so the drugs with many pairs do not choose
+the values of the others. A trial fits one drug, so 3 trials on 2 folds of a dataset with 100 drugs
+are 2 × 100 × 3 fits of one drug each. ``--n-jobs`` runs the searches of the drugs in parallel
+worker processes, as it does for the per-drug fits, and does not change their results. The final
+model fits every drug as a model of its own, with the values of its search, featurizers included.
+
+A drug that cannot be scored keeps the defaults of the recipe: one without a training or a
+validation pair in the fold, or one on whose validation pairs no trial has a finite score, such as
+``Pearson`` over a single pair. The log names these drugs.
+
 Choose the tuning metric
 ------------------------
 
@@ -299,7 +314,10 @@ tuned ``ElasticNet``:
          {'alpha': 0.0029, 'l1_ratio': 0.3664}
 
 ``best_hyperparameters`` holds every hyperparameter of the model under its qualified key, such as
-``predictor.elasticNet.alpha``; see :doc:`/reference/hyperparameters`.
+``predictor.elasticNet.alpha``; see :doc:`/reference/hyperparameters`. A single-drug model also has
+``drug_hyperparameters``: for each tuned drug, the values its search chose, which it uses instead.
+A drug without an entry used ``best_hyperparameters``. Each of its trials names its drug in
+``drug_id``.
 
 Each fold tunes on its own validation pairs, so different folds can choose different values. A
 run without tuning has no trials. A big spread between folds, or a best value at the edge of the

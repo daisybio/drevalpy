@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
 
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY
 
@@ -44,21 +46,32 @@ def _store_view(
         mdata.mod["response"].varm[view] = matrix
     else:
         import anndata as ad
-        import mudata as md
         import pandas as pd
 
+        columns = [str(column) for column in range(matrix.shape[1])]
         mdata.mod[view] = ad.AnnData(
-            matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=_column_names(matrix))
+            matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=columns)
         )
-        with md.set_options(pull_on_update=False):
+        with no_pull_on_update():
             mdata.update()
+    record_settings(dataset, side, view, settings)
+
+
+def record_settings(dataset: Dataset, side: Side, view: str, settings: Mapping[str, Any]) -> None:
+    """Record under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` the settings *view* was computed with.
+
+    :func:`precompute` records the views it stores; a dataset that holds a view computed at other
+    than the default settings records them too, or a featurizer at its defaults reads the view.
+
+    :param dataset: Dataset holding *view*.
+    :param side: Side of the view.
+    :param view: View name.
+    :param settings: Settings of the featurizer the view was computed with, as its ``settings`` give them.
+    """
+    mdata = dataset.mdata
     record = precomputed_views(mdata)
-    record.setdefault(side, {})[view] = settings
+    record.setdefault(side, {})[view] = dict(settings)
     mdata.uns[PRECOMPUTED_VIEWS_KEY] = json.dumps(record)
-
-
-def _column_names(matrix: np.ndarray) -> list[str]:
-    return [str(column) for column in range(matrix.shape[1])]
 
 
 def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None:
@@ -73,20 +86,19 @@ def precompute(dataset: Dataset, featurizer_name: str, side: Side) -> str | None
     :raises ValueError: If the featurizer cannot be precomputed (it is not a ``PrecomputableFeaturizer``).
     """
     from drevalpy.components.featurizers._dense import PrecomputableFeaturizer
-    from drevalpy.components.featurizers.featurizer import FitEntities
     from drevalpy.registry.featurizer import get as get_featurizer
 
     cls = get_featurizer(featurizer_name, side)
     if not issubclass(cls, PrecomputableFeaturizer):
         msg = f"featurizer {featurizer_name!r} needs fitting or reads no view of its own, so it cannot be precomputed"
         raise ValueError(msg)
-    featurizer = cls(**cls.default_hyperparameters())
-    ids = np.asarray(dataset.sample_ids if side == Side.SAMPLE else dataset.drug_ids, dtype=str)
+    featurizer = cls.at_defaults()
     source = FeatureSource(dataset, side)
+    ids = np.asarray(source.entity_ids(), dtype=str)
     if featurizer.reads_view(source):
         return None
     logger.info("Precomputing %s into view %r", featurizer_name, featurizer.view)
-    matrix = featurizer.fit(source, FitEntities(ids)).transform(source, ids).matrix
+    matrix = featurizer.compute(source, ids).astype(np.float32)
     _store_view(dataset, side, featurizer.view, ids, matrix, featurizer.settings)
     return featurizer.view
 

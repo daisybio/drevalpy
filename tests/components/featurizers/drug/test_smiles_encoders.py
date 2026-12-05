@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from typing import Any
 
 import numpy as np
@@ -25,17 +24,17 @@ from drevalpy.components.featurizers.drug.smiles_tokens import (
     SmilesTokensFeaturizer,
 )
 from drevalpy.components.featurizers.featurizer import FitEntities
-from drevalpy.errors import InvalidInputError
-from drevalpy.registry.featurizer import featurizer_registry
-from drevalpy.types.data.feature_source import FeatureSource
+from drevalpy.errors import InvalidInputError, NotFittedError
+from drevalpy.types.data.feature_source import FeatureSource, Side
+from tests._feature_source import MockFeatureSource
 from tests._import_shims import block_imports
-from tests.components.featurizers.drug._helpers import DrugSource
-from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
+from tests._round_trip import pickle_round_trip
+from tests.models.synthetic_fixtures import synthetic_model_dataset_identity
 
 
 def test_returns_none_without_a_mudata_backing_or_smiles_column() -> None:
-    assert DrugSource({"v": {"d1": [1.0]}}).smiles(np.array(["d1"])) is None
-    dataset = synthetic_model_dataset_gene_expression_fingerprints()
+    assert MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG).smiles(np.array(["d1"])) is None
+    dataset = synthetic_model_dataset_identity()
     source = FeatureSource(dataset, "drug")
     assert source.smiles(dataset.drug_ids) is None
 
@@ -128,19 +127,12 @@ SMILES = {"d1": "CCO", "d2": "CC(=O)Oc1ccccc1C(=O)O", "d3": "CCCl", "d4": "c1ccn
 IDS = np.array(list(SMILES))
 
 
-def _source(smiles: dict[str, Any] | None = None) -> DrugSource:
-    return DrugSource(smiles=SMILES if smiles is None else smiles)
+def _source(smiles: dict[str, Any] | None = None) -> MockFeatureSource:
+    return MockFeatureSource({}, side=Side.DRUG, smiles=SMILES if smiles is None else smiles)
 
 
-def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: DrugSource | None = None):
+def _blocks(featurizer: SmilesTokensFeaturizer, ids: np.ndarray, source: MockFeatureSource | None = None):
     return featurizer.transform(source or _source(), ids).blocks
-
-
-def test_registers_and_declares_both_output_blocks() -> None:
-    assert featurizer_registry("drug").get("smilesTokens") is SmilesTokensFeaturizer
-    assert SmilesTokensFeaturizer.side == "drug"
-    assert [spec.name for spec in SmilesTokensFeaturizer.output_blocks({})] == [TOKENS_BLOCK, VARIANTS_BLOCK]
-    assert SmilesTokensFeaturizer.get_hyperparameter_space() == {}
 
 
 @pytest.mark.parametrize("kwargs", [{"padding_length": 0}, {"n_variants": 0}])
@@ -155,10 +147,11 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
     result = featurizer.transform(_source(), IDS)
 
     tokens = result.blocks[TOKENS_BLOCK].values
+    assert list(result.blocks) == list(SmilesTokensFeaturizer.output_blocks({}))
     assert tokens.shape == (4, 8)
     assert tokens.dtype == np.float32
-    assert result.matrix.shape == (4, 8 + 3 * 8)
-    np.testing.assert_array_equal(result.matrix[:, :8], tokens)
+    assert result.concatenate().shape == (4, 8 + 3 * 8)
+    np.testing.assert_array_equal(result.concatenate()[:, :8], tokens)
     vocabulary_size = int(tokens.max()) + 1
     for block in result.blocks.values():
         annotations = dict(block.annotations or {})
@@ -190,7 +183,7 @@ def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
 def test_fit_is_fold_specific_and_drugs_outside_the_fit_use_their_own_smiles() -> None:
     featurizer = SmilesTokensFeaturizer(padding_length=8, n_variants=3).fit(_source(), FitEntities(np.array(["d1"])))
 
-    tokens = featurizer.transform(_source(), np.array(["d1", "d3"])).matrix
+    tokens = featurizer.transform(_source(), np.array(["d1", "d3"])).concatenate()
     assert 1 not in tokens[0]
     np.testing.assert_array_equal(tokens[1][:3], [2, 2, 1])
 
@@ -210,7 +203,7 @@ def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
 def test_fitting_twice_on_the_same_drugs_draws_the_same_bank_and_pickling_keeps_it() -> None:
     first = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS))
     second = SmilesTokensFeaturizer(padding_length=30, n_variants=4).fit(_source(), FitEntities(IDS[::-1]))
-    restored = pickle.loads(pickle.dumps(first))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(first)
 
     expected = _blocks(first, IDS)
     for other in (second, restored):
@@ -224,7 +217,9 @@ def test_drugs_without_a_smiles_are_invalid() -> None:
     featurizer = SmilesTokensFeaturizer(padding_length=6, n_variants=2)
 
     np.testing.assert_array_equal(featurizer.valid_mask(source, ids), [True, False])
-    assert featurizer.valid_mask(DrugSource({"v": {"d1": [1.0]}}), np.array(["d1"])).tolist() == [True]
+    assert featurizer.valid_mask(
+        MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG), np.array(["d1"])
+    ).tolist() == [True]
 
 
 _IDS_SLICE = slice(0, 2)
@@ -238,24 +233,13 @@ def _fitted(
     return featurizer.fit(drug_source, FitEntities(drug_ids)), drug_ids
 
 
-def test_bpe_registration_and_hyperparameter_space() -> None:
-    assert featurizer_registry("drug").get("bpePharmaformer") is BpePharmaformerDrugFeaturizer
-    assert BpePharmaformerDrugFeaturizer.output_blocks({})[0].name == "bpe_smiles"
-    assert set(BpePharmaformerDrugFeaturizer.get_hyperparameter_space()) == {"num_symbols", "max_length"}
-
-
-def test_the_smiles_encoders_read_no_view_because_they_compute_from_the_smiles() -> None:
-    assert BpePharmaformerDrugFeaturizer.views({}) == ()
-    assert SmilesTokensFeaturizer.views({}) == ()
-
-
 @pytest.mark.parametrize(
     ("featurizer_cls", "fit_error"),
     [(SmilesTokensFeaturizer, "no SMILES available"), (BpePharmaformerDrugFeaturizer, "Cannot learn BPE codes")],
 )
 def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_error) -> None:
-    source = DrugSource({"v": {"d1": [1.0]}})
-    with pytest.raises(RuntimeError, match="must be fit before transform"):
+    source = MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG)
+    with pytest.raises(NotFittedError, match="must be fit before transform"):
         featurizer_cls().transform(source, np.array(["d1"]))
     with pytest.raises(ValueError, match=fit_error):
         featurizer_cls().fit(source, FitEntities(np.array(["d1"])))
@@ -264,7 +248,7 @@ def test_transform_before_fit_and_fit_without_smiles_raise(featurizer_cls, fit_e
 def test_transform_without_smiles_raises(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, _ = _fitted(drug_source, drug_ids, max_length=16)
     with pytest.raises(ValueError, match="Cannot encode BPE"):
-        featurizer.transform(DrugSource({"v": {"d1": [1.0]}}), np.array(["d1"]))
+        featurizer.transform(MockFeatureSource({"d1": {"v": [1.0]}}, side=Side.DRUG), np.array(["d1"]))
 
 
 def test_fit_then_transform_emits_a_padded_token_matrix_with_one_block(
@@ -274,28 +258,30 @@ def test_fit_then_transform_emits_a_padded_token_matrix_with_one_block(
 
     result = featurizer.transform(drug_source, drug_ids)
 
-    assert result.matrix.shape == (2, 32)
-    assert result.matrix.dtype == np.float32
+    assert result.concatenate().shape == (2, 32)
+    assert result.concatenate().dtype == np.float32
     assert set(result.blocks) == {"bpe_smiles"}
     assert result.blocks["bpe_smiles"].feature_names is None
-    assert featurizer.transform(drug_source, np.array([], dtype=str)).matrix.shape == (0, 32)
+    assert featurizer.transform(drug_source, np.array([], dtype=str)).concatenate().shape == (0, 32)
 
 
 def test_transform_truncates_long_sequences_and_pads_short_ones(
     drug_source: FeatureSource, drug_ids: np.ndarray
 ) -> None:
     short, drug_ids = _fitted(drug_source, drug_ids, max_length=4)
-    assert np.all(short.transform(drug_source, drug_ids).matrix > 0)
+    assert np.all(short.transform(drug_source, drug_ids).concatenate() > 0)
     padded, _ = _fitted(drug_source, drug_ids, max_length=512)
-    assert np.any(padded.transform(drug_source, drug_ids).matrix[0] == 0.0)
+    assert np.any(padded.transform(drug_source, drug_ids).concatenate()[0] == 0.0)
 
 
 def test_transform_gives_drugs_without_a_smiles_nan_rows(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, _ = _fitted(drug_source, drug_ids, max_length=16)
-    source = DrugSource(smiles={"ok": "CCO", "empty": "", "missing": None, "nan": float("nan")})
+    source = MockFeatureSource(
+        {}, side=Side.DRUG, smiles={"ok": "CCO", "empty": "", "missing": None, "nan": float("nan")}
+    )
 
-    matrix = featurizer.transform(source, source.identifiers).matrix
-    unknown = featurizer.transform(drug_source, np.array(["not-a-drug"])).matrix
+    matrix = featurizer.transform(source, source.entity_ids()).concatenate()
+    unknown = featurizer.transform(drug_source, np.array(["not-a-drug"])).concatenate()
 
     assert not np.isnan(matrix[0]).any()
     assert np.isnan(matrix[1:]).all()
@@ -305,10 +291,11 @@ def test_transform_gives_drugs_without_a_smiles_nan_rows(drug_source: FeatureSou
 def test_a_fitted_bpe_featurizer_pickles(drug_source: FeatureSource, drug_ids: np.ndarray) -> None:
     featurizer, drug_ids = _fitted(drug_source, drug_ids, max_length=32)
 
-    restored = pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled on this line
+    restored = pickle_round_trip(featurizer)
 
     np.testing.assert_array_equal(
-        restored.transform(drug_source, drug_ids).matrix, featurizer.transform(drug_source, drug_ids).matrix
+        restored.transform(drug_source, drug_ids).concatenate(),
+        featurizer.transform(drug_source, drug_ids).concatenate(),
     )
 
 

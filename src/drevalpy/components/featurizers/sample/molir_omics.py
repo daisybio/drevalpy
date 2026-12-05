@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import view_matrix
+from drevalpy.components.featurizers._dense import top_variance_mask, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import checked_view_gene_lists, view_genes
+from drevalpy.errors import NotFittedError
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 
 if TYPE_CHECKING:
@@ -46,14 +47,14 @@ class MOLIROmicsFeaturizer(Featurizer):
         self._selected_names: tuple[str, ...] | None = None
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Declare one block per omics view.
 
         :param config: Unused.
         :returns: The ``gene_expression``, ``mutations`` and ``copy_number_variation_gistic`` blocks.
         """
         _ = config
-        return tuple(BlockSpec(view) for view in _VIEWS)
+        return dict.fromkeys(_VIEWS, FeatureFormat.NUMERIC_MATRIX)
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
@@ -78,11 +79,8 @@ class MOLIROmicsFeaturizer(Featurizer):
         self._scaler = StandardScaler().fit(matrix)
         # Standardization makes every nonconstant variance approximately one;
         # rank expression variance before that step, using training rows only.
-        variances = np.var(matrix, axis=0)
-        mask = np.zeros(len(variances), dtype=bool)
-        mask[np.argsort(variances)[::-1][: min(self._n_features, len(variances))]] = True
-        self._mask = mask
-        self._selected_names = None if ge_names is None else tuple(np.array(ge_names)[mask])
+        self._mask = top_variance_mask(matrix, self._n_features)
+        self._selected_names = None if ge_names is None else tuple(np.array(ge_names)[self._mask])
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
@@ -91,41 +89,22 @@ class MOLIROmicsFeaturizer(Featurizer):
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
         :returns: Per-omics numeric blocks, projected as the gene-expression block.
-        :raises RuntimeError: If called before ``fit``.
+        :raises NotFittedError: If called before ``fit``.
         """
         if self._scaler is None or self._mask is None:
             msg = "MOLIROmicsFeaturizer must be fit before transform"
-            raise RuntimeError(msg)
+            raise NotFittedError(msg)
         if len(ids) == 0:
             matrix = np.empty((0, int(self._mask.sum())))
         else:
             raw = view_matrix(source, "gene_expression", ids, self._view_names.get("gene_expression"))
             matrix = self._scaler.transform(np.arcsinh(raw))[:, self._mask]
-        return self._result(source, ids, matrix, self._selected_names, self._view_names)
-
-    def _result(
-        self,
-        source: FeatureSource,
-        ids: np.ndarray,
-        gene_expression: np.ndarray,
-        gene_expression_names: tuple[str, ...] | None,
-        view_names: Mapping[str, tuple[str, ...] | None],
-    ) -> FeaturizerOutput:
-        """Assemble the gene-expression block and the pass-through blocks of the two other views.
-
-        :param source: Feature source of the sample side.
-        :param ids: Sample IDs, in output order.
-        :param gene_expression: Gene-expression features, one row per ID.
-        :param gene_expression_names: Column names of *gene_expression*.
-        :param view_names: Names the two other views are read in.
-        :returns: Per-omics numeric blocks, projected as the gene-expression block.
-        """
         blocks = {
-            "gene_expression": FeatureBlock(gene_expression.astype(np.float32), feature_names=gene_expression_names),
+            "gene_expression": FeatureBlock(matrix.astype(np.float32), feature_names=self._selected_names),
             **{
                 view: FeatureBlock(
-                    view_matrix(source, view, ids, view_names.get(view)).astype(np.float32),
-                    feature_names=view_names.get(view),
+                    view_matrix(source, view, ids, self._view_names.get(view)).astype(np.float32),
+                    feature_names=self._view_names.get(view),
                 )
                 for view in _VIEWS[1:]
             },

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset._anndata import layer_names, to_dense
+from drevalpy.types.enums import Join
 
 from . import _replicate_fits
 from ._concat_tables import listed, prefixed, stack_obs, union_var
@@ -57,12 +58,10 @@ def _feature_mismatch(
     return InvalidInputError(f"View '{view}' has different feature names in {names[0]} and {names[index]}: {detail}")
 
 
-def _view_columns(
-    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Literal["exact", "inner"]
-) -> pd.Index:
+def _view_columns(view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Join) -> pd.Index:
     """Return the feature names the stacked view keeps."""
     first = adatas[0].var_names
-    if join == "exact":
+    if join is Join.EXACT:
         for index, adata in enumerate(adatas[1:], start=1):
             if not first.equals(adata.var_names):
                 raise _feature_mismatch(view, names, index, first, adata.var_names)
@@ -92,9 +91,7 @@ def _stack_layers(view: str, adatas: Sequence[ad.AnnData], columns: pd.Index) ->
     return {name: _vstack([_select_columns(adata, adata.layers[name], columns) for adata in adatas]) for name in common}
 
 
-def stack_view(
-    view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Literal["exact", "inner"]
-) -> ad.AnnData:
+def stack_view(view: str, adatas: Sequence[ad.AnnData], names: Sequence[str], join: Join) -> ad.AnnData:
     """Stack one sample view row-wise over all inputs.
 
     Raises ``InvalidInputError`` if feature names differ under ``"exact"``, none are shared under

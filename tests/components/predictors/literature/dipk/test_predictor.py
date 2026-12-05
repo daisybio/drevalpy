@@ -19,7 +19,6 @@ from drevalpy.components.predictors.literature.dipk.model_utils import (
     features_dim_gene,
 )
 from drevalpy.components.predictors.literature.dipk.predictor import DIPKPredictor, _collate
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -64,11 +63,6 @@ def _trainable_dipk_batch(tmp_path: Path) -> PredictorInput:
         {"molgnet_features": FeatureBlock(molgnet, FeatureFormat.RAGGED_SEQUENCE)},
         tmp_path,
     )
-
-
-def test_registry_name_and_default_hyperparameters() -> None:
-    assert get_predictor("dipk") is DIPKPredictor
-    assert {"batch_size", "lr", "epochs", "patience"} <= set(DIPKPredictor.default_hyperparameters())
 
 
 class TestFrozenDIPKNumericalReference:
@@ -166,10 +160,6 @@ def _molgnet(batch_size: int, seq_len: int) -> torch.Tensor:
     return torch.randn(batch_size, seq_len, HIDDEN_DIM)
 
 
-def test_feature_dims() -> None:
-    assert features_dim_gene == features_dim_bionic == 512
-
-
 def test_attention_layer_projects_to_the_hidden_dim_and_squeezes_a_single_row() -> None:
     layer = AttentionLayer(heads=1)
     layer.eval()
@@ -228,14 +218,14 @@ def test_predictor_scores_one_response_per_pair_and_trains_the_attention_stage()
 
 
 def _layer(*, hid_dim: int = 8, n_heads: int = 2, dropout: float = 0.0) -> MultiHeadAttentionLayer:
-    layer = MultiHeadAttentionLayer(hid_dim=hid_dim, n_heads=n_heads, dropout=dropout, device="cpu")
+    layer = MultiHeadAttentionLayer(hid_dim=hid_dim, n_heads=n_heads, dropout=dropout)
     layer.eval()
     return layer
 
 
 def test_layer_rejects_indivisible_heads_and_splits_the_hidden_dim() -> None:
     with pytest.raises(ValueError, match="divisible by the number of heads"):
-        MultiHeadAttentionLayer(hid_dim=10, n_heads=4, dropout=0.0, device="cpu")
+        MultiHeadAttentionLayer(hid_dim=10, n_heads=4, dropout=0.0)
     layer = _layer(hid_dim=16, n_heads=4)
     assert layer.head_dim == 4
     assert layer.scale.item() == pytest.approx(2.0)
@@ -268,7 +258,7 @@ def test_attention_mask_removes_masked_keys_from_the_weights() -> None:
 
 
 def test_attention_scale_moves_with_the_module_and_is_not_in_the_state_dict() -> None:
-    layer = MultiHeadAttentionLayer(hid_dim=8, n_heads=2, dropout=0.0, device="cpu")
+    layer = MultiHeadAttentionLayer(hid_dim=8, n_heads=2, dropout=0.0)
 
     assert "scale" in dict(layer.named_buffers())
     assert "scale" not in layer.state_dict()

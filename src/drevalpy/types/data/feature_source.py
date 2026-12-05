@@ -8,10 +8,14 @@ side:
   ``response.obsm`` keys such as ``pathway_features``; :meth:`FeatureSource.tissue` reads the
   ``tissue`` column of the sample metadata.
 - drug: dense views are ``response.varm`` keys; :meth:`FeatureSource.smiles` reads the
-  ``canonical_smiles`` column of ``response.var`` and :meth:`FeatureSource.graphs` the graphs in
+  ``canonical_smiles`` column of ``response.var``, :meth:`FeatureSource.target_genes` its
+  ``target_gene_all`` column and :meth:`FeatureSource.graphs` the graphs in
   ``mdata.uns["drug_graphs"]``.
 
 Dense views come back as float32 rows aligned to the requested IDs, NaN rows for unknown IDs.
+A sample view stored as a modality may carry further matrices of the same shape as layers, such
+as the raw ``counts`` behind ``gene_expression``; :meth:`FeatureSource.layers` lists them and
+``view(name, ids, layer=...)`` reads one.
 
 A view written by :func:`drevalpy.data.precompute.precompute` has the settings it was computed
 with recorded under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` in ``mdata.uns``;
@@ -21,7 +25,7 @@ with recorded under :data:`~drevalpy.types.data.views.PRECOMPUTED_VIEWS_KEY` in 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 
@@ -33,8 +37,11 @@ from drevalpy.types.data.views import (
     DRUG_GRAPH_VIEW,
     DRUG_GRAPHS_KEY,
     EXPRESSION_UNIT_KEY,
+    LAYER_UNITS_KEY,
     SMILES_COLUMN,
+    TARGET_GENES_COLUMN,
     TISSUE_IDENTIFIER,
+    UNKNOWN_ANNOTATION,
     find_view,
     public_view_name,
 )
@@ -46,6 +53,15 @@ class Side(StrEnum):
     SAMPLE = "sample"
     DRUG = "drug"
 
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown side with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown side {value!r}. Available: {', '.join(cls)}")
+
 
 class FeatureSource:
     """The views of one entity side of a dataset, as featurizers read them."""
@@ -54,15 +70,9 @@ class FeatureSource:
         """Wrap *dataset* for feature access on *side*.
 
         :param dataset: The backing dataset.
-        :param side: The side to read.
-        :raises ValueError: If *side* is not a side.
+        :param side: The side to read; anything but ``"sample"`` or ``"drug"`` raises ``ValueError``.
         """
-        try:
-            self.side = Side(side)
-        except ValueError as err:
-            available = ", ".join(sorted(s.value for s in Side))
-            msg = f"Unknown feature source side {side!r}. Available: {available}"
-            raise ValueError(msg) from err
+        self.side = Side(side)
         self._dataset = dataset
 
     def _require_side(self, expected: Side) -> None:
@@ -99,31 +109,52 @@ class FeatureSource:
         modalities = (public_view_name(key) for key in self._dataset.mdata.mod if key != "response")
         return sorted({*modalities, *response.obsm})
 
+    def entity_ids(self) -> np.ndarray:
+        """Return the ID of every entity of this side in the response matrix.
+
+        :returns: Sample IDs on a sample source, drug IDs on a drug source.
+        """
+        return self._dataset.sample_ids if self.side == Side.SAMPLE else self._dataset.drug_ids
+
     def __contains__(self, name: str) -> bool:
         """Return whether the dataset holds view *name* for this side.
 
         Besides the dense views, the sample side has ``"tissue"`` (sample metadata) and the drug
-        side ``"canonical_smiles"`` (a ``response.var`` column) and ``"drug_graph"`` (graphs in
-        ``mdata.uns``).
+        side ``"canonical_smiles"`` and ``"target_gene_all"`` (``response.var`` columns) and
+        ``"drug_graph"`` (graphs in ``mdata.uns``).
 
         :param name: View name.
         :returns: ``True`` when *name* can be read from this source.
         """
         if self.side == Side.SAMPLE and name == TISSUE_IDENTIFIER:
             return TISSUE_IDENTIFIER in self._dataset.sample_meta.columns
-        if self.side == Side.DRUG and name == SMILES_COLUMN:
-            return SMILES_COLUMN in self._dataset.response.var.columns
+        if self.side == Side.DRUG and name in (SMILES_COLUMN, TARGET_GENES_COLUMN):
+            return name in self._dataset.response.var.columns
         if self.side == Side.DRUG and name == DRUG_GRAPH_VIEW:
             return DRUG_GRAPHS_KEY in self._dataset.mdata.uns
         return self._dense(name) is not None
 
-    def view(self, name: str, ids: np.ndarray) -> np.ndarray:
+    def layers(self, name: str) -> tuple[str, ...]:
+        """Return the layers of sample view *name*, the matrices ``view(name, ids, layer=...)`` reads.
+
+        :param name: View name.
+        :returns: Layer names, sorted; empty for a drug view, a view stored outside a modality, or an
+            absent view.
+        """
+        stored = None if self.side == "drug" else find_view(name, self._dataset.mdata.mod)
+        if stored is None:
+            return ()
+        return tuple(sorted(str(key) for key in self._dataset.mdata.mod[stored].layers.keys() if key is not None))
+
+    def view(self, name: str, ids: np.ndarray, *, layer: str | None = None) -> np.ndarray:
         """Return the ``(len(ids), n_features)`` float32 matrix of dense view *name*.
 
         :param name: View name.
         :param ids: Entity IDs, in row order; an ID the view lacks gets a NaN row and a warning.
+        :param layer: A layer of the view to read instead of the view itself, such as ``"counts"``;
+            see :meth:`layers`. Its columns are the view's :meth:`feature_names`.
         :returns: One row per ID.
-        :raises KeyError: If this side has no dense view *name*.
+        :raises KeyError: If this side has no dense view *name*, or the view has no such *layer*.
         :raises InvalidInputError: If the drug view is an object array of per-drug arrays (such as ragged
             MolGNet node features), which has no matrix form.
         """
@@ -135,6 +166,14 @@ class FeatureSource:
                 f"{self.side.capitalize()} view '{name}' not found. Available: {self._available_dense_views()}"
             )
         index, data, _ = found
+        if layer is not None:
+            if layer not in self.layers(name):
+                raise KeyError(
+                    f"{self.side.capitalize()} view '{name}' has no layer '{layer}'. Available: "
+                    f"{list(self.layers(name))}"
+                )
+            layers = self._dataset.mdata.mod[str(find_view(name, self._dataset.mdata.mod))].layers or {}
+            data = layers[layer]
         data = np.asarray(to_dense(data))
         if data.dtype == object:
             try:
@@ -168,12 +207,16 @@ class FeatureSource:
         """
         return precomputed_views(self._dataset.mdata).get(self.side, {}).get(name)
 
-    def expression_unit(self, name: str) -> str | None:
-        """Return the ``expression_unit`` recorded in the ``uns`` of sample view *name*.
+    def expression_unit(self, name: str, layer: str | None = None) -> str | None:
+        """Return the unit of sample view *name*, or of one of its layers.
+
+        The view's unit is ``expression_unit`` in the view's ``uns``; a layer's is its entry in
+        ``uns["layer_units"]``, such as ``rsem_expected_count`` for ``counts``.
 
         Requires a sample source (raises ``ValueError`` on a drug source).
 
         :param name: View name.
+        :param layer: Layer whose unit to return; ``None`` returns the view's.
         :returns: The unit, or ``None`` when the view is absent or records none.
         """
         self._require_side(Side.SAMPLE)
@@ -182,7 +225,8 @@ class FeatureSource:
         stored = find_view(name, self._dataset.mdata.mod)
         if stored is None:
             return None
-        unit = self._dataset.mdata.mod[stored].uns.get(EXPRESSION_UNIT_KEY)
+        uns = self._dataset.mdata.mod[stored].uns
+        unit = uns.get(EXPRESSION_UNIT_KEY) if layer is None else (uns.get(LAYER_UNITS_KEY) or {}).get(layer)
         return None if unit is None else str(unit)
 
     def smiles(self, ids: np.ndarray) -> np.ndarray | None:
@@ -204,6 +248,27 @@ class FeatureSource:
         smiles = var[SMILES_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
         blank = smiles.map(lambda value: isinstance(value, str) and not value.strip()).astype(bool)
         return smiles.mask(blank).to_numpy(dtype=object, na_value=np.nan)
+
+    def target_genes(self, ids: np.ndarray) -> list[frozenset[str]] | None:
+        """Return the target genes of the drugs *ids*, from the ``target_gene_all`` annotation.
+
+        Requires a drug source (raises ``ValueError`` on a sample source).
+
+        The curated datasets list every Probes & Drugs target of a drug, separated by ``|``. One
+        target may be a complex or family of several genes, separated by ``,``
+        (``MAP2K1,MAP2K2``), and contributes each of them. A drug without an annotation holds
+        ``unknown``.
+
+        :param ids: Drug IDs.
+        :returns: One set of gene symbols per ID, empty for an unknown drug and for one without an
+            annotation, or ``None`` when the dataset has no ``target_gene_all`` column.
+        """
+        self._require_side(Side.DRUG)
+        var = self._dataset.response.var
+        if TARGET_GENES_COLUMN not in var.columns:
+            return None
+        entries = var[TARGET_GENES_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
+        return [_parse_target_genes(entry) for entry in entries]
 
     def graphs(self, ids: np.ndarray) -> list[dict[str, np.ndarray] | None] | None:
         """Return the stored graph of every drug in *ids*.
@@ -240,3 +305,16 @@ class FeatureSource:
         :returns: The stored value, or ``None`` when the dataset has none.
         """
         return self._dataset.mdata.uns.get(key)
+
+
+def _parse_target_genes(entry: object) -> frozenset[str]:
+    """Return the gene symbols of one ``target_gene_all`` entry.
+
+    :param entry: ``|``-separated targets, each a gene or ``,``-separated genes; a missing value
+        (NaN, ``None``) or ``unknown`` names none.
+    :returns: Every gene the entry names.
+    """
+    if not isinstance(entry, str):
+        return frozenset()
+    genes = (gene.strip() for target in entry.split("|") for gene in target.split(","))
+    return frozenset(gene for gene in genes if gene and gene.lower() != UNKNOWN_ANNOTATION)

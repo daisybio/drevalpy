@@ -19,7 +19,8 @@ What ``drevalpy.synthetic`` and ``drevalpy.testing`` provide
    * - ``drevalpy.synthetic(...)``
      - An in-memory ``Dataset`` (60 samples, 8 drugs and 6 tissues by default). It holds the
        ``gene_expression`` view by default; pass ``omics=[...]`` for the sample views your
-       featurizer reads, or ``omics=()`` for a response-only dataset.
+       featurizer reads, or ``omics=()`` for a response-only dataset. Every drug has a SMILES
+       and target genes (``target_gene_all``), so a drug featurizer reading either is testable.
    * - ``build_synthetic_input(dataset, sample_block_names=(), drug_block_names=(), ...)``
      - A ``PredictorInput`` with drawn features and a learnable response, so a predictor is
        testable without composing a model.
@@ -118,9 +119,9 @@ This block uses the built-in ``LSO``; substitute your own mode name.
 .. code-block:: python
 
    from drevalpy.plugin import CurveQuality
-   from drevalpy.registry import splitter
+   from drevalpy.registry.splitter import splitter_registry
 
-   folds = splitter.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality())
+   folds = splitter_registry.get("LSO")(synthetic(), n_splits=3, quality=CurveQuality())
    assert len(folds) == 3
 
 Plots have no conformance check either: call ``sections(result)`` on a result and save each

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from drevalpy.errors import InvalidInputError
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.views import STUDY_SEPARATOR, public_view_name
+from drevalpy.types.enums import Join
 
 from ._concat_stack import stack_response, stack_view
 from ._concat_tables import listed, prefixed, stack_obs
@@ -40,10 +42,8 @@ def _check_names(datasets: Sequence[Dataset], name: str | None) -> list[str]:
     return names
 
 
-def _check_inputs(datasets: Sequence[Dataset], join: str, name: str | None) -> list[str]:
+def _check_inputs(datasets: Sequence[Dataset], name: str | None) -> list[str]:
     """Validate the arguments of :func:`concat` and return the input names."""
-    if join not in ("exact", "inner"):
-        raise InvalidInputError(f"join must be 'exact' or 'inner', got {join!r}")
     if len(datasets) < 2:
         raise InvalidInputError(f"concat needs at least two datasets, got {len(datasets)}")
     names = _check_names(datasets, name)
@@ -99,15 +99,13 @@ def _groups(datasets: Sequence[Dataset]) -> list[tuple[str, list[ad.AnnData | No
     return sorted(groups.values(), key=lambda group: group[0].startswith("response_"))
 
 
-def _stack_all_views(
-    datasets: Sequence[Dataset], names: Sequence[str], join: Literal["exact", "inner"]
-) -> dict[str, ad.AnnData]:
+def _stack_all_views(datasets: Sequence[Dataset], names: Sequence[str], join: Join) -> dict[str, ad.AnnData]:
     """Stack the sample views and the extra response-shaped modalities that every input has."""
     stacked: dict[str, ad.AnnData] = {}
     for key, slots in _groups(datasets):
         extra = key.startswith("response_")
         lacking = [name for name, adata in zip(names, slots, strict=True) if adata is None]
-        if lacking and join == "exact" and not extra:
+        if lacking and join is Join.EXACT and not extra:
             raise InvalidInputError(
                 f"View '{key}' is missing in {lacking}; pass join='inner' to drop views that not every dataset has"
             )
@@ -123,35 +121,27 @@ def _stack_all_views(
 def concat(
     datasets: Sequence[DatasetLike],
     *,
-    join: Literal["exact", "inner"] = "exact",
+    join: Join = Join.EXACT,
     name: str | None = None,
 ) -> Dataset:
     """Concatenate datasets, one per study, into one :class:`~drevalpy.types.data.dataset.Dataset`.
 
-    The result is an ordinary dataset, so every function that takes one (``split``,
-    ``run``, ``aggregate``) works on it unchanged:
-
-    * Each row is one (study, sample) with the ID ``<study>::<sample_id>``, where the
-      study is the input's ``name``. ``obs`` gains the columns ``study`` and
-      ``source_sample_id``. A sample measured in two studies gives two rows, so no
-      measurement is lost.
-    * Sample views are stacked row-wise, view by view.
-    * Drug columns are the union of the drug IDs. Response layers are the union, with
-      NaN where a study did not measure a pair.
-    * ``uns["dataset_name"]`` is *name*, or the input names joined by ``+``.
-
-    The inputs are not modified. Drug views and embeddings stored in
-    ``response.obsm``/``varm`` are not carried over.
+    The result is an ordinary dataset, which ``split``, ``run`` and ``aggregate`` take unchanged.
+    Each row is one (study, sample), with the ID ``<study>::<sample_id>`` (the study is the input's
+    ``name``) and the ``obs`` columns ``study`` and ``source_sample_id``, so a sample measured in two
+    studies keeps both rows. Sample views are stacked row-wise; the drug IDs and response layers are
+    the union, with NaN where a study did not measure a pair. Drug views and the embeddings in
+    ``response.obsm``/``varm`` are not carried over. The inputs are not modified.
 
     Raises ``InvalidInputError`` if fewer than two datasets are given, names are not unique, an input
     is randomized, feature names or units differ between inputs, or one drug ID
-    has two different SMILES strings.
+    has two different SMILES strings, and ``ValueError`` for a *join* other than ``exact`` or ``inner``.
 
     :param datasets: At least two datasets, or the registered names or ``.h5mu`` paths of them, with distinct names,
         none of them randomized.
-    :param join: ``"exact"`` requires every input to carry the same feature names and
-        units in each view they share. ``"inner"`` keeps only the feature names
-        common to all inputs. A unit mismatch raises with either value.
+    :param join: A :class:`~drevalpy.types.enums.Join` or its value. ``"exact"`` requires every
+        input to carry the same feature names and units in each view they share. ``"inner"`` keeps
+        only the feature names common to all inputs. A unit mismatch raises with either value.
     :param name: Name of the result. Defaults to the input names joined by ``+``,
         such as ``"GDSC2+CTRPv2"``.
     :returns: The concatenated dataset.
@@ -160,14 +150,15 @@ def concat(
 
     from ._resolve import resolve_dataset
 
+    join = Join(join)
     datasets = [resolve_dataset(item) for item in datasets]
-    names = _check_inputs(datasets, join, name)
+    names = _check_inputs(datasets, name)
     _warn_not_carried(datasets)
     modalities = {"response": stack_response([dataset.response for dataset in datasets], names)}
     modalities.update(_stack_all_views(datasets, names, join))
     uns = merge_uns([dataset.mdata.uns for dataset in datasets], names=names, where="the dataset", skip=_OWN_UNS_KEYS)
 
-    with md.set_options(pull_on_update=False):
+    with no_pull_on_update():
         mdata = md.MuData(modalities)
     mdata.obs = _stack_obs(datasets, names).reindex(mdata.obs_names)
     mdata.uns.update(uns)

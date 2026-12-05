@@ -28,7 +28,7 @@ _MODES: dict[RandomizationMode, tuple[Side, bool]] = {
 def _planned_tests(
     model_spec: ModelSpec, modes: Sequence[RandomizationMode]
 ) -> dict[tuple[RandomizationMode, str], list[str]]:
-    """Return the views each ``(mode, view)`` randomization test replaces.
+    """Return the views each ``(mode, view)`` randomization test randomizes.
 
     :param model_spec: Model whose featurizers define the available views.
     :param modes: The modes.
@@ -53,18 +53,18 @@ def randomization(
 ) -> list[Dataset]:
     """Generate randomized datasets for feature importance testing.
 
-    For each randomization test (determined by model views and mode), produces
-    a copy of the dataset with the relevant views shuffled. Each returned
-    dataset has its ``randomization`` set to the :class:`~drevalpy.types.randomization.Randomization` of its
-    test, with the seeds it was made with. A test that would randomize nothing, because the dataset lacks the view
-    or the model has no other view to randomize, is skipped with a warning, so no returned dataset carries a
-    randomization it did not earn.
+    For each randomization test (determined by model views and mode), produces a copy of the
+    dataset on which the model randomizes the featurizer output of the relevant views (see
+    :meth:`Dataset.with_randomization`). Each returned dataset has its ``randomization`` set to the
+    :class:`~drevalpy.types.randomization.Randomization` of its test, with the seeds it was made with. A
+    complement test of a model with no other view would randomize nothing, so it is skipped with a warning,
+    and no returned dataset carries a randomization it did not earn.
 
     :param model: Model recipe, or the zoo name or recipe string of one; its config defines the available views.
     :param dataset: Original dataset to randomize, or the name or ``.h5mu`` path of one, or several to concatenate.
     :param modes: Randomization modes; a string is looked up as a ``RandomizationMode``, which raises
         ``ValueError`` for an unknown one.
-    :param randomization_type: How to replace the view.
+    :param randomization_type: How to randomize the featurizer output.
     :param seed: Root seed; each test derives its own seed from it.
     :returns: List of randomized datasets.
     """
@@ -81,8 +81,5 @@ def randomization(
         views = sorted(views)
         test_seed = digest32([seed, randomization_type, mode, view, views])
         test = Randomization(mode, view, randomization_type, tuple(views), seed, test_seed)
-        try:
-            results.append(dataset.with_randomization(test))
-        except KeyError as error:
-            logger.warning("Skipping the %s randomization test of '%s': %s", mode, view, error.args[0])
+        results.append(dataset.with_randomization(test))
     return results

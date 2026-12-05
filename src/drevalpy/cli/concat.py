@@ -2,17 +2,11 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import Annotated
 
 import typer
 
-
-class Join(StrEnum):
-    """Values of ``--join``: how views that disagree on feature names are combined."""
-
-    EXACT = "exact"
-    INNER = "inner"
+from drevalpy.types.enums import Join
 
 
 def concat_cmd(
@@ -43,6 +37,6 @@ def concat_cmd(
     """
     from drevalpy.data import concat
 
-    combined = concat(datasets, join=join.value, name=name)
+    combined = concat(datasets, join=join, name=name)
     combined.save(output)
     typer.echo(f"Wrote {combined.name} to {output}")

@@ -138,9 +138,6 @@ def render_frame(frame: pd.DataFrame, *, title: str, empty_hint: str) -> None:
     :param title: Heading printed above the table.
     :param empty_hint: Printed instead of the table when the frame has no rows.
     """
-    if frame.empty:
-        _render_empty(empty_hint)
-        return
     rows = [[format_value(value) for value in row] for row in frame.itertuples(index=False)]
     render_rows(rows, columns=[str(column) for column in frame.columns], title=title, empty_hint=empty_hint)
 

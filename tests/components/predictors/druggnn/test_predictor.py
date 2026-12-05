@@ -17,12 +17,10 @@ from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule, Drug
 from drevalpy.components.predictors.druggnn.predictor import DrugGNNPredictor
 from drevalpy.models import ModelSpec
 from drevalpy.registry._component import predictor_component_metadata
-from drevalpy.registry.predictor import get as get_predictor
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_block import FeatureBlock
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.predictor_input import PredictorInput
-from tests.components.predictors._helpers import pickle_round_trip
 from tests.components.predictors.literature._helpers import (
     assert_frozen_reference,
     assert_pickle_round_trip,
@@ -60,21 +58,9 @@ def _druggnn_batch(*, with_early_stopping: bool = False) -> PredictorInput:
 TINY = {"epochs": 1, "batch_size": 2, "num_workers": 0}
 
 
-def test_registry_name_contract_and_defaults() -> None:
-    cls = get_predictor("drugGNN")
-    assert cls is DrugGNNPredictor
-    assert [(spec.name, spec.format) for spec in cls.drug_inputs.specs] == [("drug_graph", FeatureFormat.GRAPH)]
-    assert cls.supports_early_stopping is True
-    defaults = DrugGNNPredictor.default_hyperparameters()
-    assert defaults["precision"] == 32
-    assert defaults["log_every_n_steps"] == 50
-    for name, spec in DrugGNNPredictor.get_hyperparameter_space().items():
-        assert defaults[name] == spec["default"]
-
-
 @pytest.mark.slow
 def test_registry_zoo_and_describe_cite_no_literature_reference() -> None:
-    cls = get_predictor("drugGNN")
+    cls = predictor_registry.get("drugGNN")
     meta = predictor_component_metadata(predictor_registry, "drugGNN")
     row = describe([ModelSpec.from_name("DrugGNN")])[0]
 
@@ -120,22 +106,6 @@ def test_val_loader_covers_the_early_stopping_pairs_only() -> None:
     assert loader is not None
     ((_, _, response),) = list(loader)
     assert torch.allclose(response, torch.tensor([1.5, 2.5]))
-
-
-@pytest.mark.slow
-def test_fit_round_trips_through_pickle_and_records_the_widths() -> None:
-    predictor = DrugGNNPredictor(hyperparameters=TINY)
-    predictor.fit(_druggnn_batch(with_early_stopping=True))
-    assert predictor.is_fitted()
-    assert predictor._model is not None
-    assert (predictor._model.hparams["num_node_features"], predictor._model.hparams["num_cell_features"]) == (9, 3)
-    original_weight = next(predictor._model.parameters()).detach().cpu()
-
-    restored = pickle_round_trip(predictor)
-    assert restored.is_fitted()
-    assert restored._model is not None
-    assert restored._hyperparameters == predictor._hyperparameters
-    assert torch.allclose(original_weight, next(restored._model.parameters()).detach().cpu())
 
 
 class TestTinyDrugGNNFit:
@@ -303,3 +273,12 @@ def test_module_hyperparameters_forward_steps_and_optimizer() -> None:
     optimizer = module.configure_optimizers()
     assert isinstance(optimizer, Adam)
     assert optimizer.param_groups[0]["lr"] == pytest.approx(0.01)
+
+
+@pytest.mark.slow
+def test_predicting_no_pairs_gives_an_empty_array() -> None:
+    batch = _druggnn_batch()
+    predictor = DrugGNNPredictor(hyperparameters=TINY)
+    predictor.fit(batch)
+
+    assert predictor._predict(batch[np.zeros(len(batch), dtype=bool)]).shape == (0,)

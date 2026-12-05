@@ -171,6 +171,9 @@ A run file is a compressed ``.npz`` archive.
    * - ``best_hyperparameters``
      - Every hyperparameter value of the final fit, under qualified keys such as
        ``predictor.elasticNet.alpha``; see :doc:`hyperparameters`
+   * - ``drug_hyperparameters``
+     - For a single-drug model tuned per drug, the values of each tuned drug, which it was fitted with
+       instead of ``best_hyperparameters``; empty for every other run
    * - ``metrics``
      - The seven metrics of this run; see :doc:`metrics`
    * - ``execution``
@@ -179,8 +182,8 @@ A run file is a compressed ``.npz`` archive.
      - Empty and ``null`` until the experiment is normalized: the metrics and the mean
        per-drug Pearson correlation before normalization
    * - ``trials``
-     - For each tuning trial its ``hyperparameters``, ``metrics`` and ``optimization_metric``,
-       or ``null``
+     - For each tuning trial its ``hyperparameters``, ``metrics``, ``optimization_metric`` and
+       ``drug_id`` (the drug a single-drug model's trial tuned, else ``null``), or ``null``
 
 The ``identity`` entries ``randomization`` is ``null`` for an unrandomized dataset and otherwise an object with
 the ``mode`` and the ``view`` of the test, its ``type``, the ``views`` that were replaced, and the ``root_seed`` and

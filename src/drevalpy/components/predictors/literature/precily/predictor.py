@@ -8,7 +8,6 @@ path of every CLI invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -21,11 +20,14 @@ from drevalpy.components.predictors._pair_loader import (
 )
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.literature._torch_training import DevicePicklingMixin, run_epoch
-from drevalpy.execution._tracking import log_metrics
+from drevalpy.components.predictors.literature._torch_training import (
+    DevicePicklingMixin,
+    Epoch,
+    FixedEpochRun,
+    train_for_epochs,
+)
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -34,7 +36,6 @@ if TYPE_CHECKING:
 
     from .model_utils import PrecilyNetwork
 
-logger = logging.getLogger(__name__)
 
 _REFERENCE = LiteratureReference(
     repo_url="https://github.com/SmritiChawla/Precily",
@@ -58,8 +59,8 @@ _REFERENCE = LiteratureReference(
 class PrecilyPredictor(DevicePicklingMixin, Predictor):
     """Registered Precily predictor consuming PredictorInput directly."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("pathways"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("smilesvec"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("pathways")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("smilesvec")
 
     fixed_hyperparameters = {
         "learning_rate": 1.0e-3,
@@ -114,11 +115,12 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
             pathway_inputs, drug_inputs, targets = (tensor.to(self._device) for tensor in loader_batch)
             return loss_func(model(torch.cat([pathway_inputs, drug_inputs], dim=1)), targets)
 
-        epochs = self._hyperparameters["epochs"]
-        for epoch in range(epochs):
-            epoch_loss = run_epoch(model, train_loader, batch_loss, optimizer)
-            logger.info("Precily: Epoch [%d/%d] Training Loss: %.4f", epoch + 1, epochs, epoch_loss)
-            log_metrics({"epoch": epoch + 1, "train_loss": epoch_loss})
+        train_for_epochs(
+            model,
+            FixedEpochRun(epochs=self._hyperparameters["epochs"]),
+            Epoch(train_loader, batch_loss),
+            optimizer,
+        )
 
     def _predict(self, data: PredictorInput) -> np.ndarray:
         """Run Precily inference on the given batch.

@@ -27,7 +27,6 @@ import numpy as np
 from drevalpy.components.predictors._lightning_training import LightningRun, run_lightning_fit
 from drevalpy.components.predictors.abstract.single_drug import SingleDrugPredictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 
 if TYPE_CHECKING:
@@ -126,7 +125,6 @@ def fit_omics_model(
     *,
     batch_size: int,
     epochs: int,
-    patience: int,
     accelerator: Accelerator,
     **run_options: Any,
 ) -> pl.callbacks.ModelCheckpoint:
@@ -138,7 +136,6 @@ def fit_omics_model(
     :param data: Training batch carrying all three omic sample blocks and optional early-stopping pairs.
     :param batch_size: Mini-batch size of both loaders.
     :param epochs: Upper bound on training epochs.
-    :param patience: Epochs without improvement before early stopping.
     :param accelerator: The registered level of the predictor; ``NONE``, as MOLIR and SuperFELTR are registered,
         keeps the fit on the CPU.
     :param \**run_options: Further :class:`LightningRun` fields.
@@ -151,11 +148,9 @@ def fit_omics_model(
         val_loader,
         LightningRun(
             max_epochs=epochs,
-            patience=patience,
             checkpoint_dir=data.training_context.checkpoint_dir,
             accelerator=accelerator,
             devices=1,
-            default_logger=False,
             **run_options,
         ),
     )
@@ -170,7 +165,7 @@ class SingleDrugOmicsPredictor(SingleDrugPredictor):
     training before scoring.
     """
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(*(BlockSpec(name) for name in OMIC_BLOCK_NAMES))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks(*OMIC_BLOCK_NAMES)
     supports_early_stopping: ClassVar[bool] = True
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
@@ -16,14 +15,10 @@ from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample import gene_lists
 from drevalpy.types.data.feature_source import FeatureSource
+from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import Views, mock_source
 
 F = TypeVar("F", bound=Featurizer)
-
-
-def pickled(featurizer: F) -> F:
-    """Return a copy of *featurizer* that went through a pickle round trip, as a saved model does."""
-    return pickle.loads(pickle.dumps(featurizer))  # noqa: S301 -- pickled on this line
 
 
 def _reversed_with_extra(views: Views) -> Views:
@@ -48,7 +43,7 @@ def assert_reads_by_name(make_featurizer: Callable[[], Featurizer], views: Views
     :param drop_view: View from which the first feature is removed for the missing-feature check.
     """
     source = mock_source(views)
-    ids = source.identifiers
+    ids = source.entity_ids()
     fitted = make_featurizer().fit(source, FitEntities(ids, train_pairs=ids, es_pairs=ids))
 
     def read(featurizer: Featurizer, other: FeatureSource) -> dict[str, Any]:
@@ -57,7 +52,7 @@ def assert_reads_by_name(make_featurizer: Callable[[], Featurizer], views: Views
     expected = read(fitted, source)
     shuffled = mock_source(_reversed_with_extra(views))
     missing = mock_source(_without_first_feature(views, drop_view))
-    for featurizer in (fitted, pickled(fitted)):
+    for featurizer in (fitted, pickle_round_trip(fitted)):
         actual = read(featurizer, shuffled)
         assert actual.keys() == expected.keys()
         for name, values in expected.items():

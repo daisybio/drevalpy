@@ -5,7 +5,7 @@ sample_featurizer:
     transform: rank
 drug_featurizer:
   name: fingerprints
-  # The fingerprint space with n_bits widened down to 2**8: EnsembleMF uses 256 bits (as in 1.6.1).
+  # The fingerprint space with n_bits widened down to 2**8: EnsembleMF uses 256 bits (as in DrEvalPy 1.7.0).
   hyperparameter_space:
     radius: { type: int, low: 1, high: 3, default: 2 }
     n_bits: { type: pow2, low: 8, high: 11, default: 256 }

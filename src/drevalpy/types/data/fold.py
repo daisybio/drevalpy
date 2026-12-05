@@ -20,12 +20,11 @@ class Fold:
     Each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
     This format is uniform across all split modes (LPO, LSO, LDO, LTO, LStO).
 
-    The other fields record where the fold comes from. ``drevalpy.split`` and the splitter registry fill them in,
-    and a fold built by hand leaves them unset.
+    The other fields record where the fold comes from. ``drevalpy.split`` fills them in, and a fold built by
+    hand leaves them unset; :attr:`digest` identifies the masks.
 
     :ivar split_mode: The registered split mode the fold was made under; empty when unset.
     :ivar fold_index: Position of the fold in the list of its split.
-    :ivar fold_id: The :attr:`digest` that ``split`` recorded; empty when unset.
     :ivar n_splits: The number of folds of the split: the number of studies for ``LStO``.
     :ivar validation_ratio: The ``validation_ratio`` the split was made with.
     :ivar random_state: The ``seed`` of the split.
@@ -41,7 +40,6 @@ class Fold:
     stopping: SelectionMask | None = None
     split_mode: str = ""
     fold_index: int = 0
-    fold_id: str = ""
     n_splits: int | None = None
     validation_ratio: float | None = None
     random_state: int | None = None
@@ -98,17 +96,17 @@ class Fold:
         :param path: Path to a .npz file saved by ``save()``.
         :returns: Reconstructed Fold, with the record fields it was saved with.
         """
-        data = np.load(Path(path), allow_pickle=False)
-        record = json.loads(str(data["_metadata"])) if "_metadata" in data else {}
-        seeds = json.loads(str(data["pair_seeds"]))
-        stopping = SelectionMask(data["stopping"], seeds.get("stopping")) if "stopping" in data else None
-        return cls(
-            train=SelectionMask(data["train"], seeds.get("train")),
-            test=SelectionMask(data["test"], seeds.get("test")),
-            val=SelectionMask(data["val"], seeds.get("val")),
-            stopping=stopping,
-            **record,
-        )
+        with Path(path).open("rb") as file, np.load(file, allow_pickle=False) as data:
+            record = json.loads(str(data["_metadata"]))
+            seeds = json.loads(str(data["pair_seeds"]))
+            stopping = SelectionMask(data["stopping"], seeds.get("stopping")) if "stopping" in data else None
+            return cls(
+                train=SelectionMask(data["train"], seeds.get("train")),
+                test=SelectionMask(data["test"], seeds.get("test")),
+                val=SelectionMask(data["val"], seeds.get("val")),
+                stopping=stopping,
+                **record,
+            )
 
     def __repr__(self) -> str:
         """Return a formatted summary."""

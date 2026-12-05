@@ -8,39 +8,30 @@ import pandas as pd
 import pytest
 
 import drevalpy.curation as curation
-from drevalpy.curation import (
-    Source,
-    Status,
-    build_anndata,
-    curate,
-)
+from drevalpy.curation import curate
+from drevalpy.curation._curvecurator import Status
+from drevalpy.curation._metrics import build_anndata
+from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
-from tests.curation.conftest import build_dose_response_df, build_replicated_wells, fit_table
+from tests.curation._helpers import build_concentration_response_df, build_replicated_wells, fit_table
 
 
 class TestCurationSurface(DeclaredSurface):
     barrel = curation
     origins = {
-        "Chunk": "drevalpy.curation._fit",
-        "FitSpeed": "drevalpy.curation._fit",
-        "METRICS": "drevalpy.curation._replicate_fits",
-        "Plan": "drevalpy.curation._plan",
-        "Source": "drevalpy.curation._fit",
-        "Status": "drevalpy.curation._fit",
-        "build_anndata": "drevalpy.curation._anndata",
         "collect": "drevalpy.curation._plan",
-        "fit_chunk": "drevalpy.curation._fit",
+        "fit_chunk": "drevalpy.curation._plan",
         "plan": "drevalpy.curation._plan",
     }
     unpinned_names = ("curate",)
-    callable_names = ("build_anndata", "collect", "curate", "fit_chunk", "plan")
+    callable_names = ("collect", "curate", "fit_chunk", "plan")
 
 
 class TestFitOptionValidation:
-    def test_an_unsupported_speed_is_rejected_before_any_fitting(self, dose_response_df: pd.DataFrame) -> None:
-        with pytest.raises(InvalidInputError, match="fit_speed='turbo'"):
-            curate(dose_response_df, max_workers=1, fit_speed="turbo")
+    def test_an_unsupported_speed_is_rejected_before_any_fitting(self, concentration_response_df: pd.DataFrame) -> None:
+        with pytest.raises(InvalidInputError, match=r"fit_speed='turbo'.*'fast', 'standard', 'exhaustive'"):
+            curate(concentration_response_df, max_workers=1, fit_speed="turbo")
 
 
 @pytest.mark.slow
@@ -63,7 +54,7 @@ class TestCurate:
             assert layer.shape == curated_adata.shape, name
 
     def test_native_identifiers_survive_as_strings_without_changing_a_fit(self, curated_adata: anndata.AnnData) -> None:
-        native = build_dose_response_df()
+        native = build_concentration_response_df()
         native["sample"] = native["sample"].map({"CL_A": "ACH-1", "CL_B": "SIDM00400", "CL_C": "2004"})
         native["drug"] = native["drug"].map({"DrugX": "DRUG_1047", "DrugY": "BRD-K02251932"})
 
@@ -75,13 +66,12 @@ class TestCurate:
         np.testing.assert_array_equal(renamed.X, curated_adata.X)
 
     def test_curate_is_exactly_series_fit_and_build(
-        self, curated_adata: anndata.AnnData, dose_response_df: pd.DataFrame
+        self, curated_adata: anndata.AnnData, concentration_response_df: pd.DataFrame
     ) -> None:
-        from drevalpy.curation._fit import FitOptions
         from drevalpy.curation._series import number_series
 
-        viability = number_series(dose_response_df, min_doses=4)[0]
-        fits = fit_table(viability, FitOptions(fit_speed="fast"))
+        viability = number_series(concentration_response_df, min_concentrations=4)[0]
+        fits = fit_table(viability)
         composed = build_anndata(fits.drop(columns="status"))
 
         np.testing.assert_array_equal(composed.X, curated_adata.X)
@@ -107,18 +97,18 @@ class TestColumnValidation:
         ids=["required", "metadata", "unexpected", "known-as-metadata", "output-name", "case-duplicate"],
     )
     def test_a_table_curate_cannot_read_is_rejected_before_any_fitting(
-        self, dose_response_df: pd.DataFrame, drop: str | None, extra: dict, metadata: tuple, match: str
+        self, concentration_response_df: pd.DataFrame, drop: str | None, extra: dict, metadata: tuple, match: str
     ) -> None:
-        df = dose_response_df.drop(columns=[drop] if drop else []).assign(**extra)
+        df = concentration_response_df.drop(columns=[drop] if drop else []).assign(**extra)
 
         with pytest.raises(InvalidInputError, match=match):
             curate(df, metadata=metadata, max_workers=1, fit_speed="fast")
 
-    def test_a_label_with_the_curvecurator_separator_is_rejected(self, dose_response_df: pd.DataFrame) -> None:
-        dose_response_df.loc[0, "sample"] = "A|B"
+    def test_a_label_with_the_curvecurator_separator_is_rejected(self, concentration_response_df: pd.DataFrame) -> None:
+        concentration_response_df.loc[0, "sample"] = "A|B"
 
         with pytest.raises(InvalidInputError, match="contain '\\|'"):
-            curate(dose_response_df, max_workers=1, fit_speed="fast")
+            curate(concentration_response_df, max_workers=1, fit_speed="fast")
 
 
 @pytest.mark.slow
@@ -147,7 +137,7 @@ class TestReplicateFits:
             [3, 1, 1],
         ]
         assert pair["experiment"].astype(str).tolist() == ["day1", "day1", "day2", "day2"]
-        assert set(pair["source"]) == {Source.REPLICATE}
+        assert set(pair["source"]) == {REPLICATE}
         assert set(pair["status"]) == {Status.FITTED}
         assert np.isfinite(pair["pEC50"]).all()
 
@@ -156,7 +146,7 @@ class TestReplicateFits:
         pair = table[(table["native_sample"] == "CL_B") & (table["native_drug"] == "DrugX")]
 
         fittable = pair[pair["status"] != Status.TOO_FEW_DOSES]
-        assert fittable["source"].astype(str).tolist() == [Source.POOLED]
+        assert fittable["source"].astype(str).tolist() == [POOLED]
         assert fittable["pEC50"].iloc[0] == pytest.approx(float(np.asarray(curated["CL_B", "DrugX"].X)[0, 0]))
         short = pair[pair["status"] == Status.TOO_FEW_DOSES]
         assert short["n_doses"].tolist() == [2]

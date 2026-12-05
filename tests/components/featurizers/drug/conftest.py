@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from drevalpy.types.data.dataset import Dataset
-from drevalpy.types.data.feature_source import FeatureSource
-from tests.components.featurizers.drug._helpers import DrugSource
+from drevalpy.types.data.feature_source import FeatureSource, Side
+from tests._feature_source import MockFeatureSource
 
 
 @pytest.fixture
@@ -16,10 +16,12 @@ def drug_source(synthetic_dataset: Dataset) -> FeatureSource:
 
 
 @pytest.fixture
-def smiles_only(synthetic_dataset: Dataset) -> DrugSource:
+def smiles_only(synthetic_dataset: Dataset) -> MockFeatureSource:
     """The synthetic drugs' SMILES without any stored view."""
     smiles = synthetic_dataset.response.var["canonical_smiles"]
-    return DrugSource(smiles={str(drug): smiles[drug] for drug in synthetic_dataset.drug_ids})
+    return MockFeatureSource(
+        {}, side=Side.DRUG, smiles={str(drug): smiles[drug] for drug in synthetic_dataset.drug_ids}
+    )
 
 
 @pytest.fixture

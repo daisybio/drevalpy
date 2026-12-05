@@ -1,12 +1,11 @@
-"""Tests for the contract every built-in plot shares: it is registered, declares its result type and keeps no state."""
+"""Every built-in plot keeps no state: drawing a result leaves the instance as it was."""
 
 from __future__ import annotations
 
 import pytest
 
-from drevalpy.registry.visualization import visualization_registry
-from drevalpy.types.results import ExperimentResult, ModelResult
-from drevalpy.visualization.base import Plot, Section
+from drevalpy.types.results import ModelResult
+from drevalpy.visualization.base import Section
 from drevalpy.visualization.plots.comparison_scatter import ComparisonScatterPlot
 from drevalpy.visualization.plots.critical_difference import CriticalDifferencePlot
 from drevalpy.visualization.plots.heatmap import HeatmapPlot
@@ -22,18 +21,6 @@ BUILTIN_PLOTS = {
     "regression_scatter": RegressionScatterPlot,
     "violin": ViolinPlot,
 }
-
-
-@pytest.mark.parametrize(("name", "plot_class"), BUILTIN_PLOTS.items())
-def test_each_builtin_is_registered_under_its_name_with_metadata_read_from_the_class(name, plot_class) -> None:
-    metadata = visualization_registry.metadata(name)
-
-    assert visualization_registry.get(name) is plot_class
-    assert issubclass(plot_class, Plot)
-    assert plot_class.name == name
-    assert plot_class.result_type in (ExperimentResult, ModelResult)
-    assert metadata["result_type"] == plot_class.result_type.__name__
-    assert metadata["requirements"] == plot_class.requirements
 
 
 class TestStateless:

@@ -1,30 +1,16 @@
 """The evaluation metrics: what each one measures, its library function, and when its score is undefined.
 
-:class:`Metric` is the one list of metrics. Each member is its own name (a ``str``, the name results
-are stored under), carries its :class:`MetricKind`, and calls one ``scipy.stats`` or
-``sklearn.metrics`` function. drevalpy owns no formula.
+:class:`Metric` is the one list of metrics. Each member is its own stored name, carries its
+:class:`MetricKind` and calls one function of ``scipy.stats`` or ``sklearn.metrics``
+(:class:`Library`); drevalpy owns no formula. It owns the **undefined-score rule**, written once
+in :func:`score_pairs` and keyed on the kind, for pooled and per-group scores alike: ``NaN`` where
+the data cannot support the score, ``0.0`` for a correlation of a constant prediction, otherwise
+the library's score. The cases are tabled in :doc:`/reference/metrics`. The library is never
+called on a group the rule decides, so it never warns about constant input.
 
-drevalpy owns the **undefined-score rule**, keyed on the kind and written once, in
-:func:`score_pairs`. It applies to a pooled score (all pairs as one group) and to the score within
-each group alike:
-
-* **The data cannot support the score:** no pair, or for ``R^2`` and the correlations fewer than
-  :data:`MIN_GROUP_SIZE` pairs or a constant response. The score is ``NaN``, the same for every
-  model scored on these pairs.
-* **The model makes a correlation undefined:** a constant prediction while the response varies.
-  The model has no ranking skill there, and the correlation scores ``0.0``.
-* Otherwise, including ``R^2`` of a constant prediction, the library function decides.
-
-The response is tested before the prediction, so both sides constant is ``NaN``. "Constant" is
-:func:`~drevalpy.evaluation._pairs.is_constant`. The library is never called on a group the rule
-decides, so it never warns about constant input or returns ``r2_score``'s ``0.0``/``1.0`` for a
-flat response.
-
-A new metric is one new member: its stored name, its kind and its :class:`LibraryFunction`. The
-CLI choices, the plots and the scoring functions read the enum; its row in
-``docs/reference/metrics.rst`` is written by hand. A member's value is the name saved results use,
-so existing values stay as they are. On Python 3.11, ``"x" in Metric`` raises ``TypeError``; test a
-name with ``name in {metric.value for metric in Metric}``.
+A new metric is one new member (stored name, kind, :class:`LibraryFunction`) plus its hand-written
+row in ``docs/reference/metrics.rst``; the CLI, plots and scoring read the enum. Saved results use
+the member values, so existing values stay as they are.
 
 ``scipy.stats`` and ``sklearn.metrics`` are imported on the first call of a function: this module
 is on the import path of ``import drevalpy`` (see ``tests/test_import_cost_policy.py``).
@@ -35,7 +21,7 @@ from __future__ import annotations
 import importlib
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, Final, Literal, NoReturn
+from typing import TYPE_CHECKING, Final, Literal, NoReturn, assert_never
 
 if TYPE_CHECKING:
     import numpy as np
@@ -57,16 +43,26 @@ class MetricKind(Enum):
     CORRELATION = "correlation"
 
 
+class Library(StrEnum):
+    """The libraries a metric function comes from. Each one has its own calling convention."""
+
+    #: Takes ``(y_pred, y_true)`` and returns a result whose ``statistic`` is the score. The
+    #: correlations used (``pearsonr``, ``spearmanr``, ``kendalltau``) are symmetric in their two
+    #: arguments, so the order does not change the score.
+    SCIPY_STATS = "scipy.stats"
+    #: Takes ``(y_true, y_pred)`` and returns the score.
+    SKLEARN_METRICS = "sklearn.metrics"
+
+
 @dataclass(frozen=True)
 class LibraryFunction:
-    """A ``scipy.stats`` or ``sklearn.metrics`` function, imported on its first call.
+    """A function of one :class:`Library`, imported on its first call.
 
-    It owns the two library conventions, so no metric repeats them: scikit-learn takes
-    ``(y_true, y_pred)``, and scipy returns a result whose ``statistic`` is the score.
+    It owns the calling conventions of the libraries, so no metric repeats them.
     """
 
-    #: Module of the function, ``"scipy.stats"`` or ``"sklearn.metrics"``.
-    module: Literal["scipy.stats", "sklearn.metrics"]
+    #: Library of the function.
+    module: Library
     #: Name of the function in :attr:`module`.
     name: str
 
@@ -78,9 +74,13 @@ class LibraryFunction:
         :returns: The library's score.
         """
         function = getattr(importlib.import_module(self.module), self.name)
-        if self.module == "sklearn.metrics":
-            return float(function(y_true, y_pred))
-        return float(function(y_pred, y_true).statistic)
+        match self.module:
+            case Library.SCIPY_STATS:
+                return float(function(y_pred, y_true).statistic)
+            case Library.SKLEARN_METRICS:
+                return float(function(y_true, y_pred))
+            case _:
+                assert_never(self.module)
 
 
 class Metric(StrEnum):
@@ -110,13 +110,13 @@ class Metric(StrEnum):
         member.function = function
         return member
 
-    MSE = "MSE", MetricKind.ERROR, LibraryFunction("sklearn.metrics", "mean_squared_error")
-    RMSE = "RMSE", MetricKind.ERROR, LibraryFunction("sklearn.metrics", "root_mean_squared_error")
-    MAE = "MAE", MetricKind.ERROR, LibraryFunction("sklearn.metrics", "mean_absolute_error")
-    R2 = "R^2", MetricKind.FIT, LibraryFunction("sklearn.metrics", "r2_score")
-    PEARSON = "Pearson", MetricKind.CORRELATION, LibraryFunction("scipy.stats", "pearsonr")
-    SPEARMAN = "Spearman", MetricKind.CORRELATION, LibraryFunction("scipy.stats", "spearmanr")
-    KENDALL = "Kendall", MetricKind.CORRELATION, LibraryFunction("scipy.stats", "kendalltau")
+    MSE = "MSE", MetricKind.ERROR, LibraryFunction(Library.SKLEARN_METRICS, "mean_squared_error")
+    RMSE = "RMSE", MetricKind.ERROR, LibraryFunction(Library.SKLEARN_METRICS, "root_mean_squared_error")
+    MAE = "MAE", MetricKind.ERROR, LibraryFunction(Library.SKLEARN_METRICS, "mean_absolute_error")
+    R2 = "R^2", MetricKind.FIT, LibraryFunction(Library.SKLEARN_METRICS, "r2_score")
+    PEARSON = "Pearson", MetricKind.CORRELATION, LibraryFunction(Library.SCIPY_STATS, "pearsonr")
+    SPEARMAN = "Spearman", MetricKind.CORRELATION, LibraryFunction(Library.SCIPY_STATS, "spearmanr")
+    KENDALL = "Kendall", MetricKind.CORRELATION, LibraryFunction(Library.SCIPY_STATS, "kendalltau")
 
     @classmethod
     def _missing_(cls, value: object) -> NoReturn:

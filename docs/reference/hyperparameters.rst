@@ -40,8 +40,7 @@ predictor; Optuna draws it by position and the model receives the list itself.
 ``low`` and ``high`` are inclusive. ``log: true`` samples on a logarithmic scale. For
 ``pow2`` the bounds are exponents: ``{type: pow2, low: 9, high: 11}`` draws 512, 1024 or 2048,
 and its ``default`` is written as the value, such as ``2048``. An entry without a ``type``
-is treated as ``categorical``. Any other ``type`` raises ``ValueError`` when a value is drawn.
-A ``fixed`` entry that also sets ``low``, ``high``, ``choices`` or ``log`` raises ``ValueError``.
+is treated as ``categorical``. Any other ``type`` raises ``ValueError`` when the space is read.
 Fixed entries hold settings that are not tuned, such as a solver's ``random_state``; they still
 have a key, so ``with_hyperparameters`` can set them.
 

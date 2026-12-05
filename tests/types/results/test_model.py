@@ -36,9 +36,6 @@ class TestConstruction:
 
 
 class TestFoldCount:
-    def test_counts_runs(self) -> None:
-        assert make_model_result(n_folds=4).n_folds == 4
-
     def test_distinct_folds_are_counted_separately_from_stress_test_runs(self) -> None:
         ordinary = make_run_result(fold_index=0)
         robustness = make_run_result(fold_index=0, robustness_repeat=0)

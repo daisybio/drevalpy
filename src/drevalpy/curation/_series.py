@@ -1,9 +1,9 @@
-"""Turn well-level measurements into numbered dose series, the unit every replicate fit is made of.
+"""Turn well-level measurements into numbered concentration series, the unit every replicate fit is made of.
 
-A **series** is one dose-response series of one pair: the wells that share a value of the
+A **series** is one concentration series of one pair: the wells that share a value of the
 input's ``replicate`` column (typically one plate) within one ``experiment``. Without that
 column every pair has one series per experiment. Defining a series by a label rather than by
-counting duplicate wells per dose is what keeps a missing well from shifting part of one
+counting duplicate wells per concentration is what keeps a missing well from shifting part of one
 plate's series into another's.
 
 :func:`number_series` holds every rule about series:
@@ -11,11 +11,11 @@ plate's series into another's.
 * **Labels.** ``sample`` and ``drug`` become string labels (integral floats lose their ``.0``,
   so a ``DRUG_ID`` read as ``float64`` still reads ``"1001"``). A label containing ``|`` is
   rejected, because CurveCurator packs both labels into one ``Name`` with it.
-* **Repeat blocks.** When every dose of a series appears exactly ``k >= 2`` times, the wells
+* **Repeat blocks.** When every concentration of a series appears exactly ``k >= 2`` times, the wells
   are ordered by the ``position`` column and split into ``k`` standalone series, keyed
-  ``<replicate>#<block>``. Any other repetition (only some doses repeated, or a single dose
-  repeated) is averaged per dose, as is all repetition without ``position``.
-* **Short series.** A series with fewer than ``min_doses`` distinct doses cannot be fitted on
+  ``<replicate>#<block>``. Any other repetition (only some concentrations repeated, or a single
+  concentration repeated) is averaged per concentration, as is all repetition without ``position``.
+* **Short series.** A series with fewer than ``min_concentrations`` distinct concentrations cannot be fitted on
   its own (CurveCurator needs ``5 - R`` non-missing values per curve), and as an extra pooled
   replicate its empty columns would count as missing for the whole pair. It is left out of the
   viability table and kept in the series table with ``eligible = False``.
@@ -54,15 +54,16 @@ SERIES_ID_COLUMNS = [
     "technical_replicate",
 ]
 
-#: Columns of the series table before the metadata columns.
+#: Columns of the series table before the metadata columns. ``n_doses`` counts the distinct
+#: concentrations of a series, under the name the published datasets carry.
 SERIES_COLUMNS = [*SERIES_ID_COLUMNS, "n_doses", "eligible"]
 
 #: Input columns: the required ones, then the optional ones.
 REQUIRED_COLUMNS = ("sample", "drug", "concentration", "intensity")
 OPTIONAL_COLUMNS = ("experiment", "replicate", "position")
 
-#: Fewest distinct doses a series needs to be fitted, unless the caller asks for another number.
-DEFAULT_MIN_DOSES = 4
+#: Fewest distinct concentrations a series needs to be fitted, unless the caller asks for another number.
+DEFAULT_MIN_CONCENTRATIONS = 4
 
 #: Separator CurveCurator packs the two labels into its ``Name`` column with.
 LABEL_SEPARATOR = "|"
@@ -74,16 +75,16 @@ _KEYS = ["experiment", "series_key"]
 
 
 def number_series(
-    df: pd.DataFrame, *, metadata: Sequence[str] = (), min_doses: int
+    df: pd.DataFrame, *, metadata: Sequence[str] = (), min_concentrations: int
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Group wells into numbered series and average repeated doses.
+    """Group wells into numbered series and average repeated concentrations.
 
     Rows missing a label, concentration or intensity are dropped.
 
     :param df: Well-level frame with the :data:`REQUIRED_COLUMNS`, any of the
         :data:`OPTIONAL_COLUMNS`, and the *metadata* columns.
     :param metadata: Columns to keep per series in the series table.
-    :param min_doses: Minimum number of distinct doses for a series to be fitted.
+    :param min_concentrations: Minimum number of distinct concentrations for a series to be fitted.
     :returns: The viability table and the series table. The viability table has exactly
         :data:`VIABILITY_COLUMNS`, eligible series only, with ``replicate`` numbered per pair. The
         series table has one row per series: :data:`SERIES_COLUMNS`, then the lowercased metadata columns.
@@ -95,7 +96,7 @@ def number_series(
     averaged = _str_keys(
         frame.groupby([*_GROUP, "concentration"], observed=True, sort=False)["intensity"].mean().reset_index()
     )
-    series = _series_table(frame, averaged, metadata, min_doses=min_doses)
+    series = _series_table(frame, averaged, metadata, min_concentrations=min_concentrations)
 
     eligible = series.loc[series["eligible"], ["native_sample", "native_drug", *_KEYS, "replicate"]]
     viability = averaged.merge(
@@ -199,10 +200,10 @@ def _key(df: pd.DataFrame, column: str) -> pd.Categorical:
 
 
 def _split_repeat_blocks(frame: pd.DataFrame) -> pd.DataFrame:
-    """Split series whose every dose (of at least two) repeats ``k >= 2`` times into ``k`` series, by position."""
-    per_dose = frame.groupby([*_GROUP, "concentration"], observed=True).agg(n=("intensity", "size")).reset_index()
-    stats = per_dose.groupby(_GROUP, observed=True)["n"].agg(["min", "max", "size"])
-    # A single dose repeated k times (a one-dose control compound) is no dose series to split.
+    """Split series whose concentrations (two or more) all repeat ``k >= 2`` times into ``k`` series, by position."""
+    repeats = frame.groupby([*_GROUP, "concentration"], observed=True).agg(n=("intensity", "size")).reset_index()
+    stats = repeats.groupby(_GROUP, observed=True)["n"].agg(["min", "max", "size"])
+    # A single concentration repeated k times (a one-concentration control compound) is no series to split.
     repeated = stats[(stats["min"] == stats["max"]) & (stats["min"] >= 2) & (stats["size"] >= 2)].index
     if repeated.empty:
         return frame
@@ -218,13 +219,13 @@ def _split_repeat_blocks(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _series_table(
-    frame: pd.DataFrame, averaged: pd.DataFrame, metadata: Sequence[str], *, min_doses: int
+    frame: pd.DataFrame, averaged: pd.DataFrame, metadata: Sequence[str], *, min_concentrations: int
 ) -> pd.DataFrame:
-    """One row per series: numbering, experiment, replicate indices, dose count and metadata."""
+    """One row per series: numbering, experiment, replicate indices, concentration count and metadata."""
     series = _str_keys(frame.groupby(_GROUP, observed=True, sort=False).size().reset_index()[_GROUP])
-    n_doses = averaged.groupby(_GROUP, observed=True, sort=False).agg(n_doses=("concentration", "size")).reset_index()
-    series = series.merge(n_doses, on=_GROUP, how="left")
-    series["eligible"] = series["n_doses"] >= min_doses
+    counts = averaged.groupby(_GROUP, observed=True, sort=False).agg(n_doses=("concentration", "size")).reset_index()
+    series = series.merge(counts, on=_GROUP, how="left")
+    series["eligible"] = series["n_doses"] >= min_concentrations
 
     series = series.sort_values(["sample", "drug", "experiment", "series_key"], kind="stable")
     within = series.groupby(["sample", "drug", "experiment"], observed=True, sort=False)

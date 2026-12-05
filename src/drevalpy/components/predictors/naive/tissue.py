@@ -6,12 +6,10 @@ from typing import ClassVar
 
 import numpy as np
 
-from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._category_means import additive_effects, effects_of, joint_codes, pair_codes
+from drevalpy.components.predictors.naive._category_means import joint_codes, pair_codes
 from drevalpy.components.predictors.naive._single_entity import SingleEntityNaivePredictor
 from drevalpy.registry.predictor import register
-from drevalpy.types.data.feature_format import BlockSpec
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
@@ -24,7 +22,7 @@ from drevalpy.types.data.predictor_input import PredictorInput
 class NaiveTissueMeanPredictor(SingleEntityNaivePredictor):
     """Naive tissue mean predictor component."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("tissue")
 
     def _codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
         """Return the tissue code of each pair.
@@ -45,16 +43,13 @@ class NaiveTissueMeanPredictor(SingleEntityNaivePredictor):
     tags=("baseline",),
     description="Predict per tissue-drug combination mean response.",
 )
-class NaiveTissueDrugMeanPredictor(Predictor):
+class NaiveTissueDrugMeanPredictor(SingleEntityNaivePredictor):
     """Naive tissue drug mean predictor component."""
 
-    sample_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("tissue"))
-    drug_inputs: ClassVar[Inputs] = Inputs.blocks(BlockSpec("oneHot"))
+    sample_inputs: ClassVar[Inputs] = Inputs.blocks("tissue")
+    drug_inputs: ClassVar[Inputs] = Inputs.blocks("oneHot")
 
-    _dataset_mean: float = 0.0
-    _effects: np.ndarray = np.empty(0)
-
-    def _combination_codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
+    def _codes(self, data: PredictorInput) -> tuple[np.ndarray, int]:
         """Return the tissue-drug combination code of each pair.
 
         :param data: Batch to read.
@@ -67,22 +62,3 @@ class NaiveTissueDrugMeanPredictor(Predictor):
             msg = "NaiveTissueDrugMeanPredictor requires tissue featurizer output"
             raise ValueError(msg)
         return joint_codes(tissue, n_tissues, drugs, n_drugs)
-
-    def _fit(self, data: PredictorInput) -> None:
-        """Fit on training data.
-
-        :param data: Training batch.
-        """
-        codes, n_combinations = self._combination_codes(data)
-        self._dataset_mean = float(np.mean(data.response))
-        self._effects = additive_effects(codes, n_combinations, data.response, baseline=self._dataset_mean)
-
-    def _predict(self, data: PredictorInput) -> np.ndarray:
-        """Predict responses for each pair in the batch.
-
-        :param data: Pairs to score.
-        :returns: Dataset mean plus the effect of each pair's tissue-drug combination; the dataset mean for a
-            combination without training pairs.
-        """
-        codes, _ = self._combination_codes(data)
-        return self._dataset_mean + effects_of(codes, self._effects)

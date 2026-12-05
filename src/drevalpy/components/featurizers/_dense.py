@@ -9,25 +9,31 @@ single-block result.
 A :class:`PrecomputableFeaturizer` needs no fitting: it computes one dense row per entity from
 its source views (SMILES, gene expression) and its settings, so the output can be computed
 once and stored as a view, which :func:`drevalpy.data.precompute.precompute` does at the
-default settings. It reads the view when the source holds it and either no settings are
-recorded for it (a view the dataset ships, read as it is) or the recorded settings are its
-own; otherwise it computes, so a tuned setting never reads a view computed with another.
+default settings (:meth:`PrecomputableFeaturizer.at_defaults`). It reads the view only when the
+source holds it and the view was built with the featurizer's own settings; otherwise it computes,
+so a tuned setting never reads a view computed with another. The settings of a view are the ones
+recorded with it; a view without a record, as a dataset ships it, holds the output at the default
+settings, so only a featurizer at its defaults reads it. A dataset that ships a view built with
+other settings records them, as :func:`drevalpy.data.synthetic` does for its fingerprints.
 """
 
 from __future__ import annotations
 
+import logging
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, Self
 
 import numpy as np
 
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities, all_nan_rows_mask
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.feature_format import BlockSpec
+from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource
 
 _SHOWN_NAMES = 5
+
+logger = logging.getLogger(__name__)
 
 
 class FeatureMismatchError(ValueError):
@@ -39,6 +45,8 @@ def view_matrix(
     view: str,
     ids: np.ndarray,
     fitted_names: tuple[str, ...] | None,
+    *,
+    layer: str | None = None,
 ) -> np.ndarray:
     """Return the rows of *view* for *ids*, with columns in fitted order.
 
@@ -49,10 +57,11 @@ def view_matrix(
     :param view: View to read.
     :param ids: Entity IDs, in row order.
     :param fitted_names: Feature names recorded at fit; ``None`` keeps the source's columns.
+    :param layer: A layer of *view* to read instead, such as ``"counts"``; it has the view's columns.
     :returns: Matrix with one row per ID.
     :raises FeatureMismatchError: If a fitted feature is absent from the source view.
     """
-    matrix = source.view(view, ids)
+    matrix = source.view(view, ids) if layer is None else source.view(view, ids, layer=layer)
     if fitted_names is None:
         return matrix
     names = source.feature_names(view)
@@ -68,6 +77,70 @@ def view_matrix(
         )
         raise FeatureMismatchError(msg)
     return matrix[:, [position[name] for name in fitted_names]]
+
+
+def required_smiles(source: FeatureSource, ids: np.ndarray, purpose: str) -> np.ndarray:
+    """Return the SMILES of *ids*, for a featurizer that cannot work without them.
+
+    :param source: Drug feature source.
+    :param ids: Drug IDs, in output order.
+    :param purpose: What the SMILES are for, completing "Cannot ...: no SMILES available.".
+    :returns: One SMILES value per ID; a drug without one has a missing value.
+    :raises ValueError: If the source holds no SMILES at all.
+    """
+    smiles = source.smiles(ids)
+    if smiles is None:
+        msg = f"Cannot {purpose}: no SMILES available."
+        raise ValueError(msg)
+    return smiles
+
+
+def stored_or_computed(
+    stored: Sequence[Any | None],
+    ids: np.ndarray,
+    source: FeatureSource,
+    compute: Callable[[str], Any | None],
+    view: str,
+) -> list[Any]:
+    """Return the stored payload of every drug, computing the ones that have none from their SMILES.
+
+    :param stored: The stored payload of each ID, ``None`` where the drug has none.
+    :param ids: Drug IDs, in output order.
+    :param source: Drug feature source; its SMILES are read once, when a payload is missing.
+    :param compute: Payload of one SMILES string, or ``None`` when it cannot be computed.
+    :param view: View holding the payloads, for the log and error messages.
+    :returns: One payload per ID.
+    :raises KeyError: If a drug has no stored payload and none can be computed from its SMILES.
+    """
+    smiles: np.ndarray | None = None
+    loaded = False
+    payloads: list[Any] = []
+    for row, (drug_id, payload) in enumerate(zip(ids, stored, strict=True)):
+        if payload is None:
+            if not loaded:
+                logger.info("Computing %s on the fly from SMILES.", view)
+                smiles = source.smiles(ids)
+                loaded = True
+            smi = None if smiles is None else smiles[row]
+            payload = compute(smi) if smi and isinstance(smi, str) else None
+        if payload is None:
+            msg = f"View {view!r} missing for drug {str(drug_id)!r} and computing it from the SMILES failed"
+            raise KeyError(msg)
+        payloads.append(payload)
+    return payloads
+
+
+def top_variance_mask(matrix: np.ndarray, k: int) -> np.ndarray:
+    """Mark the *k* columns of *matrix* with the highest variance.
+
+    :param matrix: Matrix with one row per entity.
+    :param k: Number of columns to keep; at most the number of columns.
+    :returns: Boolean mask over the columns, ``True`` for the kept ones.
+    """
+    variances = np.var(matrix, axis=0)
+    mask = np.zeros(len(variances), dtype=bool)
+    mask[np.argsort(variances)[::-1][: min(k, len(variances))]] = True
+    return mask
 
 
 def dense_result(
@@ -114,18 +187,28 @@ class PrecomputableFeaturizer(Featurizer):
         return dict(self._settings)
 
     @classmethod
-    def output_blocks(cls, config: Mapping[str, Any]) -> tuple[BlockSpec, ...]:
+    def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
         """Return the single numeric block: :attr:`block`, or the view's name without one.
 
         :param config: Construction kwargs of the featurizer.
-        :returns: One numeric block spec.
+        :returns: The one block, a numeric matrix.
         """
         if cls.block is None:
             return super().output_blocks(config)
-        return (BlockSpec(cls.block),)
+        return {cls.block: FeatureFormat.NUMERIC_MATRIX}
+
+    @classmethod
+    def at_defaults(cls) -> Self:
+        """Return the featurizer at its default hyperparameters, the settings a view without a record holds.
+
+        :returns: A new featurizer of this class.
+        """
+        return cls(**cls.default_hyperparameters())
 
     def reads_view(self, source: FeatureSource) -> bool:
-        """Return whether *source* holds the view computed with this featurizer's settings, or unrecorded.
+        """Return whether *source* holds the view built with this featurizer's settings.
+
+        A view without recorded settings counts as built at :meth:`at_defaults`.
 
         :param source: Feature source of the featurizer's side.
         :returns: ``True`` to read the view, ``False`` to compute.
@@ -133,7 +216,7 @@ class PrecomputableFeaturizer(Featurizer):
         if self._view not in source:
             return False
         recorded = source.view_settings(self._view)
-        return recorded is None or recorded == self._settings
+        return (self.at_defaults().settings if recorded is None else recorded) == self._settings
 
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Reject entities whose view row is all NaN when the view is read; all are usable when computed.
