@@ -7,6 +7,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from drevalpy.errors import InvalidInputError
 from drevalpy.types import Fold, SelectionMask
 
 
@@ -129,6 +130,7 @@ class TestFold:
             quality={"min_r2": 0.5},
             test_study="StudyA",
             robustness_repeat=1,
+            labels={"pool_fraction": 0.5, "tissue": "lung", "iteration": 2, "is_full_pool": False},
         )
         fold.save(tmp_path / "fold.npz")
 
@@ -137,6 +139,11 @@ class TestFold:
         for name in ("train", "test", "val"):
             np.testing.assert_array_equal(getattr(loaded, name).mask, getattr(fold, name).mask)
         assert loaded == fold
+
+    @pytest.mark.parametrize("labels", [{1: "x"}, {"pool": [1, 2]}, {"pool": None}, {"pool": np.int64(3)}])
+    def test_a_label_that_save_cannot_write_raises(self, labels):
+        with pytest.raises(InvalidInputError, match="a label maps a string name to a string, integer, float"):
+            Fold(train=_empty((2, 2)), test=_empty((2, 2)), val=_empty((2, 2)), labels=labels)
 
     def test_save_creates_the_parent_directory_and_load_releases_the_file(self, tmp_path):
         fold = Fold(train=_pairs_mask((2, 2), (0, 0)), test=_pairs_mask((2, 2), (1, 0)), val=_empty((2, 2)))

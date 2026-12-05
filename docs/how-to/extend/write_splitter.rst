@@ -15,7 +15,11 @@ The registry calls it as
 ``fn(dataset, n_splits, validation_ratio, random_state, quality=quality)`` and expects a list
 of ``Fold``, one per fold. The registry records the ``random_state`` it called the function with on
 each fold, the seed a model with early stopping draws its holdout from, so leave ``random_state`` unset
-on the folds you build. The ``quality`` keyword is required: registering a function
+on the folds you build. To record more about a fold, such as its position in a grid of training-set
+sizes, pass ``labels``, a mapping from names to strings, integers, floats or booleans: drevalpy keeps
+them through ``drevalpy.split``, robustness variants and ``Fold.save``/``Fold.load`` and reads none of
+them. Record only what the masks do not already give, so leave out counts such as the number of
+training pairs. The ``quality`` keyword is required: registering a function
 without a ``quality`` parameter raises ``InvalidInputError`` (a ``ValueError``). Each ``Fold`` holds ``train``, ``test`` and ``val`` masks shaped like the
 response matrix.
 

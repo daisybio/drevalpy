@@ -135,6 +135,26 @@ class TestSplitQuality:
         assert seen[0][1] == data.CurveQuality()
         assert seen[1][1] == data.CurveQuality.off()
 
+    def test_the_labels_a_splitter_records_survive_split_robustness_and_save(
+        self, low_quality_dataset: Dataset, tmp_path
+    ) -> None:
+        from dataclasses import replace
+
+        from drevalpy.execution import robustness
+        from drevalpy.types import Fold
+
+        def plugin(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
+            folds = splitter_registry.get("LPO")(dataset, n_splits, validation_ratio, random_state, quality=quality)
+            return [replace(fold, labels={"pool_fraction": 0.5, "iteration": i}) for i, fold in enumerate(folds)]
+
+        register_splitter("P3_LABELS", description="Labels each fold", validation="LPO")(plugin)
+        folds = data.split(low_quality_dataset, "P3_LABELS", n_splits=2)
+        folds[1].save(tmp_path / "fold.npz")
+
+        assert [fold.labels for fold in folds] == [{"pool_fraction": 0.5, "iteration": i} for i in range(2)]
+        assert robustness(folds[1], 1)[0].labels == folds[1].labels
+        assert Fold.load(tmp_path / "fold.npz").labels == folds[1].labels
+
     def test_a_splitter_that_ignores_the_rule_still_records_it(self, low_quality_dataset: Dataset) -> None:
         def plugin(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
             return splitter_registry.get("LPO")(
