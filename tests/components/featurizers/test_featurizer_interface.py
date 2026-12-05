@@ -103,8 +103,8 @@ def test_fit_transform_aligns_to_fitted_names_and_emits_one_float32_block() -> N
 
     assert list(result.blocks) == ["expr"]
     assert result.blocks["expr"].feature_names == ("g0", "g1")
-    assert result.concatenate().dtype == np.float32
-    np.testing.assert_array_equal(result.concatenate(), [[6.0, 5.0], [2.0, 1.0]])
+    assert result.concatenated.dtype == np.float32
+    np.testing.assert_array_equal(result.concatenated, [[6.0, 5.0], [2.0, 1.0]])
     np.testing.assert_array_equal(result.entity_ids, ids)
 
 
@@ -173,7 +173,7 @@ class TestPrecomputableFeaturizer:
         result = featurizer.transform(source, self.IDS[:1])
 
         assert result.blocks["cached"].feature_names == ("c0", "c1")
-        np.testing.assert_array_equal(result.concatenate(), [[1.0, 2.0]])
+        np.testing.assert_array_equal(result.concatenated, [[1.0, 2.0]])
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, False]
 
     @pytest.mark.parametrize(
@@ -185,7 +185,7 @@ class TestPrecomputableFeaturizer:
 
         result = featurizer.transform(source, self.IDS)
 
-        np.testing.assert_array_equal(result.concatenate(), [[20.0, 40.0], [20.0, 40.0]])
+        np.testing.assert_array_equal(result.concatenated, [[20.0, 40.0], [20.0, 40.0]])
         assert result.blocks["cached"].feature_names is None
         assert featurizer.valid_mask(source, self.IDS).tolist() == [True, True]
 

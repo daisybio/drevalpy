@@ -3,7 +3,7 @@
 Each child is fitted and transformed on the entities that are usable for every child, and the
 children's named numeric blocks are collected into one :class:`FeaturizerOutput`; this class
 concatenates nothing. Block predictors read each child's block by name; matrix predictors read
-the blocks side by side, from :meth:`FeaturizerOutput.concatenate`.
+the blocks side by side, from :attr:`FeaturizerOutput.concatenated`.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ class ConcatFeaturizer(Featurizer):
         """Transform with every child and combine their named numeric blocks into one result.
 
         Named blocks stay addressable individually in ``result.blocks``, in child order, so
-        ``result.concatenate()`` puts the children's columns side by side in that order.
+        ``result.concatenated`` puts the children's columns side by side in that order.
 
         :param source: Feature source of the featurizer's side.
         :param ids: Entity IDs usable for every child, in output order.

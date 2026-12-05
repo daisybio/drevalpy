@@ -58,7 +58,7 @@ def test_a_stored_view_is_read_and_named_after_the_featurizer(featurizer_cls, vi
     assert set(result.blocks) == {block}
     assert result.blocks[block].feature_names == names
     assert list(featurizer_cls.output_blocks({})) == [block]
-    np.testing.assert_array_equal(result.concatenate(), np.array([[0.1, 0.2]], dtype=np.float32))
+    np.testing.assert_array_equal(result.concatenated, np.array([[0.1, 0.2]], dtype=np.float32))
 
 
 @pytest.mark.parametrize(("featurizer_cls", "view", "block", "names"), _EMBEDDERS)
@@ -71,7 +71,7 @@ def test_a_stored_view_is_read_in_fitted_column_order(featurizer_cls, view, bloc
     reordered = MockFeatureSource({"d1": {view: [0.2, 0.1]}}, meta_info={view: names[::-1]}, side=Side.DRUG)
 
     np.testing.assert_array_equal(
-        fitted.transform(reordered, ids).concatenate(), np.array([[0.1, 0.2]], dtype=np.float32)
+        fitted.transform(reordered, ids).concatenated, np.array([[0.1, 0.2]], dtype=np.float32)
     )
 
 
@@ -87,7 +87,7 @@ def test_view_drug_featurizer_passes_the_view_through() -> None:
 
     assert set(result.blocks) == {"morgan_fingerprint"}
     assert result.blocks["morgan_fingerprint"].feature_names == ("fp1", "fp2")
-    np.testing.assert_allclose(result.concatenate(), [[1.0, 0.0], [0.0, 1.0]])
+    np.testing.assert_allclose(result.concatenated, [[1.0, 0.0], [0.0, 1.0]])
 
 
 def test_fingerprints_report_a_missing_rdkit(monkeypatch: pytest.MonkeyPatch, smiles_only: MockFeatureSource) -> None:
@@ -105,7 +105,7 @@ def test_unusable_smiles_produce_nan_fingerprint_rows() -> None:
     )
     ids = source.entity_ids()
 
-    matrix = _fit_transform(FingerprintsFeaturizer(n_bits=16), source, ids).concatenate()
+    matrix = _fit_transform(FingerprintsFeaturizer(n_bits=16), source, ids).concatenated
 
     assert matrix.shape == (5, 16)
     assert not np.isnan(matrix[0]).any()
@@ -116,8 +116,8 @@ def test_binary_and_count_fingerprints() -> None:
     source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "CCCCCCCCCC"})
     ids = source.entity_ids()
 
-    binary = _fit_transform(FingerprintsFeaturizer(n_bits=8), source, ids).concatenate()
-    counts = _fit_transform(FingerprintsFeaturizer(n_bits=8, use_counts=True), source, ids).concatenate()
+    binary = _fit_transform(FingerprintsFeaturizer(n_bits=8), source, ids).concatenated
+    counts = _fit_transform(FingerprintsFeaturizer(n_bits=8, use_counts=True), source, ids).concatenated
 
     assert set(np.unique(binary)) <= {0.0, 1.0}
     assert counts.sum() > binary.sum()
@@ -129,7 +129,7 @@ def test_fingerprints_read_the_stored_view_without_rdkit(
     block_imports(monkeypatch, "rdkit")
     ids = drug_ids[:2]
 
-    matrix = _fit_transform(FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS), drug_source, ids).concatenate()
+    matrix = _fit_transform(FingerprintsFeaturizer(n_bits=FINGERPRINT_BITS), drug_source, ids).concatenated
 
     np.testing.assert_array_equal(matrix, FeatureSource(synthetic_dataset, "drug").view("morgan_fingerprint", ids))
 
@@ -137,7 +137,7 @@ def test_fingerprints_read_the_stored_view_without_rdkit(
 def test_fingerprints_at_the_defaults_compute_instead_of_reading_narrower_recorded_ones(
     drug_source: FeatureSource, drug_ids: np.ndarray
 ) -> None:
-    matrix = _fit_transform(FingerprintsFeaturizer(), drug_source, drug_ids[:2]).concatenate()
+    matrix = _fit_transform(FingerprintsFeaturizer(), drug_source, drug_ids[:2]).concatenated
 
     assert matrix.shape == (2, 2048)
 
@@ -149,7 +149,7 @@ def test_fitted_fingerprints_pickle_and_transform_identically(drug_source: Featu
     restored = pickle_round_trip(fitted)
 
     np.testing.assert_array_equal(
-        restored.transform(drug_source, ids).concatenate(), fitted.transform(drug_source, ids).concatenate()
+        restored.transform(drug_source, ids).concatenated, fitted.transform(drug_source, ids).concatenated
     )
 
 
@@ -288,7 +288,7 @@ def test_chemberta_embeds_each_drug_with_the_configured_pooling(
 ) -> None:
     ids = smiles_only.entity_ids()[:2]
 
-    matrix = _fit_transform(ChemBertaFeaturizer(pooling=pooling, max_length=256), smiles_only, ids).concatenate()
+    matrix = _fit_transform(ChemBertaFeaturizer(pooling=pooling, max_length=256), smiles_only, ids).concatenated
 
     assert matrix.shape == (2, 2)
     assert matrix.dtype == np.float32
@@ -301,7 +301,7 @@ def test_chemberta_truncates_to_max_length_and_fills_unknown_drugs_with_nan(
     tokenizer, _ = tiny_chemberta
     ids = np.array([smiles_only.entity_ids()[0], "not-a-drug"])
 
-    matrix = _fit_transform(ChemBertaFeaturizer(pooling="max", max_length=3), smiles_only, ids).concatenate()
+    matrix = _fit_transform(ChemBertaFeaturizer(pooling="max", max_length=3), smiles_only, ids).concatenated
 
     assert tokenizer.max_lengths == [3]
     np.testing.assert_allclose(matrix[0], [3.0, 1.0])
@@ -312,7 +312,7 @@ def test_chemberta_truncates_to_max_length_and_fills_unknown_drugs_with_nan(
 def test_chemberta_transforms_no_drugs_to_an_empty_block(tiny_chemberta, smiles_only: MockFeatureSource) -> None:
     ids = np.array([], dtype=str)
 
-    assert _fit_transform(ChemBertaFeaturizer(), smiles_only, ids).concatenate().shape == (0, 2)
+    assert _fit_transform(ChemBertaFeaturizer(), smiles_only, ids).concatenated.shape == (0, 2)
 
 
 @pytest.fixture
@@ -411,7 +411,7 @@ def test_load_chemberta_reports_missing_transformers(monkeypatch: pytest.MonkeyP
 def test_chemberta_embeds_dataset_smiles(smiles_only: MockFeatureSource, checkpoint: ChemBertaCheckpoint) -> None:
     ids = smiles_only.entity_ids()[:2]
 
-    matrix = _fit_transform(ChemBertaFeaturizer(checkpoint=checkpoint, max_length=64), smiles_only, ids).concatenate()
+    matrix = _fit_transform(ChemBertaFeaturizer(checkpoint=checkpoint, max_length=64), smiles_only, ids).concatenated
 
     assert matrix.shape[0] == 2
     assert matrix.dtype == np.float32
@@ -428,7 +428,7 @@ def test_smilesvec_averages_the_kmer_vectors_of_each_drug(word2vec_file) -> None
     source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "ABCD", "d2": "XXXX", "d3": None})
     ids = np.array(["d1", "d2", "d3"])
 
-    matrix = _fit_transform(SmilesVecDrugFeaturizer(k=2), source, ids).concatenate()
+    matrix = _fit_transform(SmilesVecDrugFeaturizer(k=2), source, ids).concatenated
 
     assert matrix.dtype == np.float32
     np.testing.assert_allclose(matrix[0], [2.0, 4.0])
@@ -439,7 +439,7 @@ def test_smilesvec_averages_the_kmer_vectors_of_each_drug(word2vec_file) -> None
 def test_smilesvec_embeds_a_smiles_shorter_than_k_as_one_word(word2vec_file) -> None:
     source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "AB"})
 
-    matrix = _fit_transform(SmilesVecDrugFeaturizer(k=8), source, source.entity_ids()).concatenate()
+    matrix = _fit_transform(SmilesVecDrugFeaturizer(k=8), source, source.entity_ids()).concatenated
 
     np.testing.assert_allclose(matrix, [[1.0, 3.0]])
 
@@ -448,7 +448,7 @@ def test_smilesvec_embeds_a_smiles_shorter_than_k_as_one_word(word2vec_file) -> 
 def test_smilesvec_embeds_dataset_smiles(smiles_only: MockFeatureSource) -> None:
     ids = smiles_only.entity_ids()[:2]
 
-    matrix = _fit_transform(SmilesVecDrugFeaturizer(), smiles_only, ids).concatenate()
+    matrix = _fit_transform(SmilesVecDrugFeaturizer(), smiles_only, ids).concatenated
 
     assert matrix.shape[0] == 2
     assert matrix.dtype == np.float32

@@ -84,10 +84,10 @@ class TestPermutation:
         features = prepare_features(_randomized(RandomizationType.PERMUTATION), source, _IDS)
 
         usable = [i for i in range(len(_IDS)) if i != 3]
-        owners = _row_owner(features.concatenate()[usable], real)
+        owners = _row_owner(features.concatenated[usable], real)
         assert sorted(owners) == usable
         assert owners != usable
-        assert np.isnan(features.concatenate()[3]).all()
+        assert np.isnan(features.concatenated[3]).all()
 
     def test_an_entity_has_the_same_donor_in_every_transform(self):
         source = _source()
@@ -98,7 +98,7 @@ class TestPermutation:
         parts = [featurizer.transform(source, usable[:3]), featurizer.transform(source, usable[3:][::-1])]
 
         np.testing.assert_array_equal(
-            whole.concatenate(), np.vstack([parts[0].concatenate(), parts[1].concatenate()[::-1]])
+            whole.concatenated, np.vstack([parts[0].concatenated, parts[1].concatenated[::-1]])
         )
         np.testing.assert_array_equal(whole.entity_ids, usable)
 
@@ -112,7 +112,7 @@ class TestPermutation:
         source = _source()
 
         def matrix(**kwargs) -> np.ndarray:
-            return _randomized(RandomizationType.PERMUTATION, **kwargs).transform(source, _IDS[:3]).concatenate()
+            return _randomized(RandomizationType.PERMUTATION, **kwargs).transform(source, _IDS[:3]).concatenated
 
         np.testing.assert_array_equal(matrix(seed=1), matrix(seed=1))
         assert not np.array_equal(matrix(seed=1), matrix(seed=2))
@@ -141,7 +141,7 @@ class TestInvariant:
         source = _source()
         real = source.view("expr", _IDS[:3])
 
-        drawn = _randomized(RandomizationType.INVARIANT).transform(source, _IDS[:3]).concatenate()
+        drawn = _randomized(RandomizationType.INVARIANT).transform(source, _IDS[:3]).concatenated
 
         assert drawn.shape == real.shape
         assert not np.isin(drawn, real).any()
@@ -155,10 +155,10 @@ class TestInvariant:
         whole = featurizer.transform(source, _IDS[:4])
         reversed_part = featurizer.transform(source, _IDS[1:4][::-1])
 
-        np.testing.assert_array_equal(whole.concatenate()[1:], reversed_part.concatenate()[::-1])
+        np.testing.assert_array_equal(whole.concatenated[1:], reversed_part.concatenated[::-1])
         assert not np.array_equal(
-            whole.concatenate(),
-            _randomized(RandomizationType.INVARIANT, seed=1).transform(source, _IDS[:4]).concatenate(),
+            whole.concatenated,
+            _randomized(RandomizationType.INVARIANT, seed=1).transform(source, _IDS[:4]).concatenated,
         )
 
     def test_a_ragged_block_keeps_every_shape(self):
@@ -169,7 +169,7 @@ class TestInvariant:
     def test_no_entities_give_the_empty_output(self):
         output = _randomized(RandomizationType.INVARIANT).transform(_source(), _IDS[:0])
 
-        assert output.concatenate().shape == (0, _N_FEATURES)
+        assert output.concatenated.shape == (0, _N_FEATURES)
 
 
 def _both_directions(*bonds: tuple[int, int]) -> np.ndarray:

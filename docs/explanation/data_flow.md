@@ -198,11 +198,11 @@ two fields:
   {py:class}`~drevalpy.types.data.feature_block.FeatureBlock` (carrying `values`, `format`,
   optional `feature_names`, and optional `annotations`).
 
-`FeaturizerOutput.concatenate()` is the one place where blocks become a single matrix: it
+`FeaturizerOutput.concatenated` is the one place where blocks become a single matrix: it
 returns the single numeric block as-is or horizontally concatenates all numeric blocks in
 insertion order, skipping non-numeric blocks. `ConcatFeaturizer` concatenates nothing itself: it collects its
 children's named numeric blocks into one `FeaturizerOutput`, so block predictors can still look
-up individual child blocks by name while matrix predictors call `concatenate()`, through
+up individual child blocks by name while matrix predictors read `concatenated`, through
 `PredictorInput.pair_matrix` or `to_feature_matrix`.
 
 ```{code-cell} ipython3
@@ -234,7 +234,7 @@ print(
     "Sample blocks:",
     {name: block.values.shape for name, block in sample_output.blocks.items()},
 )
-print("Sample concatenate() (numeric blocks side by side):", sample_output.concatenate().shape)
+print("Sample concatenated (numeric blocks side by side):", sample_output.concatenated.shape)
 print("Drug blocks:", {name: block.values.shape for name, block in drug_output.blocks.items()})
 ```
 
@@ -274,8 +274,8 @@ train_input = PredictorInput(
 )
 
 print("pairs:", len(train_input))
-print("sample entity table:", train_input.sample.concatenate().shape, "| sample_pair_idx:", train_input.sample_pair_idx.shape)
-print("drug entity table:  ", train_input.drug.concatenate().shape, "| drug_pair_idx:  ", train_input.drug_pair_idx.shape)
+print("sample entity table:", train_input.sample.concatenated.shape, "| sample_pair_idx:", train_input.sample_pair_idx.shape)
+print("drug entity table:  ", train_input.drug.concatenated.shape, "| drug_pair_idx:  ", train_input.drug_pair_idx.shape)
 print("First 5 sample_pair_idx:", train_input.sample_pair_idx[:5])
 assert np.array_equal(
     train_input.sample.entity_ids[train_input.sample_pair_idx],
@@ -303,7 +303,7 @@ Subclasses then consume `data` in one of three patterns:
   only the samples measured for that drug, assign each drug its own checkpoint directory, and
   run `_fit_drug(drug_id, data)` across `data.training_context.n_jobs` worker processes.
 - **Block and neural predictors** (`NeuralNetwork`, `DIPK`, `PaccMann`, `PharmaFormer`,
-  `DrugGNN`, `SparseGO`, `Precily`, `EnsembleMF`, `SRMF`). Read `data.sample.concatenate()` or named
+  `DrugGNN`, `SparseGO`, `Precily`, `EnsembleMF`, `SRMF`). Read `data.sample.concatenated` or named
   blocks `data.sample.blocks[name].values` / `data.drug.blocks[name].values` together with
   `data.sample_pair_idx` and `data.drug_pair_idx`; `data.pair_matrix(side, block)` expands one
   side's matrix or named block to one row per pair. PyTorch predictors wrap these arrays in a
@@ -323,7 +323,7 @@ print("Materialized design matrix:", x_train.shape)
 batch = slice(0, 4)
 x_expr_batch = train_input.sample.blocks["gene_expression"].values[train_input.sample_pair_idx[batch]]
 x_tissue_batch = train_input.sample.blocks["tissue"].values[train_input.sample_pair_idx[batch]]
-x_drug_batch = train_input.drug.concatenate()[train_input.drug_pair_idx[batch]]
+x_drug_batch = train_input.drug.concatenated[train_input.drug_pair_idx[batch]]
 print("Lazy mini-batch shapes (expr, tissue, drug):", x_expr_batch.shape, x_tissue_batch.shape, x_drug_batch.shape)
 
 # End-to-end fit and predict on the held-out validation pairs.

@@ -133,7 +133,7 @@ def test_a_drug_batch_keeps_only_the_rows_its_pairs_and_stopping_pairs_use() -> 
     d1 = models["d1"].batch
     np.testing.assert_array_equal(d1.sample.entity_ids, ["s0", "s2", "s3"])
     np.testing.assert_array_equal(d1.sample.entity_ids[d1.sample_pair_idx], d1.sample_ids)
-    np.testing.assert_array_equal(d1.sample.concatenate()[d1.sample_pair_idx], [[4.0, 5.0], [0.0, 1.0], [4.0, 5.0]])
+    np.testing.assert_array_equal(d1.sample.concatenated[d1.sample_pair_idx], [[4.0, 5.0], [0.0, 1.0], [4.0, 5.0]])
     assert d1.stopping is not None
     np.testing.assert_array_equal(d1.stopping.sample_ids, ["s3"])
     assert d1.stopping.sample is d1.sample
@@ -171,7 +171,7 @@ def test_a_drug_batch_keeps_only_its_own_row_of_the_drug_table() -> None:
         assert drug_batch.drug is not None
         np.testing.assert_array_equal(drug_batch.drug.entity_ids, [drug_id])
         np.testing.assert_array_equal(
-            drug_batch.drug.concatenate()[drug_batch.drug_pair_idx], [[value]] * len(drug_batch)
+            drug_batch.drug.concatenated[drug_batch.drug_pair_idx], [[value]] * len(drug_batch)
         )
 
 
