@@ -1,1 +1,1 @@
-"""PharmaFormer literature algorithm package."""
+"""PharmaFormer, a literature model."""

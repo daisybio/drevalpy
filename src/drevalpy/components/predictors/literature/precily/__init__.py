@@ -1,1 +1,1 @@
-"""Precily literature algorithm package."""
+"""Precily, a literature model."""
