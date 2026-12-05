@@ -35,7 +35,6 @@ class Section:
     name: str
     anchor: str
     description: str = ""
-    plot: Any = None
     content: str | None = None
 
 

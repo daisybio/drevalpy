@@ -134,7 +134,6 @@ class TestHeatmapOutputs:
         (section,) = HeatmapPlot().sections(experiment)
 
         assert (section.name, section.anchor) == ("heatmap", "heatmap")
-        assert section.plot is None
         assert section.content is not None
         assert "SSMD for R^2" in section.content
         assert "SSMD for MSE" in section.content
@@ -203,7 +202,7 @@ class TestViolinOutputs:
     def test_the_report_section_embeds_the_figure(self, experiment):
         (section,) = ViolinPlot().sections(experiment)
 
-        assert (section.name, section.anchor, section.plot) == ("violin", "violin", None)
+        assert (section.name, section.anchor) == ("violin", "violin")
         assert section.content is not None
         assert f"{experiment.model_names[0]}: MSE" in section.content
 
