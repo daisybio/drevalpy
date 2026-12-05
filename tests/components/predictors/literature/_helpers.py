@@ -222,7 +222,7 @@ def _current_reference_sequence() -> dict[str, Any]:
     import torch
     from torch_geometric.data import Data
 
-    from drevalpy.components.predictors.druggnn.algorithm import DrugGraphNet
+    from drevalpy.components.predictors.druggnn.network import DrugGraphNet
     from drevalpy.components.predictors.literature._omics import _realign_omic_matrix
     from drevalpy.components.predictors.literature.dipk.model_utils import Predictor as DIPKNetwork
     from drevalpy.components.predictors.literature.molir.utils import generate_triplets_indices
@@ -239,9 +239,9 @@ def _current_reference_sequence() -> dict[str, Any]:
             edge_index=torch.tensor([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=torch.long),
             batch=torch.tensor([0, 0, 0, 1, 1, 1]),
         )
-        cell = torch.randn(2, 7)
-        druggnn = DrugGraphNet(num_node_features=5, num_cell_features=7, hidden_dim=8, dropout=0.0).eval()
-        result["druggnn"] = _array_payload(druggnn(graph, cell))
+        sample = torch.randn(2, 7)
+        druggnn = DrugGraphNet(num_node_features=5, num_sample_features=7, hidden_dim=8, dropout=0.0).eval()
+        result["druggnn"] = _array_payload(druggnn(graph, sample))
 
         pharmaformer = CombinedModel(
             gene_input_size=6,

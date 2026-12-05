@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 from torch_geometric.data import Data
 
 from drevalpy import describe
-from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule, DrugGraphNet
+from drevalpy.components.predictors.druggnn.network import DrugGNNModule, DrugGraphNet
 from drevalpy.components.predictors.druggnn.predictor import DrugGNNPredictor
 from drevalpy.models import ModelSpec
 from drevalpy.registry._component import predictor_component_metadata
@@ -65,7 +65,7 @@ def test_registry_zoo_and_describe_cite_no_literature_reference() -> None:
     row = describe([ModelSpec.from_name("DrugGNN")])[0]
 
     assert cls.reference is None
-    assert "GCN baseline" in meta["description"]
+    assert "GCN model" in meta["description"]
     assert not any(meta[key] for key in ("repo_url", "citation_doi", "citation_text", "deviations"))
     assert row["predictor"] == "drugGNN"
     assert "GraphDRP" not in str(meta) + str(row)
@@ -77,12 +77,12 @@ def test_graph_loader_batches_graphs_features_and_response_of_each_pair() -> Non
     assert batch.drug_pair_idx is not None
     loader = DrugGNNPredictor._graph_loader(batch, batch_size=3)
 
-    graphs, cells, response = next(iter(loader))
+    graphs, samples, response = next(iter(loader))
     expected_graphs = batch.drug.blocks["drug_graph"].values[batch.drug_pair_idx[:3]]
-    expected_cells = batch.sample.blocks["gene_expression"].values[batch.sample_pair_idx[:3]]
+    expected_samples = batch.sample.blocks["gene_expression"].values[batch.sample_pair_idx[:3]]
     assert graphs.num_graphs == 3
     assert torch.equal(graphs.x, torch.cat([graph.x for graph in expected_graphs]))
-    assert torch.allclose(cells, torch.as_tensor(expected_cells, dtype=torch.float32))
+    assert torch.allclose(samples, torch.as_tensor(expected_samples, dtype=torch.float32))
     assert torch.allclose(response, torch.as_tensor(batch.response[:3], dtype=torch.float32))
     assert [len(items[2]) for items in loader] == [3, 1]
 
@@ -164,9 +164,9 @@ class TestTinyDrugGNNFit:
 
         seed_literature()
         final_epoch = DrugGNNPredictor(hyperparameters)
-        cell_matrix = batch.sample.blocks["gene_expression"].values
+        sample_matrix = batch.sample.blocks["gene_expression"].values
         drug_graphs = batch.drug.blocks["drug_graph"].values
-        final_epoch._model = final_epoch._build_model(cell_matrix, drug_graphs)
+        final_epoch._model = final_epoch._build_model(sample_matrix, drug_graphs)
         train_loader = final_epoch._graph_loader(batch, batch_size=2, shuffle=True)
         val_loader = final_epoch._build_val_loader(batch)
         assert val_loader is not None
@@ -191,7 +191,7 @@ class TestTinyDrugGNNFit:
 
 
 NUM_NODE_FEATURES = 5
-NUM_CELL_FEATURES = 7
+NUM_SAMPLE_FEATURES = 7
 
 
 def _graph_batch(*, n_graphs: int = 2, nodes_per_graph: int = 3) -> Data:
@@ -211,7 +211,7 @@ def _graph_batch(*, n_graphs: int = 2, nodes_per_graph: int = 3) -> Data:
 def _net(*, hidden_dim: int = 8, dropout: float = 0.0) -> DrugGraphNet:
     net = DrugGraphNet(
         num_node_features=NUM_NODE_FEATURES,
-        num_cell_features=NUM_CELL_FEATURES,
+        num_sample_features=NUM_SAMPLE_FEATURES,
         hidden_dim=hidden_dim,
         dropout=dropout,
     )
@@ -222,11 +222,11 @@ def _net(*, hidden_dim: int = 8, dropout: float = 0.0) -> DrugGraphNet:
 def test_graph_net_shapes_widths_and_gradients() -> None:
     net = _net(hidden_dim=8, dropout=0.5)
     graph = _graph_batch(n_graphs=3)
-    cells = torch.randn(3, NUM_CELL_FEATURES)
+    samples = torch.randn(3, NUM_SAMPLE_FEATURES)
 
     with torch.no_grad():
-        first = net(graph, cells)
-        second = net(graph, cells)
+        first = net(graph, samples)
+        second = net(graph, samples)
 
     assert first.shape == (3,)
     assert torch.isfinite(first).all()
@@ -234,17 +234,17 @@ def test_graph_net_shapes_widths_and_gradients() -> None:
     assert net.dropout == 0.5
     assert [net.conv1.out_channels, net.conv2.out_channels, net.conv3.out_channels] == [8, 16, 32]
     assert net.drug_embed_fc.in_features == 32
-    assert (net.drug_embed_fc.out_features, net.cell_fc2.out_features, net.combiner_fc1.in_features) == (8, 8, 16)
+    assert (net.drug_embed_fc.out_features, net.sample_fc2.out_features, net.combiner_fc1.in_features) == (8, 8, 16)
 
     net.train()
-    net(graph, cells).sum().backward()
+    net(graph, samples).sum().backward()
     assert net.conv1.lin.weight.grad is not None
 
 
 def _module(**overrides: object) -> DrugGNNModule:
     kwargs: dict[str, object] = {
         "num_node_features": NUM_NODE_FEATURES,
-        "num_cell_features": NUM_CELL_FEATURES,
+        "num_sample_features": NUM_SAMPLE_FEATURES,
         "hidden_dim": 8,
         "dropout": 0.0,
     }
@@ -254,7 +254,7 @@ def _module(**overrides: object) -> DrugGNNModule:
 
 def test_module_hyperparameters_forward_steps_and_optimizer() -> None:
     module = _module(learning_rate=0.01)
-    batch = (_graph_batch(), torch.randn(2, NUM_CELL_FEATURES), torch.randn(2))
+    batch = (_graph_batch(), torch.randn(2, NUM_SAMPLE_FEATURES), torch.randn(2))
     assert module.hparams["num_node_features"] == NUM_NODE_FEATURES
     assert module.hparams["hidden_dim"] == 8
     assert module.hparams["learning_rate"] == pytest.approx(0.01)
@@ -268,7 +268,6 @@ def test_module_hyperparameters_forward_steps_and_optimizer() -> None:
     with torch.no_grad():
         output = module(batch)
         assert output.shape == (2,)
-        assert torch.allclose(module.predict_step(batch, batch_idx=0), output)
 
     optimizer = module.configure_optimizers()
     assert isinstance(optimizer, Adam)

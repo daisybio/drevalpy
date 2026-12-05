@@ -75,7 +75,7 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - ``drevalpy.testing.build_synthetic_dataset`` is removed; use ``drevalpy.synthetic``.
 - Registered classes no longer carry ``description``, ``tags`` or ``registry_name`` attributes;
   read them with ``registry.metadata(name)``.
-- **DrugGNN is not a literature model.** It is a simple GCN baseline inspired by GraphDRP, so its
+- **DrugGNN is not a literature model.** It is a simple GCN model inspired by GraphDRP, so its
   predictor moved out of the literature package to ``drevalpy.components.predictors.druggnn`` and has
   no ``reference``. The predictor ``drugGNN`` and the preset ``DrugGNN`` keep their names.
 - Registries are imported from ``drevalpy.registry``: ``drevalpy.data.dataset_registry``,

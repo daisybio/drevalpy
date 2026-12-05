@@ -1,1 +1,1 @@
-"""DrugGNN, a simple GCN baseline inspired by GraphDRP."""
+"""DrugGNN, a simple GCN model inspired by GraphDRP."""

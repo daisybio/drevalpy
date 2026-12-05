@@ -120,7 +120,7 @@ featurizer and a predictor. Ask three questions of a preset.
    ``Precily``, ``SRMF``, ``MOLIR``, ``SuperFELTR``, ``PharmaFormer``, ``DIPK``, ``SparseGO``,
    ``EnsembleMF``, ``PaccMann`` and ``SingleDrugMorgoth`` reimplement published methods, and
    :doc:`/explanation/literature_models` lists how each differs from its paper.
-   ``DrugGNN`` is a native baseline rather than a literature model: a simple graph convolution
+   ``DrugGNN`` is a native model rather than a literature model: a simple graph convolution
    network on the molecular graph of the drug and the landmark genes, inspired by GraphDRP.
    ``RandomForestAEMolGNet`` gives a random forest the autoencoder and MolGNet features of
    ``DIPK``, which separates the effect of the features from that of the network.
