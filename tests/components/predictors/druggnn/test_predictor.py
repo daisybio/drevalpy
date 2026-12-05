@@ -66,7 +66,7 @@ def test_registry_zoo_and_describe_cite_no_literature_reference() -> None:
 
     assert cls.reference is None
     assert "GCN baseline" in meta["description"]
-    assert not any(meta[key] for key in ("repo_url", "citation", "citation_doi", "citation_text", "deviations"))
+    assert not any(meta[key] for key in ("repo_url", "citation_doi", "citation_text", "deviations"))
     assert row["predictor"] == "drugGNN"
     assert "GraphDRP" not in str(meta) + str(row)
 

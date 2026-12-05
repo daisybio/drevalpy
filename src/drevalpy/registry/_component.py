@@ -40,12 +40,6 @@ class LiteratureReference:
     citation_doi: str = ""
     deviations: str = ""
 
-    @property
-    def citation(self) -> str:
-        """The DOI as a resolvable URL when given, else the citation text."""
-        cite = self.citation_doi or self.citation_text
-        return f"https://doi.org/{cite}" if cite.startswith("10.") else cite
-
 
 def _clean_tags(tags: Iterable[str] | None) -> frozenset[str]:
     """Return the non-blank *tags*, stripped.
@@ -176,7 +170,6 @@ def _component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, A
         "description": entry.get("description", ""),
         "tags": entry.get("tags", frozenset()),
         "repo_url": reference.repo_url if reference else "",
-        "citation": reference.citation if reference else "",
         "citation_doi": reference.citation_doi if reference else "",
         "citation_text": reference.citation_text if reference else "",
         "deviations": reference.deviations if reference else "",

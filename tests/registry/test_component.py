@@ -60,12 +60,6 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
     return component_decorator(registry, name, **options)
 
 
-def test_literature_reference_falls_back_to_the_citation_text() -> None:
-    ref = LiteratureReference(repo_url="https://github.com/example/repo", citation_text="Doe et al.", deviations="x")
-
-    assert ref.citation == "Doe et al."
-
-
 @pytest.mark.parametrize(
     ("kwargs", "error", "message"),
     [
@@ -219,7 +213,7 @@ def test_featurizer_metadata(kwargs: dict, output_format: str) -> None:
     assert "precompute" not in meta
     assert (meta["registry"], meta["name"], meta["class_name"]) == ("drug featurizer", "f", "Featurizer")
     assert (meta["description"], meta["tags"], meta["side"]) == ("d", frozenset({"t"}), "drug")
-    assert (meta["repo_url"], meta["citation"], meta["deviations"]) == ("", "", "")
+    assert (meta["repo_url"], meta["citation_doi"], meta["deviations"]) == ("", "", "")
     assert (meta["accelerator"], meta["license"], meta["artifact_license"]) == ("none", "NOASSERTION", "")
 
 
@@ -255,7 +249,6 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
 
     assert meta["input_interface"] == interface
     assert (meta["registry"], meta["description"], meta["tags"]) == ("predictor", "p", frozenset())
-    assert meta["citation"] == "https://doi.org/10.1234/example"
     assert (meta["citation_doi"], meta["repo_url"], meta["deviations"]) == (
         "10.1234/example",
         "https://github.com/example/repo",
