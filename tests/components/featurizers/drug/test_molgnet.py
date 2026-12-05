@@ -221,6 +221,19 @@ class TestComputeEmbeddingFromCheckpoint:
 
         np.testing.assert_allclose(values[0], self._expected(state_dict, "CCO"), rtol=1e-4, atol=1e-5)
 
+    def test_loading_the_network_leaves_the_global_random_state_as_it_was(
+        self, monkeypatch: pytest.MonkeyPatch, random_molgnet
+    ) -> None:
+        import torch
+
+        _, paths = random_molgnet
+        monkeypatch.setattr(molgnet_module, "get_artifact", lambda name: paths["plain"])
+        before = torch.get_rng_state()
+
+        molgnet_module._load_molgnet()
+
+        assert torch.equal(torch.get_rng_state(), before)
+
 
 @pytest.mark.network
 def test_molgnet_computes_an_embedding_from_the_checkpoint() -> None:

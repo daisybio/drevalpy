@@ -75,12 +75,20 @@ def molgnet_node_matrices(source: FeatureSource, ids: np.ndarray) -> list[np.nda
 def _load_molgnet() -> Any:
     """Build the MolGNet network with the pre-trained weights, once, in eval mode.
 
+    The random initial weights the pre-trained ones replace are drawn under
+    :func:`torch.random.fork_rng`, so loading the network leaves the global random state as it
+    was: a model trained after featurizing draws the same numbers whether or not the network was
+    already loaded in the process.
+
     :returns: The ``MolGNet`` module.
     """
+    import torch
+
     from drevalpy.components.featurizers.drug._molgnet_network import MolGNet
 
     checkpoint = load_state_dict(get_artifact("MolGNet.pt"), map_location="cpu")
-    model = MolGNet(num_layer=5, emb_dim=768, heads=12, num_message_passing=3, drop_ratio=0.0)
+    with torch.random.fork_rng(devices=[]):
+        model = MolGNet(num_layer=5, emb_dim=768, heads=12, num_message_passing=3, drop_ratio=0.0)
     model.load_state_dict(checkpoint["state_dict"] if "state_dict" in checkpoint else checkpoint)
     model.eval()
     return model
