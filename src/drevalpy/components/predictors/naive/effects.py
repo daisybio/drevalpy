@@ -8,7 +8,12 @@ import numpy as np
 
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.components.predictors.naive._category_means import additive_effects, effects_of, pair_codes
+from drevalpy.components.predictors.naive._category_means import (
+    NO_CATEGORY,
+    additive_effects,
+    effects_of,
+    pair_codes,
+)
 from drevalpy.registry.predictor import register
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
@@ -35,11 +40,11 @@ class NaiveMeanEffectsPredictor(Predictor):
 
         The tissue has no categories if the batch has no tissue block.
         """
-        cell = pair_codes(data, Side.SAMPLE, "oneHot" if "oneHot" in data.sample.blocks else None)
+        cell = pair_codes(data, Side.SAMPLE, "oneHot")
         if "tissue" in data.sample.blocks:
             tissue = pair_codes(data, Side.SAMPLE, "tissue")
         else:
-            tissue = (np.full(len(data), -1, dtype=np.int64), 0)
+            tissue = (np.full(len(data), NO_CATEGORY, dtype=np.int64), 0)
         return cell, tissue
 
     def _fit(self, data: PredictorInput) -> None:
