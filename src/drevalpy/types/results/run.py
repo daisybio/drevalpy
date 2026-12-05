@@ -1,4 +1,4 @@
-"""Run and HPO trial result dataclasses."""
+"""Run and tuning-trial result dataclasses."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class TrialResult:
-    """Output of a single HPO trial.
+    """Output of one trial of a run's tuning.
 
     A trial of a single-drug model, which is tuned per drug, names its drug in ``drug_id``, and its predictions are
     those of the drug's validation pairs; a trial of a multi-drug model has ``drug_id=None``.
@@ -51,7 +51,7 @@ class TrialResult:
 
 @dataclass
 class RunResult:
-    """Output of a single Run.
+    """Output of one run: one model trained and evaluated on one fold.
 
     After :meth:`~drevalpy.types.results.ExperimentResult.normalize` replaces ``predictions``,
     ``ground_truth`` and ``metrics`` by their residuals against the reference model,
@@ -61,7 +61,7 @@ class RunResult:
     ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per
     drug has ``drug_hyperparameters`` with each drug's tuned values; a drug without an entry could not
     be tuned and used ``best_hyperparameters``. ``execution`` records how the run was made (model
-    ``config``, fold ``scopes`` with counts and checksums, ``hpo`` settings, ``seed``) and is empty for
+    ``config``, fold ``scopes`` with counts and checksums, the tuning settings under ``hpo``, ``seed``) and is empty for
     a run that was not fitted, such as a prediction file.
     """
 
@@ -109,7 +109,7 @@ class RunResult:
         if self.metrics:
             lines += ["    Metrics:", *entries(self.metrics, "{:.4f}".format)]
         if self.trials:
-            lines.append(f"    HPO Trials: {len(self.trials)}")
+            lines.append(f"    Trials: {len(self.trials)}")
         return "\n".join(lines)
 
     def save(self, path: str | Path) -> None:
