@@ -45,7 +45,7 @@ def run(
     :param response_transformation: Optional unfitted response transformation prototype (any sklearn-compatible
         transformer); a clone is fitted per scope and the caller's instance is left untouched. The normalization
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
-    :param seed: Root seed; every HPO run and final fit is seeded from it and the execution identity.
+    :param seed: Root seed; every tuning trial and final fit is seeded from it and the execution identity.
     :param wandb_project: Weights & Biases project to log the trials and the final fit to; ``None`` disables
         tracking.
     :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the

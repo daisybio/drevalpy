@@ -79,7 +79,7 @@ def fit(
     if response_transformation is not None and spec.name == NORMALIZATION_REFERENCE:
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
         response_transformation = None
-    execution = execution_record(spec, fold, hpo=None if tuning is None else tuning.to_metadata(seed), seed=seed)
+    execution = execution_record(spec, fold, tuning=None if tuning is None else tuning.to_metadata(seed), seed=seed)
     identity = RunIdentity.from_fold(spec.name, dataset, fold)
     tracking = Tracking(
         project=wandb_project,

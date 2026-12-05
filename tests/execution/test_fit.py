@@ -229,7 +229,7 @@ class TestHyperparameterTuning:
 
         assert tuner["tuning"] is None
         assert tuner["spec"].hyperparameters["predictor.elasticNet.alpha"] == 7.5
-        assert result.execution["hpo"] is None
+        assert result.execution["tuning"] is None
 
     @pytest.mark.slow
     def test_the_best_hyperparameters_of_a_tuned_run_refit_the_same_model(self, synthetic_dataset, folds) -> None:
@@ -332,7 +332,7 @@ class TestSeeding:
         assert seeded[0] != seeded[2]
         assert first.execution["seed"] == 3
 
-    def test_hpo_and_the_final_fit_are_both_seeded_and_the_sampler_defaults_to_the_seed(
+    def test_tuning_and_the_final_fit_are_both_seeded_and_the_sampler_defaults_to_the_seed(
         self, synthetic_dataset, folds, stub_model, seeded, monkeypatch
     ) -> None:
         sampler_states: list[int] = []

@@ -61,7 +61,7 @@ class RunResult:
     ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per
     drug has ``drug_hyperparameters`` with each drug's tuned values; a drug without an entry could not
     be tuned and used ``best_hyperparameters``. ``execution`` records how the run was made (model
-    ``config``, fold ``scopes`` with counts and checksums, the tuning settings under ``hpo``, ``seed``) and is empty for
+    ``config``, fold ``scopes`` with counts and checksums, the ``tuning`` settings, ``seed``) and is empty for
     a run that was not fitted, such as a prediction file.
     """
 

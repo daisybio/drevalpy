@@ -40,7 +40,7 @@ def _run_row(run: RunResult, normalized: bool) -> dict:
 
     :param run: Ordinary run of a model, or the summary of the reference model.
     :param normalized: Whether the experiment was normalized against a reference model.
-    :returns: The algorithm name and one value per entry of :data:`METRIC_COLUMNS`, NaN where unavailable.
+    :returns: The model name and one value per entry of :data:`METRIC_COLUMNS`, NaN where unavailable.
     """
     if run.raw_metrics:
         raw, per_drug = run.raw_metrics, run.raw_per_drug_pearson
@@ -49,7 +49,7 @@ def _run_row(run: RunResult, normalized: bool) -> dict:
     else:
         raw, per_drug = run.metrics, run_per_group_score(run, "drug", Metric.PEARSON)
     return {
-        "algorithm": run.identity.model_name,
+        "model": run.identity.model_name,
         "PCC": run.metrics.get("Pearson", _NAN),
         "RMSE": raw.get("RMSE", run.metrics.get("RMSE", _NAN)),
         "Pearson": raw.get("Pearson", _NAN),
@@ -68,16 +68,16 @@ def build_leaderboard_df(result: ExperimentResult) -> pd.DataFrame:
     import pandas as pd
 
     normalized = result.normalized_by is not None
-    columns = ["algorithm"]
+    columns = ["model"]
     for name in METRIC_COLUMNS:
         columns += [name, f"{name}_std"]
-    df = pd.DataFrame([_run_row(run, normalized) for run in result.ranked_runs], columns=["algorithm", *METRIC_COLUMNS])
+    df = pd.DataFrame([_run_row(run, normalized) for run in result.ranked_runs], columns=["model", *METRIC_COLUMNS])
     if df.empty:
         return pd.DataFrame(columns=[*columns, "is_baseline"])
 
-    df_agg = df.groupby("algorithm").agg(dict.fromkeys(METRIC_COLUMNS, ["mean", "std"])).reset_index()
+    df_agg = df.groupby("model").agg(dict.fromkeys(METRIC_COLUMNS, ["mean", "std"])).reset_index()
     df_agg.columns = columns
     for name in METRIC_COLUMNS:
         df_agg[f"{name}_std"] = df_agg[f"{name}_std"].fillna(0)
-    df_agg["is_baseline"] = df_agg["algorithm"].str.startswith("Naive")
+    df_agg["is_baseline"] = df_agg["model"].str.startswith("Naive")
     return df_agg.sort_values("PCC", ascending=False).reset_index(drop=True)

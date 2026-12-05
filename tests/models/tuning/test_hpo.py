@@ -1,4 +1,4 @@
-"""HPO: the trial loop and metric selection, per-drug tuning, and W&B tracking of trials."""
+"""Tuning: the trial loop and metric selection, per-drug tuning, and W&B tracking of trials."""
 
 from __future__ import annotations
 

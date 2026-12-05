@@ -191,11 +191,11 @@ the ``mode`` and the ``view`` of the test, its ``type``, the ``views`` that were
 the run was trained and scored on, such as ``LN_IC50``, and ``test_study`` the study of the test set, for ``LStO``
 only. The curve-quality rule and the split arguments are in the fold file, not repeated in the run file.
 
-``execution`` records how the run was made: ``config`` (the model configuration), ``scopes``, ``hpo`` and ``seed``.
+``execution`` records how the run was made: ``config`` (the model configuration), ``scopes``, ``tuning`` and ``seed``.
 
 In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validation``,
 ``final_training`` and ``test`` to ``null`` or to an object with ``shape``, ``count``,
-``pair_seed`` and ``sha256``. ``hpo`` is ``null`` when tuning is off, or an object with
+``pair_seed`` and ``sha256``. ``tuning`` is ``null`` when tuning is off, or an object with
 ``metric``, ``n_trials`` and ``seed`` when tuning is on.
 
 .. _predictions-file:

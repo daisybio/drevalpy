@@ -43,11 +43,11 @@ class ToyRidgePredictor(MatrixPredictor):
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Declare the search space HPO draws from.
+        """Declare the search space tuning draws from.
 
         Every entry needs a ``default``, which is what the predictor uses when
         nothing is tuned; registration rejects a space that omits one. A
-        ``fixed`` entry is a setting HPO never draws.
+        ``fixed`` entry is a setting tuning never draws.
         """
         return {
             "alpha": {
