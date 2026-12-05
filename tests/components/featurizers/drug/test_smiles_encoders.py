@@ -153,7 +153,9 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
     assert result.concatenated.shape == (4, 8 + 3 * 8)
     np.testing.assert_array_equal(result.concatenated[:, :8], tokens)
     vocabulary_size = int(tokens.max()) + 1
-    assert int(result.blocks[TOKENS_BLOCK].annotations["vocabulary_size"]) >= vocabulary_size
+    token_annotations = result.blocks[TOKENS_BLOCK].annotations
+    assert token_annotations is not None
+    assert int(token_annotations["vocabulary_size"]) >= vocabulary_size
     assert result.blocks[VARIANTS_BLOCK].annotations is None
 
 
