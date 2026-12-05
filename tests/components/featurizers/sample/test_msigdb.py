@@ -31,7 +31,7 @@ def publish(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(_msigdb, "GMT_URL", str(remote))
 
     def set_content(content: str) -> str:
-        remote.write_text(content, encoding="utf-8")
+        remote.write_bytes(content.encode("utf-8"))  # bytes: text mode would turn \n into \r\n on Windows
         return str(remote)
 
     return set_content
