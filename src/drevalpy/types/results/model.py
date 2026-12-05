@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -11,13 +13,16 @@ from upath import UPath as Path
 from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric, evaluate_per_group
 from drevalpy.evaluation._grouping import group_labeller
-from drevalpy.evaluation._scoring import mean_of_defined
 from drevalpy.types.results._store import load_runs, save_runs
 from drevalpy.types.results.run import RunResult
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from drevalpy.evaluation._grouping import GroupBy
     from drevalpy.types.data.dataset import Dataset
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -73,21 +78,31 @@ class ModelResult:
         ]
 
     @property
-    def aggregate_metrics(self) -> dict[str, dict[str, float]]:
-        """Mean and sample standard deviation (``ddof=1``, ``0`` for a single fold) of each metric across folds.
+    def aggregate_metrics(self) -> pd.DataFrame:
+        """Mean and sample standard deviation of each pooled metric across the ordinary runs.
 
-        :returns: Mapping of metric_name -> {"mean": ..., "std": ...}.
+        A fold whose score is undefined (``NaN``) is left out of the metric's mean and standard deviation, and a
+        warning names the metric and the number of such folds. The standard deviation has ``ddof=1`` and is ``0``
+        for a metric defined in a single fold.
+
+        :returns: One row per metric, in the order the runs name them, with the columns ``mean`` and ``std``.
         """
-        all_metrics: dict[str, list[float]] = {}
-        for run in self.select_runs():
-            for key, value in run.metrics.items():
-                all_metrics.setdefault(key, []).append(value)
-        return {
-            key: {"mean": float(np.mean(values)), "std": float(np.std(values, ddof=1)) if len(values) > 1 else 0.0}
-            for key, values in all_metrics.items()
-        }
+        import pandas as pd
 
-    def aggregate_group_metrics(self, group_by: GroupBy, dataset: Dataset | None = None) -> dict[str, dict[str, float]]:
+        runs = self.select_runs()
+        undefined = Counter(name for run in runs for name, value in run.metrics.items() if np.isnan(value))
+        for name, count in undefined.items():
+            logger.warning(
+                "%s: %s is undefined in %d of %d folds; averaging the folds where it is defined",
+                self.model_name,
+                name,
+                count,
+                len(runs),
+            )
+        scores = pd.DataFrame([run.metrics for run in runs], dtype=float)
+        return pd.DataFrame({"mean": scores.mean(), "std": scores.std().mask(scores.count() == 1, 0.0)})
+
+    def aggregate_group_metrics(self, group_by: GroupBy, dataset: Dataset | None = None) -> pd.DataFrame:
         """Mean per-group score of each metric within every group of pairs, averaged across folds.
 
         Each metric of :attr:`aggregate_metrics` that is a registered evaluation metric is scored per run within
@@ -101,27 +116,25 @@ class ModelResult:
             ``dataset`` such as ``"tissue"`` or ``"ncit_class"`` (``"sample:<column>"`` / ``"drug:<column>"``
             pick the axis). A pair whose annotation is missing, empty or ``"unknown"`` belongs to no group.
         :param dataset: Dataset whose annotations label the pairs; needed only for an annotation grouping.
-        :returns: Mapping of metric_name -> {"mean": ..., "n_groups": ...}, where ``n_groups``
-            is the mean number of groups with a defined score per run.
+        :returns: One row per metric with the columns ``mean`` and ``n_groups``, the mean number of groups with a
+            defined score per run.
         """
+        import pandas as pd
+
         labels_of = group_labeller(group_by, dataset)
         known = {metric.value for metric in Metric}
-        per_run: dict[str, list[tuple[float, int]]] = {}
+        means: list[dict[str, float]] = []
+        counts: list[dict[str, int]] = []
         for run in self.select_runs():
             names = [name for name in run.metrics if name in known]
             if not names:
                 continue
             scores = evaluate_per_group(run.predictions, run.ground_truth, names, labels=labels_of(run))
-            n_defined = scores.n_defined()
-            for name, mean in scores.mean().items():
-                per_run.setdefault(name, []).append((mean, n_defined[name]))
-        return {
-            name: {
-                "mean": mean_of_defined([mean for mean, _ in results]),
-                "n_groups": float(np.mean([count for _, count in results])),
-            }
-            for name, results in per_run.items()
-        }
+            means.append(scores.mean())
+            counts.append(scores.n_defined())
+        return pd.DataFrame(
+            {"mean": pd.DataFrame(means, dtype=float).mean(), "n_groups": pd.DataFrame(counts, dtype=float).mean()}
+        )
 
     def save(self, directory: str | Path) -> None:
         """Save to a directory with one .npz per run, as :doc:`/reference/results` describes.
@@ -159,9 +172,9 @@ class ModelResult:
             f"    Dataset: {self.dataset_name}",
             f"    Folds: {self.n_folds}",
         ]
-        agg = self.aggregate_metrics
-        if agg:
+        aggregate = self.aggregate_metrics
+        if not aggregate.empty:
             lines.append("    Metrics (mean +/- std):")
-            for key, stats in agg.items():
-                lines.append(f"        {key}: {stats['mean']:.4f} +/- {stats['std']:.4f}")
+            for name, row in aggregate.iterrows():
+                lines.append(f"        {name}: {row['mean']:.4f} +/- {row['std']:.4f}")
         return "\n".join(lines)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pytest
 from upath import UPath
@@ -50,16 +52,16 @@ class TestFoldCount:
 
 class TestAggregateGroupMetrics:
     def test_reports_a_mean_and_a_group_count_per_metric(self) -> None:
-        stats = make_model_result(n_folds=2, n_pairs=40).aggregate_group_metrics("drug")["Pearson"]
+        table = make_model_result(n_folds=2, n_pairs=40).aggregate_group_metrics("drug")
 
-        assert set(stats) == {"mean", "n_groups"}
-        assert stats["n_groups"] == 4
-        assert make_model_result(n_folds=1, n_pairs=40).aggregate_group_metrics("sample")["MSE"]["n_groups"] == 5
+        assert list(table.columns) == ["mean", "n_groups"]
+        assert table.loc["Pearson", "n_groups"] == 4
+        assert make_model_result(n_folds=1, n_pairs=40).aggregate_group_metrics("sample").loc["MSE", "n_groups"] == 5
 
     def test_covers_the_metrics_the_runs_carry(self) -> None:
         result = ModelResult([make_run_result(metrics={"MSE": 0.2, "Not a metric": 1.0}, n_pairs=40)])
 
-        assert list(result.aggregate_group_metrics("drug")) == ["MSE"]
+        assert list(result.aggregate_group_metrics("drug").index) == ["MSE"]
 
     def test_an_unknown_grouping_is_rejected_even_without_metrics(self) -> None:
         result = ModelResult([make_run_result(metrics={})])
@@ -70,13 +72,32 @@ class TestAggregateGroupMetrics:
 
 class TestAggregateMetrics:
     def test_reports_mean_and_sample_std_across_folds(self) -> None:
-        assert _two_fold_mse().aggregate_metrics["MSE"]["mean"] == pytest.approx(0.3)
-        assert _two_fold_mse().aggregate_metrics["MSE"]["std"] == pytest.approx(0.2 / np.sqrt(2))
+        table = _two_fold_mse().aggregate_metrics
+
+        assert list(table.columns) == ["mean", "std"]
+        assert table.loc["MSE", "mean"] == pytest.approx(0.3)
+        assert table.loc["MSE", "std"] == pytest.approx(0.2 / np.sqrt(2))
 
     def test_std_is_zero_for_a_single_fold(self) -> None:
         result = ModelResult([make_run_result(metrics={"MSE": 0.7})])
 
-        assert result.aggregate_metrics["MSE"] == {"mean": pytest.approx(0.7), "std": pytest.approx(0.0)}
+        assert result.aggregate_metrics.loc["MSE"].to_dict() == {"mean": pytest.approx(0.7), "std": 0.0}
+
+    def test_an_undefined_fold_is_skipped_with_a_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        result = ModelResult(
+            [
+                make_run_result(fold_index=0, metrics={"MSE": 0.2, "Pearson": float("nan")}),
+                make_run_result(fold_index=1, metrics={"MSE": 0.4, "Pearson": 0.5}),
+            ]
+        )
+
+        with caplog.at_level(logging.WARNING, logger="drevalpy.types.results.model"):
+            table = result.aggregate_metrics
+
+        assert table.loc["Pearson"].to_dict() == {"mean": pytest.approx(0.5), "std": 0.0}
+        assert table.loc["MSE", "mean"] == pytest.approx(0.3)
+        assert "ElasticNet: Pearson is undefined in 1 of 2 folds" in caplog.text
+        assert "MSE" not in caplog.text
 
     def test_unions_metric_keys_across_folds(self) -> None:
         result = ModelResult(
@@ -86,8 +107,8 @@ class TestAggregateMetrics:
             ],
         )
 
-        assert set(result.aggregate_metrics) == {"MSE", "Pearson"}
-        assert result.aggregate_metrics["Pearson"]["mean"] == pytest.approx(0.9)
+        assert list(result.aggregate_metrics.index) == ["MSE", "Pearson"]
+        assert result.aggregate_metrics.loc["Pearson", "mean"] == pytest.approx(0.9)
 
 
 class TestPersistence:
