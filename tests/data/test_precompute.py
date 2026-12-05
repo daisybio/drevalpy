@@ -86,6 +86,19 @@ def test_the_record_survives_saving(dataset: Dataset, tmp_path: UPath) -> None:
 
 
 @pytest.mark.slow
+def test_a_sample_view_takes_the_name_of_the_datasets_sample_index(dataset: Dataset) -> None:
+    """The curated screens name their sample index ``sample_id``; mudata 0.3 cannot join a modality named otherwise."""
+    _register("scaledStub")
+    dataset.mdata.obs.index.name = "sample_id"
+    for modality in dataset.mdata.mod.values():
+        modality.obs.index.name = "sample_id"
+
+    precompute(dataset, "scaledStub", "sample")
+
+    assert dataset.mdata.mod["scaled"].obs.index.name == "sample_id"
+
+
+@pytest.mark.slow
 def test_a_drug_view_lands_in_varm(dataset: Dataset) -> None:
     def compute(self: _Scaled, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         return source.view("chemberta", ids)[:, :1]

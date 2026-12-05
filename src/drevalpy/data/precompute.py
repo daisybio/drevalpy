@@ -49,9 +49,10 @@ def _store_view(
         import pandas as pd
 
         columns = [str(column) for column in range(matrix.shape[1])]
-        mdata.mod[view] = ad.AnnData(
-            matrix, obs=pd.DataFrame(index=pd.Index(ids, dtype=str)), var=pd.DataFrame(index=columns)
-        )
+        # The index is named as the dataset's, as the curated screens name it ``sample_id``: mudata 0.3 cannot
+        # join modalities whose indexes are named differently.
+        index = pd.Index(ids, dtype=str, name=mdata.obs.index.name)
+        mdata.mod[view] = ad.AnnData(matrix, obs=pd.DataFrame(index=index), var=pd.DataFrame(index=columns))
         with no_pull_on_update():
             mdata.update()
     record_settings(dataset, side, view, settings)
