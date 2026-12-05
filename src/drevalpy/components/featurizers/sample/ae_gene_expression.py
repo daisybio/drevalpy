@@ -21,6 +21,7 @@ import numpy as np
 
 from drevalpy.components.featurizers.sample._autoencoder_featurizer import (
     DEFAULT_HIDDEN_DIMS,
+    DEFAULT_LATENT_DIM,
     AutoencoderGeneExpressionFeaturizer,
     is_linear_expression,
 )
@@ -57,7 +58,7 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         lr_autoencoder: float = 1e-4,
         patience_autoencoder: int = 50,
         batch_size_autoencoder: int = 32,
-        latent_dim_autoencoder: int = 512,
+        latent_dim_autoencoder: int = DEFAULT_LATENT_DIM,
         hidden_dims_autoencoder: Sequence[int] = DEFAULT_HIDDEN_DIMS,
     ) -> None:
         """Store the gene list and the autoencoder settings.
@@ -94,11 +95,15 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
             "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
             "patience_autoencoder": {"type": "fixed", "default": 50},
             "batch_size_autoencoder": {"type": "fixed", "default": 32},
-            "latent_dim_autoencoder": {"type": "categorical", "choices": LATENT_DIM_CHOICES, "default": 512},
+            "latent_dim_autoencoder": {
+                "type": "categorical",
+                "choices": LATENT_DIM_CHOICES,
+                "default": DEFAULT_LATENT_DIM,
+            },
             "hidden_dims_autoencoder": {
                 "type": "categorical",
                 "choices": HIDDEN_DIMS_CHOICES,
-                "default": [2048, 1024],
+                "default": list(DEFAULT_HIDDEN_DIMS),
             },
         }
 
