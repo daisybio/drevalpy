@@ -128,7 +128,7 @@ class RunResult:
                 arrays[f"trial_{i}_predictions"] = trial.predictions
                 trials_meta.append({name: getattr(trial, name) for name in _TRIAL_META_FIELDS})
         meta = {name: getattr(self, name) for name in _META_FIELDS}
-        meta["identity"] = self.identity.to_dict()
+        meta["identity"] = self.identity.model_dump(mode="json")
         meta["trials"] = trials_meta
         arrays["_metadata"] = np.array(json.dumps(meta))
         target = Path(path)
@@ -151,7 +151,7 @@ class RunResult:
         with Path(path).open("rb") as handle, np.load(handle, allow_pickle=False) as data:
             meta = json.loads(str(data["_metadata"]))
             trials_meta = meta.pop("trials")
-            identity = RunIdentity.from_dict(meta.pop("identity"))
+            identity = RunIdentity.model_validate(meta.pop("identity"))
             trials = None
             if with_trials and trials_meta:
                 trials = [

@@ -40,7 +40,14 @@ DEFAULT_N_DRUGS: Final = 4
 
 def make_randomization(mode: str = "SVRC", view: str = "gene_expression") -> Randomization:
     """Build the randomization test of *mode* and *view*, with fixed seeds."""
-    return Randomization(RandomizationMode(mode), view, RandomizationType.PERMUTATION, (view,), 42, 7)
+    return Randomization(
+        mode=RandomizationMode(mode),
+        view=view,
+        type=RandomizationType.PERMUTATION,
+        views=(view,),
+        root_seed=42,
+        effective_seed=7,
+    )
 
 
 def make_metrics(*, seed: int = 0) -> dict[str, float]:
@@ -81,15 +88,15 @@ def make_run_result(
     predictions = ground_truth + rng.normal(scale=0.3, size=n_pairs)
 
     identity = RunIdentity(
-        model_name,
-        dataset_name,
-        split_mode,
-        fold_index,
-        f"fold_{fold_index}" if fold_id is None else fold_id,
-        None if randomization is None else make_randomization(*randomization),
-        robustness_repeat,
-        measure,
-        test_study,
+        model_name=model_name,
+        dataset_name=dataset_name,
+        split_mode=split_mode,
+        fold_index=fold_index,
+        fold_id=f"fold_{fold_index}" if fold_id is None else fold_id,
+        randomization=None if randomization is None else make_randomization(*randomization),
+        robustness_repeat=robustness_repeat,
+        measure=measure,
+        test_study=test_study,
     )
     return RunResult(
         identity=identity,
@@ -123,14 +130,14 @@ def make_run_failure(
 ) -> RunFailure:
     """Build the record of one failed run."""
     identity = RunIdentity(
-        model_name,
-        DEFAULT_DATASET_NAME,
-        DEFAULT_SPLIT_MODE,
-        fold_index,
+        model_name=model_name,
+        dataset_name=DEFAULT_DATASET_NAME,
+        split_mode=DEFAULT_SPLIT_MODE,
+        fold_index=fold_index,
         randomization=None if randomization is None else make_randomization(*randomization),
         robustness_repeat=robustness_repeat,
     )
-    return RunFailure(identity, error_type, message)
+    return RunFailure(identity=identity, error_type=error_type, message=message)
 
 
 def make_model_result(

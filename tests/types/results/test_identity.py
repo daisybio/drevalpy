@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 
 import numpy as np
 
@@ -13,21 +12,27 @@ from drevalpy.types.results._identity import RunIdentity
 from tests.synthetic import make_randomization, make_run_result
 
 
+def _identity(**fields) -> RunIdentity:
+    return RunIdentity(
+        **{"model_name": "model", "dataset_name": "data", "split_mode": "LPO", "fold_index": 2, **fields}
+    )
+
+
 def test_stress_tests_have_distinct_checkpoint_keys_and_one_fold_key():
-    ordinary = RunIdentity("model", "data", "LPO", 2, "fold")
+    ordinary = _identity(fold_id="fold")
     variants = [
         ordinary,
-        RunIdentity("model", "data", "LPO", 2, "fold", robustness_repeat=0),
-        RunIdentity("model", "data", "LPO", 2, "fold", make_randomization("SVRC", "expression")),
-        RunIdentity("model", "data", "LPO", 2, "fold", make_randomization("SVCC", "expression")),
+        _identity(fold_id="fold", robustness_repeat=0),
+        _identity(fold_id="fold", randomization=make_randomization("SVRC", "expression")),
+        _identity(fold_id="fold", randomization=make_randomization("SVCC", "expression")),
     ]
     assert len({v.checkpoint_key for v in variants}) == len(variants)
     assert {v.fold_key for v in variants} == {ordinary.fold_key}
 
 
 def test_the_checkpoint_key_holds_the_mode_and_view_of_the_randomization_and_not_its_seeds():
-    first = RunIdentity("model", "data", "LPO", 2, randomization=make_randomization())
-    other_seeds = RunIdentity("model", "data", "LPO", 2, randomization=replace(make_randomization(), effective_seed=8))
+    first = _identity(randomization=make_randomization())
+    other_seeds = _identity(randomization=make_randomization().model_copy(update={"effective_seed": 8}))
 
     assert first.randomization_key == ("SVRC", "gene_expression")
     assert first.checkpoint_key == other_seeds.checkpoint_key
@@ -35,8 +40,8 @@ def test_the_checkpoint_key_holds_the_mode_and_view_of_the_randomization_and_not
 
 
 def test_an_index_cannot_collide_with_a_string_fold_id():
-    old = RunIdentity("m", "d", "LPO", 2)
-    new = RunIdentity("m", "d", "LPO", 2, "2")
+    old = _identity()
+    new = _identity(fold_id="2")
     assert old.fold_key != new.fold_key
 
 
@@ -57,10 +62,18 @@ def test_the_fold_key_prefers_the_stable_fold_id_else_the_index() -> None:
     )
 
 
-def test_a_dict_round_trip_keeps_every_field():
-    identity = RunIdentity("model", "data", "LStO", 1, "fold", make_randomization(), 3, "AUC", "StudyA")
+def test_a_json_round_trip_keeps_every_field():
+    identity = _identity(
+        split_mode="LStO",
+        fold_index=1,
+        fold_id="fold",
+        randomization=make_randomization(),
+        robustness_repeat=3,
+        measure="AUC",
+        test_study="StudyA",
+    )
 
-    assert RunIdentity.from_dict(json.loads(json.dumps(identity.to_dict()))) == identity
+    assert RunIdentity.model_validate(json.loads(json.dumps(identity.model_dump(mode="json")))) == identity
 
 
 def _fold(**record) -> Fold:

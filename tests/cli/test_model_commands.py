@@ -109,7 +109,7 @@ class TestFinalModelErrors:
 
 
 class StubRunResult:
-    identity = RunIdentity("StubElasticNet", "StubDataset", "LPO", 3)
+    identity = RunIdentity(model_name="StubElasticNet", dataset_name="StubDataset", split_mode="LPO", fold_index=3)
 
     def __init__(self) -> None:
         """Record saved paths."""

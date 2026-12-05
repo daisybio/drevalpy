@@ -180,7 +180,9 @@ def _run(model: str, fold: int, seed: int, *, noise: float = 0.5) -> RunResult:
     truth = rng.normal(size=24) + np.repeat([0.0, 2.0, 4.0, 6.0], 6)
     predictions = truth + rng.normal(scale=noise, size=24)
     return RunResult(
-        identity=RunIdentity(model, "D", "LSO", fold, f"fold_{fold}"),
+        identity=RunIdentity(
+            model_name=model, dataset_name="D", split_mode="LSO", fold_index=fold, fold_id=f"fold_{fold}"
+        ),
         predictions=predictions,
         ground_truth=truth,
         sample_ids=samples,

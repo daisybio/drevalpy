@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 
@@ -151,7 +149,7 @@ class TestGroupedSummaryTable:
     def test_randomized_runs_do_not_enter_the_grouped_table(self) -> None:
         ordinary = _drug_run("M", [0.0, 1.0, 2.0, 3.0, 10.0, 11.0, 12.0, 13.0])
         randomized = _drug_run("M", [3.0, 2.0, 1.0, 0.0, 13.0, 12.0, 11.0, 10.0], fold_index=1)
-        randomized.identity = replace(randomized.identity, randomization=make_randomization())
+        randomized.identity = randomized.identity.model_copy(update={"randomization": make_randomization()})
 
         assert ExperimentResult([ordinary, randomized]).summary_table(group_by="drug").loc["M", "Pearson"] == 1.0
 

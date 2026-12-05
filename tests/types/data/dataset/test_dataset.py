@@ -104,7 +104,7 @@ class TestIdentity:
         randomized = dataset.with_randomization(make_randomization())
 
         assert randomized.name == randomized.mdata.uns["dataset_name"]
-        assert Randomization.from_json(randomized.mdata.uns["randomization"]) == make_randomization()
+        assert Randomization.model_validate_json(randomized.mdata.uns["randomization"]) == make_randomization()
         assert "SVRC (gene_expression)" in repr(randomized)
         assert "randomization" not in dataset.mdata.uns
 

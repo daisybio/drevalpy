@@ -155,7 +155,7 @@ class TestStressTestRuns:
                 stub_model.recipe,
                 synthetic_dataset,
                 folds[0],
-                original=replace(original, identity=replace(original.identity, **change)),
+                original=replace(original, identity=original.identity.model_copy(update=change)),
                 tuning=None,
             )
 

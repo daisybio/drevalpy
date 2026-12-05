@@ -9,15 +9,21 @@ from upath import UPath
 from drevalpy.errors import DrEvalError
 from drevalpy.types.results._identity import RunIdentity
 from drevalpy.types.results.failure import ExperimentFailedError, RunFailure, read_failures, write_failures
-from tests.synthetic import make_run_failure
+from tests.synthetic import make_randomization, make_run_failure
 
 
 def test_from_exception_records_the_identity_type_and_message() -> None:
-    identity = RunIdentity("A", "SyntheticDataset", "LPO", 2, randomization=("SVRC", "gene_expression"))
+    identity = RunIdentity(
+        model_name="A",
+        dataset_name="SyntheticDataset",
+        split_mode="LPO",
+        fold_index=2,
+        randomization=make_randomization("SVRC", "gene_expression"),
+    )
 
     failure = RunFailure.from_exception(KeyError("gene"), identity)
 
-    assert failure == RunFailure(identity, "KeyError", "'gene'")
+    assert failure == RunFailure(identity=identity, error_type="KeyError", message="'gene'")
 
 
 def test_failures_round_trip_through_failures_json(tmp_path) -> None:
