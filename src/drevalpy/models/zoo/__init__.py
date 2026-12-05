@@ -1,14 +1,14 @@
 """The model zoo: named model configurations, built in and external.
 
-Every preset lives in one :class:`~drevalpy.registry._registry.Registry` of ``ModelConfig``,
-reached through :func:`zoo_registry`; :func:`get` looks one preset up by name. The built-in
-presets are the ``*.yaml`` files in this directory, parsed on first access; each carries
-``builtin=True`` in its registry metadata. External presets come from :func:`load_external_zoo_file`.
+Every zoo preset lives in one :class:`~drevalpy.registry._registry.Registry` of ``ModelConfig``,
+reached through :func:`zoo_registry`; :func:`get` looks one zoo preset up by name. The built-in
+zoo presets are the ``*.yaml`` files in this directory, parsed on first access; each carries
+``builtin=True`` in its registry metadata. External zoo presets come from :func:`load_external_zoo_file`.
 Like every registry, the zoo raises on a name that is already taken unless the caller passes
-``replace=True``; a built-in preset is never replaced.
+``replace=True``; a built-in zoo preset is never replaced.
 
-The registry is behind :func:`zoo_registry` rather than a module attribute, because a preset is validated
-against the predictor and featurizer registries, which must be filled before the first preset is parsed.
+The registry is behind :func:`zoo_registry` rather than a module attribute, because a zoo preset is validated
+against the predictor and featurizer registries, which must be filled before the first zoo preset is parsed.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from drevalpy.types.enums import ModelScope
 
 _BUILTIN_ZOO_DIR = Path(__file__).resolve().parent
 logger = logging.getLogger(__name__)
-_ZOO: Registry[ModelConfig] = Registry("zoo entry")
+_ZOO: Registry[ModelConfig] = Registry("zoo preset")
 
 
 def _load_builtin_entries() -> dict[str, ModelConfig]:
@@ -74,7 +74,7 @@ def list_zoo_names(
 ) -> list[str]:
     """Return sorted zoo preset names, optionally only the built-in ones or one scope.
 
-    :param include_external: Include externally registered zoo entries.
+    :param include_external: Include externally registered zoo presets.
     :param scope: Optional ``ModelScope`` (or its string value) filter for multi-drug vs single-drug presets.
     :returns: Sorted list of zoo preset names matching the filters.
     """
@@ -101,15 +101,15 @@ def get(name: str) -> ModelConfig:
 
 
 def _parse_zoo_file(data: dict[str, Any], source: Path) -> list[tuple[str, ModelConfig]]:
-    """Validate every entry of an external zoo file.
+    """Validate every preset of an external zoo file.
 
-    A file holding one config (it has a ``predictor`` key) names its entry by its ``name``
-    key, else by the file stem; any other file maps entry names to configs.
+    A file holding one config (it has a ``predictor`` key) names its preset by its ``name``
+    key, else by the file stem; any other file maps preset names to configs.
 
     :param data: Parsed YAML mapping.
-    :param source: The file, for the messages and the default entry name.
-    :returns: ``(name, config)`` per entry, in file order.
-    :raises ValueError: If an entry is not a mapping, collides with a built-in preset or fails validation.
+    :param source: The file, for the messages and the default preset name.
+    :returns: ``(name, config)`` per preset, in file order.
+    :raises ValueError: If a preset is not a mapping, collides with a built-in preset or fails validation.
     """
     if "predictor" in data:
         payload = dict(data)
@@ -119,29 +119,29 @@ def _parse_zoo_file(data: dict[str, Any], source: Path) -> list[tuple[str, Model
     parsed = []
     for name, entry in entries.items():
         if not isinstance(entry, dict):
-            raise ValueError(f"Zoo entry {name!r} must be a mapping in {source}")
+            raise ValueError(f"Zoo preset {name!r} must be a mapping in {source}")
         if name in _builtin_names():
-            raise ValueError(f"External zoo entry {name!r} collides with a built-in preset")
+            raise ValueError(f"External zoo preset {name!r} collides with a built-in preset")
         payload = {key: value for key, value in entry.items() if key != "name"}
         try:
             parsed.append((name, from_dict(payload, source=source)))
         except ValueError as exc:
-            raise ValueError(f"Invalid zoo entry {name!r} in {source}: {exc}") from exc
+            raise ValueError(f"Invalid zoo preset {name!r} in {source}: {exc}") from exc
     return parsed
 
 
 def load_external_zoo_file(path: Path | str, *, replace: bool = False) -> list[str]:
-    """Load one or more zoo entries from a YAML file.
+    """Load one or more zoo presets from a YAML file.
 
     Validates the complete file before mutating the zoo. ``read_yaml_mapping`` raises
     ``FileNotFoundError`` for a missing file and ``TypeError`` for one that holds no mapping. Loading
-    the same file again is harmless: an entry that equals the registered one is kept.
+    the same file again is harmless: a preset that equals the registered one is kept.
 
     :param path: YAML file mapping preset names to model configs, or holding one model config.
     :param replace: Replace a registered external preset of the same name that differs from the file's
         instead of raising; a built-in preset is never replaced.
-    :returns: Names of entries loaded from the file.
-    :raises ValueError: If an entry with a different config is already registered and *replace* is false.
+    :returns: Names of presets loaded from the file.
+    :raises ValueError: If a preset with a different config is already registered and *replace* is false.
     """
     yaml_path = Path(path)
     parsed = _parse_zoo_file(read_yaml_mapping(yaml_path, "External zoo YAML"), yaml_path)

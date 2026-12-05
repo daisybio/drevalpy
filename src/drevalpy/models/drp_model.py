@@ -152,7 +152,7 @@ class DRPModel:
     ) -> None:
         """Configure a fresh model without training any components.
 
-        :param spec: Named preset or custom component configuration.
+        :param spec: Zoo preset or custom component configuration.
         :param hyperparameters: Optional overrides under short or qualified keys, applied with
             :meth:`ModelSpec.with_hyperparameters`.
         :param check_values: Passed to :meth:`ModelSpec.with_hyperparameters`; ``False`` accepts
@@ -161,7 +161,7 @@ class DRPModel:
         :raises TypeError: If spec is not a ModelSpec.
         """
         if not isinstance(spec, ModelSpec):
-            raise TypeError("DRPModel requires a ModelSpec; use ModelSpec.from_name(name) for a preset")
+            raise TypeError("DRPModel requires a ModelSpec; use ModelSpec.from_name(name) for a zoo preset")
         self._spec = spec.with_hyperparameters(hyperparameters, check_values=check_values) if hyperparameters else spec
         self._response_transformation = response_transformation
         self._fitted_response_transformation: ResponseTransformer | None = None

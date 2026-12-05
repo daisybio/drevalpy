@@ -1,4 +1,4 @@
-"""Load external featurizers, predictors, splitters, visualizations, and zoo entries.
+"""Load external featurizers, predictors, splitters, visualizations, and zoo presets.
 
 Example::
 
@@ -126,7 +126,7 @@ def _load_file(path: Path | str) -> None:
 
 
 def _load_yaml_extension(path: Path) -> None:
-    """Inspect YAML top-level keys: dataset config vs zoo entry."""
+    """Inspect YAML top-level keys: dataset config vs zoo preset."""
     import yaml
 
     data = yaml.safe_load(path.read_text(encoding="utf-8"))

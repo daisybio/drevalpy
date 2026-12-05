@@ -159,7 +159,7 @@ def test_single_zoo_preset_prints_its_fields_and_unknown_one_fails() -> None:
     assert "scaledGeneExpression:fingerprints:elasticNet" in printed
     assert "RandomForest" not in printed
     assert missing.exit_code == 1
-    assert plain(missing.output).startswith("Error: Unknown zoo entry 'definitely-not-registered'")
+    assert plain(missing.output).startswith("Error: Unknown zoo preset 'definitely-not-registered'")
     assert "ElasticNet" in plain(missing.output)
 
 
