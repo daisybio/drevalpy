@@ -100,9 +100,14 @@ class ExperimentResult:
         return self.n_models + (1 if self.reference_runs else 0)
 
     @property
+    def ordinary_runs(self) -> list[RunResult]:
+        """The ordinary runs of every model, without randomization or robustness repeat."""
+        return [run for model in self.models for run in model.select_runs()]
+
+    @property
     def ranked_runs(self) -> list[RunResult]:
         """The runs a ranking compares: the ordinary runs of every model, and the reference model's runs."""
-        return [run for model in self.models for run in model.select_runs()] + list(self.reference_runs)
+        return self.ordinary_runs + list(self.reference_runs)
 
     @property
     def max_folds(self) -> int:

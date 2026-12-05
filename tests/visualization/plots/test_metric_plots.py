@@ -1,4 +1,4 @@
-"""Tests for the metric-distribution plots (heatmap, violin) and the shared ``_utils`` helpers."""
+"""Tests for the metric-distribution plots: the heatmap and the violin plot."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from plotly.basedatatypes import BaseFigure
 
 from drevalpy.evaluation import Metric
 from drevalpy.types.results.experiment import ExperimentResult
-from drevalpy.visualization.plots._utils import runs_frame
 from drevalpy.visualization.plots.heatmap import (
     HeatmapPlot,
     _ssmd_matrix,
@@ -22,7 +21,7 @@ from tests.synthetic import REFERENCE_MODEL, make_experiment_result, make_run_re
 
 
 def _ssmd_frame() -> pd.DataFrame:
-    return pd.DataFrame({"algorithm": ["A", "A", "B", "B"], "MSE": [1.0, 2.0, 5.0, 6.0]})
+    return pd.DataFrame({"model": ["A", "A", "B", "B"], "MSE": [1.0, 2.0, 5.0, 6.0]}).set_index("model")
 
 
 @pytest.fixture(scope="module")
@@ -39,15 +38,17 @@ class TestSsmdMatrix:
         assert _ssmd_matrix(_ssmd_frame(), Metric.PEARSON).empty
 
     def test_ignores_nan_folds(self):
-        df = pd.DataFrame({"algorithm": list("AAABBB"), "MSE": [np.nan, 2.0, 4.0, 5.0, 6.0, 7.0]})
+        df = pd.DataFrame({"model": list("AAABBB"), "MSE": [np.nan, 2.0, 4.0, 5.0, 6.0, 7.0]}).set_index("model")
 
         assert _ssmd_matrix(df, Metric.MSE).loc["A", "B"] == pytest.approx(
             _closed_form_ssmd([2.0, 4.0], [5.0, 6.0, 7.0])
         )
 
     def test_matches_the_closed_form_for_each_ordered_pair(self):
-        df = pd.DataFrame({"algorithm": list("AAABBBCCC"), "MSE": [2.0, 3.0, 5.0, 1.0, 2.0, 2.5, 0.0, 1.0, 4.0]})
-        values = {name: group["MSE"].tolist() for name, group in df.groupby("algorithm")}
+        df = pd.DataFrame({"model": list("AAABBBCCC"), "MSE": [2.0, 3.0, 5.0, 1.0, 2.0, 2.5, 0.0, 1.0, 4.0]}).set_index(
+            "model"
+        )
+        values = {name: group["MSE"].tolist() for name, group in df.groupby(level="model")}
 
         matrix = _ssmd_matrix(df, Metric.MSE)
 
@@ -57,7 +58,7 @@ class TestSsmdMatrix:
                 assert matrix.loc[first, second] == pytest.approx(expected)
 
     def test_is_nan_for_a_model_with_a_single_fold(self):
-        df = pd.DataFrame({"algorithm": list("AABBB"), "MSE": [1.0, 2.0, 5.0, 6.0, 7.0]}).iloc[1:]
+        df = pd.DataFrame({"model": list("AABBB"), "MSE": [1.0, 2.0, 5.0, 6.0, 7.0]}).set_index("model").iloc[1:]
 
         matrix = _ssmd_matrix(df, Metric.MSE)
 
@@ -219,15 +220,14 @@ class TestViolinOutputs:
 
         violins = _violins(result)
 
-        assert violins == {
-            ("ModelA", "MSE"): [1.0, 2.0, 3.0],
-            ("ModelB", "MSE"): [10.0, 20.0, 30.0],
-            ("ModelA", "Pearson"): [0.5, 0.6, 0.7],
-            ("ModelB", "Pearson"): [0.5, 0.6, 0.7],
+        assert list(violins.columns) == ["model", "metric", "value"]
+        assert {trace.name: list(trace.y) for trace in ViolinPlot().figure(result).data} == {
+            "ModelA: MSE": [1.0, 2.0, 3.0],
+            "ModelB: MSE": [10.0, 20.0, 30.0],
+            "ModelA: Pearson": [0.5, 0.6, 0.7],
+            "ModelB: Pearson": [0.5, 0.6, 0.7],
         }
-        assert sorted(f"{model}: {metric}" for model, metric in violins) == sorted(
-            trace.name for trace in ViolinPlot().figure(result).data
-        )
+        assert len(violins) == 12
 
     def test_a_model_without_finite_values_for_a_metric_gets_no_violin_for_it(self):
         result = ExperimentResult(
@@ -241,22 +241,13 @@ class TestViolinOutputs:
             ]
         )
 
-        assert set(_violins(result)) == {("ModelA", "MSE"), ("ModelB", "MSE"), ("ModelA", "Pearson")}
+        assert set(_violins(result).groupby(["model", "metric"]).groups) == {
+            ("ModelA", "MSE"),
+            ("ModelB", "MSE"),
+            ("ModelA", "Pearson"),
+        }
         assert [trace.name for trace in ViolinPlot().figure(result).data] == [
             "ModelA: MSE",
             "ModelB: MSE",
             "ModelA: Pearson",
         ]
-
-
-class TestRunsFrame:
-    def test_only_ordinary_runs_are_flattened(self):
-        result = ExperimentResult(
-            [
-                make_run_result(),
-                make_run_result(randomization=("SVRC", "gene_expression")),
-                make_run_result(robustness_repeat=0),
-            ]
-        )
-
-        assert len(runs_frame(result)) == 1

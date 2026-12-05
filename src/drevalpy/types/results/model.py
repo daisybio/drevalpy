@@ -14,7 +14,7 @@ from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric, evaluate_per_group
 from drevalpy.evaluation._grouping import group_labeller
 from drevalpy.types.results._store import load_runs, save_runs
-from drevalpy.types.results.run import RunResult
+from drevalpy.types.results.run import RunResult, metrics_table
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -99,7 +99,7 @@ class ModelResult:
                 count,
                 len(runs),
             )
-        scores = pd.DataFrame([run.metrics for run in runs], dtype=float)
+        scores = metrics_table(runs)
         return pd.DataFrame({"mean": scores.mean(), "std": scores.std().mask(scores.count() == 1, 0.0)})
 
     def aggregate_group_metrics(self, group_by: GroupBy, dataset: Dataset | None = None) -> pd.DataFrame:

@@ -74,20 +74,20 @@ class TestBuildCdDf:
             ]
         )
 
-        assert _build_cd_df(result, Metric.MSE)["algorithm"].tolist() == ["ElasticNet"]
+        assert _build_cd_df(result, Metric.MSE)["model"].tolist() == ["ElasticNet"]
         assert _build_cd_df(ExperimentResult(result.models[1].runs), Metric.MSE).empty
 
     def test_missing_metrics_leave_no_rows_to_rank(self):
         df = _build_cd_df(_mse_only_experiment(), Metric.KENDALL)
 
         assert df.empty
-        assert list(df.columns) == ["algorithm", "CV_split", "Kendall"]
+        assert list(df.columns) == ["model", "fold_index", "Kendall"]
 
     def test_the_reference_model_of_a_normalized_experiment_takes_part(self, experiment):
         df = _build_cd_df(experiment.normalize(REFERENCE_MODEL), Metric.PEARSON)
 
         assert len(df) == sum(m.n_folds for m in experiment.models)
-        assert (df[df["algorithm"] == REFERENCE_MODEL]["Pearson"] == 0.0).all()
+        assert (df[df["model"] == REFERENCE_MODEL]["Pearson"] == 0.0).all()
 
 
 class TestGenerateDiscretePalette:

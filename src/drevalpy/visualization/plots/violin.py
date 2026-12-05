@@ -7,15 +7,16 @@ once, so the figure and the report section cannot disagree.
 from __future__ import annotations
 
 import logging
-import math
 from typing import TYPE_CHECKING
 
 from drevalpy.evaluation import Metric
 from drevalpy.registry.visualization import register
+from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
+    import pandas as pd
     import plotly.graph_objects as go
 
     from drevalpy.types.results import ExperimentResult
@@ -23,26 +24,22 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _violins(result: ExperimentResult) -> dict[tuple[str, str], list[float]]:
+def _violins(result: ExperimentResult) -> pd.DataFrame:
     """Collect the distribution behind each violin: one per model and metric.
 
     Only non-randomized runs count, and only finite values: a model that never reports a
     metric gets no violin for it. Both outputs draw exactly these violins.
 
     :param result: Experiment to read.
-    :returns: ``{(model, metric): value of each fold}``, metric-major in :class:`Metric` order.
+    :returns: One row per fold with the columns ``model``, ``metric`` and ``value``, metric-major in
+        :class:`Metric` order.
     """
-    violins: dict[tuple[str, str], list[float]] = {}
-    for metric in Metric:
-        for model in result.models:
-            values = [
-                run.metrics[metric.value]
-                for run in model.select_runs()
-                if math.isfinite(run.metrics.get(metric.value, math.nan))
-            ]
-            if values:
-                violins[(model.model_name, metric.value)] = values
-    return violins
+    import numpy as np
+
+    table = metrics_table(result.ordinary_runs)
+    metrics = [metric.value for metric in Metric if metric.value in table.columns]
+    values = table.reset_index().melt(id_vars="model", value_vars=metrics, var_name="metric")
+    return values[np.isfinite(values["value"])]
 
 
 @register("violin", description="Violin plots of evaluation metrics across CV folds")
@@ -60,15 +57,15 @@ class ViolinPlot(Plot):
         import plotly.graph_objects as go
 
         violins = _violins(result)
-        if not violins:
+        if violins.empty:
             logger.warning("violin: no metric has a finite value in any fold; the figure is empty")
 
         fig = go.Figure()
-        for (model, metric), values in violins.items():
-            label = f"{model}: {metric}"
+        labels = violins["model"] + ": " + violins["metric"]
+        for label, values in violins["value"].groupby(labels, sort=False):
             fig.add_trace(
                 go.Violin(
-                    y=values,
+                    y=values.tolist(),
                     x=[label] * len(values),
                     name=label,
                     box_visible=True,

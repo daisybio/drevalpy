@@ -13,7 +13,9 @@ from upath import UPath as Path
 from ._identity import RunIdentity
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
+
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +169,22 @@ class RunResult:
                 trials=trials,
                 **meta,
             )
+
+
+def metrics_table(runs: Sequence[RunResult]) -> pd.DataFrame:
+    """Return the pooled metrics of *runs* as a table: one row per run and one column per metric.
+
+    :param runs: The runs, in the order of the rows.
+    :returns: Float scores indexed by ``model`` and ``fold_index``, the metrics in the order the runs name them;
+        a metric a run does not report is NaN.
+    """
+    import pandas as pd
+
+    index = pd.MultiIndex.from_arrays(
+        [[run.identity.model_name for run in runs], [run.identity.fold_index for run in runs]],
+        names=["model", "fold_index"],
+    )
+    return pd.DataFrame([run.metrics for run in runs], index=index, dtype=float)
 
 
 _ARRAY_FIELDS = ("predictions", "ground_truth", "sample_ids", "drug_ids")
