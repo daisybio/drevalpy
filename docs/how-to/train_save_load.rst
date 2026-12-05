@@ -264,7 +264,7 @@ directory; see :doc:`/how-to/extend/load_extensions`. On the command line, give 
 
 **Archives do not cross format versions.** An archive records the format version that wrote it,
 and ``load`` refuses an archive whose version differs from the one your DrEvalPy reads, with an
-``UnsupportedCheckpointFormatError`` that asks you to retrain the model and save it again. Keep
+``UnsupportedSavedModelFormatError`` that asks you to retrain the model and save it again. Keep
 archives for the DrEvalPy version that wrote them.
 
 Control where training checkpoints go

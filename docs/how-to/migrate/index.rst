@@ -72,11 +72,11 @@ checks when you try:
        logic (:doc:`/how-to/extend/write_splitter`).
    * - Model directory written by a 1.x ``DRPModel.save(directory)``
      - A single ``.zip`` archive of format ``drevalpy-model``.
-     - ``DRPModel.load`` raises ``ValueError``: the checkpoint path "must be an
+     - ``DRPModel.load`` raises ``ValueError``: the path "must be an
        archive file path, not a directory".
    * - A saved model of another format version
      - Format version 4 (``FORMAT_VERSION`` in ``drevalpy/models/_archive.py``).
-     - ``UnsupportedCheckpointFormatError`` naming the stored version and the
+     - ``UnsupportedSavedModelFormatError`` naming the stored version and the
        one this release reads; retrain the model and save it again.
 
 Do not combine old and new output in one comparison. A model with the same name
@@ -168,7 +168,7 @@ column is a zoo preset; check yours with ``drevalpy list zoo-presets``.
    * - ``RandomForestAEMolGNet``
      - ``RandomForestAEMolGNet``
      - Autoencoder embedding of the ``tcga_autoencoder_genes_available`` genes and pooled MolGNet
-       embeddings of the drug, fed to a random forest. A 1.x checkpoint does not load.
+       embeddings of the drug, fed to a random forest. A 1.x saved model does not load.
    * - ``GradientBoosting``
      - ``GradientBoosting``
      -
@@ -232,15 +232,15 @@ column is a zoo preset; check yours with ``drevalpy list zoo-presets``.
    * - ``EnsembleMF``
      - ``EnsembleMF``
      - Same network and 1.6.1 defaults. Features are rank-transformed landmark genes and 256-bit
-       fingerprints. A 1.x checkpoint does not load.
+       fingerprints. A 1.x saved model does not load.
    * - ``PaccMann``
      - ``PaccMann``
      - Same network and 1.6.1 defaults. Gene list trimmed to 1,955 genes, SMILES variants drawn from a
-       fixed bank of 20 per drug. A 1.x checkpoint does not load.
+       fixed bank of 20 per drug. A 1.x saved model does not load.
    * - ``SingleDrugMorgoth``
      - ``SingleDrugMorgoth``
      - Single-drug model from the 1.6 development branch. Needs the ``morgoth`` extra. The class of
-       each pair comes from the ``regulation`` layer. A 1.x checkpoint does not load.
+       each pair comes from the ``regulation`` layer. A 1.x saved model does not load.
 
 v2 adds ``Ridge``, which 1.x did not have. ``drevalpy list zoo-presets`` shows
 what each preset is made of; :doc:`/reference/model_zoo` describes them.

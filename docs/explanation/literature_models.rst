@@ -249,7 +249,7 @@ lists how the port differs from the 1.6.1 implementation.
 - Without an early-stopping scope, 10% of the training pairs are held out with a
   generator seeded from ``seed``. The 1.6.1 model drew them from the global random
   state.
-- Checkpoints are the usual v2 checkpoints; those of 1.6.1 do not load.
+- Saved models are the usual v2 saved models; those of 1.6.1 do not load.
 
 PaccMann
 --------

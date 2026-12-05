@@ -82,7 +82,7 @@ class TestFinalModelForwarding:
 
 
 class TestFinalModelOutput:
-    def test_saves_only_the_checkpoint_and_echoes_the_destination(
+    def test_saves_only_the_saved_model_and_echoes_the_destination(
         self, final_model_worker: Mock, tmp_path: UPath
     ) -> None:
         result = _invoke_final_model(tmp_path, "--no-tuning", "--seed", "5", "--response-transformation", "minmax")
@@ -320,7 +320,7 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     assert predictions.metrics
 
 
-def test_the_checkpoint_file_itself_is_accepted_and_the_output_is_written_as_given(
+def test_the_saved_model_file_itself_is_accepted_and_the_output_is_written_as_given(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
     result = runner.invoke(
@@ -339,7 +339,7 @@ class TestPredictErrors:
         assert f"Error: Model directory not found: {tmp_path / 'nope'}" in result.output
         assert "Traceback" not in result.output
 
-    def test_a_directory_without_a_checkpoint(self, dataset_file: str, tmp_path: UPath) -> None:
+    def test_a_directory_without_a_saved_model(self, dataset_file: str, tmp_path: UPath) -> None:
         (tmp_path / "empty").mkdir()
 
         result = runner.invoke(app, ["predict", str(tmp_path / "empty"), dataset_file, "-o", str(tmp_path / "o")])

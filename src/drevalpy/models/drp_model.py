@@ -9,7 +9,7 @@
 * ``response_transformation/``: the optional response transformation;
 * ``components/featurizers/_randomized.py``: the wrapper that randomizes a featurizer's output on a
   randomized dataset;
-* ``_archive.py``: the versioned single-ZIP checkpoint;
+* ``_archive.py``: the versioned single-ZIP archive of a saved model;
 * ``drevalpy/execution/_tracking.py``: Weights & Biases tracking, outside ``DRPModel``.
 
 A single-drug model whose spec has drug hyperparameters (per-drug tuning chooses them) fits each drug as a model of
@@ -179,7 +179,7 @@ class DRPModel:
 
     @property
     def name(self) -> str:
-        """Public name used by results, checkpoints, and logging."""
+        """Public name used by results, saved models, and logging."""
         return self.spec.name
 
     @property
@@ -466,7 +466,7 @@ class DRPModel:
 
         A model that has not been trained or loaded raises :class:`~drevalpy.errors.NotFittedError`.
 
-        :param path: Checkpoint path; .zip is appended when needed.
+        :param path: Saved model path; .zip is appended when needed.
         """
         from drevalpy.models._archive import save_archive
 
@@ -501,20 +501,20 @@ class DRPModel:
         Custom featurizers and predictors must be registered as for training.
 
         .. warning::
-           Checkpoints are unpickled with ``joblib``, which can execute arbitrary code. Load
-           checkpoints only from trusted sources.
+           Saved models are unpickled with ``joblib``, which can execute arbitrary code. Load
+           saved models only from trusted sources.
 
-        :param path: Checkpoint archive path.
+        :param path: Saved model archive path.
         :returns: The fitted model.
-        :raises CorruptedCheckpointError: If the archive's spec or components are invalid.
+        :raises CorruptedSavedModelError: If the archive's spec or components are invalid.
         """
-        from drevalpy.models._archive import CorruptedCheckpointError, load_archive
+        from drevalpy.models._archive import CorruptedSavedModelError, load_archive
 
         spec_data, components, measure = load_archive(path)
         try:
             spec = ModelSpec.load(spec_data)
         except (KeyError, TypeError, ValueError) as exc:
-            raise CorruptedCheckpointError(f"checkpoint spec is invalid: {exc}") from exc
+            raise CorruptedSavedModelError(f"saved model spec is invalid: {exc}") from exc
         model = cls(spec, response_transformation=components.get("response_transformation"))
         model._restore(components, measure)
         return model
@@ -524,21 +524,21 @@ class DRPModel:
 
         :param components: Fitted components by role.
         :param measure: The response measure the model was trained on.
-        :raises CorruptedCheckpointError: If *components* hold no fitted predictor, or no drug model for a model with
+        :raises CorruptedSavedModelError: If *components* hold no fitted predictor, or no drug model for a model with
             drug hyperparameters.
         """
-        from drevalpy.models._archive import CorruptedCheckpointError
+        from drevalpy.models._archive import CorruptedSavedModelError
 
         if self.spec.drug_hyperparameters:
             if not components.get("drug_models"):
-                raise CorruptedCheckpointError("checkpoint has no fitted drug models")
+                raise CorruptedSavedModelError("saved model has no fitted drug models")
             for drug_id, parts in components["drug_models"].items():
                 model = DRPModel(self.spec.for_drug(drug_id), response_transformation=self._response_transformation)
                 model._restore(parts, measure)
                 self._drug_models[drug_id] = model
         else:
             if components.get("predictor") is None:
-                raise CorruptedCheckpointError("checkpoint has no fitted predictor")
+                raise CorruptedSavedModelError("saved model has no fitted predictor")
             self._sample_featurizer = components.get("sample_featurizer")
             self._drug_featurizer = components.get("drug_featurizer")
             self._predictor = components["predictor"]

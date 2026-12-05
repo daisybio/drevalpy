@@ -250,7 +250,7 @@ def _artifact_watch() -> Iterator[set[str]]:
 
 
 def _record_one(name: str, dataset, fold, *, hyperparameter_tuning: bool) -> tuple[np.ndarray, dict[str, Any]]:
-    """Run one model twice and through a checkpoint, and return its predictions and baseline entry."""
+    """Run one model twice and through a saved model, and return its predictions and baseline entry."""
     overrides = {} if hyperparameter_tuning else OVERRIDES.get(name, {})
     start = time.perf_counter()
     options = {"hyperparameter_tuning": hyperparameter_tuning, "overrides": overrides}

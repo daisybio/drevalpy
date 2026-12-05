@@ -64,7 +64,7 @@ def final_model(
     single-drug model fits one estimator per drug through its own routing. Save the result with
     :meth:`~drevalpy.models.DRPModel.save` and apply it with :meth:`~drevalpy.models.DRPModel.load`
     and :meth:`~drevalpy.models.DRPModel.predict`. The fitted response transformation is part of
-    the checkpoint.
+    the saved model.
 
     :param model: Model recipe, or the zoo name or recipe string of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.

@@ -7,7 +7,7 @@ Internally every hyperparameter is addressed by its qualified key, one knob on o
 * ``drug_featurizer.<selector>.<param>``
 
 where ``<selector>`` is a featurizer name, qualified by its view when it takes one, as in
-``pca[methylation]``. Results, W&B configs and checkpoints carry these keys.
+``pca[methylation]``. Results, W&B configs and saved models carry these keys.
 
 The keys a model owns are the keys of its search space,
 :func:`drevalpy.models.tuning.search_space.space`. Users may also write the short ``<param>``

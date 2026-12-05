@@ -256,7 +256,7 @@ def test_applies_to_another_dataset(trained: DRPModel) -> None:
     assert len(result.predictions) == other.response_matrix.size
 
 
-def test_a_loaded_checkpoint_predicts_the_same_and_the_result_saves_as_a_run_file(
+def test_a_loaded_saved_model_predicts_the_same_and_the_result_saves_as_a_run_file(
     trained: DRPModel, synthetic_dataset, tmp_path: UPath
 ) -> None:
     trained.save(tmp_path / "model")

@@ -137,7 +137,7 @@ class TestFittedModel:
             "NaiveDrugMeanPredictor", dataset.with_measure("AUC"), tuning=None, quality=CurveQuality.off()
         )
 
-    def test_the_model_remembers_its_measure_through_a_checkpoint(self, model: DRPModel, tmp_path: UPath) -> None:
+    def test_the_model_remembers_its_measure_through_a_saved_model(self, model: DRPModel, tmp_path: UPath) -> None:
         model.save(UPath(tmp_path) / "model")
 
         assert model.measure == "AUC"
