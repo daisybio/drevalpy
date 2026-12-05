@@ -10,8 +10,8 @@ import numpy as np
 
 from drevalpy.evaluation import Metric, MetricKind
 from drevalpy.registry.visualization import register
+from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
-from drevalpy.visualization.plots._utils import runs_frame
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ def _ssmd_matrix(df: pd.DataFrame, metric: Metric) -> pd.DataFrame:
     variance). It is NaN for a pair where either model has fewer than two folds or both variances are zero,
     and 0 on the diagonal.
 
-    :param df: Per-run frame from :func:`~drevalpy.visualization.plots._utils.runs_frame`.
+    :param df: Metrics of the ordinary runs, from :func:`~drevalpy.types.results.run.metrics_table`.
     :param metric: Metric to compare the models on.
     :returns: Models by models SSMD matrix, or an empty frame if *metric* is not a column.
     """
@@ -39,7 +39,7 @@ def _ssmd_matrix(df: pd.DataFrame, metric: Metric) -> pd.DataFrame:
     if metric.value not in df.columns:
         return pd.DataFrame()
 
-    grouped = df[metric.value].astype(float).groupby(df["algorithm"], sort=False)
+    grouped = df[metric.value].groupby(level="model", sort=False)
     mean, var = grouped.mean().to_numpy(), grouped.var(ddof=1).to_numpy()
     variance = var[:, None] + var[None, :]
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -60,7 +60,7 @@ class _MeanPanel:
     def trace(self, df: pd.DataFrame) -> go.Heatmap | None:
         """Draw the means of the metrics of :attr:`kind`, best model last (first for an error).
 
-        :param df: Per-run frame from :func:`~drevalpy.visualization.plots._utils.runs_frame`.
+        :param df: Metrics of the ordinary runs, from :func:`~drevalpy.types.results.run.metrics_table`.
         :returns: The heatmap, or ``None`` when no run reports a metric of this kind.
         """
         import plotly.graph_objects as go
@@ -69,7 +69,7 @@ class _MeanPanel:
         if not columns:
             return None
         ascending = self.kind is not MetricKind.ERROR
-        grouped = df.astype(dict.fromkeys(columns, float)).groupby("algorithm")[columns]
+        grouped = df[columns].groupby(level="model")
         dt = grouped.mean().sort_values(by=columns[0], ascending=ascending)
         dt_std = grouped.sem().fillna(0.0).loc[dt.index]
         text_labels = dt.round(3).astype(str) + " ± " + dt_std.round(3).astype(str)
@@ -95,7 +95,7 @@ class _SsmdPanel:
     def trace(self, df: pd.DataFrame) -> go.Heatmap | None:
         """Draw the SSMD matrix of :attr:`metric`, the models sorted by their largest SSMD.
 
-        :param df: Per-run frame from :func:`~drevalpy.visualization.plots._utils.runs_frame`.
+        :param df: Metrics of the ordinary runs, from :func:`~drevalpy.types.results.run.metrics_table`.
         :returns: The heatmap, or ``None`` when no run reports the metric.
         """
         import plotly.graph_objects as go
@@ -142,7 +142,7 @@ class HeatmapPlot(Plot):
         """
         from plotly.subplots import make_subplots
 
-        df = runs_frame(result)
+        df = metrics_table(result.ordinary_runs)
         if not any(metric in df.columns for metric in Metric):
             logger.warning("heatmap: none of the expected metrics are present; the panels will be empty")
 

@@ -174,8 +174,8 @@ class TestScoringWithADataset:
             per_run = [_expected(run, hand_built) for run in runs]
             means = [scores.mean()[name] for scores in per_run]
             counts = [scores.n_defined()[name] for scores in per_run]
-            assert result[name]["mean"] == pytest.approx(mean_of_defined(means))
-            assert result[name]["n_groups"] == pytest.approx(np.mean(counts))
+            assert result.loc[name, "mean"] == pytest.approx(mean_of_defined(means))
+            assert result.loc[name, "n_groups"] == pytest.approx(np.mean(counts))
 
     def test_summary_table_and_counts_accept_a_dataset(self, dataset: Dataset) -> None:
         experiment = ExperimentResult(

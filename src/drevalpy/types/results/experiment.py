@@ -100,9 +100,14 @@ class ExperimentResult:
         return self.n_models + (1 if self.reference_runs else 0)
 
     @property
+    def ordinary_runs(self) -> list[RunResult]:
+        """The ordinary runs of every model, without randomization or robustness repeat."""
+        return [run for model in self.models for run in model.select_runs()]
+
+    @property
     def ranked_runs(self) -> list[RunResult]:
         """The runs a ranking compares: the ordinary runs of every model, and the reference model's runs."""
-        return [run for model in self.models for run in model.select_runs()] + list(self.reference_runs)
+        return self.ordinary_runs + list(self.reference_runs)
 
     @property
     def max_folds(self) -> int:
@@ -250,27 +255,23 @@ class ExperimentResult:
             f"    Models: {len(self.models)}",
         ]
         for m in self.models:
-            agg = m.aggregate_metrics
-            metric_str = ", ".join(f"{k}={v['mean']:.4f}" for k, v in agg.items()) if agg else "no metrics"
+            means = m.aggregate_metrics["mean"]
+            metric_str = ", ".join(f"{name}={mean:.4f}" for name, mean in means.items()) if len(means) else "no metrics"
             lines.append(f"        {m.model_name} ({m.n_folds} folds): {metric_str}")
         return "\n".join(lines)
 
 
-def _model_by_metric(aggregates: dict[str, dict[str, dict[str, float]]], statistic: str) -> pd.DataFrame:
-    """Build the model-by-metric table of one statistic.
+def _model_by_metric(tables: dict[str, pd.DataFrame], column: str) -> pd.DataFrame:
+    """Stack one column of the per-model metric tables into a model-by-metric table.
 
-    :param aggregates: Per model name, the metric -> statistics mapping of ``aggregate_metrics`` or
-        ``aggregate_group_metrics``.
-    :param statistic: ``"mean"``, or ``"n_groups"`` of a grouped summary.
-    :returns: The table, indexed by model name; a model missing a metric gets NaN.
+    :param tables: Per model name, the table of ``aggregate_metrics`` or ``aggregate_group_metrics``.
+    :param column: ``"mean"``, or ``"n_groups"`` of a grouped table.
+    :returns: The table, indexed by model name, its metrics in the order the models name them; a model missing
+        a metric gets NaN.
     """
     import pandas as pd
 
-    rows = {
-        name: {metric: stats[statistic] for metric, stats in aggregate.items()}
-        for name, aggregate in aggregates.items()
-    }
-    return pd.DataFrame.from_dict(rows, orient="index", dtype=float)
+    return pd.DataFrame([table[column].rename(name) for name, table in tables.items()], dtype=float)
 
 
 def _run_array_bytes(run: RunResult) -> int:

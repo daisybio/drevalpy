@@ -210,8 +210,8 @@ Results are organized into three nested containers:
   recorded failures.
 
 Having all three levels lets reports and analysis scripts work at the granularity they need. At the
-model level, `aggregate_metrics` computes the mean and standard deviation of the pooled scores
-stored in each run file. Per-group scores (by drug, sample, tissue, and so on) are not stored on
+model level, `aggregate_metrics` returns a table of the mean and standard deviation of the pooled
+scores stored in each run file. Per-group scores (by drug, sample, tissue, and so on) are not stored on
 disk; instead, `aggregate_group_metrics` recomputes them on demand via
 `evaluation.evaluate_per_group`.
 
@@ -225,8 +225,8 @@ experiment = drevalpy.types.results.ExperimentResult([result])
 print(f"Experiment: {experiment.dataset_name}, {experiment.split_mode}")
 print(f"Models: {experiment.model_names}")
 print(f"Model 0 runs: {len(experiment.models[0].runs)}")
-agg = experiment.models[0].aggregate_metrics
-print(f"Model 0 RMSE: mean={agg['RMSE']['mean']:.3f}, std={agg['RMSE']['std']:.3f}")
+aggregate = experiment.models[0].aggregate_metrics
+print(f"Model 0 RMSE: mean={aggregate.loc['RMSE', 'mean']:.3f}, std={aggregate.loc['RMSE', 'std']:.3f}")
 ```
 
 ## Step 6: Normalization — measuring what a model adds beyond a baseline

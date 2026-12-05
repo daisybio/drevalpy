@@ -118,7 +118,8 @@ Pooled and per-group scores
 ---------------------------
 
 By default, a fold's metric is pooled: it is computed over all of the fold's pairs, and the
-result is the mean over folds.
+result is the mean over folds. A fold where the pooled score is undefined is left out of the mean,
+and a warning names the metric and the number of folds left out.
 
 ``ExperimentResult.summary_table(*, group_by=None, dataset=None)`` returns a
 ``pandas.DataFrame`` with one row per model and one column per metric. With a ``group_by``

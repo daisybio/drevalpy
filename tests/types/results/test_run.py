@@ -1,4 +1,4 @@
-"""Per-fold run results: repr and persistence."""
+"""Per-fold run results: repr, persistence and the metrics table of several runs."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from upath import UPath
 
-from drevalpy.types.results.run import RunResult, TrialResult
+from drevalpy.types.results.run import RunResult, TrialResult, metrics_table
 from tests.synthetic import make_randomization, make_run_result
 
 
@@ -224,6 +224,28 @@ class TestInternIds:
         assert len({id(value) for value in once.sample_ids}) == 3
         np.testing.assert_array_equal(once.sample_ids, run.sample_ids)
         np.testing.assert_array_equal(twice.drug_ids, run.drug_ids)
+
+
+class TestMetricsTable:
+    def test_one_row_per_run_indexed_by_model_and_fold_and_nan_for_a_missing_metric(self) -> None:
+        table = metrics_table(
+            [
+                make_run_result(model_name="A", fold_index=0, metrics={"MSE": 0.2}),
+                make_run_result(model_name="B", fold_index=1, metrics={"MSE": 0.4, "Pearson": 0.9}),
+            ]
+        )
+
+        assert table.index.names == ["model", "fold_index"]
+        assert list(table.index) == [("A", 0), ("B", 1)]
+        assert list(table.columns) == ["MSE", "Pearson"]
+        assert table.loc[("B", 1), "Pearson"] == 0.9
+        assert np.isnan(table.loc[("A", 0), "Pearson"])
+
+    def test_no_runs_give_an_empty_table_with_the_index_names(self) -> None:
+        table = metrics_table([])
+
+        assert table.empty
+        assert table.index.names == ["model", "fold_index"]
 
 
 class TestTrialResultRepr:

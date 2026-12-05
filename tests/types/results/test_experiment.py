@@ -67,8 +67,9 @@ def test_ranked_runs_are_the_ordinary_runs_of_every_model_plus_the_reference_run
     normalized = make_experiment_result(n_models=3, n_folds=2).normalize()
 
     assert plain.n_ranked_models == plain.n_models == 3
-    assert plain.ranked_runs == [run for model in plain.models for run in model.select_runs()]
-    assert len(plain.ranked_runs) < sum(len(model.runs) for model in plain.models)
+    assert plain.ordinary_runs == [run for model in plain.models for run in model.select_runs()]
+    assert len(plain.ordinary_runs) < sum(len(model.runs) for model in plain.models)
+    assert plain.ranked_runs == plain.ordinary_runs
     assert normalized.n_ranked_models == normalized.n_models + 1
     assert normalized.ranked_runs[-len(normalized.reference_runs) :] == list(normalized.reference_runs)
 

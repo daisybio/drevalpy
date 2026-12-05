@@ -19,6 +19,7 @@ import numpy as np
 
 from drevalpy.evaluation import Metric
 from drevalpy.registry.visualization import register
+from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
 from drevalpy.visualization.plots._utils import placeholder_figure
 from drevalpy.visualization.requirements import PlotRequirement
@@ -34,24 +35,14 @@ logger = logging.getLogger(__name__)
 
 
 def _build_cd_df(result: ExperimentResult, metric: Metric) -> pd.DataFrame:
-    """Build DataFrame for CD plot: columns algorithm, CV_split, <metric>.
+    """Build the table the CD plot ranks: one row per ranked run with a score, columns model, fold_index, <metric>.
 
     :param result: Experiment to rank.
     :param metric: Metric to rank by.
-    :returns: One row per non-randomized run, with NaN rows dropped. The reference model of a
+    :returns: One row per non-randomized run, runs without a score of *metric* dropped. The reference model of a
         normalized experiment takes part, as in DrEvalPy 1.7.0, with its metrics normalized against itself.
     """
-    import pandas as pd
-
-    rows = [
-        {
-            "algorithm": run.identity.model_name,
-            "CV_split": run.identity.fold_index,
-            metric: run.metrics.get(metric, float("nan")),
-        }
-        for run in result.ranked_runs
-    ]
-    return pd.DataFrame(rows, columns=["algorithm", "CV_split", metric]).dropna(subset=[metric])
+    return metrics_table(result.ranked_runs).reindex(columns=[metric]).dropna().reset_index()
 
 
 def _generate_discrete_palette(n_colors: int) -> list[str]:
@@ -192,17 +183,17 @@ class CriticalDifferencePlot(Plot):
         if metric.direction == "min":
             eval_df[metric] = -eval_df[metric]
 
-        input_friedman = eval_df.groupby("algorithm")[metric].apply(list)
+        input_friedman = eval_df.groupby("model")[metric].apply(list)
         table_lengths = input_friedman.apply(len)
         most_common_length = table_lengths.mode().values[0]
         input_friedman = input_friedman[table_lengths == most_common_length]
-        algorithms_included = set(input_friedman.index)
+        models_included = set(input_friedman.index)
 
         # The requirements ensure three models; models with other fold counts than the most common one drop out.
-        if len(algorithms_included) < 3:
+        if len(models_included) < 3:
             logger.warning(
                 "critical_difference: only %d models share %d folds of %s; skipping the Friedman test",
-                len(algorithms_included),
+                len(models_included),
                 most_common_length,
                 metric,
             )
@@ -210,12 +201,12 @@ class CriticalDifferencePlot(Plot):
 
         friedman_p_value = stats.friedmanchisquare(*input_friedman).pvalue
 
-        eval_df = eval_df[eval_df["algorithm"].isin(algorithms_included)]
-        input_conover = eval_df.pivot_table(index="CV_split", columns="algorithm", values=metric)
+        eval_df = eval_df[eval_df["model"].isin(models_included)]
+        input_conover = eval_df.pivot_table(index="fold_index", columns="model", values=metric)
         test_results = pd.DataFrame(sp.posthoc_conover_friedman(input_conover, p_adjust="fdr_bh"))
         average_ranks = input_conover.rank(ascending=False, axis=1).mean(axis=0)
 
-        fig = Figure(figsize=(12, max(4, len(algorithms_included) * 0.8)))
+        fig = Figure(figsize=(12, max(4, len(models_included) * 0.8)))
         ax = fig.add_subplot()
         ax.set_title(
             f"Critical Difference Diagram: Metric: {metric}.\nOverall Friedman-Chi2 p-value: {friedman_p_value:.2e}",
