@@ -183,6 +183,4 @@ def _intern_ids(ids: np.ndarray) -> np.ndarray:
     :returns: Object-dtype array of the same shape holding shared ``str`` objects.
     """
     unique, inverse = np.unique(ids, return_inverse=True)
-    shared = np.empty(len(unique), dtype=object)
-    shared[:] = [str(value) for value in unique]
-    return shared[inverse.reshape(ids.shape)]
+    return unique.astype(object)[inverse]
