@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from drevalpy.data.quality import CurveQuality
 from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric
 from drevalpy.models.response_transformation import ResponseTransformation
@@ -22,7 +23,6 @@ from ._summary import normalize_group_by
 
 if TYPE_CHECKING:
     from drevalpy.data._resolve import DatasetLike
-    from drevalpy.data.quality import CurveQuality
     from drevalpy.models import ModelSpec
     from drevalpy.types import Fold
 
@@ -51,6 +51,7 @@ ResponseTransformationOption = Annotated[
     ),
 ]
 _DEFAULT_TUNING = Tuning()
+_QUALITY = CurveQuality()
 TuningOption = Annotated[
     bool | None,
     typer.Option("--tuning/--no-tuning", help="Tune the hyperparameters; a model without a search space is not tuned."),
@@ -109,11 +110,17 @@ NoQualityFilter = Annotated[
 ]
 MinRelevanceScore = Annotated[
     float | None,
-    typer.Option("--min-relevance-score", help="Minimum relevance score of a curve (default: -log10(0.05))."),
+    typer.Option(
+        "--min-relevance-score",
+        help=f"Minimum relevance score of a curve (default: {_QUALITY.min_relevance_score:.4g}).",
+    ),
 ]
 MinAbsFoldChange = Annotated[
     float | None,
-    typer.Option("--min-abs-fold-change", help="Minimum absolute log2 fold change of a curve (default: 0.45)."),
+    typer.Option(
+        "--min-abs-fold-change",
+        help=f"Minimum absolute log2 fold change of a curve (default: {_QUALITY.min_abs_fold_change}).",
+    ),
 ]
 
 
@@ -199,8 +206,6 @@ def quality_from_cli(
     :returns: ``CurveQuality.off()``, or the default :class:`CurveQuality` with every given threshold replaced.
     :raises typer.BadParameter: If *no_filter* is combined with a threshold.
     """
-    from drevalpy.data.quality import CurveQuality
-
     overrides = {
         "min_relevance_score": min_relevance_score,
         "min_abs_fold_change": min_abs_fold_change,
@@ -211,7 +216,7 @@ def quality_from_cli(
         raise typer.BadParameter(f"{flags} cannot be combined with --no-quality-filter.")
     if no_filter:
         return CurveQuality.off()
-    return replace(CurveQuality(), **given)
+    return replace(_QUALITY, **given)
 
 
 def fold_from_cli(path: str) -> Fold:

@@ -9,6 +9,7 @@ import pandas as pd
 
 from drevalpy.curation._series import split_names
 from drevalpy.types.data.views import X_MEASURE_KEY
+from drevalpy.types.enums import Regulation
 
 if TYPE_CHECKING:
     import anndata
@@ -52,7 +53,7 @@ DERIVED_METRICS = ("EC50", "IC50", "LN_IC50")
 LAYER_METRICS = (*DERIVED_METRICS, *(metric for metric in _COLUMN_RENAME.values() if metric != X_MEASURE))
 
 #: How the ``regulation`` layer encodes CurveCurator's ``Curve Regulation``.
-REGULATION_ENCODING = {"up": 1, "down": -1, "not": 0}
+REGULATION_ENCODING = {Regulation.UP: 1, Regulation.DOWN: -1, Regulation.NOT: 0}
 
 _KEEP_COLUMNS = [*_LABEL_COLUMNS, *_COLUMN_RENAME.values(), *DERIVED_METRICS]
 

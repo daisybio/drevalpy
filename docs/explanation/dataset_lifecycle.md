@@ -357,11 +357,13 @@ keeps every finite response without reading quality layers — useful for datase
 ```{code-cell} ipython3
 :tags: [remove-stderr]
 
-from drevalpy.data.quality import _RULES, CurveQuality
+from dataclasses import fields
+
+from drevalpy.data.quality import CurveQuality
 from drevalpy.data.splitters import observed_mask
 
 loaded = Dataset.load(path)
-print("Layers CurveQuality reads:", sorted({layer for layer, _, _ in _RULES.values()}))
+print("Layers CurveQuality reads:", sorted({f.metadata["rule"][0] for f in fields(CurveQuality) if "rule" in f.metadata}))
 
 rule = CurveQuality()
 mask = rule.mask(loaded)
