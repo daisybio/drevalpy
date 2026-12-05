@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import tempfile
 from typing import ClassVar, Self
 
 import numpy as np
+from upath import UPath
 
 from drevalpy.components.featurizers._dense import dense_result
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
@@ -59,7 +59,7 @@ class PathwaysSampleFeaturizer(Featurizer):
         self._pathway_names = None
         self._gmt_text = None
         self._fit_scores = self._run_gsva(source, entities.train)
-        self._fit_ids = np.asarray(entities.train)
+        self._fit_ids = entities.train
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
@@ -73,20 +73,17 @@ class PathwaysSampleFeaturizer(Featurizer):
         if self._fit_scores is None or self._fit_ids is None:
             msg = "PathwaysSampleFeaturizer must be fit before transform"
             raise NotFittedError(msg)
-        id_map = {str(id_): i for i, id_ in enumerate(self._fit_ids)}
-        if all(str(id_) in id_map for id_ in ids):
-            matrix = self._fit_scores[[id_map[str(id_)] for id_ in ids]]
+        import pandas as pd
+
+        fitted_rows = pd.Index(self._fit_ids.astype(str)).get_indexer(ids.astype(str))
+        known = fitted_rows >= 0
+        if known.all():
+            matrix = self._fit_scores[fitted_rows]
         else:
             all_ids = np.unique(np.concatenate([self._fit_ids, ids]))
             result = self._run_gsva(source, all_ids)
-            new_map = {str(id_): i for i, id_ in enumerate(all_ids)}
-            matrix = np.asarray(
-                [
-                    self._fit_scores[id_map[str(id_)]] if str(id_) in id_map else result[new_map[str(id_)]]
-                    for id_ in ids
-                ],
-                dtype=np.float32,
-            )
+            new_rows = pd.Index(all_ids.astype(str)).get_indexer(ids.astype(str))
+            matrix = np.where(known[:, None], self._fit_scores[fitted_rows], result[new_rows])
         return dense_result(ids, self._view, matrix, self._pathway_names)
 
     def _run_gsva(self, source: FeatureSource, entity_ids: np.ndarray) -> np.ndarray:
@@ -113,16 +110,14 @@ class PathwaysSampleFeaturizer(Featurizer):
             raise ValueError(msg)
 
         expr_df = pd.DataFrame(expr_matrix, index=entity_ids, columns=list(gene_names))
-        expr_df = expr_df.loc[~expr_df.index.duplicated(keep="first")]
         expr_genes_by_samples = expr_df.T
 
         with tempfile.TemporaryDirectory() as gmt_dir:
-            gmt_path = os.path.join(gmt_dir, "pathways.gmt")
-            with open(gmt_path, "w", encoding="utf-8") as f:
-                f.write(self._gmt_text)
+            gmt_path = UPath(gmt_dir) / "pathways.gmt"
+            gmt_path.write_text(self._gmt_text, encoding="utf-8")
             gv = gp.gsva(
                 data=expr_genes_by_samples,
-                gene_sets=gmt_path,
+                gene_sets=str(gmt_path),
                 kcdf="Gaussian",
                 min_size=5,
                 max_size=2000,
@@ -146,9 +141,4 @@ class PathwaysSampleFeaturizer(Featurizer):
             raise ValueError("GSVA output is missing pathways from the fitted schema")
         scores = scores.loc[:, list(self._pathway_names)]
 
-        result = np.zeros((len(entity_ids), scores.shape[1]), dtype=np.float32)
-        for i, cl in enumerate(entity_ids):
-            if cl in scores.index:
-                result[i] = scores.loc[cl].values
-
-        return result
+        return scores.reindex(entity_ids, fill_value=0).to_numpy(dtype=np.float32)
