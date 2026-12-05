@@ -89,8 +89,8 @@ class LightningRun:
     :param save_weights_only: Store model weights only, without optimizer state.
     :param accelerator: The component's accelerator level; ``NONE`` keeps the trainer on the CPU even when torch
         finds an accelerator (see :func:`~drevalpy._utils.accelerator.lightning_accelerator`).
-    :param devices: Device count or spec, pinned by MOLIR and SuperFELTR and left to Lightning's auto-detection
-        when ``None``.
+    :param devices: Device count or spec; ``"auto"`` leaves the choice to Lightning, while the neural network,
+        MOLIR and SuperFELTR pin one device.
     :param checkpoint: Early-stop on the monitored loss and keep the best epoch. When ``False`` neither
         callback is attached, which is the choice when there is no validation loader to monitor.
     """
@@ -100,7 +100,7 @@ class LightningRun:
     patience: int = 5
     save_weights_only: bool = False
     accelerator: Accelerator = Accelerator.OPTIONAL
-    devices: int | str | None = None
+    devices: int | str = "auto"
     checkpoint: bool = True
 
 
@@ -137,10 +137,6 @@ def run_lightning_fit(
         )
         callbacks += [EarlyStopping(monitor=monitor, mode="min", patience=run.patience), checkpoint_callback]
 
-    trainer_kwargs: dict[str, Any] = {}
-    if run.devices is not None:
-        trainer_kwargs["devices"] = run.devices
-
     with _lightning_info_held_back():
         trainer = pl.Trainer(
             max_epochs=run.max_epochs,
@@ -151,12 +147,9 @@ def run_lightning_fit(
             enable_checkpointing=run.checkpoint,
             enable_model_summary=False,
             enable_progress_bar=False,
-            **trainer_kwargs,
+            devices=run.devices,
         )
-        if val_loader is None:
-            trainer.fit(model, train_loader)
-        else:
-            trainer.fit(model, train_loader, val_loader)
+        trainer.fit(model, train_loader, val_loader)
     return checkpoint_callback
 
 

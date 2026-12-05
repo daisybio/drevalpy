@@ -94,7 +94,7 @@ class TestPlotContract:
         (section,) = plot.sections(result)
 
         assert plot.drawn == [result]
-        assert (section.name, section.anchor, section.plot) == ("stub_image", "stub_image", None)
+        assert (section.name, section.anchor) == ("stub_image", "stub_image")
         assert _decoded_png(section.content).startswith(PNG_MAGIC)
 
 
@@ -113,7 +113,7 @@ def test_default_sections_embed_a_plotly_figure_as_html_and_skip_one_without_tra
 
     (section,) = _StubPlotlyFigurePlot(figure).sections(None)
 
-    assert (section.name, section.anchor, section.plot) == ("stub_plotly_figure", "stub_plotly_figure", None)
+    assert (section.name, section.anchor) == ("stub_plotly_figure", "stub_plotly_figure")
     assert section.content is not None
     assert '<div id="stub_plotly_figure_div"' in section.content
     assert "Plotly.newPlot(" in section.content

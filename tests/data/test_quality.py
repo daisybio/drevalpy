@@ -1,13 +1,15 @@
-"""Tests for :mod:`drevalpy.data.quality`; threshold checks are parametrized over ``_RULES``."""
+"""Tests for :mod:`drevalpy.data.quality`; threshold checks are parametrized over the rules of its fields."""
 
 from __future__ import annotations
+
+from dataclasses import fields
 
 import numpy as np
 import pytest
 
 from drevalpy.curation._metrics import REGULATION_ENCODING
 from drevalpy.data import synthetic
-from drevalpy.data.quality import _RULES, CurveQuality
+from drevalpy.data.quality import ALPHA, FC_LIM, CurveQuality
 from drevalpy.data.splitters import observed_mask
 from tests._fake_dataset import FakeResponseDataset
 
@@ -15,6 +17,9 @@ from tests._fake_dataset import FakeResponseDataset
 def _mask(dataset: FakeResponseDataset, **options) -> np.ndarray:
     return CurveQuality(**options).mask(dataset)
 
+
+#: Threshold field of CurveQuality -> (layer, passing comparison, optional transform).
+_RULES = {f.name: f.metadata["rule"] for f in fields(CurveQuality) if "rule" in f.metadata}
 
 _SHAPE = (2, 3)
 
@@ -104,8 +109,13 @@ def test_the_default_rule_consults_only_relevance_score_and_fold_change() -> Non
     assert _mask(_both()).all()
 
 
+def test_every_threshold_field_has_a_test_case() -> None:
+    assert set(_RULES) == set(_PASSING) == set(_THRESHOLDS)
+
+
 def test_the_default_thresholds_are_minus_log10_alpha_and_fc_lim() -> None:
-    cut = -np.log10(0.05)
+    assert (ALPHA, FC_LIM) == (0.05, 0.45)
+    cut = -np.log10(ALPHA)
     relevance = _mask(_both(relevance=np.array([[cut, cut * 0.999, 0.0]] * 2)))
     fold = _mask(_fake({"relevance_score": np.full(_SHAPE, 9.0), "fold_change": np.array([[0.45, -0.45, 0.44]] * 2)}))
 
@@ -161,11 +171,11 @@ class TestRegulation:
 
         assert mask.tolist() == expected
 
-    def test_an_unknown_label_raises_listing_the_valid_ones(self) -> None:
+    def test_an_unknown_label_is_rejected_on_construction_listing_the_valid_ones(self) -> None:
         with pytest.raises(ValueError, match="sideways"):
-            _mask(self._dataset(), regulation=["sideways"])
-        with pytest.raises(ValueError, match="down.*not.*up"):
-            _mask(self._dataset(), regulation=["bogus"])
+            CurveQuality(regulation=["sideways"])  # type: ignore[list-item]
+        with pytest.raises(ValueError, match="up.*down.*not"):
+            CurveQuality(regulation=["bogus"])  # type: ignore[list-item]
 
     def test_the_default_rule_reproduces_curvecurators_verdict(self) -> None:
         rng = np.random.default_rng(20260814)

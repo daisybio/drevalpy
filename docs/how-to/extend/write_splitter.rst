@@ -13,7 +13,9 @@ Register a splitter function
 Decorate a function with ``register_splitter(mode, *, description, validation, replace=False)``.
 The registry calls it as
 ``fn(dataset, n_splits, validation_ratio, random_state, quality=quality)`` and expects a list
-of ``Fold``, one per fold. The ``quality`` keyword is required: registering a function
+of ``Fold``, one per fold. The registry records the ``random_state`` it called the function with on
+each fold, the seed a model with early stopping draws its holdout from, so leave ``random_state`` unset
+on the folds you build. The ``quality`` keyword is required: registering a function
 without a ``quality`` parameter raises ``InvalidInputError`` (a ``ValueError``). Each ``Fold`` holds ``train``, ``test`` and ``val`` masks shaped like the
 response matrix.
 

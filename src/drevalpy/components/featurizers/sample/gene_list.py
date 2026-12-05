@@ -139,4 +139,4 @@ class GeneListFeaturizer(Featurizer):
                 result = self._scaler.transform(result)
             if self._minmax is not None:
                 result = self._minmax.transform(result)
-        return dense_result(ids, _BLOCK, result.reshape(len(ids), len(self._names)), self._names)
+        return dense_result(ids, _BLOCK, result, self._names)

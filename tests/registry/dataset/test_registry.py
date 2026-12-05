@@ -40,7 +40,7 @@ def test_builtin_entries_are_loaded_and_custom_entries_start_empty(registry: Dat
     assert registry.sources[_BUILTIN_SOURCE].url.startswith("s3://")
     assert registry.custom_datasets == {}
     assert {registry.metadata(name)["origin"] for name in registry.names()} == {"built-in"}
-    assert registry.names() == tuple(sorted(registry.datasets))
+    assert registry.names() == tuple(name for name, _ in registry.items())
     assert _BUILTIN_DATASET in registry
     assert "NotADataset" not in registry
 
@@ -63,7 +63,7 @@ class TestRegisterSource:
         registry.register_source("local", "file:///data")
         registry.register_source("bucket", "s3://bucket/", {"anon": True})
 
-        assert _saved(config_path, "sources")["local"] == "file:///data"
+        assert _saved(config_path, "sources")["local"] == {"url": "file:///data", "storage_options": {}}
         assert registry.sources["bucket"] == SourceEntry(url="s3://bucket/", storage_options={"anon": True})
 
     def test_custom_sources_override_builtins(self, registry: DatasetRegistry) -> None:
@@ -115,10 +115,12 @@ class TestRegisterSource:
 
         registry.register_source("local", "file:///elsewhere", replace=True)
 
-        assert _saved(config_path, "sources") == {"local": "file:///elsewhere"}
+        assert _saved(config_path, "sources") == {"local": {"url": "file:///elsewhere", "storage_options": {}}}
 
     def test_sees_an_entry_written_by_another_process(self, registry: DatasetRegistry, config_path: UPath) -> None:
-        config_path.write_text(json.dumps({"sources": {"local": "file:///data"}, "datasets": {}}), encoding="utf-8")
+        config_path.write_text(
+            json.dumps({"sources": {"local": {"url": "file:///data"}}, "datasets": {}}), encoding="utf-8"
+        )
 
         with pytest.raises(ValueError, match="already registered"):
             registry.register_source("local", "file:///elsewhere")
@@ -133,7 +135,7 @@ class TestRegisterDataset:
     def test_accepts_a_builtin_source_and_persists(self, registry: DatasetRegistry, config_path: UPath) -> None:
         registry.register("Toy", _BUILTIN_SOURCE, "toy.h5mu")
 
-        assert registry.datasets["Toy"] == DatasetEntry(source=_BUILTIN_SOURCE, file="toy.h5mu")
+        assert registry.get("Toy") == DatasetEntry(source=_BUILTIN_SOURCE, file="toy.h5mu")
         assert _saved(config_path, "datasets") == {"Toy": {"source": _BUILTIN_SOURCE, "file": "toy.h5mu"}}
 
     def test_identical_repeat_leaves_the_file_untouched(self, registry: DatasetRegistry, config_path: UPath) -> None:

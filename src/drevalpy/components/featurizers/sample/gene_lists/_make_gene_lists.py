@@ -11,10 +11,9 @@ gene; not in the repository) and writes one-column ``Symbol`` Parquet files into
 The curated lists (``landmark_genes``, ``drug_target_genes_all_drugs``,
 ``gene_list_paccmann_network_prop``) are inputs of unrecorded origin, read from this directory.
 
-``CCLE``, the only proteomics source, is not registered yet (no ``CCLE.h5mu`` of the
-CurveCurator refit), so :data:`OMIC_DATASETS` lists no proteomics dataset and a rerun raises in
-:func:`gene_intersection`; the shipped proteomics files predate that. Add ``CCLE`` back once it is
-uploaded.
+``CCLE`` is the only proteomics source, but :data:`OMIC_DATASETS` lists no proteomics dataset, so a
+rerun raises in :func:`gene_intersection`; the shipped proteomics files were made before the
+CurveCurator refit. Add ``CCLE`` to its ``"proteomics"`` entry to regenerate them from its refit.
 
 Usage: ``python _make_gene_lists.py --data-path /path/to/data``
 """
@@ -27,7 +26,7 @@ from collections.abc import Iterable
 import pandas as pd
 from upath import UPath
 
-#: Every registered dataset.
+#: The datasets the lists are built from: those with gene expression, the omic every list needs.
 ALL_DATASETS: tuple[str, ...] = ("BeatAML2", "CTRPv1", "CTRPv2", "GDSC1", "GDSC2", "PDX_Bruna")
 
 #: Datasets that carry each omic. Only these are intersected for that omic, because a
@@ -37,9 +36,8 @@ OMIC_DATASETS: dict[str, tuple[str, ...]] = {
     "gene_expression": ALL_DATASETS,
     "methylation": ("CTRPv1", "CTRPv2", "GDSC1", "GDSC2"),
     "mutations": ("CTRPv1", "CTRPv2", "GDSC1", "GDSC2"),
-    # Proteomics was CCLE-only, and CCLE is not registered right now (see the module
-    # docstring). Left empty on purpose so a re-run fails loudly instead of writing an
-    # empty intersection over the shipped Parquet file.
+    # Proteomics was CCLE-only (see the module docstring). Left empty on purpose so a re-run
+    # fails loudly instead of writing an empty intersection over the shipped Parquet file.
     "proteomics": (),
 }
 

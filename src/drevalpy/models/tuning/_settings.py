@@ -2,35 +2,28 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
-from drevalpy.errors import InvalidInputError
+from pydantic import BaseModel, ConfigDict, Field
+
 from drevalpy.evaluation import Metric
 
 
-@dataclass(frozen=True)
-class Tuning:
+class Tuning(BaseModel):
     """Hyperparameter search of a run; ``tuning=None`` fits the recipe's own values instead.
 
-    A model without a search space fits its recipe's values whatever the tuning.
+    A model without a search space fits its recipe's values whatever the tuning. Fewer than one trial is
+    rejected: turn tuning off with ``tuning=None``.
     """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     #: Validation metric the search optimizes, in the metric's own direction.
     metric: Metric = Metric.RMSE
     #: Number of Optuna trials.
-    n_trials: int = 16
+    n_trials: int = Field(16, ge=1)
     #: Seed of the Optuna sampler; ``None`` takes the root seed of the run.
     seed: int | None = None
-
-    def __post_init__(self) -> None:
-        """Check the number of trials and look the metric up by name.
-
-        :raises InvalidInputError: If *n_trials* is below 1; turn tuning off with ``tuning=None``.
-        """
-        if self.n_trials < 1:
-            raise InvalidInputError(f"n_trials must be at least 1, got {self.n_trials}; use tuning=None to not tune")
-        object.__setattr__(self, "metric", Metric(self.metric))
 
     def sampler_seed(self, root: int) -> int:
         """Return the seed of the Optuna sampler.
@@ -46,4 +39,4 @@ class Tuning:
         :param root: Root seed of the run, which resolves a ``None`` :attr:`seed`.
         :returns: The metric name, the number of trials and the sampler seed.
         """
-        return {"metric": self.metric.value, "n_trials": self.n_trials, "seed": self.sampler_seed(root)}
+        return {**self.model_dump(mode="json"), "seed": self.sampler_seed(root)}

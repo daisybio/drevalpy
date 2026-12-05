@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from drevalpy.components.predictors.literature.sparsego.algorithm import SparseLinearNew
+from drevalpy.components.predictors.literature.sparsego.network import SparseLinearNew
 from drevalpy.components.predictors.literature.sparsego.predictor import SparseGOPredictor, _resolve_active_view
 from drevalpy.components.predictors.literature.sparsego.utils import load_ontology, resolve_ontology_metadata
 from drevalpy.types.data.feature_block import FeatureBlock
@@ -50,7 +50,6 @@ class TestTinySparseGOFit:
                 np.array([["root", "term-1"], ["root", "term-2"]]),
             ],
             "gene2id_mapping_ont": {"gene-1": 0, "gene-2": 1, "gene-3": 2},
-            "ontology_gene_order": ["gene-1", "gene-2", "gene-3"],
         }
         batch = two_by_two_batch(
             sample_blocks={

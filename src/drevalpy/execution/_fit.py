@@ -3,7 +3,7 @@
 :func:`fit` prepares the fold and fits the model for ``drevalpy.experiment``, ``drevalpy.run``,
 ``drevalpy.final_model`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
 is always fitted on the untransformed response. For runs with tuning disabled, the tuner returns the
-model recipe's values.
+model spec's values.
 
 After the final prediction, :func:`fit` checks the non-finite (NaN or infinite) predictions on the test scope, with the
 rule written in the "Missing and degenerate input" section of the metrics reference. Tuning
@@ -60,7 +60,7 @@ def fit(
     *wandb_project*, every trial gets a W&B run and the final fit one more, which records the
     test metrics.
 
-    :param spec: Named, unfitted model recipe.
+    :param spec: Named, unfitted model spec.
     :param dataset: Full dataset with all features. It trains and scores on the response measure the fold was split
         on, as :attr:`~drevalpy.types.data.fold.Fold.measure` records, when the fold has one.
     :param fold: Original fold before any early-stopping holdout.

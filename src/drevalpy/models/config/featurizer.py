@@ -18,7 +18,13 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.hyperparameter_space import effective_space, validate_hyperparameter_space
 from drevalpy.errors import UnknownNameError
-from drevalpy.models.config._parse import DEFAULTS, component_fields, expand_featurizer_recipe, fold_defaults
+from drevalpy.models.config._parse import (
+    ATOM_SEP,
+    DEFAULTS,
+    component_fields,
+    expand_featurizer_recipe,
+    fold_defaults,
+)
 from drevalpy.models.config.immutable import FrozenMapping, thaw_value
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.types.data.feature_source import Side
@@ -31,18 +37,8 @@ if TYPE_CHECKING:
 _FIELDS = frozenset({"view", "featurizers"})
 
 
-def requires_explicit_view(cls: type[Any]) -> bool:
-    """Return whether a featurizer reads only the view its config names, so a config must name one.
-
-    :param cls: Featurizer class.
-    :returns: ``True`` when it declares no ``input_views`` and its ``view`` parameter has no default.
-    """
-    parameter = inspect.signature(cls).parameters.get("view")
-    return not cls.input_views and parameter is not None and parameter.default is parameter.empty
-
-
 def _with_side(raw: object, side: Side | str) -> object:
-    """Return a recipe string or mapping as fields with *side* filled in; anything else unchanged."""
+    """Return a recipe or mapping as fields with *side* filled in; anything else unchanged."""
     if isinstance(raw, str):
         raw = expand_featurizer_recipe(raw)
     return {"side": str(side), **raw} if isinstance(raw, Mapping) else raw
@@ -55,7 +51,7 @@ class FeaturizerConfig(BaseModel):
     ``options`` fix constructor values and ``hyperparameter_space`` replaces the class's search
     space. ``featurizers`` holds the children of a ``concatFeaturizers`` node, which inherit its
     side. A mapping may also carry ``defaults``, which move the ``default`` of search-space entries.
-    :meth:`parse` also reads a recipe string. The config is deeply frozen.
+    :meth:`parse` also reads a recipe. The config is deeply frozen.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -71,7 +67,7 @@ class FeaturizerConfig(BaseModel):
     def parse(cls, raw: object, side: Side | str) -> FeaturizerConfig:
         """Validate a featurizer config in any accepted spelling for *side*.
 
-        :param raw: A recipe string (``name``, ``name[view]``, ``a+b``), a mapping of fields or a
+        :param raw: A recipe (``name``, ``name[view]``, ``a+b``), a mapping of fields or a
             ``FeaturizerConfig``.
         :param side: The side the featurizer is used on.
         :returns: The validated config.
@@ -172,6 +168,11 @@ class FeaturizerConfig(BaseModel):
     def selector(self) -> str:
         """This node in hyperparameter keys and concat blocks: ``name[view]``, or ``name`` without a view."""
         return self.name if self.view is None else f"{self.name}[{self.view}]"
+
+    @property
+    def recipe(self) -> str:
+        """This tree as a recipe slot: ``name``, ``name[view]``, or such atoms joined by ``+``."""
+        return ATOM_SEP.join(leaf.selector for leaf in self.leaves())
 
     def leaves(self) -> Iterator[FeaturizerConfig]:
         """Yield the leaf featurizers of this tree, expanding concat nodes in order.
@@ -276,7 +277,7 @@ def _check_view(config: FeaturizerConfig, cls: type[Any], what: str, valid: str)
     parameters = inspect.signature(cls).parameters
     parameter = parameters.get("view")
     if config.view is None:
-        if requires_explicit_view(cls):
+        if cls.requires_explicit_view():
             raise ValueError(
                 f"Featurizer {config.name!r} requires an explicit view, e.g. {config.name}[gene_expression]"
             )

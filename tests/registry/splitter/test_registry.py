@@ -101,7 +101,9 @@ def test_the_wrapper_runs_validation(dataset: FakeResponseDataset) -> None:
         leaky(dataset, quality=QUALITY)
 
 
-def test_the_wrapper_passes_quality_and_leaves_the_record_fields_unset(dataset: FakeResponseDataset) -> None:
+def test_the_wrapper_passes_quality_records_the_seed_and_leaves_the_other_record_fields_unset(
+    dataset: FakeResponseDataset,
+) -> None:
     seen: list[CurveQuality] = []
 
     def records(dataset, n_splits=5, validation_ratio=0.1, random_state=42, *, quality):
@@ -112,6 +114,7 @@ def test_the_wrapper_passes_quality_and_leaves_the_record_fields_unset(dataset: 
     folds = wrapped(dataset, n_splits=3, validation_ratio=0.2, random_state=7, quality=CurveQuality.off())
 
     assert seen == [CurveQuality.off()]
+    assert folds[0].random_state == 7
     assert (folds[0].split_mode, folds[0].n_splits, folds[0].validation_ratio) == ("", None, None)
 
 

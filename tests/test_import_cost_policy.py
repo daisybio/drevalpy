@@ -39,14 +39,14 @@ FORBIDDEN_STARTUP_IMPORTS = (
 
 DEFERRED_TRAINING_SYMBOLS = (
     ("drevalpy.components.predictors.neural_network.network", "FeedForwardNetwork"),
-    ("drevalpy.components.predictors.druggnn.algorithm", "DrugGNNModule"),
+    ("drevalpy.components.predictors.druggnn.network", "DrugGNNModule"),
     ("drevalpy.components.predictors.literature.molir.utils", "MOLIModel"),
     ("drevalpy.components.predictors.literature.superfeltr.utils", "SuperFELTEncoder"),
     ("drevalpy.components.predictors.literature.superfeltr.utils", "SuperFELTRegressor"),
     ("drevalpy.components.predictors.literature.dipk.model_utils", "Predictor"),
     ("drevalpy.components.predictors.literature.pharmaformer.model_utils", "CombinedModel"),
     ("drevalpy.components.predictors.literature.precily.model_utils", "PrecilyNetwork"),
-    ("drevalpy.components.predictors.literature.sparsego.algorithm", "SparseGONetwork"),
+    ("drevalpy.components.predictors.literature.sparsego.network", "SparseGONetwork"),
     ("drevalpy.components.predictors.literature.ensemblemf.data", "split_pairs"),
     ("drevalpy.components.predictors.literature.ensemblemf.network", "MFNet"),
     ("drevalpy.components.predictors.literature.ensemblemf.training", "train_member"),

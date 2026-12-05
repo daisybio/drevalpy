@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from filelock import FileLock, Timeout
 from pydantic import ValidationError
@@ -16,28 +18,14 @@ def test_config_rejects_unknown_root_keys() -> None:
         DrevalConfig(cache_dir="/var/cache")  # type: ignore[call-arg]
 
 
-def test_config_round_trips_through_raw_including_an_optional_hash() -> None:
-    digest = "ab" * 32
-    config = DrevalConfig(
-        sources={
-            "plain": SourceEntry(url="https://example.org/"),
-            "s3": SourceEntry(url="s3://bucket/", storage_options={"anon": True}),
-        },
-        datasets={
-            "Plain": DatasetEntry(source="plain", file="toy.h5mu"),
-            "Pinned": DatasetEntry(source="s3", file="toy.h5mu", sha256=digest),
-        },
-    )
+def test_config_rejects_unknown_root_keys_in_a_loaded_file() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        DrevalConfig.model_validate({"sources": {}, "cache_dir": "/var/cache"})
 
-    raw = config.to_raw()
 
-    assert raw["sources"]["plain"] == "https://example.org/"
-    assert raw["datasets"] == {
-        "Plain": {"source": "plain", "file": "toy.h5mu"},
-        "Pinned": {"source": "s3", "file": "toy.h5mu", "sha256": digest},
-    }
-    assert DrevalConfig.from_raw(raw) == config
-    assert DrevalConfig.from_raw({}) == DrevalConfig()
+def test_a_source_is_a_mapping_never_a_plain_url() -> None:
+    with pytest.raises(ValidationError, match="valid dictionary"):
+        DrevalConfig.model_validate({"sources": {"lab": "https://example.org/"}})
 
 
 @pytest.fixture
@@ -91,3 +79,25 @@ def test_save_creates_the_directory_writes_indented_json_and_loads_back(
     assert written.endswith("\n")
     assert '\n  "sources"' in written
     assert _io.load_config() == original
+
+
+def test_config_round_trips_through_the_file_including_an_optional_hash(config_dir: UPath) -> None:
+    digest = "ab" * 32
+    config = DrevalConfig(
+        sources={
+            "plain": SourceEntry(url="https://example.org/"),
+            "s3": SourceEntry(url="s3://bucket/", storage_options={"anon": True}),
+        },
+        datasets={
+            "Plain": DatasetEntry(source="plain", file="toy.h5mu"),
+            "Pinned": DatasetEntry(source="s3", file="toy.h5mu", sha256=digest),
+        },
+    )
+
+    _io.save_config(config)
+
+    assert json.loads(_io.get_config_path().read_text(encoding="utf-8"))["datasets"]["Plain"] == {
+        "source": "plain",
+        "file": "toy.h5mu",
+    }
+    assert _io.load_config() == config

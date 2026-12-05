@@ -50,7 +50,7 @@ def check_mode_supported(model: ModelSpec, mode: str) -> None:
     A single-drug model fits one estimator per drug, so it has no prediction for the unseen
     drugs of a mode that holds drugs out (LDO).
 
-    :param model: Named model recipe.
+    :param model: Named model spec.
     :param mode: Split mode the model would be evaluated under.
     :raises InvalidInputError: If *model* is a single-drug model and *mode* holds out drugs.
     """
@@ -64,7 +64,7 @@ def check_mode_supported(model: ModelSpec, mode: str) -> None:
 def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     """Validate the original fold and reserve stopping data for models that use it.
 
-    :param model: Named model recipe.
+    :param model: Named model spec.
     :param dataset: Dataset the fold indexes.
     :param fold: Original training, validation, and test partition.
     :returns: Fold with the validation and stopping masks used during fitting.
@@ -81,7 +81,7 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
 def execution_record(model: ModelSpec, fold: Fold, *, tuning: dict[str, Any] | None, seed: int) -> dict[str, Any]:
     """Capture how a run is made, before training.
 
-    :param model: Named model recipe.
+    :param model: Named model spec.
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
     :param tuning: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.

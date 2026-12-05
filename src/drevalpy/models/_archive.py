@@ -1,13 +1,13 @@
-"""The versioned single-ZIP checkpoint archive of a ``DRPModel``.
+"""The versioned single-ZIP archive of a saved ``DRPModel``.
 
-Checkpoints are a single ZIP archive written atomically to an archive file path,
+A saved model is a single ZIP archive written atomically to an archive file path,
 which may be local or a remote ``UPath`` (``s3://``, ``memory://``, ...).
 The payload holds the model spec as plain data and the fitted components as pickled objects.
 Only archives of the current ``FORMAT_VERSION`` are read.
 
 .. warning::
-   The payload is deserialized with ``joblib`` (pickle). Loading a checkpoint
-   executes arbitrary code from the file, so load checkpoints only from sources
+   The payload is deserialized with ``joblib`` (pickle). Loading a saved model
+   executes arbitrary code from the file, so load saved models only from sources
    you trust.
 """
 
@@ -33,28 +33,24 @@ FORMAT_VERSION = 4
 PAYLOAD_MEMBER = "payload.joblib"
 
 
-class ModelCheckpointError(DrEvalError):
-    """Base error for DRPModel checkpoint problems."""
+class UnsupportedSavedModelFormatError(DrEvalError, ValueError):
+    """Raised when the format or version of a saved model is not supported."""
 
 
-class UnsupportedCheckpointFormatError(ModelCheckpointError, ValueError):
-    """Raised when checkpoint format or version is not supported."""
-
-
-class CorruptedCheckpointError(ModelCheckpointError, ValueError):
-    """Raised when checkpoint payload structure or content is invalid."""
+class CorruptedSavedModelError(DrEvalError, ValueError):
+    """Raised when the payload structure or content of a saved model is invalid."""
 
 
 def _archive_path(path: str | Path) -> Path:
     """Return the archive file path for a user path, appending ``.zip`` when missing.
 
-    :param path: Checkpoint archive path string or ``Path``.
+    :param path: Saved model archive path string or ``Path``.
     :returns: Normalized archive ``Path`` ending in ``.zip``.
     :raises ValueError: If ``path`` ends with a directory separator or is an existing directory.
     """
     target = Path(path)
     if (isinstance(path, str) and path.endswith(("/", "\\"))) or target.is_dir():
-        msg = f"Checkpoint path must be an archive file path, not a directory: {path}"
+        msg = f"Saved model path must be an archive file path, not a directory: {path}"
         raise ValueError(msg)
     if target.name.lower().endswith(".zip"):
         return target
@@ -69,7 +65,7 @@ def _write_archive_atomically(archive_path: Path, payload: dict[str, Any]) -> No
     directory and then uploaded in one streamed copy.
 
     :param archive_path: Final archive location.
-    :param payload: Checkpoint payload to serialize.
+    :param payload: Saved model payload to serialize.
     """
     local = archive_path.protocol in ("", "file", "local")
     archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -97,17 +93,15 @@ def _read_payload_from_archive(archive_path: Path) -> Any:
             try:
                 info = archive.getinfo(PAYLOAD_MEMBER)
             except KeyError as exc:
-                raise CorruptedCheckpointError(
-                    f"checkpoint archive {archive_path} is missing {PAYLOAD_MEMBER!r}"
-                ) from exc
+                raise CorruptedSavedModelError(f"saved model {archive_path} is missing {PAYLOAD_MEMBER!r}") from exc
             with archive.open(info) as handle:
                 return joblib.load(handle)
     except zipfile.BadZipFile as exc:
-        raise CorruptedCheckpointError(f"checkpoint archive {archive_path} is not a valid zip file") from exc
-    except CorruptedCheckpointError:
+        raise CorruptedSavedModelError(f"saved model {archive_path} is not a valid zip file") from exc
+    except CorruptedSavedModelError:
         raise
     except Exception as exc:
-        raise CorruptedCheckpointError(f"Failed to deserialize checkpoint {archive_path}: {exc}") from exc
+        raise CorruptedSavedModelError(f"Failed to deserialize saved model {archive_path}: {exc}") from exc
 
 
 @contextmanager
@@ -193,24 +187,24 @@ def load_archive(path: str | Path) -> tuple[Any, dict[str, Any], str]:
     :returns: The plain-data spec as stored (its validity is for the caller to check), the component objects by
         role and the response measure.
     :raises FileNotFoundError: If the archive does not exist.
-    :raises UnsupportedCheckpointFormatError: If the format or version is unsupported.
-    :raises CorruptedCheckpointError: If the payload structure is invalid.
+    :raises UnsupportedSavedModelFormatError: If the format or version is unsupported.
+    :raises CorruptedSavedModelError: If the payload structure is invalid.
     """  # noqa: DOC503
     archive_path = _archive_path(path)
     if not archive_path.is_file():
-        raise FileNotFoundError(f"Missing model checkpoint: {archive_path}")
+        raise FileNotFoundError(f"Missing saved model: {archive_path}")
     payload = _read_payload_from_archive(archive_path)
     if not isinstance(payload, dict):
-        raise CorruptedCheckpointError("checkpoint payload is not a mapping")
+        raise CorruptedSavedModelError("saved model payload is not a mapping")
     if payload.get("format") != FORMAT_NAME or payload.get("version") != FORMAT_VERSION:
-        raise UnsupportedCheckpointFormatError(
-            f"unsupported checkpoint format/version: {payload.get('format')!r}/{payload.get('version')!r}; "
+        raise UnsupportedSavedModelFormatError(
+            f"unsupported saved model format/version: {payload.get('format')!r}/{payload.get('version')!r}; "
             f"this release reads {FORMAT_NAME!r} version {FORMAT_VERSION}; retrain the model and save it again"
         )
     components = payload.get("components")
     if not isinstance(components, dict):
-        raise CorruptedCheckpointError("checkpoint components are not a mapping")
+        raise CorruptedSavedModelError("saved model components are not a mapping")
     measure = payload.get("measure")
     if not isinstance(measure, str) or not measure:
-        raise CorruptedCheckpointError("checkpoint has no response measure")
+        raise CorruptedSavedModelError("saved model has no response measure")
     return payload.get("spec"), components, measure

@@ -149,7 +149,7 @@ def test_from_name_prefers_a_zoo_name_and_accepts_a_feature_free_token() -> None
         ("NotAModel", "Unknown predictor 'NotAModel'"),
         ("pca:elasticNet", "requires an explicit view"),
         ("view[gene_expression]:fingerprints:naiveTissueMean", "needs sample block"),
-        ("a:b:c:d", "Malformed model recipe"),
+        ("a:b:c:d", "Malformed recipe"),
     ],
 )
 def test_from_name_error_names_both_readings_and_the_recipe_reason(name: str, reason: str) -> None:

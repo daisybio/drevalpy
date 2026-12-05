@@ -51,7 +51,7 @@ def test_mrmr_selector_finds_driver_and_validates_input() -> None:
     assert selector.transform(x).shape == (50, 4)
     assert len(MRMRSelector(k=50).fit(x, y).selected_) == 5
     assert list(MRMRSelector(k=2).fit(x, np.ones(50)).selected_) == list(range(6))
-    with pytest.raises(ValueError, match="finite"):
+    with pytest.raises(ValueError, match="NaN"):
         MRMRSelector(k=2).fit(x, np.append(y[:-1], np.nan))
     with pytest.raises(ValueError, match="at least 1"):
         MRMRSelector(k=0).fit(x, y)

@@ -17,8 +17,9 @@ windows. A view is therefore at least as wide as the union of its lists, whateve
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import TYPE_CHECKING, Final
+from collections.abc import Callable, Mapping, Sequence
+from enum import StrEnum
+from typing import TYPE_CHECKING, Final, NoReturn
 
 import numpy as np
 
@@ -29,9 +30,30 @@ if TYPE_CHECKING:
 
     from drevalpy.types.data.dataset import Dataset
 
-#: Names accepted by ``sample_views``: views stored in ``response.obsm`` that would
-#: otherwise need an annotation download, filled with seeded noise of the right width.
-SAMPLE_VIEWS: Final = ("pathway_features",)
+
+class SyntheticChoice(StrEnum):
+    """A closed set of names one of the ``sample_views``, ``drug_views``, ``uns_payloads`` or ``extra_layers`` takes."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown name with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown {cls.__name__} {value!r}; choose from {[member.value for member in cls]}")
+
+
+class SampleView(SyntheticChoice):
+    """Names accepted by ``sample_views``.
+
+    Views stored in ``response.obsm`` that would otherwise need an annotation download, filled with seeded
+    noise of the right width.
+    """
+
+    PATHWAY_FEATURES = "pathway_features"
+
+
 N_PATHWAYS: Final = 2
 
 #: Prefix of the names that pad a view wider than its shipped gene lists.
@@ -50,20 +72,6 @@ _STANDARDIZED_SHAPES: Final[Mapping[str, Callable[[np.ndarray], np.ndarray]]] = 
     "methylation": lambda standard: 1.0 / (1.0 + np.exp(-standard)),
     "copy_number_variation_gistic": lambda standard: np.clip(np.rint(standard), -2, 2),
 }
-
-
-def check_choices(label: str, requested: Collection[str], allowed: Collection[str]) -> None:
-    """Reject names outside *allowed*, naming every valid choice.
-
-    :param label: What the names are, for the message (e.g. ``"drug_views"``).
-    :param requested: Names the caller passed.
-    :param allowed: Names the builder knows.
-    :raises ValueError: If any requested name is not allowed.
-    """
-    unknown = sorted(set(requested) - set(allowed))
-    if unknown:
-        msg = f"Unknown {label} {unknown}; choose from {sorted(allowed)}"
-        raise ValueError(msg)
 
 
 def gene_symbols(n: int) -> list[str]:
@@ -195,13 +203,12 @@ def payload_genes(modalities: Mapping[str, ad.AnnData], n_features: int) -> list
 def add_sample_views(dataset: Dataset, views: Sequence[str], rng: np.random.Generator) -> None:
     """Fill ``response.obsm`` with the sample views that would need a download.
 
-    Raises ``ValueError`` if a name is not in :data:`SAMPLE_VIEWS`.
+    Raises ``ValueError`` if a name is not a :class:`SampleView`.
 
     :param dataset: Dataset modified in place.
-    :param views: Names from :data:`SAMPLE_VIEWS`.
+    :param views: Names of :class:`SampleView`.
     :param rng: Source of the noise.
     """
-    check_choices("sample_views", views, SAMPLE_VIEWS)
     response = dataset.response
-    for view in views:
+    for view in map(SampleView, views):
         response.obsm[view] = rng.normal(size=(response.n_obs, N_PATHWAYS)).astype(np.float32)

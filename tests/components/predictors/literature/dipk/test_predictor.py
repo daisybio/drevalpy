@@ -114,7 +114,7 @@ def test_build_pairs_selects_entity_rows_and_adds_the_target_for_a_response() ->
     torch.testing.assert_close(pairs[2]["gene_expression"], torch.tensor([0.3, 0.4]))
     assert pairs[2]["molgnet_features"].shape == (3, 2)
     with_target = predictor._build_pairs(batch, response=True)
-    assert with_target[3]["ic50"].tolist() == [4.0]
+    assert with_target[3]["response"].tolist() == [4.0]
 
 
 def test_collate_pads_ragged_atoms_masks_them_and_adds_targets_only_in_training() -> None:
@@ -123,25 +123,25 @@ def test_collate_pads_ragged_atoms_masks_them_and_adds_targets_only_in_training(
             "molgnet_features": torch.ones(3, 2),
             "gene_expression": torch.tensor([0.1, 0.2]),
             "bionic_features": torch.tensor([1.0, 2.0]),
-            "ic50": torch.tensor([5.0]),
+            "response": torch.tensor([5.0]),
         },
         {
             "molgnet_features": torch.ones(1, 2),
             "gene_expression": torch.tensor([0.3, 0.4]),
             "bionic_features": torch.tensor([3.0, 4.0]),
-            "ic50": torch.tensor([6.0]),
+            "response": torch.tensor([6.0]),
         },
     ]
 
     train = _collate(pairs)
-    predict = _collate([{key: value for key, value in pair.items() if key != "ic50"} for pair in pairs])
+    predict = _collate([{key: value for key, value in pair.items() if key != "response"} for pair in pairs])
 
     assert predict["molgnet_features"].shape == (2, 3, 2)
     assert predict["molgnet_features"][1, 1:].abs().sum().item() == 0.0
     assert predict["molgnet_mask"].dtype is torch.bool
     assert predict["molgnet_mask"][1].tolist() == [True, False, False]
-    assert train["ic50_values"].flatten().tolist() == [5.0, 6.0]
-    assert "ic50_values" not in predict
+    assert train["response"].flatten().tolist() == [5.0, 6.0]
+    assert "response" not in predict
 
 
 def test_fit_requires_early_stopping_pairs() -> None:

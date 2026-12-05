@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from drevalpy.curation._curvecurator import FitSpeed
 from drevalpy.curation._plan import DEFAULT_MAX_CHUNK_SIZE, combine, fit_chunk, split
 from drevalpy.curation._replicate_fits import POOLED
 
@@ -47,7 +48,7 @@ def fit_table(viability: pd.DataFrame, *, max_chunk_size: int = DEFAULT_MAX_CHUN
     :param max_chunk_size: Maximum number of curves per chunk.
     :returns: As :func:`drevalpy.curation._plan.combine`.
     """
-    chunks = split(viability, POOLED, "fast", False, max_chunk_size)
+    chunks = split(viability, POOLED, FitSpeed.FAST, False, max_chunk_size)
     return combine(chunks, {name: fit_chunk(chunk) for name, chunk in chunks.items()}, POOLED)
 
 

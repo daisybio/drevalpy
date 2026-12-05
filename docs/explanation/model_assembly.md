@@ -31,7 +31,7 @@ tuning wrap training).
   │    validate: checks predictor inputs against featurizer outputs (before loading data)
   ▼
 ModelConfig  immutable model configuration + search spaces, no concrete hyperparameter values
-  │  space(config): collects search spaces under qualified keys
+  │  config.hyperparameter_space: collects search spaces under qualified keys
   │  qualify(space, {...}): resolves short keys → qualified keys
   │  hyperparameters: merges defaults and freezes them
   ▼
@@ -172,7 +172,7 @@ every hyperparameter has a **qualified key** of the form `<slot>.<selector>.<par
 - **`param`**: the component's hyperparameter name.
 
 The full search space of a {class}`~drevalpy.models.spec.ModelSpec` is computed once by
-{func}`~drevalpy.models.tuning.search_space.space` under these qualified keys, and results,
+{attr}`~drevalpy.models.config.ModelConfig.hyperparameter_space` under these qualified keys, and results,
 Weights & Biases logs, and saved models all record them.
 
 For convenience, you don't always have to type the full key.

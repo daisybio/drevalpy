@@ -24,16 +24,14 @@ from drevalpy.components.hyperparameter_space import effective_space
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from drevalpy.models.config.featurizer import FeaturizerConfig
-
 _NAME = pp.Regex(r"[^\[\]+:\s]+")
 #: A view may hold ``+``, so ``view[a+b]`` stays one atom and the error names the unusable view.
 _VIEW = pp.Regex(r"[^\[\]:]+")
-_ATOM_SEP = "+"
+ATOM_SEP = "+"
 _SLOT_SEP = ":"
 
 _FEATURIZERS = pp.DelimitedList(
-    pp.Group(_NAME("name") + pp.Optional(pp.Suppress("[") + _VIEW("view") + pp.Suppress("]"))), delim=_ATOM_SEP
+    pp.Group(_NAME("name") + pp.Optional(pp.Suppress("[") + _VIEW("view") + pp.Suppress("]"))), delim=ATOM_SEP
 )
 _FEATURIZER_RECIPE = _FEATURIZERS + pp.StringEnd()
 _SLOT = pp.original_text_for(_FEATURIZERS)
@@ -53,7 +51,7 @@ _SEE_RECIPES = "see docs/reference/recipes for the accepted spellings"
 def expand_featurizer_recipe(token: str) -> dict[str, Any]:
     """Expand a featurizer recipe into its field mapping: one atom, or a concat node over several.
 
-    :param token: Recipe string such as ``"view[gene_expression]+scaledGeneExpression"``.
+    :param token: Recipe such as ``"view[gene_expression]+scaledGeneExpression"``.
     :returns: Featurizer field mapping.
     :raises ValueError: If *token* is not a well-formed featurizer recipe.
     """
@@ -69,19 +67,19 @@ def expand_featurizer_recipe(token: str) -> dict[str, Any]:
 
 
 def parse_model_recipe(spec: str) -> dict[str, Any]:
-    """Read a model recipe into the plain mapping a model config is built from, without any registry lookup.
+    """Read a recipe into the plain mapping a model config is built from, without any registry lookup.
 
     :param spec: ``predictor``, ``sample:predictor``, or ``sample:drug:predictor``.
     :returns: ``sample_featurizer``, ``drug_featurizer`` (``None`` when omitted) and ``predictor``.
-    :raises ValueError: If *spec* is blank or not a well-formed model recipe.
+    :raises ValueError: If *spec* is blank or not a well-formed recipe.
     """
     if not spec.strip():
-        raise ValueError("model recipe must be a non-empty string")
+        raise ValueError("recipe must be a non-empty string")
     try:
         parsed = _MODEL_RECIPE.parse_string(spec.strip(), parse_all=True)
     except pp.ParseBaseException as exc:
         raise ValueError(
-            f"Malformed model recipe {spec!r}: expected 'predictor', 'sampleFeaturizer:predictor', "
+            f"Malformed recipe {spec!r}: expected 'predictor', 'sampleFeaturizer:predictor', "
             "or 'sampleFeaturizer:drugFeaturizer:predictor'"
         ) from exc
     sample, drug = parsed.get("sample"), parsed.get("drug")
@@ -92,22 +90,13 @@ def parse_model_recipe(spec: str) -> dict[str, Any]:
     }
 
 
-def format_featurizer_recipe(config: FeaturizerConfig) -> str:
-    """Write a featurizer tree as a recipe slot, the inverse of :func:`expand_featurizer_recipe`.
-
-    :param config: Featurizer config, possibly a concat node.
-    :returns: ``name``, ``name[view]``, or such atoms joined by ``+``.
-    """
-    return _ATOM_SEP.join(leaf.selector for leaf in config.leaves())
-
-
 def format_model_recipe(sample: str | None, drug: str | None, predictor: str) -> str:
-    """Join recipe slots into the model recipe :func:`parse_model_recipe` reads.
+    """Join recipe slots into the recipe :func:`parse_model_recipe` reads.
 
     :param sample: Sample featurizer slot, or ``None``.
     :param drug: Drug featurizer slot, or ``None``.
     :param predictor: Predictor name.
-    :returns: Model recipe of one to three colon-separated parts.
+    :returns: Recipe of one to three colon-separated parts.
     :raises ValueError: If *drug* is set without *sample*: a recipe names its slots left to right.
     """
     if sample is None and drug is not None:
@@ -127,7 +116,7 @@ def component_fields(raw: object, model: type[BaseModel], noun: str, hint: str) 
         has a key *model* does not accept.
     """
     if not isinstance(raw, Mapping) or "name" not in raw:
-        raise ValueError(f"A {noun} must be a recipe string or a mapping with a 'name' key; {_SEE_RECIPES}")
+        raise ValueError(f"A {noun} must be a recipe or a mapping with a 'name' key; {_SEE_RECIPES}")
     accepted = [*model.model_fields, DEFAULTS]
     unknown = [str(key) for key in raw if key not in accepted]
     if unknown:

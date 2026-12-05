@@ -213,7 +213,7 @@ class TestHyperparameterTuning:
         assert seen["fold"].stopping is None
         np.testing.assert_array_equal(seen["fold"].train.mask, folds[0].train.mask)
         np.testing.assert_array_equal(seen["fold"].val.mask, folds[0].val.mask)
-        assert (seen["tuning"], seen["seed"]) == (Tuning(Metric.RMSE, n_trials=3, seed=11), 42)
+        assert (seen["tuning"], seen["seed"]) == (Tuning(metric=Metric.RMSE, n_trials=3, seed=11), 42)
 
     def test_given_hyperparameters_are_fitted_without_tuning(self, synthetic_dataset, folds, stub_model, tuner) -> None:
         spec_with_hparams = stub_model.recipe.with_hyperparameters(

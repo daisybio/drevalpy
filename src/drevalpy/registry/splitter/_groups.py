@@ -103,11 +103,11 @@ def _source_samples(dataset: Dataset) -> np.ndarray:
     try:
         return dataset.sample_column(SOURCE_SAMPLE_COLUMN, dataset.sample_ids).astype(str)
     except KeyError:
-        return np.asarray(dataset.sample_ids, dtype=str)
+        return dataset.sample_ids.astype(str)
 
 
 def _tissues(dataset: Dataset) -> np.ndarray:
-    return np.asarray(dataset.sample_column(TISSUE_IDENTIFIER, dataset.sample_ids))
+    return dataset.sample_column(TISSUE_IDENTIFIER, dataset.sample_ids)
 
 
 def _studies(dataset: Dataset) -> np.ndarray:
@@ -152,11 +152,11 @@ def _row_labels(rows_of: Callable[[Dataset], np.ndarray]) -> Callable[[Dataset, 
 
 
 def _drug_labels(dataset: Dataset, _rows: np.ndarray, columns: np.ndarray) -> list[str]:
-    return [str(drug) for drug in np.asarray(dataset.drug_ids)[columns]]
+    return [str(drug) for drug in dataset.drug_ids[columns]]
 
 
 def _sample_drug_labels(dataset: Dataset, rows: np.ndarray, columns: np.ndarray) -> list[str]:
-    samples, drugs = _source_samples(dataset)[rows], np.asarray(dataset.drug_ids)[columns]
+    samples, drugs = _source_samples(dataset)[rows], dataset.drug_ids[columns]
     return [f"({sample}, {drug})" for sample, drug in zip(samples, drugs, strict=True)]
 
 

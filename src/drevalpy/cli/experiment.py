@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 from upath import UPath
 
+from drevalpy.data.splitters._split import DEFAULT_N_SPLITS, DEFAULT_SEED, DEFAULT_VALIDATION_RATIO
 from drevalpy.models.response_transformation import ResponseTransformation, get_response_transformation
 from drevalpy.types.enums import OnError, RandomizationMode, RandomizationType
 
@@ -44,8 +45,8 @@ def experiment_cmd(
         str, typer.Argument(help="Dataset name or .h5mu path; `drevalpy concat` joins several studies.")
     ],
     split_mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO, LStO.")],
-    n_splits: NSplits = 5,
-    validation_ratio: ValidationRatio = 0.1,
+    n_splits: NSplits = DEFAULT_N_SPLITS,
+    validation_ratio: ValidationRatio = DEFAULT_VALIDATION_RATIO,
     output: Annotated[
         str,
         typer.Option(
@@ -67,8 +68,8 @@ def experiment_cmd(
     tuning_metric: TuningMetric = None,
     tuning_trials: TuningTrials = None,
     seed: Annotated[
-        int, typer.Option("--seed", help="Root seed for splits, tuning, feature randomization, and model fits.")
-    ] = 42,
+        int, typer.Option("--seed", help="Root seed for folds, tuning, feature randomization, and model fits.")
+    ] = DEFAULT_SEED,
     tuning_seed: TuningSeed = None,
     randomization_modes: Annotated[
         list[RandomizationMode] | None,

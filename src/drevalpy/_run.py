@@ -3,6 +3,10 @@
 :func:`run` resolves its inputs and calls :func:`~drevalpy.execution._fit.fit`, the fit every entry point shares, so a
 fold and the same settings give the same ``RunResult`` from ``run`` as from ``drevalpy.experiment``, which calls
 :func:`run` for each of its runs.
+
+A stress-test run (a randomized dataset or a robustness copy of the fold) is not tuned: it reuses the best
+hyperparameters of the original run of the same model on the same fold, so it differs from that run only in the data.
+:func:`_stress_spec` is the one place that hand-off happens; :func:`drevalpy.experiment` reaches it through ``run``.
 """
 
 from __future__ import annotations
@@ -11,9 +15,9 @@ from typing import TYPE_CHECKING
 
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.data.splitters._split import DEFAULT_SEED
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
-from drevalpy.execution._stress import stress_spec
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
 from drevalpy.types import Fold
@@ -30,14 +34,14 @@ def run(
     *,
     tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
-    seed: int = 42,
+    seed: int = DEFAULT_SEED,
     wandb_project: str | None = None,
     n_jobs: int = 1,
     original: RunResult | None = None,
 ) -> RunResult:
     """Train a single model on a single fold and predict on the test set.
 
-    :param model: Model recipe, or the zoo name or recipe string of one.
+    :param model: Model spec, or the zoo name or recipe of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate. A fold split on another
         response measure trains and scores on that measure, whichever the dataset is set to.
     :param fold: The fold to train, tune and test on.
@@ -64,7 +68,7 @@ def run(
         )
     model_spec = resolve_model(model)
     if original is not None:
-        model_spec = stress_spec(model_spec, original, fold)
+        model_spec = _stress_spec(model_spec, original, fold)
     _, result = fit(
         model_spec,
         resolve_dataset(dataset),
@@ -76,3 +80,36 @@ def run(
         n_jobs=n_jobs,
     )
     return result
+
+
+def _stress_spec(model: ModelSpec, original: RunResult, fold: Fold) -> ModelSpec:
+    """Return *model* with the best hyperparameters of *original*, after checking it is the original run of *fold*.
+
+    The hyperparameters, and the drug hyperparameters of a single-drug model tuned per drug, are taken as they were
+    selected, without validating their values again.
+
+    :param model: The model of the stress-test run.
+    :param original: A run of the same model on the original fold, not on a randomized dataset or a robustness copy.
+    :param fold: The fold of the stress-test run: the original fold or a robustness copy of it.
+    :returns: *model* with the hyperparameters and drug hyperparameters of *original*.
+    :raises InvalidInputError: If *original* is of another model, fold index, fold or split mode than *model* and
+        *fold*, or is itself a randomized or robustness run; the message names the field.
+    """
+    expected = {
+        "model_name": model.name,
+        "fold_index": fold.fold_index,
+        "fold_id": fold.digest,
+        "split_mode": fold.split_mode,
+        "randomization": None,
+        "robustness_repeat": None,
+    }
+    for field, value in expected.items():
+        actual = getattr(original.identity, field)
+        if actual != value:
+            raise InvalidInputError(
+                f"original run does not match: its {field} is {actual!r}, expected {value!r}; "
+                "a stress-test run needs the original run of the same model and fold"
+            )
+    return model.with_hyperparameters(original.best_hyperparameters, check_values=False).with_drug_hyperparameters(
+        original.drug_hyperparameters, check_values=False
+    )

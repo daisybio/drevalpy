@@ -12,23 +12,23 @@ from drevalpy.errors import InputNotFoundError
 from .final_model import MODEL_FILE
 
 
-def _checkpoint_path(model_dir: UPath) -> UPath:
-    """Locate the checkpoint of a model directory written by ``drevalpy final-model``.
+def _saved_model_path(model_dir: UPath) -> UPath:
+    """Locate the saved model of a model directory written by ``drevalpy final-model``.
 
-    :param model_dir: The model directory, or a checkpoint file itself.
-    :returns: Path of the checkpoint archive.
-    :raises InputNotFoundError: If *model_dir* does not exist or holds no checkpoint.
+    :param model_dir: The model directory, or a saved model file itself.
+    :returns: Path of the saved model archive.
+    :raises InputNotFoundError: If *model_dir* does not exist or holds no saved model.
     """
     if not model_dir.exists():
         raise InputNotFoundError(f"Model directory not found: {model_dir}")
     if model_dir.is_file():
         return model_dir
-    checkpoint = model_dir / MODEL_FILE
-    if not checkpoint.is_file():
+    saved_model = model_dir / MODEL_FILE
+    if not saved_model.is_file():
         raise InputNotFoundError(
             f"No {MODEL_FILE} in {model_dir}; is it a directory written by 'drevalpy final-model'?"
         )
-    return checkpoint
+    return saved_model
 
 
 def predict_cmd(
@@ -42,8 +42,8 @@ def predict_cmd(
     from drevalpy._predict import predict
     from drevalpy.models import DRPModel
 
-    checkpoint = _checkpoint_path(UPath(model))
-    result = predict(DRPModel.load(checkpoint), dataset)
+    saved_model = _saved_model_path(UPath(model))
+    result = predict(DRPModel.load(saved_model), dataset)
 
     result.save(output)
     identity = result.identity

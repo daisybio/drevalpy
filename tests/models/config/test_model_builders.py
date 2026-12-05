@@ -30,7 +30,7 @@ def test_two_part_multi_drug_recipe_rejected() -> None:
     [
         ("definitelyNotARealModelName", "Unknown predictor 'definitelyNotARealModelName'"),
         ("randomForest", "Predictor 'randomForest' requires a sample_featurizer"),
-        ("scaledGeneExpression:fingerprints:elasticNet:extra", "Malformed model recipe"),
+        ("scaledGeneExpression:fingerprints:elasticNet:extra", "Malformed recipe"),
         ("scaledGeneExpression:fingerprints:bogusPredictor", "Unknown predictor 'bogusPredictor'"),
         ("bogusFeaturizer:fingerprints:elasticNet", r"^Unknown sample featurizer 'bogusFeaturizer'"),
     ],

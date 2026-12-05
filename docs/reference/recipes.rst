@@ -154,7 +154,7 @@ Featurizer forms in YAML
 ------------------------
 
 The ``sample_featurizer`` and ``drug_featurizer`` keys of a YAML file or a ``ModelConfig``
-take one of two forms: a recipe string, such as ``scaledGeneExpression``, ``pca[methylation]``
+take one of two forms: a recipe, such as ``scaledGeneExpression``, ``pca[methylation]``
 or ``view[gene_expression]+view[methylation]``, or a mapping with these fields:
 
 .. list-table::
@@ -168,7 +168,7 @@ or ``view[gene_expression]+view[methylation]``, or a mapping with these fields:
    * - ``view``
      - The view to read
    * - ``featurizers``
-     - Children of a ``concatFeaturizers`` node, each a recipe string or a mapping
+     - Children of a ``concatFeaturizers`` node, each a recipe or a mapping
    * - ``options``
      - Fixed constructor values, such as a gene list. An option may not name a tunable
        hyperparameter

@@ -72,7 +72,7 @@ def test_multi_view_zoo_presets_use_the_1_6_1_default_views(name: str) -> None:
 
 
 def test_get_rejects_an_unknown_name_with_unknown_name_error() -> None:
-    with pytest.raises(UnknownNameError, match=r"Unknown zoo entry 'NoSuchPreset'\. Available: ") as caught:
+    with pytest.raises(UnknownNameError, match=r"Unknown zoo preset 'NoSuchPreset'\. Available: ") as caught:
         zoo.get("NoSuchPreset")
     assert isinstance(caught.value, KeyError)
 
@@ -122,7 +122,7 @@ def test_a_different_external_preset_of_a_taken_name_raises_unless_replace_is_gi
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match="zoo entry 'taken' already registered"):
+    with pytest.raises(ValueError, match="zoo preset 'taken' already registered"):
         load_external_zoo_file(path)
     assert "other" not in list_zoo_names()
     assert zoo.get("taken").predictor.name == "naiveMean"
@@ -244,6 +244,6 @@ def test_a_single_config_zoo_file_is_named_by_its_name_key(tmp_path) -> None:
 def test_an_invalid_external_entry_names_the_entry_and_the_file(tmp_path) -> None:
     path = tmp_path / "z.yaml"
     path.write_text("broken:\n  predictor: noSuchPredictor\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Invalid zoo entry 'broken' in ") as caught:
+    with pytest.raises(ValueError, match="Invalid zoo preset 'broken' in ") as caught:
         load_external_zoo_file(path)
     assert str(path) in str(caught.value)

@@ -26,6 +26,6 @@ def robustness_cmd(
     original = fold_from_cli(fold)
     out = UPath(output)
     copies = robustness(original, n_repeats)
-    for repeat, copy in enumerate(copies):
-        copy.save(out / f"fold_{original.fold_index}_repeat_{repeat}.npz")
+    for copy in copies:
+        copy.save(out / copy.filename)
     typer.echo(f"Wrote {len(copies)} robustness folds to {out}")

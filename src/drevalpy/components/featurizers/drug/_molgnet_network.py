@@ -1,8 +1,7 @@
 """MolGNet model and graph conversion utilities (adapted from DIPK).
 
 These classes were originally in ``scripts/featurizer/create_molgnet_embeddings.py``
-and are used at runtime by :class:`MolGNetDrugFeaturizer` to compute embeddings
-on the fly when precomputed views are missing.
+and are used by :class:`MolGNetDrugFeaturizer` to compute the node embeddings of a SMILES.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ import numpy as np
 import torch
 import torch.nn.functional as torch_nn_f
 from torch import nn
-from torch.nn import Parameter
 from torch_geometric.data import Data
 from torch_geometric.utils import add_self_loops, scatter, softmax
 
@@ -153,7 +151,9 @@ def mol_to_graph_data_obj_complex(mol: RDMol) -> Data:
 
     num_nodes = x.size(0)
     edge_index, _ = add_self_loops(edge_index, num_nodes=num_nodes)
-    edge_attr = torch.cat((edge_attr, torch.LongTensor([0, 5, 8, 10, 12]).repeat(num_nodes, 1)), dim=0)
+    edge_attr = torch.cat(
+        (edge_attr, torch.tensor([0, *bond_cumsum[:-1]], dtype=torch.long).repeat(num_nodes, 1)), dim=0
+    )
     return Data(
         x=x,
         edge_index=edge_index,
@@ -163,51 +163,15 @@ def mol_to_graph_data_obj_complex(mol: RDMol) -> Data:
     )
 
 
-class BertLayerNorm(nn.Module):
-    """Layer normalization compatible with BERT-style implementations."""
-
-    def __init__(self, hidden_size: int, eps: float = 1e-12) -> None:
-        super().__init__()
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(hidden_size))
-        self.bias = nn.Parameter(torch.zeros(hidden_size))
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        u = x.mean(-1, keepdim=True)
-        s = (x - u).pow(2).mean(-1, keepdim=True)
-        x = (x - u) / torch.sqrt(s + self.eps)
-        return self.weight * x + self.bias
-
-
-def _bias_gelu(bias: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-    x = bias + y
-    return x * 0.5 * (1.0 + torch.erf(x / math.sqrt(2)))
-
-
-class LinearActivation(nn.Module):
-    def __init__(self, in_features: int, out_features: int) -> None:
-        super().__init__()
-        self.weight = Parameter(torch.Tensor(out_features, in_features))
-        self.bias = Parameter(torch.Tensor(out_features))
-        self.reset_parameters()
-
-    def reset_parameters(self) -> None:
-        nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
-        fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
-        bound = 1 / math.sqrt(fan_in)
-        nn.init.uniform_(self.bias, -bound, bound)
-
-    def forward(self, input: torch.Tensor) -> torch.Tensor:
-        return _bias_gelu(self.bias, torch_nn_f.linear(input, self.weight, None))
-
-
 class Intermediate(nn.Module):
+    """Dense layer to four times the width, then the exact (``erf``) GELU."""
+
     def __init__(self, hidden: int) -> None:
         super().__init__()
-        self.dense_act = LinearActivation(hidden, 4 * hidden)
+        self.dense_act = nn.Linear(hidden, 4 * hidden)
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        return self.dense_act(hidden_states)
+        return torch_nn_f.gelu(self.dense_act(hidden_states))
 
 
 class LayerOut(nn.Module):
@@ -216,7 +180,7 @@ class LayerOut(nn.Module):
     def __init__(self, in_features: int, hidden: int, dropout: float) -> None:
         super().__init__()
         self.dense = nn.Linear(in_features, hidden)
-        self.LayerNorm = BertLayerNorm(hidden, eps=1e-12)
+        self.LayerNorm = nn.LayerNorm(hidden, eps=1e-12)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, hidden_states: torch.Tensor, input_tensor: torch.Tensor) -> torch.Tensor:
@@ -259,7 +223,7 @@ class GTLayer(nn.Module):
         self.intermediate = Intermediate(hidden)
         self.output = LayerOut(hidden * 4, hidden, dropout)
         self.gru = nn.GRU(hidden, hidden)
-        self.LayerNorm = BertLayerNorm(hidden, eps=1e-12)
+        self.LayerNorm = nn.LayerNorm(hidden, eps=1e-12)
         self.time_step = num_message_passing
 
     def forward(self, x: torch.Tensor, edge_index: torch.Tensor, edge_attr: torch.Tensor) -> torch.Tensor:
@@ -283,9 +247,9 @@ class MolGNet(torch.nn.Module):
         super().__init__()
         self.num_layer = num_layer
         self.drop_ratio = drop_ratio
-        self.x_embedding = torch.nn.Embedding(178, emb_dim)
+        self.x_embedding = torch.nn.Embedding(int(atom_cumsum[-1]), emb_dim)
         self.x_seg_embed = torch.nn.Embedding(3, emb_dim)
-        self.edge_embedding = torch.nn.Embedding(18, emb_dim)
+        self.edge_embedding = torch.nn.Embedding(int(bond_cumsum[-1]), emb_dim)
         self.edge_seg_embed = torch.nn.Embedding(3, emb_dim)
         self.reset_parameters()
         self.gnns = torch.nn.ModuleList(

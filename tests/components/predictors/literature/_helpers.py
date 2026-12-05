@@ -222,13 +222,13 @@ def _current_reference_sequence() -> dict[str, Any]:
     import torch
     from torch_geometric.data import Data
 
-    from drevalpy.components.predictors.druggnn.algorithm import DrugGraphNet
+    from drevalpy.components.predictors.druggnn.network import DrugGraphNet
     from drevalpy.components.predictors.literature._omics import _realign_omic_matrix
     from drevalpy.components.predictors.literature.dipk.model_utils import Predictor as DIPKNetwork
     from drevalpy.components.predictors.literature.molir.utils import generate_triplets_indices
     from drevalpy.components.predictors.literature.pharmaformer.model_utils import CombinedModel
     from drevalpy.components.predictors.literature.precily.model_utils import PrecilyNetwork
-    from drevalpy.components.predictors.literature.sparsego.algorithm import SparseLinearNew
+    from drevalpy.components.predictors.literature.sparsego.network import SparseLinearNew
     from drevalpy.components.predictors.literature.srmf.predictor import SRMFPredictor
     from drevalpy.components.predictors.literature.superfeltr.utils import SuperFELTEncoder
 
@@ -239,9 +239,9 @@ def _current_reference_sequence() -> dict[str, Any]:
             edge_index=torch.tensor([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=torch.long),
             batch=torch.tensor([0, 0, 0, 1, 1, 1]),
         )
-        cell = torch.randn(2, 7)
-        druggnn = DrugGraphNet(num_node_features=5, num_cell_features=7, hidden_dim=8, dropout=0.0).eval()
-        result["druggnn"] = _array_payload(druggnn(graph, cell))
+        sample = torch.randn(2, 7)
+        druggnn = DrugGraphNet(num_node_features=5, num_sample_features=7, hidden_dim=8, dropout=0.0).eval()
+        result["druggnn"] = _array_payload(druggnn(graph, sample))
 
         pharmaformer = CombinedModel(
             gene_input_size=6,
@@ -315,7 +315,7 @@ def _current_reference_sequence() -> dict[str, Any]:
                 "epochs": 1,
                 "mini_batch": 2,
             },
-            omic_type="expression",
+            omic_type="gene_expression",
             ranges=(0.1, 1.0),
         ).eval()
         result["superfeltr"] = _array_payload(encoder(torch.randn(2, 6)))

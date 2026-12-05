@@ -18,7 +18,7 @@ import numpy as np
 from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 
-_NO_CATEGORY = -1
+NO_CATEGORY = -1
 
 
 def pair_codes(data: PredictorInput, side: Side, block: str | None = None) -> tuple[np.ndarray, int]:
@@ -39,10 +39,10 @@ def pair_codes(data: PredictorInput, side: Side, block: str | None = None) -> tu
         msg = "naive mean predictors need one-hot rows: zeros and at most one 1"
         raise ValueError(msg)
     if matrix.shape[1] == 0:
-        codes = np.full(len(matrix), _NO_CATEGORY, dtype=np.int64)
+        codes = np.full(len(matrix), NO_CATEGORY, dtype=np.int64)
     else:
-        codes = np.where(matrix.any(axis=1), matrix.argmax(axis=1), _NO_CATEGORY)
-    return codes[np.asarray(pair_idx, dtype=np.int64)], matrix.shape[1]
+        codes = np.where(matrix.any(axis=1), matrix.argmax(axis=1), NO_CATEGORY)
+    return codes[pair_idx], matrix.shape[1]
 
 
 def joint_codes(codes_a: np.ndarray, n_a: int, codes_b: np.ndarray, n_b: int) -> tuple[np.ndarray, int]:
@@ -55,18 +55,16 @@ def joint_codes(codes_a: np.ndarray, n_a: int, codes_b: np.ndarray, n_b: int) ->
     :returns: The combination code of each pair (``-1`` if either category is missing) and the number of
         combinations. Combination ``(a, b)`` has code ``a * n_b + b``.
     """
-    joint = np.where((codes_a >= 0) & (codes_b >= 0), codes_a * n_b + codes_b, _NO_CATEGORY)
+    joint = np.where((codes_a >= 0) & (codes_b >= 0), codes_a * n_b + codes_b, NO_CATEGORY)
     return joint, n_a * n_b
 
 
 def additive_effects(codes: np.ndarray, n_categories: int, y: np.ndarray, *, baseline: float) -> np.ndarray:
     """Return additive effects relative to *baseline* for each category.
 
-    Raises ``ValueError`` if ``codes`` and ``y`` differ in length.
-
     :param codes: Category code per pair; ``-1`` for none.
     :param n_categories: Number of categories.
-    :param y: Response of each pair.
+    :param y: Response of each pair, one value per code.
     :param baseline: Value subtracted from the category means, normally the overall mean response.
     :returns: Mean offset per category; 0 for a category without pairs.
     """
@@ -92,13 +90,9 @@ def effects_of(codes: np.ndarray, effects: np.ndarray) -> np.ndarray:
 
 def _means_and_counts(codes: np.ndarray, n_categories: int, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return the mean response and the number of pairs per category."""
-    target = np.asarray(y, dtype=np.float64).reshape(-1)
-    if codes.shape != target.shape:
-        msg = "codes must match response length"
-        raise ValueError(msg)
     known = codes >= 0
     counts = np.bincount(codes[known], minlength=n_categories)
-    sums = np.bincount(codes[known], weights=target[known], minlength=n_categories)
+    sums = np.bincount(codes[known], weights=y[known], minlength=n_categories)
     means = np.zeros(n_categories, dtype=np.float64)
     np.divide(sums, counts, out=means, where=counts > 0)
     return means, counts

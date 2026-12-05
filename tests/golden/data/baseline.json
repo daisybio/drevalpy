@@ -19,7 +19,7 @@
     "seed": 0,
     "uns_payloads": ["drug_graphs", "pathways_gmt", "sparsego", "bpe_codes"]
   },
-  "drevalpy_commit": "c7bf7e28b1fbb826e3d6f0545be7f8f501d0338a",
+  "drevalpy_commit": "6dd502ee00c9d045ede4318f1b58152c1f390981",
   "models": {
     "AdaBoostDecisionTree": {
       "artifacts": [],
@@ -106,17 +106,17 @@
       },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.0965121834687052,
-        "MAE": 1.2909755663865286,
-        "MSE": 2.530439834208506,
-        "Pearson": 0.18255016384702616,
-        "RMSE": 1.5907356267489914,
-        "R^2": -0.04334704421837654,
-        "Spearman": 0.15060955874420107
+        "Kendall": 0.10129001433349259,
+        "MAE": 1.266375262695162,
+        "MSE": 2.3918813509617056,
+        "Pearson": 0.17046697088643503,
+        "RMSE": 1.5465708360633552,
+        "R^2": 0.013783175592658403,
+        "Spearman": 0.1259035494659618
       },
       "model": "DIPK",
       "round_trip_exact": true,
-      "seconds": 57.4
+      "seconds": 34.6
     },
     "DrugGNN": {
       "artifacts": [],
@@ -975,17 +975,17 @@
       },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.6684185379837553,
-        "MAE": 0.6650774328411281,
-        "MSE": 0.7166708616186739,
-        "Pearson": 0.8416376475441438,
-        "RMSE": 0.8465641509175036,
-        "R^2": 0.7045033772236816,
-        "Spearman": 0.8573278054343973
+        "Kendall": 0.6698518872431916,
+        "MAE": 0.6637017744107838,
+        "MSE": 0.7159512368414517,
+        "Pearson": 0.8418694078712392,
+        "RMSE": 0.8461390174442092,
+        "R^2": 0.7048000918003774,
+        "Spearman": 0.8581138356734429
       },
       "model": "RandomForestAEMolGNet",
       "round_trip_exact": false,
-      "seconds": 51.1
+      "seconds": 36.0
     },
     "Ridge": {
       "artifacts": [],

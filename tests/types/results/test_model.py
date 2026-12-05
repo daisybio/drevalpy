@@ -49,6 +49,22 @@ class TestFoldCount:
         assert result.select_runs(randomization="all", robustness="all") == [ordinary, robustness, randomized]
 
 
+class TestPooledPredictions:
+    def test_the_ordinary_runs_are_concatenated_in_fold_order(self) -> None:
+        first, second = make_run_result(fold_index=0), make_run_result(fold_index=1)
+        stress = make_run_result(fold_index=0, robustness_repeat=0)
+
+        predictions, ground_truth = ModelResult([first, second, stress]).pooled_predictions
+
+        np.testing.assert_array_equal(predictions, np.concatenate([first.predictions, second.predictions]))
+        np.testing.assert_array_equal(ground_truth, np.concatenate([first.ground_truth, second.ground_truth]))
+
+    def test_a_model_with_only_stress_runs_pools_nothing(self) -> None:
+        predictions, ground_truth = ModelResult([make_run_result(robustness_repeat=0)]).pooled_predictions
+
+        assert predictions.size == ground_truth.size == 0
+
+
 class TestAggregateGroupMetrics:
     def test_reports_a_mean_and_a_group_count_per_metric(self) -> None:
         table = make_model_result(n_folds=2, n_pairs=40).aggregate_group_metrics("drug")

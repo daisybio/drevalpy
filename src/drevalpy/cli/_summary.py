@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from drevalpy.evaluation._grouping import ANNOTATION_SIDES, GROUPINGS, group_labeller
+from drevalpy.evaluation._grouping import GROUPINGS, describe_grouping, group_labeller
 
 if TYPE_CHECKING:
     from drevalpy.types import Dataset
@@ -60,26 +60,21 @@ def format_grouped_summary(experiment: ExperimentResult, group_by: str, dataset:
     :param experiment: Experiment to summarize.
     :param group_by: Drug, sample, study, or a sample or drug annotation column of ``dataset``.
     :param dataset: Dataset the annotation is read from; needed only for an annotation grouping.
-    :returns: A heading and one row per model.
+    :returns: A heading and one row per model, the models as the row labels.
     """
+    import pandas as pd
+
     means, counts = experiment.group_summary(group_by, dataset)
-    metrics = list(means.columns)
-    table = [["Model", *metrics]]
-    for name, row in means.iterrows():
-        count = counts.loc[name] if name in counts.index else {}
-        table.append([str(name), *(_cell(row[metric], count.get(metric, 0.0)) for metric in metrics)])
-    widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
-    lines = ["  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip() for row in table]
-    if group_by in GROUPINGS:
-        unit, plural = group_by, "studies" if group_by == "study" else f"{group_by}s"
-    else:
-        prefix, _, column = group_by.partition(":")
-        unit, plural = f"{column if prefix in ANNOTATION_SIDES else group_by} group", "groups"
+    cells = pd.DataFrame(
+        {metric: [_cell(means.at[name, metric], counts.at[name, metric]) for name in means.index] for metric in means},
+        index=means.index.map(str),
+    )
+    unit, plural = describe_grouping(group_by)
     heading = (
         f"Metrics computed within each {unit}, averaged over {plural} and folds "
         f"(number of {plural} scored in brackets):"
     )
-    return "\n".join([heading, *lines])
+    return f"{heading}\n{cells.to_string()}"
 
 
 def _cell(mean: float, groups: float) -> str:

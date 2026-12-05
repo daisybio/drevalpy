@@ -84,11 +84,9 @@ class NeuralNetworkPredictor(Predictor):
         if len(data) == 0:
             return
         model = FeedForwardNetwork(
-            hyperparameters={
-                "units_per_layer": self._hyperparameters["units_per_layer"],
-                "dropout_prob": self._hyperparameters["dropout_prob"],
-            },
             input_dim=self._compute_input_dim(data),
+            units_per_layer=self._hyperparameters["units_per_layer"],
+            dropout_prob=self._hyperparameters["dropout_prob"],
         )
         self._train_with_optional_early_stopping(data, model)
         self._model = model

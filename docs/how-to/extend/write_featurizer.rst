@@ -212,4 +212,4 @@ Next steps
 - Check that your featurizers pass the shipped checks: :doc:`test_components`.
 - Make them available to the CLI and to other processes: :doc:`load_extensions`.
 - Ship them as an installable package: :doc:`publish_plugin`.
-- Use them in a model recipe: :doc:`/reference/recipes`.
+- Use them in a recipe: :doc:`/reference/recipes`.

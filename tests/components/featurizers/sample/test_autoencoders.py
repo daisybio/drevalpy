@@ -105,6 +105,20 @@ def test_log2_applies_only_to_linear_units(recording_trainer, make, preprocess, 
     np.testing.assert_allclose(recording_trainer["train"], preprocess(np.log2(raw + 1) if log_applied else raw))
 
 
+@pytest.mark.parametrize(("make", "preprocess"), _VARIANTS)
+def test_log2_clips_negative_linear_values_to_zero(recording_trainer, make, preprocess) -> None:
+    source = _UnitSource(
+        "tpm",
+        features={f"cl{i}": {"gene_expression": np.array([-1.0, 0.0, 3.0, 7.0 + i])} for i in range(3)},
+        meta_info={"gene_expression": _GENES},
+    )
+
+    _fit(make(), source)
+
+    raw = source.view("gene_expression", np.array(["cl0", "cl1"]))
+    np.testing.assert_allclose(recording_trainer["train"], preprocess(np.log2(np.clip(raw, 0.0, None) + 1)))
+
+
 def test_dipk_reads_the_expression_unit_from_a_real_dataset(recording_trainer) -> None:
     dataset = synthetic_model_dataset(n_features_per_view=4)
     dataset.mdata.mod["gene_expression"].uns["expression_unit"] = "tpm"

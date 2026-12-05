@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
 from drevalpy.errors import InputNotFoundError, InvalidInputError
 from drevalpy.models import DRPModel, ModelSpec, zoo
@@ -160,7 +161,7 @@ class TestRepeatedLoads:
         predictor_registry.get("evictedToy")
 
 
-def test_a_dataset_declaration_yaml_loads_twice_and_reads_sources_like_the_config_file(
+def test_a_dataset_declaration_yaml_loads_twice_and_registers_its_sources(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
@@ -169,7 +170,8 @@ def test_a_dataset_declaration_yaml_loads_twice_and_reads_sources_like_the_confi
     ext_dir = tmp_path / "ext"
     ext_dir.mkdir()
     (ext_dir / "datasets.yaml").write_text(
-        "sources:\n  mirror: file:///data\n  bucket:\n    url: s3://bucket\n    storage_options: {anon: true}\n"
+        "sources:\n  mirror:\n    url: file:///data\n"
+        "  bucket:\n    url: s3://bucket\n    storage_options: {anon: true}\n"
         "datasets:\n  Toy:\n    source: mirror\n    file: toy.h5mu\n",
         encoding="utf-8",
     )
@@ -180,6 +182,18 @@ def test_a_dataset_declaration_yaml_loads_twice_and_reads_sources_like_the_confi
     assert registry.custom_datasets["Toy"].file == "toy.h5mu"
     assert registry.sources["mirror"].url == "file:///data"
     assert registry.sources["bucket"].storage_options == {"anon": True}
+
+
+def test_a_dataset_declaration_yaml_with_an_unknown_root_key_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DREVALPY_CONFIG_DIR", str(tmp_path / "config"))
+    ext_dir = tmp_path / "ext"
+    ext_dir.mkdir()
+    (ext_dir / "datasets.yaml").write_text("datasets: {}\ncache_dir: /var/cache\n", encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        _load_dir(ext_dir)
 
 
 _MEAN_PREDICTOR_SOURCE = """

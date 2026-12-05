@@ -1,1 +1,1 @@
-"""EnsembleMF literature algorithm package."""
+"""EnsembleMF literature model package."""

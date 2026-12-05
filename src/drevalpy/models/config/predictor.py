@@ -58,9 +58,14 @@ class PredictorConfig(BaseModel):
         return self
 
     @property
+    def predictor_class(self) -> type[Predictor]:
+        """The registered predictor class this config names."""
+        return predictor_registry.get(self.name)
+
+    @property
     def effective_space(self) -> dict[str, Any]:
         """The search space this predictor is tuned over: its declared ``hyperparameter_space``, else its class's."""
-        return effective_space(self.hyperparameter_space, predictor_registry.get(self.name))
+        return effective_space(self.hyperparameter_space, self.predictor_class)
 
     def create_instance(self, hyperparameters: Mapping[str, Any] | None = None) -> Predictor:
         """Build the registered predictor.
@@ -68,4 +73,4 @@ class PredictorConfig(BaseModel):
         :param hyperparameters: Concrete constructor values for this predictor.
         :returns: Predictor instance for this config.
         """
-        return predictor_registry.get(self.name)(hyperparameters=thaw_value(dict(hyperparameters or {})))
+        return self.predictor_class(hyperparameters=thaw_value(hyperparameters or {}))

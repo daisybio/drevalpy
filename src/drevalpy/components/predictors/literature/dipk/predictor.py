@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
 
-from drevalpy.components.predictors._pair_loader import collect_predictions, require_drug_pair_idx
+from drevalpy.components.predictors._pair_loader import collect_predictions
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.literature._torch_training import (
@@ -24,6 +24,7 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.registry._component import LiteratureReference
 from drevalpy.registry.predictor import register
+from drevalpy.types.data.feature_source import Side
 from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.enums import Accelerator
 
@@ -97,31 +98,29 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
         """Construct one dictionary of feature tensors per pair of *data*.
 
         :param data: Pairs to build, with the feature blocks they index into.
-        :param response: Whether to add each pair's response as its ``ic50`` target.
+        :param response: Whether to add each pair's response as its ``response`` target.
         :returns: List of pair dictionaries with tensor values.
         """
         import torch
 
-        sample_pair_idx = data.sample_pair_idx
-        drug_pair_idx = require_drug_pair_idx(data.drug_pair_idx)
         targets = data.response if response else None
 
-        gene_block = data.sample.blocks["gene_expression"].values
-        bionic_block = data.sample.blocks["bionic_features"].values
-        drug_block = data.drug.blocks["molgnet_features"].values
+        gene_block, sample_pair_idx = data.entity_matrix(Side.SAMPLE, "gene_expression")
+        bionic_block, _ = data.entity_matrix(Side.SAMPLE, "bionic_features")
+        drug_block, drug_pair_idx = data.entity_matrix(Side.DRUG, "molgnet_features")
 
         pairs: list[dict[str, torch.Tensor]] = []
         for i in range(len(sample_pair_idx)):
-            cl_idx = sample_pair_idx[i]
+            sample_idx = sample_pair_idx[i]
             dr_idx = drug_pair_idx[i]
 
             pair: dict[str, torch.Tensor] = {
                 "molgnet_features": torch.tensor(np.asarray(drug_block[dr_idx], dtype=np.float32)),
-                "gene_expression": torch.tensor(np.asarray(gene_block[cl_idx], dtype=np.float32)),
-                "bionic_features": torch.tensor(np.asarray(bionic_block[cl_idx], dtype=np.float32)),
+                "gene_expression": torch.tensor(np.asarray(gene_block[sample_idx], dtype=np.float32)),
+                "bionic_features": torch.tensor(np.asarray(bionic_block[sample_idx], dtype=np.float32)),
             }
             if targets is not None:
-                pair["ic50"] = torch.tensor([targets[i]], dtype=torch.float32)
+                pair["response"] = torch.tensor([targets[i]], dtype=torch.float32)
             pairs.append(pair)
         return pairs
 
@@ -174,7 +173,7 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
 
         def batch_loss(dl_batch: dict[str, torch.Tensor]) -> torch.Tensor:
             prediction = self._forward(model, dl_batch)
-            return loss_func(torch.squeeze(prediction), torch.squeeze(dl_batch["ic50_values"].to(self._device)))
+            return loss_func(torch.squeeze(prediction), torch.squeeze(dl_batch["response"].to(self._device)))
 
         train_with_early_stopping(
             model,
@@ -199,7 +198,7 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
         """
         return model(
             molgnet_drug_features=dl_batch["molgnet_features"].to(self._device),
-            gene_expression=dl_batch["gene_features"].to(self._device),
+            gene_expression=dl_batch["gene_expression"].to(self._device),
             bionic=dl_batch["bionic_features"].to(self._device),
             molgnet_mask=dl_batch["molgnet_mask"].to(self._device),
         )
@@ -220,8 +219,8 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
 def _collate(batch: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
     """Collate pair dicts from :meth:`DIPKPredictor._build_pairs` into one zero-padded batch.
 
-    :param batch: Per-pair dictionaries; they carry ``ic50`` only when built with ``response=True``.
-    :returns: Batch with the padded atom features, their boolean mask, and ``ic50_values`` when the pairs hold targets.
+    :param batch: Per-pair dictionaries; they carry ``response`` only when built with ``response=True``.
+    :returns: Batch with the padded atom features, their boolean mask, and ``response`` when the pairs hold targets.
     """
     import torch
     from torch.nn.utils.rnn import pad_sequence
@@ -230,9 +229,9 @@ def _collate(batch: list[dict[str, torch.Tensor]]) -> dict[str, torch.Tensor]:
     result: dict[str, torch.Tensor] = {
         "molgnet_features": pad_sequence(atoms, batch_first=True),
         "molgnet_mask": pad_sequence([torch.ones(len(a), dtype=torch.bool) for a in atoms], batch_first=True),
-        "gene_features": torch.stack([pair["gene_expression"] for pair in batch]),
+        "gene_expression": torch.stack([pair["gene_expression"] for pair in batch]),
         "bionic_features": torch.stack([pair["bionic_features"] for pair in batch]),
     }
-    if "ic50" in batch[0]:
-        result["ic50_values"] = torch.stack([pair["ic50"] for pair in batch])
+    if "response" in batch[0]:
+        result["response"] = torch.stack([pair["response"] for pair in batch])
     return result

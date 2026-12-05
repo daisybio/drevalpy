@@ -9,6 +9,9 @@ It receives the unfiltered dataset and the caller's curve-quality rule and picks
 normally ``observed_mask(dataset, quality)``; registering a function without ``quality`` raises.
 :func:`drevalpy.data.split` fills in the mode, position and split arguments of each fold.
 
+The wrapper also records the ``random_state`` the splitter was called with on every fold it returns,
+so a fold from a registered splitter always carries the seed its early-stopping holdout is drawn with.
+
 ``validation=`` is the leakage constraint the mode promises (a :class:`Validation`: a custom mode
 declaring ``"LSO"`` promises that no sample is in two parts of a fold). The registry wraps the
 function so that ``validate_folds`` checks every returned fold, with no way around it: a leaking
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from dataclasses import replace
 from functools import wraps
 from typing import TYPE_CHECKING, Protocol
 
@@ -68,7 +72,10 @@ def _wrap_with_validation(fn: Splitter, validation: Validation) -> Splitter:
         *,
         quality: CurveQuality,
     ) -> list[Fold]:
-        folds = fn(dataset, n_splits, validation_ratio, random_state, quality=quality)
+        folds = [
+            replace(fold, random_state=random_state)
+            for fold in fn(dataset, n_splits, validation_ratio, random_state, quality=quality)
+        ]
         validate_folds(folds, validation, dataset)
         return folds
 

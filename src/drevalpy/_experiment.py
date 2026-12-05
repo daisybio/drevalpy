@@ -35,6 +35,7 @@ from drevalpy._run import run
 from drevalpy._utils.n_jobs import check_n_jobs
 from drevalpy.data import CurveQuality, split
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
+from drevalpy.data.splitters._split import DEFAULT_N_SPLITS, DEFAULT_SEED, DEFAULT_VALIDATION_RATIO
 from drevalpy.errors import InvalidInputError, OriginalRunFailedError
 from drevalpy.execution._execution import check_mode_supported
 from drevalpy.execution._randomization import randomization
@@ -150,14 +151,14 @@ def experiment(  # complexipy: ignore
     randomization_type: RandomizationType = RandomizationType.PERMUTATION,
     tuning: Tuning | None = Tuning(),
     robustness_repeats: int = 0,
-    seed: int = 42,
+    seed: int = DEFAULT_SEED,
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality = CurveQuality(),
     wandb_project: str | None = None,
     on_error: OnError | str = OnError.RECORD,
     n_jobs: int = 1,
-    n_splits: int = 5,
-    validation_ratio: float = 0.1,
+    n_splits: int = DEFAULT_N_SPLITS,
+    validation_ratio: float = DEFAULT_VALIDATION_RATIO,
     output_dir: str | None = None,
     overwrite: bool = False,
 ) -> ExperimentResult:
@@ -167,7 +168,7 @@ def experiment(  # complexipy: ignore
     share a name, or *split_mode* cannot score a model (such as a single-drug model under LDO). An unknown *on_error*
     or *randomization_modes* value raises ``ValueError`` before the dataset is loaded.
 
-    :param models: The models to evaluate: model recipes, or zoo names or recipe strings of them.
+    :param models: The models to evaluate: model specs, or zoo names or recipes of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
     :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).

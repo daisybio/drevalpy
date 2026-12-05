@@ -69,11 +69,17 @@ class TestFinalModelForwarding:
             "--seed", "3", "--response-transformation", "standard", "--min-abs-fold-change", "1.5",
         )  # fmt: skip
 
-        assert final_model_worker.call_args.kwargs["tuning"] == Tuning(Metric.PEARSON, n_trials=2, seed=9)
+        assert final_model_worker.call_args.kwargs["tuning"] == Tuning(metric=Metric.PEARSON, n_trials=2, seed=9)
         assert final_model_worker.call_args.kwargs["seed"] == 3
         assert isinstance(final_model_worker.call_args.kwargs["response_transformation"], StandardScaler)
         assert not hasattr(final_model_worker.call_args.kwargs["response_transformation"], "mean_")
         assert final_model_worker.call_args.kwargs["quality"].min_abs_fold_change == 1.5
+
+    def test_fewer_than_one_tuning_trial_is_a_usage_error(self, final_model_worker: Mock, tmp_path: UPath) -> None:
+        result = _invoke_final_model(tmp_path, "--tuning-trials", "0")
+
+        assert result.exit_code == 2
+        assert final_model_worker.call_count == 0
 
     def test_forwards_the_measure(self, final_model_worker: Mock, tmp_path: UPath) -> None:
         _invoke_final_model(tmp_path, "--measure", "LN_IC50")
@@ -82,7 +88,7 @@ class TestFinalModelForwarding:
 
 
 class TestFinalModelOutput:
-    def test_saves_only_the_checkpoint_and_echoes_the_destination(
+    def test_saves_only_the_saved_model_and_echoes_the_destination(
         self, final_model_worker: Mock, tmp_path: UPath
     ) -> None:
         result = _invoke_final_model(tmp_path, "--no-tuning", "--seed", "5", "--response-transformation", "minmax")
@@ -189,7 +195,7 @@ class TestRunForwarding:
         assert isinstance(transformer, StandardScaler)
         assert not hasattr(transformer, "mean_")
         assert forwarded == {
-            "tuning": Tuning(Metric.PEARSON, n_trials=2, seed=9),
+            "tuning": Tuning(metric=Metric.PEARSON, n_trials=2, seed=9),
             "seed": 3,
             "wandb_project": "my-project",
             "n_jobs": 2,
@@ -320,7 +326,7 @@ def test_final_model_then_predict_writes_a_run_file_for_every_pair_of_the_grid(
     assert predictions.metrics
 
 
-def test_the_checkpoint_file_itself_is_accepted_and_the_output_is_written_as_given(
+def test_the_saved_model_file_itself_is_accepted_and_the_output_is_written_as_given(
     model_dir: UPath, dataset_file: str, tmp_path: UPath
 ) -> None:
     result = runner.invoke(
@@ -339,7 +345,7 @@ class TestPredictErrors:
         assert f"Error: Model directory not found: {tmp_path / 'nope'}" in result.output
         assert "Traceback" not in result.output
 
-    def test_a_directory_without_a_checkpoint(self, dataset_file: str, tmp_path: UPath) -> None:
+    def test_a_directory_without_a_saved_model(self, dataset_file: str, tmp_path: UPath) -> None:
         (tmp_path / "empty").mkdir()
 
         result = runner.invoke(app, ["predict", str(tmp_path / "empty"), dataset_file, "-o", str(tmp_path / "o")])

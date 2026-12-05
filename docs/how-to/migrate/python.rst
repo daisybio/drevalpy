@@ -294,7 +294,7 @@ and saves one ``.zip`` archive:
    restored = DRPModel.load("model.zip")
    print(np.allclose(restored.predict(dataset, fold.test), predictions))
 
-:doc:`/how-to/train_save_load` covers this in full. A checkpoint from 1.x does
+:doc:`/how-to/train_save_load` covers this in full. A saved model from 1.x does
 not load; see :ref:`how-to/migrate/index:Which 1.x files still load`.
 
 Stress tests

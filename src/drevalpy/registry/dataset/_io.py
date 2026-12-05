@@ -48,8 +48,7 @@ def load_config() -> DrevalConfig:
     if not path.is_file():
         return DrevalConfig()
     with open(path, encoding="utf-8") as f:
-        raw = json.load(f)
-    return DrevalConfig.from_raw(raw)
+        return DrevalConfig.model_validate(json.load(f))
 
 
 def save_config(config: DrevalConfig) -> None:
@@ -62,5 +61,5 @@ def save_config(config: DrevalConfig) -> None:
     path = get_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(config.to_raw(), f, indent=2)
+        f.write(config.model_dump_json(indent=2, exclude_none=True))
         f.write("\n")

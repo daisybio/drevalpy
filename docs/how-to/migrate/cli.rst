@@ -134,7 +134,7 @@ Map the ``drevalpy`` flags
        single-drug models in parallel and does not change the results. See
        :doc:`/how-to/run_experiment`.
    * - ``--model_checkpoint_dir``
-     - Removed from the command line. Checkpoints are zip archives written
+     - Removed from the command line. Saved models are zip archives written
        with ``DRPModel.save``; see :doc:`/how-to/train_save_load`.
    * - ``--final_model_on_full_data``
      - ``drevalpy final-model`` and ``drevalpy predict``. See `Replace the pipeline scripts`_.

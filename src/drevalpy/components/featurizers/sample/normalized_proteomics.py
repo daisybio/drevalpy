@@ -17,11 +17,11 @@ _IMPUTATION_SEED = 100
 """Seed of the per-sample imputation draw, which leaves the global NumPy RNG state alone."""
 
 
-def log10_and_set_na(x: np.ndarray) -> np.ndarray:
+def _log10_and_set_na(x: np.ndarray) -> np.ndarray:
     """Log10 transform and set NaN for infinite values.
 
-    :param x: Input array; modified in place.
-    :returns: ``log10`` of *x* with NaN where the result is infinite
+    :param x: Input array, left unchanged.
+    :returns: A new array: ``log10`` of *x* with NaN where the result is infinite.
     """
     x = np.log10(x)
     x[np.isinf(x)] = np.nan
@@ -137,7 +137,7 @@ class NormalizedProteomicsSampleFeaturizer(Featurizer):
         :returns: This featurizer, fitted.
         """
         self._names = source.feature_names(self._view)
-        matrix = log10_and_set_na(view_matrix(source, self._view, np.unique(entities.train), self._names))
+        matrix = _log10_and_set_na(view_matrix(source, self._view, np.unique(entities.train), self._names))
         self._protein_indices, self._mean_median = _select_proteins(matrix, self._feature_threshold, self._n_features)
         return self
 
@@ -153,7 +153,7 @@ class NormalizedProteomicsSampleFeaturizer(Featurizer):
         if protein_indices is None:
             msg = "NormalizedProteomicsSampleFeaturizer must be fit before transform"
             raise NotFittedError(msg)
-        raw = log10_and_set_na(view_matrix(source, self._view, ids, self._names))
+        raw = _log10_and_set_na(view_matrix(source, self._view, ids, self._names))
         rows = [
             _median_center_and_impute(
                 row, protein_indices, self._mean_median, self._normalization_downshift, self._normalization_width

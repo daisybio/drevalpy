@@ -1,4 +1,4 @@
-"""Closed sets of choices: error handling, accelerator, early stopping, scope, prediction, randomization, join."""
+"""Closed sets of choices: errors, accelerator, early stopping, scope, prediction, randomization, join, regulation."""
 
 from __future__ import annotations
 
@@ -102,3 +102,20 @@ class Join(StrEnum):
 
     INNER = "inner"
     """Keep only the feature names common to all inputs."""
+
+
+class Regulation(StrEnum):
+    """CurveCurator's verdict on whether a drug regulates a pair's response; the labels of the ``regulation`` layer."""
+
+    UP = "up"
+    DOWN = "down"
+    NOT = "not"
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown label with the list of known ones.
+
+        :param value: The label that matched no member.
+        :raises ValueError: Always.
+        """
+        raise ValueError(f"Unknown regulation label {value!r}. Valid: {', '.join(cls)}")

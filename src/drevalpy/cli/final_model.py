@@ -25,7 +25,7 @@ from ._options import (
     tuning_from_cli,
 )
 
-#: File of the model directory that holds the checkpoint.
+#: File of the model directory that holds the saved model.
 MODEL_FILE = "model.zip"
 
 

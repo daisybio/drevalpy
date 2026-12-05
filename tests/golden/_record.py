@@ -232,9 +232,15 @@ def _artifact_watch() -> Iterator[set[str]]:
     """Collect the names of the downloadable artifacts (pretrained weights, PPI tables) read inside the block.
 
     A model that reads one runs offline only from a warm ``DREVALPY_CACHE_DIR``, so it is marked ``network``.
+    The pretrained networks are loaded once per process, so their caches are cleared first: a model
+    recorded after another one that loaded the same network still reads, and reports, the artifact.
     """
+    from drevalpy.components.featurizers.drug.chemberta import load_chemberta
+    from drevalpy.components.featurizers.drug.molgnet import _load_molgnet
     from drevalpy.data import artifacts as module
 
+    load_chemberta.cache_clear()
+    _load_molgnet.cache_clear()
     seen: set[str] = set()
     original = module._cache_root
 
@@ -250,7 +256,7 @@ def _artifact_watch() -> Iterator[set[str]]:
 
 
 def _record_one(name: str, dataset, fold, *, hyperparameter_tuning: bool) -> tuple[np.ndarray, dict[str, Any]]:
-    """Run one model twice and through a checkpoint, and return its predictions and baseline entry."""
+    """Run one model twice and through a saved model, and return its predictions and baseline entry."""
     overrides = {} if hyperparameter_tuning else OVERRIDES.get(name, {})
     start = time.perf_counter()
     options = {"hyperparameter_tuning": hyperparameter_tuning, "overrides": overrides}

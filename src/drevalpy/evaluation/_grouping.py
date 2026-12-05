@@ -78,6 +78,30 @@ def group_labeller(grouping: GroupBy, dataset: Dataset | None = None) -> Callabl
     return annotated
 
 
+def _split_side(grouping: str) -> tuple[Side | None, str]:
+    """Split the optional side prefix off an annotation grouping.
+
+    :param grouping: ``"<column>"``, ``"sample:<column>"`` or ``"drug:<column>"``.
+    :returns: The side the prefix names, or ``None`` for a bare column, and the column name.
+    """
+    prefix, separator, name = grouping.partition(":")
+    if separator and prefix in ANNOTATION_SIDES:
+        return Side(prefix), name
+    return None, grouping
+
+
+def describe_grouping(grouping: GroupBy) -> tuple[str, str]:
+    """Name a grouping's unit and its plural for headings and descriptions.
+
+    :param grouping: A built-in grouping or an annotation column, with or without its side prefix.
+    :returns: ``("drug", "drugs")``, ``("sample", "samples")`` or ``("study", "studies")`` for a built-in
+        grouping, else ``("<column> group", "groups")``.
+    """
+    if grouping in GROUPINGS:
+        return grouping, "studies" if grouping == "study" else f"{grouping}s"
+    return f"{_split_side(grouping)[1]} group", "groups"
+
+
 def _annotation_side(grouping: str, dataset: Dataset) -> tuple[Side, str]:
     """Find which side of the dataset a non-built-in grouping names, and the column on it.
 
@@ -87,12 +111,9 @@ def _annotation_side(grouping: str, dataset: Dataset) -> tuple[Side, str]:
     :raises ValueError: If the column is on neither side, or a bare name is on both.
     """
     columns = {Side.SAMPLE: list(dataset.sample_meta.columns), Side.DRUG: list(dataset.response.var.columns)}
-    prefix, separator, name = grouping.partition(":")
-    if separator and prefix in ANNOTATION_SIDES:
-        sides = [Side(prefix)] if name in columns[prefix] else []
-    else:
-        name = grouping
-        sides = [side for side in ANNOTATION_SIDES if name in columns[side]]
+    prefix, name = _split_side(grouping)
+    sides = [prefix] if prefix else list(ANNOTATION_SIDES)
+    sides = [side for side in sides if name in columns[side]]
     if len(sides) > 1:
         raise ValueError(
             f"Grouping {grouping!r} is both a sample and a drug annotation; "
@@ -115,6 +136,7 @@ def _clean_annotation(column: pd.Series) -> pd.Series:
     """
     import pandas as pd
 
+    column = column.set_axis(column.index.astype(str))
     column = column[~column.index.duplicated()]
     values = column.astype(object)
     text = values.astype(str)
@@ -122,7 +144,7 @@ def _clean_annotation(column: pd.Series) -> pd.Series:
     undefined = values.isna() | stripped.eq("") | stripped.eq(UNKNOWN_ANNOTATION)
     labels = text.to_numpy(dtype=object)
     labels[undefined.to_numpy()] = np.nan
-    return pd.Series(labels, index=column.index.astype(str), dtype=object)
+    return pd.Series(labels, index=column.index, dtype=object)
 
 
 def _look_up(annotation: pd.Series, ids: np.ndarray) -> np.ndarray:
@@ -132,9 +154,7 @@ def _look_up(annotation: pd.Series, ids: np.ndarray) -> np.ndarray:
     :param ids: IDs of the pairs.
     :returns: Object array with one label or NaN per ID.
     """
-    positions = annotation.index.get_indexer(ids.astype(str))
-    values = np.append(annotation.to_numpy(dtype=object), np.nan)
-    return values[positions]
+    return annotation.reindex(ids.astype(str)).to_numpy(dtype=object)
 
 
 def _study_of(sample_ids: np.ndarray) -> np.ndarray:

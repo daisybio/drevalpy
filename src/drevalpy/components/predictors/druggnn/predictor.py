@@ -1,4 +1,4 @@
-"""DrugGNN block predictor: a simple GCN baseline on molecular graphs with dense sample features.
+"""DrugGNN block predictor: a simple GCN on molecular graphs with dense sample features.
 
 DrugGNN is a native model inspired by GraphDRP (Nguyen et al., 2021, doi:10.1109/TCBB.2021.3060430), not a
 reimplementation of it. Three graph convolutions with mean pooling encode the drug graph, a dense branch encodes the
@@ -30,16 +30,16 @@ if TYPE_CHECKING:
     from torch.utils.data import DataLoader
     from upath import UPath
 
-    from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule
+    from drevalpy.components.predictors.druggnn.network import DrugGNNModule
 
 
 @register(
     "drugGNN",
-    description="Simple GCN baseline on molecular graphs with dense sample features.",
+    description="Simple GCN model on molecular graphs with dense sample features.",
     accelerator=Accelerator.OPTIONAL,
 )
 class DrugGNNPredictor(Predictor):
-    """Simple GCN baseline inspired by GraphDRP (Nguyen et al., 2021, doi:10.1109/TCBB.2021.3060430)."""
+    """Simple GCN model inspired by GraphDRP (Nguyen et al., 2021, doi:10.1109/TCBB.2021.3060430)."""
 
     supports_early_stopping: ClassVar[bool] = True
     sample_inputs: ClassVar[Inputs] = Inputs.blocks("gene_expression")
@@ -91,11 +91,11 @@ class DrugGNNPredictor(Predictor):
         :param drug_graphs: Array of drug graph objects.
         :returns: An untrained ``DrugGNNModule``.
         """
-        from drevalpy.components.predictors.druggnn.algorithm import DrugGNNModule
+        from drevalpy.components.predictors.druggnn.network import DrugGNNModule
 
         return DrugGNNModule(
             num_node_features=int(drug_graphs[0].num_node_features),
-            num_cell_features=int(sample_matrix.shape[1]),
+            num_sample_features=int(sample_matrix.shape[1]),
             hidden_dim=self._hyperparameters["hidden_dim"],
             dropout=self._hyperparameters["dropout"],
             learning_rate=self._hyperparameters["learning_rate"],

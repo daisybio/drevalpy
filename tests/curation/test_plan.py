@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from drevalpy.curation import collect, curate, fit_chunk, plan
-from drevalpy.curation._curvecurator import PRE_NORM_SIGNAL_QUALITY, STATUS_COLUMN, Status
+from drevalpy.curation._curvecurator import PRE_NORM_SIGNAL_QUALITY, STATUS_COLUMN, FitSpeed, Status
 from drevalpy.curation._plan import Plan, split
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE
 from drevalpy.errors import InvalidInputError
@@ -65,6 +65,19 @@ class TestPlan:
         assert {chunk.attrs["fit"] for chunk in work.chunks.values()} == {POOLED}
         assert work.series is None
 
+    @pytest.mark.parametrize("replicate_fits", [False, True])
+    def test_a_saved_plan_loads_with_its_chunks_attrs_and_series(self, tmp_path, replicate_fits: bool) -> None:
+        work = plan(build_replicated_wells(), replicate_fits=replicate_fits, metadata=("plate_date",), fit_speed="fast")
+
+        work.save(tmp_path / "plan")
+        loaded = Plan.load(tmp_path / "plan")
+
+        assert list(loaded.chunks) == list(work.chunks)
+        for name, chunk in work.chunks.items():
+            pd.testing.assert_frame_equal(loaded.chunks[name], chunk.rename(columns=str))
+            assert loaded.chunks[name].attrs == chunk.attrs
+        assert (loaded.series is None) == (work.series is None)
+
     def test_a_missing_fit_is_named(self) -> None:
         with pytest.raises(InvalidInputError, match="pooled-00000"):
             collect(_plan(), {})
@@ -72,10 +85,10 @@ class TestPlan:
 
 class TestSplit:
     def test_an_empty_table_has_no_chunks(self) -> None:
-        assert split(_viability().iloc[:0], POOLED, "fast", False, 2000) == {}
+        assert split(_viability().iloc[:0], POOLED, FitSpeed.FAST, False, 2000) == {}
 
     def test_chunks_partition_the_curves_restart_their_index_and_carry_their_group_and_options(self) -> None:
-        chunks = split(_viability(5), REPLICATE, "fast", False, 2)
+        chunks = split(_viability(5), REPLICATE, FitSpeed.FAST, False, 2)
 
         assert list(chunks) == ["replicate-00000", "replicate-00001", "replicate-00002"]
         assert [chunk.index.tolist() for chunk in chunks.values()] == [[0, 1], [0, 1], [0]]
@@ -88,14 +101,14 @@ class TestSplit:
         }
 
     def test_each_concentration_range_group_has_its_concentrations_and_index(self) -> None:
-        first, second = split(_two_groups(), POOLED, "fast", False, 2000).values()
+        first, second = split(_two_groups(), POOLED, FitSpeed.FAST, False, 2000).values()
 
         assert (first.attrs["group"], second.attrs["group"]) == (0, 1)
         assert first.attrs["concentrations"] != second.attrs["concentrations"]
 
     def test_chunks_are_prenormalized_when_the_group_is_normalized(self) -> None:
-        normalized = split(build_normalizable_df(), POOLED, "fast", True, 2)
-        plain = split(build_normalizable_df(), POOLED, "fast", False, 2)
+        normalized = split(build_normalizable_df(), POOLED, FitSpeed.FAST, True, 2)
+        plain = split(build_normalizable_df(), POOLED, FitSpeed.FAST, False, 2)
 
         assert all(PRE_NORM_SIGNAL_QUALITY in chunk.columns for chunk in normalized.values())
         assert all(PRE_NORM_SIGNAL_QUALITY not in chunk.columns for chunk in plain.values())
@@ -104,7 +117,7 @@ class TestSplit:
 
 @pytest.mark.slow
 def test_fit_chunk_returns_one_row_per_curve() -> None:
-    [chunk] = split(_viability(), POOLED, "fast", False, 2000).values()
+    [chunk] = split(_viability(), POOLED, FitSpeed.FAST, False, 2000).values()
 
     assert len(fit_chunk(chunk)) == len(chunk)
 

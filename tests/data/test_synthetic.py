@@ -311,9 +311,17 @@ class TestExtras:
     def test_extras_do_not_change_the_response(self, full):
         np.testing.assert_array_equal(synthetic(n_samples=24, n_drugs=8).response_matrix, full.response_matrix)
 
-    @pytest.mark.parametrize("keyword", ["sample_views", "drug_views", "uns_payloads", "extra_layers"])
-    def test_an_unknown_name_is_rejected_with_the_valid_ones(self, keyword):
-        with pytest.raises(ValueError, match=keyword):
+    @pytest.mark.parametrize(
+        ("keyword", "choice"),
+        [
+            ("sample_views", "SampleView"),
+            ("drug_views", "DrugView"),
+            ("uns_payloads", "UnsPayload"),
+            ("extra_layers", "ExtraLayer"),
+        ],
+    )
+    def test_an_unknown_name_is_rejected_with_the_valid_ones(self, keyword, choice):
+        with pytest.raises(ValueError, match=rf"Unknown {choice} 'nonsense'; choose from \["):
             synthetic(**{keyword: ["nonsense"]})
 
 

@@ -55,16 +55,10 @@ class MockFeatureSource(FeatureSource):
     def view(self, name: str, ids: np.ndarray) -> np.ndarray:
         """Return (len(ids), n_features) float array for a dense view; no ids give zero rows.
 
-        On the drug side, a view of per-drug matrices (MolGNet node features) comes back as an object array
-        instead, ``None`` for a drug the view lacks. ``KeyError`` for an absent view or entity.
+        ``KeyError`` for an absent view or entity.
         """
         if len(ids) == 0:
             return np.empty((0, len(self.feature_names(name) or ())), dtype=np.float64)
-        if self.side is Side.DRUG and any(np.ndim(views.get(name)) > 1 for views in self._features.values()):
-            out = np.empty(len(ids), dtype=object)
-            for index, entity in enumerate(ids):
-                out[index] = self._features.get(str(entity), {}).get(name)
-            return out
         rows = [np.asarray(self._features[str(eid)][name], dtype=np.float64).ravel() for eid in ids]
         return np.vstack(rows)
 

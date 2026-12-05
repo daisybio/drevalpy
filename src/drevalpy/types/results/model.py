@@ -78,6 +78,17 @@ class ModelResult:
         ]
 
     @property
+    def pooled_predictions(self) -> tuple[np.ndarray, np.ndarray]:
+        """Predictions and ground truth of the ordinary runs, each concatenated over the folds.
+
+        :returns: The two aligned arrays, empty when there is no ordinary run.
+        """
+        runs = self.select_runs()
+        if not runs:
+            return np.empty(0), np.empty(0)
+        return np.concatenate([run.predictions for run in runs]), np.concatenate([run.ground_truth for run in runs])
+
+    @property
     def aggregate_metrics(self) -> pd.DataFrame:
         """Mean and sample standard deviation of each pooled metric across the ordinary runs.
 

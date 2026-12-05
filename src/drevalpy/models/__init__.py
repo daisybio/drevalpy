@@ -1,4 +1,4 @@
-"""Named model specifications and complete trainable model pipelines."""
+"""Model specs and the models built from them: complete, trainable model pipelines."""
 
 from ._combinations import Combinations, SkippedCombination, combinations
 from .drp_model import DRPModel

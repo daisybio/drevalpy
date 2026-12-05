@@ -75,6 +75,7 @@ def fold_with_val_pairs(shape: tuple[int, int], n_val: int) -> Fold:
         test=SelectionMask(test),
         val=SelectionMask(val),
         split_mode="LSO",
+        random_state=0,
     )
 
 

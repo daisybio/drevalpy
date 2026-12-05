@@ -150,7 +150,7 @@ class TestTuning:
         )
 
         assert fitted.hyperparameters["predictor.elasticNet.alpha"] == 0.5
-        assert (tuner["tuning"], tuner["seed"]) == (Tuning(Metric.PEARSON, n_trials=3, seed=9), 42)
+        assert (tuner["tuning"], tuner["seed"]) == (Tuning(metric=Metric.PEARSON, n_trials=3, seed=9), 42)
         assert tuner["n_jobs"] == 3
         fold = tuner["fold"]
         assert not (fold.train.mask & fold.val.mask).any()
@@ -256,7 +256,7 @@ def test_applies_to_another_dataset(trained: DRPModel) -> None:
     assert len(result.predictions) == other.response_matrix.size
 
 
-def test_a_loaded_checkpoint_predicts_the_same_and_the_result_saves_as_a_run_file(
+def test_a_loaded_saved_model_predicts_the_same_and_the_result_saves_as_a_run_file(
     trained: DRPModel, synthetic_dataset, tmp_path: UPath
 ) -> None:
     trained.save(tmp_path / "model")

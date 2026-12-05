@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from drevalpy.components.predictors.inputs import Inputs
-from drevalpy.models import zoo
+from drevalpy.models import ModelSpec, zoo
 from drevalpy.models.config import FeaturizerConfig, ModelConfig, PredictorConfig, from_recipe
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types.data.feature_format import FeatureFormat
@@ -312,3 +312,41 @@ class TestPredictorInputs:
 def test_baseline_tag_does_not_allow_missing_featurizers() -> None:
     with pytest.raises((ValueError, ValidationError), match="requires a sample_featurizer"):
         ModelConfig(sample_featurizer=None, drug_featurizer=None, predictor=PredictorConfig(name="naiveMeanEffects"))
+
+
+def test_hyperparameter_space_qualifies_every_leaf_of_a_concat_and_the_predictor() -> None:
+    config = from_recipe("pca[expression]+geneList:fingerprints:randomForest")
+
+    merged = config.hyperparameter_space
+
+    assert any(key.startswith("sample_featurizer.pca[expression].") for key in merged)
+    assert any(key.startswith("sample_featurizer.geneList.") for key in merged)
+    assert any(key.startswith("drug_featurizer.fingerprints.") for key in merged)
+    assert any(key.startswith("predictor.randomForest.") for key in merged)
+    assert not any(key.startswith("sample_featurizer.concatFeaturizers.") for key in merged)
+    assert ModelSpec("ComboRF", config).hyperparameter_space == merged
+
+
+def test_hyperparameter_space_orders_sample_then_drug_then_predictor() -> None:
+    slots = [
+        key.split(".", 1)[0] for key in from_recipe("pca[expression]:fingerprints:elasticNet").hyperparameter_space
+    ]
+
+    assert slots == sorted(slots, key=["sample_featurizer", "drug_featurizer", "predictor"].index)
+
+
+def test_a_declared_space_replaces_the_class_space() -> None:
+    config = ModelConfig.model_validate(
+        {
+            "sample_featurizer": {"name": "pca", "view": "expression", "defaults": {"n_components": 16}},
+            "drug_featurizer": "fingerprints",
+            "predictor": "elasticNet",
+        }
+    )
+
+    assert config.hyperparameter_space["sample_featurizer.pca[expression].n_components"]["default"] == 16
+    assert ModelSpec("custom", config).hyperparameters["sample_featurizer.pca[expression].n_components"] == 16
+
+
+def test_feature_free_models_have_an_empty_hyperparameter_space() -> None:
+    assert from_recipe("naiveMean").hyperparameter_space == {}

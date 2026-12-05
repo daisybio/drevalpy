@@ -11,7 +11,6 @@ from drevalpy.components.hyperparameter_space import admits
 from drevalpy.models import ModelSpec
 from drevalpy.models.config import from_recipe
 from drevalpy.models.hyperparameters import component_values, key, qualify, validate
-from drevalpy.models.tuning.search_space import space
 from drevalpy.models.zoo import list_zoo_names
 
 TWO_PCA = "pca[expression]+pca[proteomics]:fingerprints:randomForest"
@@ -19,7 +18,7 @@ TWO_PCA = "pca[expression]+pca[proteomics]:fingerprints:randomForest"
 
 @pytest.fixture(scope="module")
 def known() -> dict[str, Any]:
-    return space(from_recipe(TWO_PCA))
+    return from_recipe(TWO_PCA).hyperparameter_space
 
 
 def test_key_and_component_values_round_trip() -> None:

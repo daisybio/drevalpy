@@ -13,7 +13,7 @@ encoder is imported inside the methods that use it; see ``tests/test_import_cost
 **Log scale.** DrEvalPy 1.7.0 applies ``log2(x + 1)`` to the linear-TPM datasets only. Here the
 decision is read from the view's ``expression_unit`` (``uns`` of the ``gene_expression``
 modality, written by the curation pipeline): a linear unit (``tpm``, ``rpkm``, ``fpkm``,
-``cpm``) gets ``log2(x + 1)``, a log unit such as ``log2_tpm_plus_1`` does not, and a source
+``cpm``) gets ``log2(x + 1)`` through :func:`log_scaled`, a log unit such as ``log2_tpm_plus_1`` does not, and a source
 that records no unit (a test mock, a user dataset) is taken as already on a log scale, which is
 what every curated v2 dataset provides. The decision is made per source on every call, so a model
 trained on one dataset and applied to another treats each by its own unit, as 1.7.0 does per
@@ -49,14 +49,20 @@ DEFAULT_HIDDEN_DIMS: tuple[int, ...] = (2048, 1024)
 _LINEAR_UNITS = frozenset({"tpm", "rpkm", "fpkm", "cpm"})
 
 
-def is_linear_expression(source: FeatureSource, view: str) -> bool:
-    """Tell whether *view* of *source* records a linear (not log-scale) expression unit.
+def log_scaled(source: FeatureSource, view: str, matrix: np.ndarray) -> np.ndarray:
+    """Put *matrix* on a log scale: ``log2(x + 1)`` for a linear expression unit, unchanged otherwise.
 
-    :param source: Feature source.
+    Negative values of a linear unit, which no curated dataset holds, are clipped to zero first,
+    so they map to ``0`` instead of ``NaN``.
+
+    :param source: Feature source the matrix came from; its ``expression_unit`` of *view* decides.
     :param view: Name of the gene-expression view.
-    :returns: ``True`` only when ``expression_unit`` names a linear unit; a missing unit counts as log scale.
+    :param matrix: Gene-expression matrix of *view*.
+    :returns: *matrix* itself for a log-scale or unrecorded unit, else ``log2(max(x, 0) + 1)``.
     """
-    return str(source.expression_unit(view) or "").lower() in _LINEAR_UNITS
+    if str(source.expression_unit(view) or "").lower() not in _LINEAR_UNITS:
+        return matrix
+    return np.log2(np.clip(matrix, 0.0, None) + 1.0)
 
 
 class AutoencoderGeneExpressionFeaturizer(Featurizer):

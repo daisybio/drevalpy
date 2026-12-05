@@ -153,11 +153,10 @@ def test_tokens_block_holds_the_padded_token_indices_and_block_metadata() -> Non
     assert result.concatenated.shape == (4, 8 + 3 * 8)
     np.testing.assert_array_equal(result.concatenated[:, :8], tokens)
     vocabulary_size = int(tokens.max()) + 1
-    for block in result.blocks.values():
-        annotations = dict(block.annotations or {})
-        assert annotations["padding_length"] == 8
-        assert annotations["n_variants"] == 3
-        assert int(annotations["vocabulary_size"]) >= vocabulary_size
+    token_annotations = result.blocks[TOKENS_BLOCK].annotations
+    assert token_annotations is not None
+    assert int(token_annotations["vocabulary_size"]) >= vocabulary_size
+    assert result.blocks[VARIANTS_BLOCK].annotations is None
 
 
 def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
@@ -172,7 +171,7 @@ def test_variant_bank_matches_the_sorted_unique_smiles_draw() -> None:
     vocabulary = build_vocabulary(flat)
     assert variants.shape == (4, 5 * 40)
     assert not np.any(variants == 1)
-    assert blocks[VARIANTS_BLOCK].annotations["vocabulary_size"] == len(vocabulary)
+    assert blocks[TOKENS_BLOCK].annotations["vocabulary_size"] == len(vocabulary)
     np.testing.assert_array_equal(blocks[TOKENS_BLOCK].values, encode_smiles(SMILES.values(), vocabulary, 40))
     for row, smiles in enumerate(SMILES.values()):
         expected = encode_smiles(bank[smiles], vocabulary, 40).reshape(-1)
@@ -197,7 +196,6 @@ def test_without_augmentation_the_bank_is_the_smiles_itself() -> None:
     blocks = _blocks(featurizer, IDS)
 
     np.testing.assert_array_equal(blocks[VARIANTS_BLOCK].values, blocks[TOKENS_BLOCK].values)
-    assert blocks[VARIANTS_BLOCK].annotations["n_variants"] == 1
 
 
 def test_fitting_twice_on_the_same_drugs_draws_the_same_bank_and_pickling_keeps_it() -> None:

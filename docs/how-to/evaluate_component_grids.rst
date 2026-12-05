@@ -117,7 +117,7 @@ Name one combination as a recipe
 
 A recipe is the model name of one combination. The ``MODELS`` arguments of ``experiment`` and
 ``run``, and ``ModelSpec.from_name``, accept recipes as well as zoo names. A zoo name wins if a
-recipe and a zoo entry would have the same name. Use a recipe for a single combination and a grid
+recipe and a zoo preset would have the same name. Use a recipe for a single combination and a grid
 for several; both can be mixed on one command line, and a model that appears twice runs once.
 
 .. tab-set::

@@ -150,13 +150,10 @@ class SmilesTokensFeaturizer(Featurizer):
         for row, own in enumerate(smiles):
             bank = self._bank.get(own, [own] * self._bank_width)
             variants[row] = encode_smiles(bank, self._vocabulary, length).reshape(-1)
-        metadata = {
-            "vocabulary_size": len(self._vocabulary),
-            "padding_length": length,
-            "n_variants": self._bank_width,
-        }
         blocks = {
-            TOKENS_BLOCK: FeatureBlock(tokens.astype(np.float32), annotations=metadata),
-            VARIANTS_BLOCK: FeatureBlock(variants.astype(np.float32), annotations=metadata),
+            TOKENS_BLOCK: FeatureBlock(
+                tokens.astype(np.float32), annotations={"vocabulary_size": len(self._vocabulary)}
+            ),
+            VARIANTS_BLOCK: FeatureBlock(variants.astype(np.float32)),
         }
         return FeaturizerOutput(ids, blocks)

@@ -1,4 +1,4 @@
-"""Named, unfitted model recipes shared by users and experiments."""
+"""Named, unfitted model specs shared by users and experiments."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from drevalpy.errors import UnknownNameError
 from drevalpy.models import hyperparameters as hp
 from drevalpy.models.config import ModelConfig
 from drevalpy.models.config.immutable import freeze_value, thaw_value
-from drevalpy.models.tuning.search_space import space
 from drevalpy.types.enums import Accelerator, EarlyStopping, ModelScope
 
 
@@ -81,7 +80,7 @@ class ModelSpec:
         """Resolve a zoo preset by its zoo name, or else read *name* as a recipe.
 
         A zoo name wins over a recipe reading. The spec is named by *name* exactly as given,
-        so a recipe is reported under its full recipe string.
+        so a recipe is reported under its full text.
 
         :param name: Zoo name, or a recipe such as ``"pca[gene_expression]:fingerprints:elasticNet"``.
         :returns: An unfitted, reusable named recipe with default hyperparameters.
@@ -162,7 +161,7 @@ class ModelSpec:
     @cached_property
     def hyperparameter_space(self) -> dict[str, Any]:
         """The qualified search space of all components, computed once per spec; treat it as read-only."""
-        return space(self.config)
+        return self.config.hyperparameter_space
 
     def dump(self) -> dict[str, Any]:
         """Return the spec as plain data, the inverse of :meth:`load`.
@@ -201,9 +200,7 @@ class ModelSpec:
 
     def _component_classes(self) -> list[type[Any]]:
         """Return the predictor class, then the featurizer leaf classes of the sample and drug side."""
-        from drevalpy.registry.predictor import predictor_registry
-
-        classes: list[type[Any]] = [predictor_registry.get(self.config.predictor.name)]
+        classes: list[type[Any]] = [self.config.predictor.predictor_class]
         for root in self.config.featurizers().values():
             classes.extend(leaf.featurizer_class for leaf in root.leaves())
         return classes
@@ -229,12 +226,12 @@ class ModelSpec:
 
 
 def resolve_model(model: ModelSpec | str) -> ModelSpec:
-    """Return the model recipe an entry point was given: *model* itself, or the recipe a name or recipe string names.
+    """Return the model spec an entry point was given: *model* itself, or the spec a name or recipe names.
 
     ``ModelSpec.from_name`` raises for a string that is neither a zoo name nor a valid recipe.
 
-    :param model: A model recipe, or a zoo name or recipe string.
-    :returns: The model recipe.
+    :param model: A model spec, or a zoo name or recipe.
+    :returns: The model spec.
     :raises TypeError: If *model* is neither a ``ModelSpec`` nor a string.
     """
     if isinstance(model, ModelSpec):

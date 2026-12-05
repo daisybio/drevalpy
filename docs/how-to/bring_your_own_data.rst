@@ -587,7 +587,7 @@ selection, and the error names the list, the view and the number of missing gene
 
 There are two ways to proceed. Add the missing genes to the view, or opt out of the list. A
 featurizer that takes ``gene_list`` keeps the whole view when it is ``None`` (``geneList``
-always reads a list, ``landmark_genes`` by default). A recipe string sets no list, as above, and a zoo file in an
+always reads a list, ``landmark_genes`` by default). A recipe sets no list, as above, and a zoo file in an
 extension directory sets the option by name (``gene_list: null``); see :doc:`/reference/recipes`
 and :doc:`/reference/datasets`. Opting out changes what the model reads, so its scores are no
 longer those of the preset.

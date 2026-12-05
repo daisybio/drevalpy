@@ -93,7 +93,6 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
 
         :param data: Training batch with pathways and smilesvec blocks.
         """
-        import torch
         import torch.nn as nn
         import torch.optim as optim
 
@@ -111,9 +110,11 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
         loss_func = nn.MSELoss()
         optimizer = optim.Adam(model.parameters(), lr=self._hyperparameters["learning_rate"])
 
+        forward = concatenated_forward(model)
+
         def batch_loss(loader_batch: tuple[torch.Tensor, ...]) -> torch.Tensor:
-            pathway_inputs, drug_inputs, targets = (tensor.to(self._device) for tensor in loader_batch)
-            return loss_func(model(torch.cat([pathway_inputs, drug_inputs], dim=1)), targets)
+            *inputs, targets = (tensor.to(self._device) for tensor in loader_batch)
+            return loss_func(forward(*inputs), targets)
 
         train_for_epochs(
             model,

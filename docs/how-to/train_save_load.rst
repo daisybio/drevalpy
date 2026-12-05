@@ -255,7 +255,7 @@ Three things to know before you share or keep a saved model:
 arbitrary code, so load only archives you made yourself or got from a source you trust. This applies to
 ``drevalpy predict`` too.
 
-**Register your own components first.** The archive stores the model specification, which names
+**Register your own components first.** The archive stores the model spec, which names
 the components, and the pickled fitted components, which refer to their classes by module path;
 it does not store their code. If the model uses a featurizer or a predictor that you wrote, make
 its module importable and register it before you call ``load``, for example by loading your extension
@@ -264,7 +264,7 @@ directory; see :doc:`/how-to/extend/load_extensions`. On the command line, give 
 
 **Archives do not cross format versions.** An archive records the format version that wrote it,
 and ``load`` refuses an archive whose version differs from the one your DrEvalPy reads, with an
-``UnsupportedCheckpointFormatError`` that asks you to retrain the model and save it again. Keep
+``UnsupportedSavedModelFormatError`` that asks you to retrain the model and save it again. Keep
 archives for the DrEvalPy version that wrote them.
 
 Control where training checkpoints go

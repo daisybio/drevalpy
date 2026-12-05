@@ -66,8 +66,8 @@ def build_synthetic_input(
     """
     rng = np.random.default_rng(seed)
     response = observed_pairs(dataset, layers=response_layers)
-    sample_entity_ids = np.asarray(dataset.sample_ids)
-    drug_entity_ids = np.asarray(dataset.drug_ids)
+    sample_entity_ids = dataset.sample_ids
+    drug_entity_ids = dataset.drug_ids
 
     sample_features = rng.normal(size=(len(sample_entity_ids), n_sample_features)).astype(np.float32)
 
@@ -104,4 +104,4 @@ def _learnable_response(
     """
     weights = rng.normal(size=sample_features.shape[1])
     signal = sample_features[sample_pair_idx] @ weights
-    return replace(response, response=(signal + rng.normal(scale=0.1, size=len(response))).astype(np.float64))
+    return replace(response, response=signal + rng.normal(scale=0.1, size=len(response)))

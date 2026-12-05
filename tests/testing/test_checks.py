@@ -18,7 +18,6 @@ from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.components.predictors.abstract.matrix import MatrixPredictor
 from drevalpy.components.predictors.inputs import Inputs, predictor_inputs
 from drevalpy.data import synthetic
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.plugin import Predictor
 from drevalpy.registry._builtins import builtin_names
 from drevalpy.registry.featurizer import featurizer_registries, register
@@ -342,7 +341,7 @@ def _featurizer_kwargs(side: str, name: str) -> dict[str, object]:
     """Return the constructor arguments *name* needs to be built at all; the other featurizers take none."""
     if name == "concatFeaturizers":
         return {"featurizers": [get_featurizer("constant", side)()]}
-    return {"view": "gene_expression"} if requires_explicit_view(get_featurizer(name, side)) else {}
+    return {"view": "gene_expression"} if get_featurizer(name, side).requires_explicit_view() else {}
 
 
 _BUILTIN_FEATURIZERS = [
@@ -582,6 +581,5 @@ def test_successful_check_report(monkeypatch, fake_plugin_package):
     assert report.components["sample_featurizer"] == (fake_plugin_package,)
     assert "predictor" not in report.components
     assert "splitter" not in report.components
-    assert report.component_names == (fake_plugin_package,)
     with pytest.raises(AttributeError):
         report.name = "other"  # type: ignore[misc]

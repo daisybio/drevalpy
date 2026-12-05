@@ -33,10 +33,9 @@ if TYPE_CHECKING:
 def _shared_group_axis(result: ExperimentResult, labels_of: Callable[[RunResult], np.ndarray]) -> np.ndarray:
     """Return the sorted union of the labels ``labels_of`` gives over every scoring run."""
     seen: list[np.ndarray] = []
-    for model in result.models:
-        for run in model.select_runs():
-            labels = labels_of(run)
-            seen.append(np.unique(labels[defined_labels(labels)]))
+    for run in result.ordinary_runs:
+        labels = labels_of(run)
+        seen.append(np.unique(labels[defined_labels(labels)]))
     if not seen:
         return np.empty(0, dtype=object)
     return np.unique(np.concatenate(seen))
@@ -67,9 +66,10 @@ def model_group_correlations(result: ExperimentResult, grouping: str) -> pd.Data
         runs = model.select_runs()
         if not runs:
             continue
+        predictions, ground_truth = model.pooled_predictions
         scores = evaluate_per_group(
-            np.concatenate([run.predictions for run in runs]),
-            np.concatenate([run.ground_truth for run in runs]),
+            predictions,
+            ground_truth,
             Metric.PEARSON,
             labels=np.concatenate([labels_of(run) for run in runs]),
             groups=groups,

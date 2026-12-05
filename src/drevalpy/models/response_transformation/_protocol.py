@@ -3,7 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Protocol, runtime_checkable
+from enum import StrEnum
+from typing import Any, NoReturn, Protocol, runtime_checkable
+
+from drevalpy.errors import InvalidInputError
+
+
+class GroupLevel(StrEnum):
+    """What a group-aware transformer groups the pairs by: the label column the model pipeline builds for it."""
+
+    DRUG = "drug"
+    TISSUE = "tissue"
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown level with the list of known ones.
+
+        :param value: The level that matched no member.
+        :raises InvalidInputError: Always.
+        """
+        raise InvalidInputError(f"Unknown group level {value!r}; choose from {', '.join(repr(level) for level in cls)}")
 
 
 @runtime_checkable

@@ -15,7 +15,6 @@ from drevalpy.cli._options import (
 )
 from drevalpy.cli._summary import format_grouped_summary
 from drevalpy.data.quality import CurveQuality
-from drevalpy.errors import InvalidInputError
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models.response_transformation import (
     GroupMeanCenterer,
@@ -49,11 +48,9 @@ def test_each_response_transformation_resolves_to_a_new_unfitted_transformer(opt
 
 def test_tuning_from_cli() -> None:
     assert tuning_from_cli(False, Metric.PEARSON, 3, 7) is None
-    assert tuning_from_cli(True, Metric.PEARSON, 3, 7) == Tuning(Metric.PEARSON, 3, 7)
+    assert tuning_from_cli(True, Metric.PEARSON, 3, 7) == Tuning(metric=Metric.PEARSON, n_trials=3, seed=7)
     assert tuning_from_cli(None, None, None, None) == Tuning()
     assert tuning_from_cli(True, None, 5, None) == Tuning(n_trials=5)
-    with pytest.raises(InvalidInputError, match="n_trials must be at least 1"):
-        tuning_from_cli(True, Metric.RMSE, 0, None)
 
 
 def test_quality_from_cli_rules() -> None:
@@ -89,7 +86,7 @@ def test_summary_layout_shows_group_counts_and_scores_a_constant_prediction_zero
     lines = format_grouped_summary(_experiment(), "drug").splitlines()
 
     assert format_grouped_summary(_experiment(), "sample").startswith("Metrics computed within each sample")
-    assert lines[1].split() == ["Model", "MSE", "Pearson"]
+    assert lines[1].split() == ["MSE", "Pearson"]
     assert [line.split()[0] for line in lines[2:]] == ["DrugMean", "Varying"]
     constant = next(line for line in lines if line.startswith("DrugMean"))
     assert constant.split()[-2:] == ["0.000", "(4)"]

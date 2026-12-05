@@ -9,16 +9,16 @@ import torch
 from torch import nn
 
 from drevalpy.components.predictors._lightning_training import LossSteps
+from drevalpy.components.predictors.literature._omics import OMIC_BLOCK_NAMES
 from drevalpy.components.predictors.literature.molir.utils import OmicsRegressionModule, generate_triplets_indices
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-#: The encoder omic types in the order of a batch's three omic views, each with the hyperparameter holding
-#: its encoder's output width.
+#: The hyperparameter holding the output width of the encoder of each omic view, keyed by block name.
 ENCODER_DIM_KEYS = {
-    "expression": "out_dim_expr_encoder",
-    "mutation": "out_dim_mutation_encoder",
+    "gene_expression": "out_dim_expr_encoder",
+    "mutations": "out_dim_mutation_encoder",
     "copy_number_variation_gistic": "out_dim_cnv_encoder",
 }
 
@@ -38,7 +38,8 @@ class SuperFELTEncoder(LossSteps, pl.LightningModule):
 
         :param input_size: determined by the variance threshold feature selection
         :param hpams: hyperparameters for the model
-        :param omic_type: one of the keys of ``ENCODER_DIM_KEYS`` (a ``KeyError`` for any other)
+        :param omic_type: one of the keys of ``ENCODER_DIM_KEYS``, the omic block names (a ``KeyError`` for
+            any other)
         :param ranges: positive and negative ranges for the triplet loss
         """
         super().__init__()
@@ -99,9 +100,9 @@ class SuperFELTEncoder(LossSteps, pl.LightningModule):
         """
         *views, response = batch
         response = response.reshape(-1)
-        encoded = self.encode(views[list(ENCODER_DIM_KEYS).index(self.omic_type)])
+        encoded = self.encode(views[OMIC_BLOCK_NAMES.index(self.omic_type)])
         triplet_loss = self._compute_loss(encoded, response)
-        self.log(key, triplet_loss, on_step=False, on_epoch=True, prog_bar=True)
+        self.log(key, triplet_loss, on_step=False, on_epoch=True)
         return triplet_loss
 
 
@@ -212,5 +213,5 @@ class SuperFELTRegressor(LossSteps, OmicsRegressionModule):
         encoded = self._encode_and_concatenate(data_expr, data_mut, data_cnv)
         pred = self.regressor(encoded)
         loss = self.regression_loss(pred.squeeze(), response)
-        self.log(key, loss, on_step=False, on_epoch=True, prog_bar=True)
+        self.log(key, loss, on_step=False, on_epoch=True)
         return loss

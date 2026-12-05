@@ -19,14 +19,15 @@ from drevalpy.types.data.feature_source import FeatureSource, Side
 if TYPE_CHECKING:
     from sklearn.preprocessing import StandardScaler
 
-_VIEWS = ("gene_expression", "mutations", "copy_number_variation_gistic")
+#: The three omics views MOLIR and SuperFELTR read, in encoder order.
+OMICS_VIEWS = ("gene_expression", "mutations", "copy_number_variation_gistic")
 
 
 @register("molirOmics", side=Side.SAMPLE, description="MOLIR multi-omics input preparation.")
 class MOLIROmicsFeaturizer(Featurizer):
     """Arcsinh-scale and select variable gene-expression features for MOLIR."""
 
-    input_views: ClassVar[tuple[str, ...]] = _VIEWS
+    input_views: ClassVar[tuple[str, ...]] = OMICS_VIEWS
 
     def __init__(
         self, *, n_gene_expression_features: int = 1000, gene_lists: Mapping[str, str | None] | None = None
@@ -38,7 +39,7 @@ class MOLIROmicsFeaturizer(Featurizer):
             every gene of its list. A view left out or mapped to ``None`` keeps all its genes. A key that is not
         one of the three input views is rejected with ``InvalidInputError``.
         """
-        self._gene_lists = checked_view_gene_lists(gene_lists, _VIEWS)
+        self._gene_lists = checked_view_gene_lists(gene_lists, OMICS_VIEWS)
         self._n_features = int(n_gene_expression_features)
         self._scaler: StandardScaler | None = None
         self._mask: np.ndarray | None = None
@@ -54,7 +55,7 @@ class MOLIROmicsFeaturizer(Featurizer):
         :returns: The ``gene_expression``, ``mutations`` and ``copy_number_variation_gistic`` blocks.
         """
         _ = config
-        return dict.fromkeys(_VIEWS, FeatureFormat.NUMERIC_MATRIX)
+        return dict.fromkeys(OMICS_VIEWS, FeatureFormat.NUMERIC_MATRIX)
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
@@ -73,7 +74,7 @@ class MOLIROmicsFeaturizer(Featurizer):
         """
         from sklearn.preprocessing import StandardScaler
 
-        self._view_names = {view: view_genes(source, view, self._gene_lists.get(view)) for view in _VIEWS}
+        self._view_names = {view: view_genes(source, view, self._gene_lists.get(view)) for view in OMICS_VIEWS}
         ge_names = self._view_names["gene_expression"]
         matrix = np.arcsinh(view_matrix(source, "gene_expression", np.unique(entities.train), ge_names))
         self._scaler = StandardScaler().fit(matrix)
@@ -88,7 +89,7 @@ class MOLIROmicsFeaturizer(Featurizer):
 
         :param source: Feature source of the sample side.
         :param ids: Sample IDs, in output order.
-        :returns: Per-omics numeric blocks, projected as the gene-expression block.
+        :returns: One numeric block per omics view.
         :raises NotFittedError: If called before ``fit``.
         """
         if self._scaler is None or self._mask is None:
@@ -106,7 +107,7 @@ class MOLIROmicsFeaturizer(Featurizer):
                     view_matrix(source, view, ids, self._view_names.get(view)).astype(np.float32),
                     feature_names=self._view_names.get(view),
                 )
-                for view in _VIEWS[1:]
+                for view in OMICS_VIEWS[1:]
             },
         }
         return FeaturizerOutput(ids, blocks)

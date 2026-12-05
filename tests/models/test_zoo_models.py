@@ -110,9 +110,9 @@ def _assert_round_trips(
 ) -> None:
     """Assert a save/load cycle reproduces the prediction shape."""
     with tempfile.TemporaryDirectory() as model_dir:
-        checkpoint = f"{model_dir}/model"
-        model.save(checkpoint)
-        loaded_model = DRPModel.load(checkpoint)
+        saved_model = f"{model_dir}/model"
+        model.save(saved_model)
+        loaded_model = DRPModel.load(saved_model)
         assert isinstance(loaded_model, DRPModel)
         np.testing.assert_allclose(preds, loaded_model.predict(dataset, scope), rtol=1e-5, atol=1e-6)
 
@@ -201,9 +201,9 @@ def test_single_drug_models(synthetic_dataset: Dataset, model_name: str) -> None
     assert preds.shape[0] > 0
 
     with tempfile.TemporaryDirectory() as model_dir:
-        checkpoint = f"{model_dir}/model"
-        model.save(checkpoint)
-        loaded_model = DRPModel.load(checkpoint)
+        saved_model = f"{model_dir}/model"
+        model.save(saved_model)
+        loaded_model = DRPModel.load(saved_model)
         assert isinstance(loaded_model, DRPModel)
         np.testing.assert_allclose(preds, loaded_model.predict(synthetic_dataset, fold.test), rtol=1e-5, atol=1e-5)
 
@@ -280,7 +280,7 @@ class TestDIPKArtifactIntegration:
             )
             predictions = model.predict(dataset, fold.test)
             assert np.isfinite(predictions).all()
-            checkpoint = str(tmp_path / "model")
-            model.save(checkpoint)
-            restored = DRPModel.load(checkpoint)
+            saved_model = str(tmp_path / "model")
+            model.save(saved_model)
+            restored = DRPModel.load(saved_model)
             np.testing.assert_allclose(predictions, restored.predict(dataset, fold.test), rtol=1e-5, atol=1e-6)

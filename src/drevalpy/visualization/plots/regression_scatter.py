@@ -34,12 +34,7 @@ def _pooled_predictions(result: ModelResult) -> tuple[np.ndarray, np.ndarray]:
     :param result: Model result whose non-randomized runs to pool.
     :returns: Two aligned ``float64`` arrays, empty when nothing is scorable.
     """
-    runs = result.select_runs()
-    if not runs:
-        return np.empty(0), np.empty(0)
-    pairs = Pairs.finite(
-        np.concatenate([run.predictions for run in runs]), np.concatenate([run.ground_truth for run in runs])
-    )
+    pairs = Pairs.finite(*result.pooled_predictions)
     return pairs.y_true, pairs.y_pred
 
 

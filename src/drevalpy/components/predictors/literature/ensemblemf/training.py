@@ -1,20 +1,28 @@
-"""Training loop of one EnsembleMF member.
+"""Training of one EnsembleMF member on the shared early-stopping loop.
 
-The loop encodes only the samples and drugs that occur in each mini-batch, keeps the
-weights with the best validation error and stops after ``patience`` epochs without
-improvement.
+Each mini-batch encodes only the samples and drugs that occur in it, and the pairs are reshuffled
+every epoch. :func:`~drevalpy.components.predictors.literature._torch_training.train_with_early_stopping`
+scores the whole validation set as one batch each epoch, keeps the weights with the best validation
+error, counts an epoch as an improvement only when the error drops by more than
+:data:`MIN_IMPROVEMENT`, clips gradients to :data:`MAX_GRAD_NORM` and stops after ``patience``
+epochs without improvement.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
+from upath import UPath
 
-from drevalpy.components.predictors.literature._torch_training import run_epoch
+from drevalpy.components.predictors.literature._torch_training import (
+    EarlyStoppingRun,
+    Epoch,
+    train_with_early_stopping,
+)
 from drevalpy.components.predictors.literature.ensemblemf.network import MFNet
-from drevalpy.execution._training_log import log_epoch
 
 #: Smallest validation improvement that resets the patience counter.
 MIN_IMPROVEMENT = 1e-6
@@ -45,31 +53,44 @@ class MemberData:
     validation: PairTensors
 
 
-@torch.no_grad()
-def validation_mse(net: MFNet, data: MemberData) -> float:
-    """Return the mean squared error of *net* on the validation pairs.
+def validation_loss(net: MFNet, data: MemberData) -> torch.Tensor:
+    """Return the mean squared error of *net* on the validation pairs, encoding every entity once.
 
-    :param net: Network to evaluate; switched to evaluation mode.
+    :param net: Network to evaluate.
     :param data: Entity features and validation pairs.
-    :returns: Mean squared error, or infinity when there are no validation pairs.
+    :returns: Scalar loss tensor.
     """
     pairs = data.validation
-    if len(pairs) == 0:
-        return float("inf")
-    net.eval()
     z_sample, z_drug = net.encode(data.x_sample, data.x_drug)
     prediction = net.score_pairs(z_sample[pairs.sample_idx], z_drug[pairs.drug_idx])
-    return float(nn.functional.mse_loss(prediction, pairs.response).item())
+    return nn.functional.mse_loss(prediction, pairs.response)
 
 
-def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer, batch_size: int) -> float:
-    """Run one shuffled pass over the training pairs.
+@dataclass(frozen=True)
+class _ShuffledBatches:
+    """Mini-batches of training-pair positions, in a fresh random order on every pass."""
 
-    :param net: Network to update in place.
+    n_pairs: int
+    batch_size: int
+    device: torch.device
+
+    def __iter__(self) -> Iterator[torch.Tensor]:
+        """Yield the positions of each mini-batch of one shuffled pass.
+
+        :yields: Positions into the training pairs.
+        """
+        perm = torch.randperm(self.n_pairs, device=self.device)
+        for start in range(0, self.n_pairs, self.batch_size):
+            yield perm[start : start + self.batch_size]
+
+
+def _training_epoch(net: MFNet, data: MemberData, batch_size: int) -> Epoch:
+    """Build the training epoch: shuffled mini-batches that encode only the entities they contain.
+
+    :param net: Network being trained.
     :param data: Entity features and training pairs.
-    :param optimizer: Optimizer stepped after every mini-batch.
     :param batch_size: Number of pairs per mini-batch.
-    :returns: The mean training loss of the pass.
+    :returns: Loader and batch loss of one training pass.
     """
     pairs = data.train
     loss_fn = nn.MSELoss()
@@ -81,9 +102,7 @@ def _train_epoch(net: MFNet, data: MemberData, optimizer: torch.optim.Optimizer,
         z_sample, z_drug = net.encode(data.x_sample[uniq_sample], data.x_drug[uniq_drug], drug_id_emb_rows)
         return loss_fn(net.score_pairs(z_sample[inv_sample], z_drug[inv_drug]), pairs.response[idx])
 
-    perm = torch.randperm(len(pairs), device=pairs.response.device)
-    batches = [perm[start : start + batch_size] for start in range(0, len(pairs), batch_size)]
-    return run_epoch(net, batches, batch_loss, optimizer, max_grad_norm=MAX_GRAD_NORM)
+    return Epoch(_ShuffledBatches(len(pairs), batch_size, pairs.response.device), batch_loss)
 
 
 def train_member(
@@ -95,6 +114,7 @@ def train_member(
     batch_size: int,
     max_epochs: int,
     patience: int,
+    checkpoint_dir: str | UPath,
 ) -> None:
     """Train one ensemble member in place and restore its best-validation weights.
 
@@ -105,22 +125,20 @@ def train_member(
     :param batch_size: Number of pairs per mini-batch.
     :param max_epochs: Largest number of passes over the training pairs.
     :param patience: Epochs without validation improvement after which training stops.
+    :param checkpoint_dir: Directory the best weights are written to while training.
     """
-    optimizer = torch.optim.Adam(net.parameters(), lr=learning_rate, weight_decay=weight_decay)
-    best_val, best_state, stale = float("inf"), None, 0
-    for epoch in range(max_epochs):
-        train_loss = _train_epoch(net, data, optimizer, batch_size)
-        val_mse = validation_mse(net, data)
-        losses = {"train_loss": train_loss}
-        if len(data.validation) > 0:
-            losses["val_loss"] = val_mse
-        log_epoch(epoch + 1, max_epochs, losses)
-        if val_mse < best_val - MIN_IMPROVEMENT:
-            best_val, stale = val_mse, 0
-            best_state = {key: value.detach().clone() for key, value in net.state_dict().items()}
-            continue
-        stale += 1
-        if stale >= patience:
-            break
-    if best_state is not None:
-        net.load_state_dict(best_state)
+    train_with_early_stopping(
+        net,
+        EarlyStoppingRun(
+            epochs=max_epochs,
+            patience=patience,
+            checkpoint_dir=checkpoint_dir,
+            model_name="EnsembleMF",
+            min_improvement=MIN_IMPROVEMENT,
+        ),
+        _training_epoch(net, data, batch_size),
+        Epoch([None], lambda _: validation_loss(net, data)),
+        torch.optim.Adam(net.parameters(), lr=learning_rate, weight_decay=weight_decay),
+        data.x_sample.device,
+        max_grad_norm=MAX_GRAD_NORM,
+    )

@@ -120,7 +120,7 @@ featurizer and a predictor. Ask three questions of a preset.
    ``Precily``, ``SRMF``, ``MOLIR``, ``SuperFELTR``, ``PharmaFormer``, ``DIPK``, ``SparseGO``,
    ``EnsembleMF``, ``PaccMann`` and ``SingleDrugMorgoth`` reimplement published methods, and
    :doc:`/explanation/literature_models` lists how each differs from its paper.
-   ``DrugGNN`` is a native baseline rather than a literature model: a simple graph convolution
+   ``DrugGNN`` is a native model rather than a literature model: a simple graph convolution
    network on the molecular graph of the drug and the landmark genes, inspired by GraphDRP.
    ``RandomForestAEMolGNet`` gives a random forest the autoencoder and MolGNet features of
    ``DIPK``, which separates the effect of the features from that of the network.
@@ -177,7 +177,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
       :sync: cli
 
       The command line accepts a recipe wherever it accepts a zoo name. Quote it, because the
-      brackets mean something to a shell. The model is reported under the recipe string:
+      brackets mean something to a shell. The model is reported under the recipe:
 
       .. code-block:: bash
 
@@ -220,7 +220,7 @@ PCA of the ``gene_expression`` view, Morgan fingerprints of the drugs, and a rid
       :sync: python
 
       ``ModelSpec.from_name("pca[gene_expression]:fingerprints:ridge")`` accepts the recipe and
-      reports the model under the recipe string. To choose the name yourself, wrap the recipe in a
+      reports the model under the recipe. To choose the name yourself, wrap the recipe in a
       ``ModelSpec``:
 
       .. code-block:: python

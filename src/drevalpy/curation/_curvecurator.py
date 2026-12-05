@@ -32,21 +32,44 @@ from __future__ import annotations
 
 import logging
 from enum import StrEnum
-from typing import Literal
+from typing import NoReturn
 
 import numpy as np
 import pandas as pd
 
 from drevalpy.curation._series import LABEL_SEPARATOR
+from drevalpy.data.quality import ALPHA, FC_LIM
+from drevalpy.errors import InvalidInputError
 
 logger = logging.getLogger(__name__)
 
-#: Fitting thoroughness levels CurveCurator accepts. ``"exhaustive"`` is the default and the only
-#: one the curation pipeline should use: ``"fast"`` takes a single shot from one initial guess,
-#: which is what made published pEC50 values depend on the starting point. The cheaper levels stay
-#: reachable because the test suite fits hundreds of curves whose exact parameters it does not assert.
-FitSpeed = Literal["fast", "standard", "exhaustive", "basinhopping"]
-DEFAULT_FIT_SPEED: FitSpeed = "exhaustive"
+
+class FitSpeed(StrEnum):
+    """Fitting thoroughness levels CurveCurator accepts.
+
+    ``EXHAUSTIVE`` is the default and the only one the curation pipeline should use: ``FAST`` takes a single shot
+    from one initial guess, which is what made published pEC50 values depend on the starting point. The cheaper
+    levels stay reachable because the test suite fits hundreds of curves whose exact parameters it does not assert.
+    """
+
+    FAST = "fast"
+    STANDARD = "standard"
+    EXHAUSTIVE = "exhaustive"
+    BASINHOPPING = "basinhopping"
+
+    @classmethod
+    def _missing_(cls, value: object) -> NoReturn:
+        """Reject an unknown level with the list of known ones.
+
+        :param value: The name that matched no member.
+        :raises InvalidInputError: Always.
+        """
+        raise InvalidInputError(
+            f"fit_speed={value!r} is not supported; expected one of {[level.value for level in cls]}."
+        )
+
+
+DEFAULT_FIT_SPEED = FitSpeed.EXHAUSTIVE
 
 #: Column of a fit's rows telling whether a curve was fitted.
 STATUS_COLUMN = "status"
@@ -154,12 +177,12 @@ def config(concentrations: list[float], n_replicates: int, fit_speed: FitSpeed) 
             },
             "Curve Fit": {
                 "type": "OLS",
-                "speed": fit_speed,
+                "speed": str(fit_speed),
                 "max_iterations": 1000,
                 "interpolation": False,
                 "control_fold_change": True,
             },
-            "F Statistic": {"optimized_dofs": True, "alpha": 0.05, "fc_lim": 0.45},
+            "F Statistic": {"optimized_dofs": True, "alpha": ALPHA, "fc_lim": FC_LIM},
         }
     )
 

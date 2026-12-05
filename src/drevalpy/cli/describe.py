@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import csv
 import sys
-from typing import Annotated, TextIO
+from typing import Annotated
 
 import typer
 
@@ -17,32 +16,6 @@ from ._options import (
     SampleFeaturizerOption,
     resolve_model_specs,
 )
-
-
-def _write_tsv(rows: list[dict[str, str]], stream: TextIO) -> None:
-    """Write *rows* as TSV with a header row of the column keys.
-
-    :param rows: Rows as returned by :func:`drevalpy.describe`.
-    :param stream: Text stream to write to.
-    """
-    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-    writer.writerow(COLUMNS)
-    writer.writerows([row[key] for key in COLUMNS] for row in rows)
-
-
-def _render_table(rows: list[dict[str, str]]) -> None:
-    """Print *rows* as a rich table on stdout.
-
-    :param rows: Rows as returned by :func:`drevalpy.describe`.
-    """
-    from drevalpy.cli.catalog._render import EMPTY_CELL, render_rows
-
-    render_rows(
-        [[row[key] or EMPTY_CELL for key in COLUMNS] for row in rows],
-        columns=list(COLUMNS.values()),
-        title="Models",
-        empty_hint="No models to describe.",
-    )
 
 
 def describe_cmd(
@@ -68,11 +41,13 @@ def describe_cmd(
     from upath import UPath
 
     specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
-    rows = describe(specs)
+    table = describe(specs)
     if output is None:
-        _render_table(rows)
+        from drevalpy.cli.catalog._render import render_frame
+
+        render_frame(table.rename(columns=COLUMNS), title="Models", empty_hint="No models to describe.")
     elif output == "-":
-        _write_tsv(rows, sys.stdout)
+        table.to_csv(sys.stdout, sep="\t", index=False, lineterminator="\n")
     else:
         with UPath(output).open("w", encoding="utf-8", newline="") as stream:
-            _write_tsv(rows, stream)
+            table.to_csv(stream, sep="\t", index=False, lineterminator="\n")

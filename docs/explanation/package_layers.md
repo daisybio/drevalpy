@@ -52,7 +52,7 @@ If you are looking for where a particular piece of code lives, start here:
 | Third-party plugin API or plugin conformance tests                       | `plugin/`, `testing/`                                                 |
 | Fitting concentration-response curves from well tables                   | `curation/`                                                           |
 | Loading, splitting, concatenating, or precomputing datasets              | `data/`                                                               |
-| Model recipes, specs, hyperparameter tuning, or the model zoo            | `models/`                                                             |
+| Recipes, model specs, hyperparameter tuning, or the model zoo            | `models/`                                                             |
 | Fold execution, tracking, randomization, or robustness tests             | `execution/`                                                          |
 | Plots or the MultiQC HTML report                                         | `visualization/`                                                      |
 | Featurizers or predictors (base classes and built-ins)                   | `components/`                                                         |

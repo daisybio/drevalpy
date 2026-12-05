@@ -27,7 +27,7 @@ class SkippedCombination:
 class Combinations:
     """The outcome of :func:`combinations`.
 
-    :ivar specs: One model spec per valid combination, named by its full recipe string.
+    :ivar specs: One model spec per valid combination, named by its full recipe.
     :ivar skipped: The invalid combinations, each with the reason, so the caller can print them.
     """
 
@@ -46,7 +46,7 @@ def combinations(
     Each product ``sample x drug x predictor`` is formatted as the recipe
     ``<sample>:<drug>:<predictor>`` (an empty side is left out), built with
     :meth:`~drevalpy.models.spec.ModelSpec.from_name`, and either kept as a spec or recorded
-    as skipped with the first line of the reason. Model names are the full recipe strings
+    as skipped with the first line of the reason. Model names are the full recipes
     including views, so they are unique; duplicate recipes are dropped.
 
     :param sample: Sample featurizer recipes, such as ``"pca[gene_expression]"`` or

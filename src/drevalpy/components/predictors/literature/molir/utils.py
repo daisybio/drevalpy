@@ -25,6 +25,17 @@ if TYPE_CHECKING:
     from drevalpy.types.enums import Accelerator
 
 
+def triplet_ranges(response: np.ndarray) -> tuple[float, float]:
+    """Return the positive and negative ranges of the triplet loss for a drug's training responses.
+
+    :param response: Training responses, cast to float32 before the standard deviation is taken.
+    :returns: ``(positive_range, negative_range)``: 10% of the standard deviation of *response*, and the
+        standard deviation itself.
+    """
+    std = float(np.std(np.asarray(response, dtype=np.float32)))
+    return std * 0.1, std
+
+
 def generate_triplets_indices(
     y: np.ndarray,
     positive_range: float,
@@ -249,9 +260,7 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
         :param accelerator: The registered accelerator level of the MOLIR predictor.
         """
-        std = float(np.std(np.asarray(data.response, dtype=np.float32)))
-        self.positive_range = std * 0.1
-        self.negative_range = std
+        self.positive_range, self.negative_range = triplet_ranges(data.response)
 
         checkpoint = fit_omics_model(
             self,
@@ -325,7 +334,7 @@ class MOLIModel(LossSteps, OmicsRegressionModule):
         z = self._encode_and_concatenate(gene_expression, mutations, copy_number)
         preds = self.regressor(z)
         loss = self._compute_loss(z, preds, response)
-        self.log(key, loss, on_step=False, on_epoch=True, prog_bar=True)
+        self.log(key, loss, on_step=False, on_epoch=True)
         return loss
 
     def configure_optimizers(self) -> torch.optim.Optimizer:

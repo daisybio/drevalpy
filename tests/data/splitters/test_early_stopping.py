@@ -90,6 +90,14 @@ def test_the_draw_is_seeded_by_the_fold_and_each_robustness_repeat_draws_other_g
     assert [stopping.pair_seed for stopping in drawn] == [0, 1, 2]
 
 
+def test_a_fold_without_a_seed_raises(dataset: Dataset) -> None:
+    fold = drevalpy.split(dataset, "LSO", n_splits=3, validation_ratio=0.5)[0]
+    unseeded = replace(fold, random_state=None, val=SelectionMask(fold.val.mask))
+
+    with pytest.raises(InvalidInputError, match="Fold 0 records no seed to draw its early-stopping holdout with"):
+        early_stopping_split(dataset, unseeded, "LSO")
+
+
 def test_lsto_holds_out_source_sample_and_drug_groups(concatenated: Dataset) -> None:
     fold = drevalpy.split(concatenated, "LStO", validation_ratio=0.3)[0]
 

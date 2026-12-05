@@ -1,4 +1,4 @@
-"""Load external featurizers, predictors, splitters, visualizations, and zoo entries.
+"""Load external featurizers, predictors, splitters, visualizations, and zoo presets.
 
 Example::
 
@@ -126,7 +126,7 @@ def _load_file(path: Path | str) -> None:
 
 
 def _load_yaml_extension(path: Path) -> None:
-    """Inspect YAML top-level keys: dataset config vs zoo entry."""
+    """Inspect YAML top-level keys: dataset config vs zoo preset."""
     import yaml
 
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -137,8 +137,9 @@ def _load_yaml_extension(path: Path) -> None:
         from drevalpy.registry.dataset import dataset_registry
         from drevalpy.registry.dataset._models import DrevalConfig
 
-        # Read as DrevalConfig.from_raw reads the config file: a source is a plain URL or a mapping.
-        config = DrevalConfig.from_raw({kind: data.get(kind) or {} for kind in ("sources", "datasets")})
+        # Read as the config file is read, so a key other than ``sources`` and ``datasets`` is rejected; an empty
+        # ``sources:`` or ``datasets:`` key stands for none.
+        config = DrevalConfig.model_validate({key: value or {} for key, value in data.items()})
         for name, source in config.sources.items():
             dataset_registry.register_source(name, source.url, source.storage_options)
         for name, dataset in config.datasets.items():

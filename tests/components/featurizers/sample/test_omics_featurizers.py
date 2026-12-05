@@ -187,7 +187,7 @@ def test_superfeltr_omics_without_metadata_and_before_fit() -> None:
     featurizer = SuperFELTROmicsFeaturizer(n_features_per_view=2).fit(features, FitEntities(features.entity_ids()))
 
     blocks = featurizer.transform(features, features.entity_ids()).blocks
-    assert blocks["gene_expression"].feature_names == ()
+    assert blocks["gene_expression"].feature_names is None
     assert sum(block.values.shape[1] for block in blocks.values()) == 6
 
 

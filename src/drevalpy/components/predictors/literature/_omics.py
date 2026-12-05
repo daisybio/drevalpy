@@ -7,12 +7,14 @@ order), and both need:
   least two exist) into train and validation loaders over the three sample matrices, dropping the last
   incomplete training batch and keeping it for validation;
 * :func:`fit_omics_model`, the fit both run: build the loaders, then an early-stopped fit at the predictor's
-  accelerator level, which is ``NONE`` (the CPU) for both, with W&B as the only logger. Each caller reloads the
-  best checkpoint its own way;
+  accelerator level, which is ``NONE`` (the CPU) for both, reporting each epoch through ``EpochReport``. Each
+  caller reloads the best checkpoint its own way;
 * the feature names a model was trained on (:func:`omic_feature_names`), whose columns
   :func:`aligned_pair_matrices` realigns at predict time;
-* :class:`SingleDrugOmicsPredictor`, the block contract, early-stopping support and recorded feature
-  names on top of :class:`~drevalpy.components.predictors.abstract.single_drug.SingleDrugPredictor`.
+* :func:`omic_widths`, the input width of each view;
+* :class:`SingleDrugOmicsPredictor`, the declared blocks, early-stopping support, the "at least one mini-batch of
+  pairs" rule and recorded feature names on top of
+  :class:`~drevalpy.components.predictors.abstract.single_drug.SingleDrugPredictor`.
 
 Nothing here imports ``torch``: ``pair_loader`` and ``run_lightning_fit`` defer it, and both
 predictors are registered on ``import drevalpy``, so the training stack must stay out.
@@ -40,6 +42,15 @@ if TYPE_CHECKING:
 
 #: The three sample views both models consume, in encoder order.
 OMIC_BLOCK_NAMES = ("gene_expression", "mutations", "copy_number_variation_gistic")
+
+
+def omic_widths(data: PredictorInput) -> tuple[int, ...]:
+    """Return the number of features of each of the three sample views of *data*.
+
+    :param data: Batch carrying all three blocks.
+    :returns: Width of each view, in :data:`OMIC_BLOCK_NAMES` order.
+    """
+    return tuple(data.sample.blocks[name].values.shape[1] for name in OMIC_BLOCK_NAMES)
 
 
 def omic_feature_names(data: PredictorInput) -> dict[str, tuple[str, ...] | None]:
@@ -93,7 +104,7 @@ def _realign_omic_matrix(
     import pandas as pd
 
     frame = pd.DataFrame(values, columns=list(current_features))
-    return frame.reindex(columns=list(model_features), fill_value=0.0).to_numpy(dtype=float)
+    return frame.reindex(columns=list(model_features), fill_value=0.0).to_numpy(dtype=values.dtype)
 
 
 def make_omics_loaders(data: PredictorInput, batch_size: int) -> tuple[DataLoader, DataLoader | None]:
@@ -126,7 +137,7 @@ def fit_omics_model(
     batch_size: int,
     epochs: int,
     accelerator: Accelerator,
-    **run_options: Any,
+    save_weights_only: bool = False,
 ) -> pl.callbacks.ModelCheckpoint:
     r"""Fit *model* at the predictor's accelerator level, early-stopping on the validation loss.
 
@@ -138,7 +149,7 @@ def fit_omics_model(
     :param epochs: Upper bound on training epochs.
     :param accelerator: The registered level of the predictor; ``NONE``, as MOLIR and SuperFELTR are registered,
         keeps the fit on the CPU.
-    :param \**run_options: Further :class:`LightningRun` fields.
+    :param save_weights_only: Store the checkpoint's model weights only, without optimizer state.
     :returns: The checkpoint callback holding the best epoch's path and score.
     """
     train_loader, val_loader = make_omics_loaders(data, batch_size)
@@ -151,7 +162,7 @@ def fit_omics_model(
             checkpoint_dir=data.training_context.checkpoint_dir,
             accelerator=accelerator,
             devices=1,
-            **run_options,
+            save_weights_only=save_weights_only,
         ),
     )
     return cast("pl.callbacks.ModelCheckpoint", checkpoint)
@@ -176,6 +187,17 @@ class SingleDrugOmicsPredictor(SingleDrugPredictor):
         super().__init__(hyperparameters)
         self._feature_names: dict[str, tuple[str, ...] | None] = {}
 
+    def _trainable(self, data: PredictorInput) -> bool:
+        """Return whether a drug's pairs fill at least one mini-batch.
+
+        Below one mini-batch the training loader's ``drop_last`` empties it, so the model stays randomly
+        initialized rather than being fitted.
+
+        :param data: The drug's pairs.
+        :returns: Whether *data* has at least ``mini_batch`` pairs.
+        """
+        return len(data) >= self._hyperparameters["mini_batch"]
+
     def _fit(self, data: PredictorInput) -> None:
         """Record the omic feature names of *data*, then train one model per drug.
 
@@ -192,4 +214,4 @@ class SingleDrugOmicsPredictor(SingleDrugPredictor):
         :param data: The drug's pairs to score.
         :returns: Predicted responses, one per pair.
         """
-        return np.atleast_1d(model.predict(*aligned_pair_matrices(data, self._feature_names)))
+        return model.predict(*aligned_pair_matrices(data, self._feature_names))

@@ -112,13 +112,8 @@ A component that turns feature blocks into drug response predictions.
 
 **Feature block**:
 The named output of a featurizer, handed to a predictor. Its rows are aligned
-with the entities of its side, unless it is a global feature block. Its
-annotations are free-form side information about the block, such as an ontology.
-
-**Global feature block**:
-A feature block that describes the whole side rather than one row per entity,
-such as a gene–pathway map.
-_Avoid_: metadata block
+with the entities of its side. Its annotations are free-form side information about the
+block, such as an ontology.
 
 **Feature format**:
 The shape of a feature block: a numeric matrix, a graph or a ragged sequence. A

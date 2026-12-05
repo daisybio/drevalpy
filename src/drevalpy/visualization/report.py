@@ -72,7 +72,6 @@ class Report:
             multiqc_module = multiqc.BaseMultiqcModule(name=module.name, anchor=module.anchor)
             for section in module.sections:
                 multiqc_module.add_section(
-                    plot=section.plot,
                     content=section.content or "",
                     name=section.name,
                     anchor=section.anchor,
@@ -155,7 +154,6 @@ def _applicable_plots(
     :yields: ``(plot class, targets)``: the whole experiment for an experiment-level plot,
         each model for a plot whose ``result_type`` is ``ModelResult``.
     """
-    import drevalpy.visualization.plots  # noqa: F401
     from drevalpy.registry.visualization import applicable
 
     for plot_cls in applicable(experiment):

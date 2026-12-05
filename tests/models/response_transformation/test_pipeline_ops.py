@@ -178,7 +178,7 @@ class TestGroupLabels:
         with pytest.raises(InvalidInputError, match="no 'tissue' sample column"):
             group_labels(GroupMeanCenterer(("drug", "tissue")), _identity_dataset_with_tissues(None), response)
         with pytest.raises(InvalidInputError, match="Unknown group level 'study'"):
-            group_labels(GroupMeanCenterer(("study",)), synthetic_model_dataset_identity(), response)
+            GroupMeanCenterer(("study",))
 
 
 class TestGroupsReachTheTransformer:

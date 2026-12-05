@@ -27,7 +27,9 @@ class Fold:
     :ivar fold_index: Position of the fold in the list of its split.
     :ivar n_splits: The number of folds of the split: the number of studies for ``LStO``.
     :ivar validation_ratio: The ``validation_ratio`` the split was made with.
-    :ivar random_state: The ``seed`` of the split.
+    :ivar random_state: The ``seed`` of the split; every registered splitter records it. A model with early
+        stopping draws its holdout from it, unless the validation mask carries a ``pair_seed``, so a
+        hand-built fold for such a model sets one of the two.
     :ivar measure: The response measure the split was made on. A run on the fold trains and scores on it.
     :ivar quality: The curve-quality rule of the split, as ``CurveQuality.to_metadata()`` writes it.
     :ivar test_study: The study the fold tests on; ``LStO`` only.
@@ -57,6 +59,15 @@ class Fold:
     def train_val(self) -> SelectionMask:
         """Merged train | val mask for final retraining (excludes stopping if set)."""
         return self.train | self.val
+
+    @property
+    def filename(self) -> str:
+        """Name of the file ``drevalpy split`` and ``drevalpy robustness`` write the fold to.
+
+        ``fold_<fold_index>.npz``, and ``fold_<fold_index>_repeat_<robustness_repeat>.npz`` for a robustness variant.
+        """
+        repeat = "" if self.robustness_repeat is None else f"_repeat_{self.robustness_repeat}"
+        return f"fold_{self.fold_index}{repeat}.npz"
 
     @property
     def digest(self) -> str:

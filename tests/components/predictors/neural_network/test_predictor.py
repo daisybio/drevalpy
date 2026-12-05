@@ -67,7 +67,7 @@ def test_neural_network_pickle_round_trip() -> None:
 
 def _network(input_dim: int = 6, **overrides: object) -> FeedForwardNetwork:
     hyperparameters = {**HPAMS, **overrides}
-    network = FeedForwardNetwork(hyperparameters, input_dim)
+    network = FeedForwardNetwork(input_dim, **hyperparameters)
     network.eval()
     return network
 
@@ -89,19 +89,8 @@ def test_network_chains_the_requested_layer_widths_and_predicts_one_scalar_per_r
     assert single_hidden.shape == (2,)
 
 
-def test_unpack_batch_concatenates_all_but_the_last_tensor() -> None:
-    response = torch.arange(3, dtype=torch.float32)
-
-    features, unpacked_response = FeedForwardNetwork._unpack_batch((torch.zeros(3, 2), torch.ones(3, 4), response))
-    sample_only, _ = FeedForwardNetwork._unpack_batch((torch.zeros(2, 5), torch.ones(2)))
-
-    assert features.shape == (3, 6)
-    assert torch.allclose(unpacked_response, response)
-    assert sample_only.shape == (2, 5)
-
-
 def test_steps_return_a_scalar_mse_loss_and_the_optimizer_is_adam_over_all_parameters() -> None:
-    network = FeedForwardNetwork(HPAMS, 6)
+    network = FeedForwardNetwork(6, **HPAMS)
     batch = (torch.randn(4, 4), torch.randn(4, 2), torch.randn(4))
 
     loss = network.training_step(batch, 0)

@@ -104,11 +104,6 @@ def test_additive_effects_skip_pairs_without_a_category_and_ignore_the_response_
     np.testing.assert_allclose(result, [1.0, 8.0, 0.0])
 
 
-def test_additive_effects_reject_a_response_of_the_wrong_length() -> None:
-    with pytest.raises(ValueError, match="must match response"):
-        additive_effects(np.array([0, 1, 0]), 2, np.array([1.0, 2.0]), baseline=0.0)
-
-
 def test_zero_width_codes_yield_empty_effects_and_baseline_predictions() -> None:
     codes = np.full(3, -1)
 

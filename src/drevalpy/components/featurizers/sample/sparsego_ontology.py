@@ -31,7 +31,11 @@ class InputType(StrEnum):
 
 
 class SparseGOOntologyMetadata(TypedDict):
-    """Ontology graph metadata attached to the blocks of the SparseGO featurizer."""
+    """Fitted state of the SparseGO featurizer: the resolved ontology.
+
+    The blocks it emits annotate ``layer_connections`` and ``gene2id_mapping_ont``, and name their features by
+    ``ontology_gene_order``.
+    """
 
     layer_connections: list[np.ndarray]
     gene2id_mapping_ont: dict[str, int]
@@ -133,6 +137,9 @@ class SparseGOOntologyFeaturizer(Featurizer):
         block = FeatureBlock(
             matrix.astype(np.float32),
             feature_names=metadata["ontology_gene_order"],
-            annotations=dict(metadata),
+            annotations={
+                "layer_connections": metadata["layer_connections"],
+                "gene2id_mapping_ont": metadata["gene2id_mapping_ont"],
+            },
         )
         return FeaturizerOutput(ids, {self._view: block})

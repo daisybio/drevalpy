@@ -8,8 +8,6 @@ from io import StringIO
 from typing import Any
 
 import networkx as nx
-import networkx.algorithms.components.connected as nxacc
-import networkx.algorithms.dag as nxadag
 import numpy as np
 import pandas as pd
 from upath import UPath as Path
@@ -63,7 +61,7 @@ def _read_ontology_edges(
 def _check_every_term_has_genes(directed_graph: nx.DiGraph, term_direct_gene_map: dict[str, set[int]]) -> None:
     for term in directed_graph.nodes():
         term_gene_set: set[int] = set(term_direct_gene_map.get(term, set()))
-        for child in nxadag.descendants(directed_graph, term):
+        for child in nx.descendants(directed_graph, term):
             if child in term_direct_gene_map:
                 term_gene_set |= term_direct_gene_map[child]
         if len(term_gene_set) == 0:
@@ -71,20 +69,18 @@ def _check_every_term_has_genes(directed_graph: nx.DiGraph, term_direct_gene_map
 
 
 def _validate_ontology_topology(directed_graph: nx.DiGraph) -> None:
-    leaves = [n for n in directed_graph.nodes if directed_graph.in_degree(n) == 0]
-    undirected_graph = directed_graph.to_undirected()
-    connected_subgraphs = list(nxacc.connected_components(undirected_graph))
-
-    if not leaves:
+    roots = [n for n in directed_graph.nodes if directed_graph.in_degree(n) == 0]
+    if not roots:
         raise ValueError("SparseGO ontology has no term-term edges and therefore no root term")
-    logger.info("Ontology has %d root(s): %s", len(leaves), leaves[0])
+    n_components = nx.number_weakly_connected_components(directed_graph)
+    logger.info("Ontology has %d root(s): %s", len(roots), roots[0])
     logger.info("Ontology has %d terms", len(directed_graph.nodes()))
-    logger.info("Ontology has %d connected components", len(connected_subgraphs))
+    logger.info("Ontology has %d connected components", n_components)
 
-    if len(leaves) > 1:
-        raise ValueError(f"SparseGO ontology has {len(leaves)} roots ({leaves[:5]}); use exactly one root")
-    if len(connected_subgraphs) > 1:
-        raise ValueError(f"SparseGO ontology has {len(connected_subgraphs)} connected components; connect them")
+    if len(roots) > 1:
+        raise ValueError(f"SparseGO ontology has {len(roots)} roots ({roots[:5]}); use exactly one root")
+    if n_components > 1:
+        raise ValueError(f"SparseGO ontology has {n_components} connected components; connect them")
 
 
 def load_ontology(ontology_file: str | Path | StringIO, gene2id_mapping: dict) -> tuple:
@@ -133,17 +129,9 @@ def sort_pairs(
     :returns: Tuple of (sorted_pairs, level_list, level_number).
     """
     all_pairs = np.concatenate((genes_terms_pairs, terms_pairs))
-    graph = directed_graph.copy()
 
-    level_list = []
-    level_list.append(list(gene2id_mapping.keys()))  # genes are level 0
-
-    while True:
-        leaves = [n for n in graph.nodes() if graph.out_degree(n) == 0]
-        if len(leaves) == 0:
-            break
-        level_list.append(leaves)
-        graph.remove_nodes_from(leaves)
+    # Genes are level 0; each further level holds the terms whose children all sit on lower levels.
+    level_list = [list(gene2id_mapping.keys()), *nx.topological_generations(directed_graph.reverse(copy=False))]
 
     level_number: dict[str, int] = {}
     for i, layer in enumerate(level_list):
@@ -209,7 +197,9 @@ def create_index(array: np.ndarray) -> dict:
 
 
 def _read_lines(source: str | Path | StringIO) -> list[str]:
-    return (source.getvalue() if isinstance(source, StringIO) else Path(source).read_text()).splitlines()
+    return (
+        source.getvalue() if isinstance(source, StringIO) else Path(source).read_text(encoding="utf-8")
+    ).splitlines()
 
 
 def resolve_ontology_metadata(metadata: dict[str, Any]) -> tuple[list[np.ndarray], dict[str, int], list[str]]:

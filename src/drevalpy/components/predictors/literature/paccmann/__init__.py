@@ -1,1 +1,1 @@
-"""PaccMann literature algorithm package."""
+"""PaccMann literature model package."""

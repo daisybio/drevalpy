@@ -1,4 +1,4 @@
-"""Tests for the versioned checkpoint archive (``drevalpy.models._archive``) and ``DRPModel.save``/``load``."""
+"""Tests for the versioned saved model archive (``drevalpy.models._archive``) and ``DRPModel.save``/``load``."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from drevalpy.models._archive import (
     FORMAT_NAME,
     FORMAT_VERSION,
     PAYLOAD_MEMBER,
-    CorruptedCheckpointError,
-    UnsupportedCheckpointFormatError,
+    CorruptedSavedModelError,
+    UnsupportedSavedModelFormatError,
     _archive_path,
     load_archive,
 )
@@ -70,10 +70,10 @@ class TestArchivePath:
     @pytest.mark.parametrize(
         ("given", "expected"),
         [
-            pytest.param("checkpoints/foo", "checkpoints/foo.zip", id="suffix-appended"),
-            pytest.param("checkpoints/foo.zip", "checkpoints/foo.zip", id="suffix-kept"),
-            pytest.param("checkpoints/foo.dreval.zip", "checkpoints/foo.dreval.zip", id="compound-suffix-kept"),
-            pytest.param("checkpoints/foo.ZIP", "checkpoints/foo.ZIP", id="suffix-match-is-case-insensitive"),
+            pytest.param("saved_models/foo", "saved_models/foo.zip", id="suffix-appended"),
+            pytest.param("saved_models/foo.zip", "saved_models/foo.zip", id="suffix-kept"),
+            pytest.param("saved_models/foo.dreval.zip", "saved_models/foo.dreval.zip", id="compound-suffix-kept"),
+            pytest.param("saved_models/foo.ZIP", "saved_models/foo.ZIP", id="suffix-match-is-case-insensitive"),
         ],
     )
     def test_resolves_to_an_archive_path(self, given: str, expected: str) -> None:
@@ -81,7 +81,7 @@ class TestArchivePath:
 
     def test_rejects_a_directory_style_path(self) -> None:
         with pytest.raises(ValueError, match="not a directory"):
-            _archive_path("checkpoints/")
+            _archive_path("saved_models/")
 
 
 class TestSaveModel:
@@ -115,14 +115,14 @@ class TestLoadArchive:
         }
 
     def test_missing_archive_raises(self, tmp_path) -> None:
-        with pytest.raises(FileNotFoundError, match="Missing model checkpoint"):
+        with pytest.raises(FileNotFoundError, match="Missing saved model"):
             load_archive(str(UPath(tmp_path) / "missing"))
 
     def test_rejects_a_non_zip_file(self, tmp_path) -> None:
         archive = UPath(tmp_path) / "elastic_net.zip"
         archive.write_text("not a zip", encoding="utf-8")
 
-        with pytest.raises(CorruptedCheckpointError, match="not a valid zip file"):
+        with pytest.raises(CorruptedSavedModelError, match="not a valid zip file"):
             load_archive(str(archive))
 
     def test_rejects_an_archive_without_the_payload_member(self, tmp_path) -> None:
@@ -130,7 +130,7 @@ class TestLoadArchive:
         with zipfile.ZipFile(archive, mode="w") as handle:
             handle.writestr("something-else", b"")
 
-        with pytest.raises(CorruptedCheckpointError, match=f"missing {PAYLOAD_MEMBER!r}"):
+        with pytest.raises(CorruptedSavedModelError, match=f"missing {PAYLOAD_MEMBER!r}"):
             load_archive(str(archive))
 
     def test_rejects_a_payload_that_cannot_be_deserialized(self, tmp_path) -> None:
@@ -139,7 +139,7 @@ class TestLoadArchive:
             handle.writestr(PAYLOAD_MEMBER, b"these bytes are not a joblib dump")
 
         with pytest.raises(
-            CorruptedCheckpointError, match="Failed to deserialize checkpoint .*elastic_net.zip"
+            CorruptedSavedModelError, match="Failed to deserialize saved model .*elastic_net.zip"
         ) as caught:
             load_archive(str(archive))
 
@@ -150,7 +150,7 @@ class TestLoadArchive:
         payload["version"] = FORMAT_VERSION + 1
         archive = write_archive(UPath(tmp_path) / "elastic_net.zip", payload)
 
-        with pytest.raises(UnsupportedCheckpointFormatError, match=r"unsupported checkpoint format/version") as info:
+        with pytest.raises(UnsupportedSavedModelFormatError, match=r"unsupported saved model format/version") as info:
             load_archive(str(archive))
         assert f"version {FORMAT_VERSION}" in str(info.value)
         assert "retrain the model and save it again" in str(info.value)
@@ -158,20 +158,20 @@ class TestLoadArchive:
     @pytest.mark.parametrize(
         ("payload", "error_type", "match"),
         [
-            pytest.param("not-a-mapping", CorruptedCheckpointError, "not a mapping", id="payload-not-a-mapping"),
+            pytest.param("not-a-mapping", CorruptedSavedModelError, "not a mapping", id="payload-not-a-mapping"),
             pytest.param(
-                elastic_net_payload("bad"), CorruptedCheckpointError, "components are not a mapping", id="components"
+                elastic_net_payload("bad"), CorruptedSavedModelError, "components are not a mapping", id="components"
             ),
             pytest.param(
                 {**elastic_net_payload({}), "measure": None},
-                CorruptedCheckpointError,
+                CorruptedSavedModelError,
                 "has no response measure",
                 id="no-measure",
             ),
             pytest.param(
                 {**elastic_net_payload({}), "format": "unknown-format"},
-                UnsupportedCheckpointFormatError,
-                "unsupported checkpoint format/version",
+                UnsupportedSavedModelFormatError,
+                "unsupported saved model format/version",
                 id="unknown-format",
             ),
         ],
@@ -195,25 +195,25 @@ class TestLoadArchive:
     def test_model_load_rejects_an_unusable_payload(self, tmp_path, payload: object, match: str) -> None:
         archive = write_archive(UPath(tmp_path) / "elastic_net.zip", payload)
 
-        with pytest.raises(CorruptedCheckpointError, match=match):
+        with pytest.raises(CorruptedSavedModelError, match=match):
             load_model(str(archive))
 
 
-class TestRemoteCheckpoints:
+class TestRemoteSavedModels:
     def test_memory_round_trip(self) -> None:
-        checkpoint = "memory://checkpoints/nested/elastic_net"
+        saved_model = "memory://saved_models/nested/elastic_net"
 
-        save_model(fitted_elastic_net(), checkpoint)
-        loaded = load_model(checkpoint)
+        save_model(fitted_elastic_net(), saved_model)
+        loaded = load_model(saved_model)
 
-        assert UPath("memory://checkpoints/nested/elastic_net.zip").is_file()
+        assert UPath("memory://saved_models/nested/elastic_net.zip").is_file()
         assert loaded.name == "ElasticNet"
         assert loaded.is_fitted()
 
     def test_remote_save_leaves_no_local_temporary_files(self, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
-        save_model(fitted_elastic_net(), UPath("memory://checkpoints/elastic_net.zip"))
+        save_model(fitted_elastic_net(), UPath("memory://saved_models/elastic_net.zip"))
 
         assert list(UPath(tmp_path).iterdir()) == []
 
@@ -224,7 +224,7 @@ class TestRemoteCheckpoints:
         monkeypatch.setattr(shutil, "copyfileobj", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("upload")))
 
         with pytest.raises(OSError, match="upload"):
-            save_model(fitted_elastic_net(), UPath("memory://checkpoints/elastic_net.zip"))
+            save_model(fitted_elastic_net(), UPath("memory://saved_models/elastic_net.zip"))
 
         assert list(UPath(tmp_path).iterdir()) == []
 
@@ -232,10 +232,10 @@ class TestRemoteCheckpoints:
 class TestLoadModel:
     @pytest.mark.parametrize("suffix", ["", ".zip"])
     def test_reconstructs_from_the_stored_model_name_and_hyperparameters(self, tmp_path, suffix) -> None:
-        checkpoint = str(UPath(tmp_path) / f"elastic_net{suffix}")
-        save_model(fitted_elastic_net(), checkpoint)
+        saved_model = str(UPath(tmp_path) / f"elastic_net{suffix}")
+        save_model(fitted_elastic_net(), saved_model)
 
-        loaded = load_model(checkpoint)
+        loaded = load_model(saved_model)
 
         assert loaded.name == "ElasticNet"
         assert loaded.is_fitted()
@@ -248,10 +248,10 @@ class TestLoadModel:
             check_values=False,
         )
         model.train(synthetic_model_dataset_gene_expression_fingerprints(), lso_fold().train)
-        checkpoint = str(UPath(tmp_path) / "my_rf")
-        save_model(model, checkpoint)
+        saved_model = str(UPath(tmp_path) / "my_rf")
+        save_model(model, saved_model)
 
-        loaded = load_model(checkpoint)
+        loaded = load_model(saved_model)
 
         assert loaded.name == "MyRF"
         assert loaded.is_fitted()

@@ -39,12 +39,12 @@ def test_accepted_predictor_spellings_validate_to_the_canonical_config(raw: obje
 @pytest.mark.parametrize(
     ("raw", "match"),
     [
-        ({"neuralNetwork": {"units_per_layer": [16, 8, 4]}}, "A predictor must be a recipe string or a mapping"),
+        ({"neuralNetwork": {"units_per_layer": [16, 8, 4]}}, "A predictor must be a recipe or a mapping"),
         (
             {"name": "randomForest", "defaults": {"not_a_knob": 1}},
             "defaults of predictor 'randomForest': 'not_a_knob' is not a tunable hyperparameter",
         ),
-        (123, "A predictor must be a recipe string or a mapping"),
+        (123, "A predictor must be a recipe or a mapping"),
     ],
     ids=["one-key", "defaults-not-tunable", "not-a-config"],
 )

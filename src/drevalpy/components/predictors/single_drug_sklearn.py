@@ -23,7 +23,7 @@ class SingleDrugSklearnPredictor(SingleDrugPredictor, SklearnTabularPredictor):
         :returns: The fitted estimator.
         """
         estimator = self._make_estimator()
-        estimator.fit(data.pair_matrix(Side.SAMPLE), data.response.ravel())
+        estimator.fit(data.pair_matrix(Side.SAMPLE), data.response)
         return estimator
 
     def _predict_drug(self, drug_id: str, model: Any, data: PredictorInput) -> np.ndarray:

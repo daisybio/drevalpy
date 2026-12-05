@@ -9,7 +9,7 @@ import torch
 from drevalpy.components.predictors.literature._omics import _realign_omic_matrix
 from drevalpy.components.predictors.literature.molir import utils
 from drevalpy.components.predictors.literature.molir.predictor import MOLIRPredictor
-from drevalpy.components.predictors.literature.molir.utils import MOLIModel
+from drevalpy.components.predictors.literature.molir.utils import MOLIModel, triplet_ranges
 from tests.components.predictors._helpers import spy_trainer
 from tests.components.predictors.literature._helpers import (
     assert_corrected_training_result,
@@ -21,6 +21,13 @@ from tests.components.predictors.literature._helpers import (
     single_drug_omics_batch,
     trainable_parameter_vector,
 )
+
+
+def test_triplet_ranges_are_a_tenth_of_the_float32_standard_deviation_and_the_deviation() -> None:
+    response = np.array([0.0, 1.0, 2.0, 3.0])
+    std = float(np.std(response.astype(np.float32)))
+
+    assert triplet_ranges(response) == (std * 0.1, std)
 
 
 def _loss_model(gamma: float) -> MOLIModel:

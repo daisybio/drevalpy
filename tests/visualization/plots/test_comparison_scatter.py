@@ -146,7 +146,7 @@ class TestFigure:
 class TestSections:
     def test_one_raw_html_section_per_grouping_targeting_its_own_div(self, sections):
         assert [s.anchor for s in sections] == ["dreval_comp_scatter_drug", "dreval_comp_scatter_sample"]
-        assert all(s.plot is None and "Plotly.newPlot" in s.content for s in sections)
+        assert all("Plotly.newPlot" in s.content for s in sections)
         divs = [re.search(r'<div id="([^"]+)"', s.content).group(1) for s in sections]
         assert divs == ["dreval_comp_scatter_drug_div", "dreval_comp_scatter_sample_div"]
         assert f"{DEFAULT_N_MODELS} models" in sections[0].description

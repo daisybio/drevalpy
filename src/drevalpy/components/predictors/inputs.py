@@ -65,7 +65,7 @@ class Inputs:
         :param \*specs: Names of the required blocks; a tuple of names means one of them.
         :returns: Block declaration.
         """
-        return cls(InputKind.BLOCKS, tuple(specs))
+        return cls(InputKind.BLOCKS, specs)
 
 
 def predictor_inputs(cls: type[Any], side: Side) -> Inputs:

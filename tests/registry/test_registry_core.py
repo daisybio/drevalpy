@@ -6,7 +6,6 @@ import re
 
 import pytest
 
-from drevalpy.models.config.featurizer import requires_explicit_view
 from drevalpy.registry._all import all_registries, restore_all, snapshot_all
 from drevalpy.registry._builtins import (
     _REGISTERS,
@@ -41,7 +40,7 @@ def test_builtin_modules_are_found_in_alphabetical_order() -> None:
     assert "drevalpy.data.splitters.builtins" in BUILTIN_MODULES
     assert "drevalpy.visualization.plots.violin" in BUILTIN_MODULES
     # Helpers, algorithms and base classes import no registry decorator, so they are not imported at startup.
-    assert "drevalpy.components.predictors.druggnn.algorithm" not in BUILTIN_MODULES
+    assert "drevalpy.components.predictors.druggnn.network" not in BUILTIN_MODULES
     assert "drevalpy.components.predictors.abstract.base" not in BUILTIN_MODULES
 
 
@@ -102,7 +101,7 @@ def test_builtin_featurizers_report_their_side_and_default_blocks() -> None:
         for name, cls in registry.items():
             meta = featurizer_component_metadata(registry, name)
             assert meta["side"] == cls.side == side, name
-            if not requires_explicit_view(cls):
+            if not cls.requires_explicit_view():
                 assert all(isinstance(fmt, FeatureFormat) for fmt in cls.output_blocks({}).values()), name
 
 

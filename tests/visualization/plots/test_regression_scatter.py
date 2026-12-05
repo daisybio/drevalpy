@@ -133,7 +133,6 @@ class TestSections:
         assert other.anchor != section.anchor
         assert model_result.model_name in section.name
         assert f"across {N_FOLDS} fold(s)" in section.description
-        assert section.plot is None
         assert section.content is not None
         assert "data:image/png;base64," in section.content
         assert section.content.count("base64") == 1

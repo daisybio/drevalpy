@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from drevalpy.models.spec import ModelSpec, resolve_model
 
-#: Row keys and table headers, in column order.
+if TYPE_CHECKING:
+    import pandas as pd
+
+#: Column keys of the table and their headers, in column order.
 COLUMNS: dict[str, str] = {
     "model": "Model",
     "predictor": "Predictor",
@@ -18,34 +22,33 @@ COLUMNS: dict[str, str] = {
 }
 
 
-def _describe_row(spec: ModelSpec) -> dict[str, str]:
-    """Describe one model as one row keyed by the :data:`COLUMNS` keys.
+def _describe_row(spec: ModelSpec) -> list[str | None]:
+    """Describe one model as one row, in the order of :data:`COLUMNS`.
 
     :param spec: The model to describe.
-    :returns: The row, with ``""`` for a featurizer slot the model leaves empty.
+    :returns: The row, with ``None`` for a featurizer slot the model leaves empty.
     """
-    from drevalpy.models.config._parse import format_featurizer_recipe
-
-    config = spec.config
-    sample, drug = config.sample_featurizer, config.drug_featurizer
-    return {
-        "model": spec.name,
-        "predictor": config.predictor.name,
-        "sample_featurizer": "" if sample is None else format_featurizer_recipe(sample),
-        "drug_featurizer": "" if drug is None else format_featurizer_recipe(drug),
-        "accelerator": spec.accelerator.value,
-        "early_stopping": spec.early_stopping.value,
-        "licenses": ", ".join(spec.licenses),
-    }
+    sample, drug = spec.config.featurizer_recipes
+    return [
+        spec.name,
+        spec.config.predictor.name,
+        sample,
+        drug,
+        spec.accelerator.value,
+        spec.early_stopping.value,
+        ", ".join(spec.licenses),
+    ]
 
 
-def describe(models: Sequence[ModelSpec | str]) -> list[dict[str, str]]:
+def describe(models: Sequence[ModelSpec | str]) -> pd.DataFrame:
     """Describe models: their components, whether they use an accelerator, early stopping and licenses.
 
-    A pipeline can route the models that use an accelerator to GPU nodes from the rows.
+    A pipeline can route the models that use an accelerator to GPU nodes from the table.
 
-    :param models: Model recipes, or the zoo names or recipe strings of some.
-    :returns: One row per model, in order, keyed by the :data:`COLUMNS` keys; ``""`` marks a featurizer slot the model
-        leaves empty.
+    :param models: Model specs, or the zoo names or recipes of some.
+    :returns: One row per model, in order, with the :data:`COLUMNS` keys as columns; ``None`` marks a featurizer
+        slot the model leaves empty.
     """
-    return [_describe_row(resolve_model(model)) for model in models]
+    import pandas as pd
+
+    return pd.DataFrame([_describe_row(resolve_model(model)) for model in models], columns=list(COLUMNS))

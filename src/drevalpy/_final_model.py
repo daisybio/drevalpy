@@ -11,6 +11,7 @@ from drevalpy.data import CurveQuality
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.splitters import observed_mask
 from drevalpy.data.splitters._folds import validation_split
+from drevalpy.data.splitters._split import DEFAULT_SEED
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
@@ -43,7 +44,7 @@ def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int) -> Fold:
     val = SelectionMask.from_pairs(pairs[val_idx], observed.shape)
     train = SelectionMask.from_pairs(pairs[train_idx], observed.shape)
     nothing = SelectionMask(np.zeros(observed.shape, dtype=bool))
-    return Fold(train, nothing, val, split_mode="LPO")
+    return Fold(train, nothing, val, split_mode="LPO", random_state=seed)
 
 
 def final_model(
@@ -53,7 +54,7 @@ def final_model(
     tuning: Tuning | None = Tuning(),
     response_transformation: ResponseTransformer | None = None,
     quality: CurveQuality = CurveQuality(),
-    seed: int = 42,
+    seed: int = DEFAULT_SEED,
     n_jobs: int = 1,
 ) -> DRPModel:
     """Train a model on every usable pair of a dataset, for later use on new data.
@@ -64,9 +65,9 @@ def final_model(
     single-drug model fits one estimator per drug through its own routing. Save the result with
     :meth:`~drevalpy.models.DRPModel.save` and apply it with :meth:`~drevalpy.models.DRPModel.load`
     and :meth:`~drevalpy.models.DRPModel.predict`. The fitted response transformation is part of
-    the checkpoint.
+    the saved model.
 
-    :param model: Model recipe, or the zoo name or recipe string of one.
+    :param model: Model spec, or the zoo name or recipe of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
     :param tuning: The hyperparameter search; ``None`` fits the recipe's own values.
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The normalization
