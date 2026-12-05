@@ -13,6 +13,7 @@ import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.feature_selection import f_regression
 from sklearn.neighbors import KNeighborsRegressor
+from sklearn.utils import check_X_y
 
 
 class MRMRSelector(TransformerMixin, BaseEstimator):
@@ -42,16 +43,13 @@ class MRMRSelector(TransformerMixin, BaseEstimator):
         :param X: Feature matrix (rows x columns), finite.
         :param y: Response vector of the same rows, finite.
         :returns: The fitted selector; ``selected_`` holds the column indices in selection order.
-        :raises ValueError: If ``X`` or ``y`` contains non-finite values or ``k`` is smaller than one.
+        :raises ValueError: If ``k`` is smaller than one. ``X`` and ``y`` are validated by
+            :func:`sklearn.utils.check_X_y`, which rejects non-finite values.
         """
-        x = np.asarray(X, dtype=np.float64)
-        y = np.asarray(y, dtype=np.float64)
         if self.k < 1:
             msg = f"k must be at least 1, not {self.k}."
             raise ValueError(msg)
-        if not (np.isfinite(x).all() and np.isfinite(y).all()):
-            msg = "mRMR needs finite values in X and y; remove missing responses first."
-            raise ValueError(msg)
+        x, y = check_X_y(X, y, dtype=np.float64)
         p = x.shape[1]
         centered = x - x.mean(axis=0)
         norm = np.sqrt((centered**2).sum(axis=0))
