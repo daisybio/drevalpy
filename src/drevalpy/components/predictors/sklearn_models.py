@@ -146,6 +146,9 @@ class RandomForestPredictor(SklearnTabularPredictor):
             "n_estimators": {"type": "int", "low": 50, "high": 200, "default": 100},
             "max_samples": {"type": "float", "low": 0.1, "high": 0.5, "default": 0.2},
             "max_depth": {"type": "int", "low": 5, "high": 30, "default": 5},
+            # A third of the features per split (Breiman's p/3 for regression), not scikit-learn's all of them:
+            # a split is searched over fewer columns, which is a few times faster on wide feature matrices.
+            "max_features": {"type": "fixed", "default": 0.3},
             "criterion": {"type": "fixed", "default": "squared_error"},
             "n_jobs": {"type": "fixed", "default": -1},
             "random_state": {"type": "fixed", "default": 42},
