@@ -99,15 +99,26 @@ accelerator`.
 ``DREVALPY_GPU_LOG_INTERVAL``
 -----------------------------
 
-While ``drevalpy run``, ``drevalpy final-model`` and ``drevalpy experiment`` run, DrEvalPy logs
-the utilization and memory of each visible NVIDIA GPU every ``DREVALPY_GPU_LOG_INTERVAL``
-seconds (default 60), and a summary line per GPU at the end: the mean and peak utilization, the
-share of samples in which the GPU was idle, and the peak memory. The counters are NVML's, which
-are device-wide, so they include the command's worker processes and any other process on the
-GPU. NVML comes with the ``cu126`` and ``cu132`` extras (``nvidia-ml-py``). Set the variable to
-``0`` to turn the log off. Nothing is logged on a machine without an NVIDIA GPU or driver, without
-``nvidia-ml-py``, or with ``DREVALPY_FORCE_CPU`` set. ``CUDA_VISIBLE_DEVICES`` restricts the GPUs
-to those it lists, numbered as CUDA numbers them.
+While ``drevalpy run``, ``drevalpy final-model`` and ``drevalpy experiment`` run, DrEvalPy logs the
+utilization and memory of each visible accelerator every ``DREVALPY_GPU_LOG_INTERVAL`` seconds
+(default 60), and a summary line per device at the end: the mean and peak utilization, the share of
+samples in which the device was idle, and the peak memory. Set the variable to ``0`` to turn the log
+off. Nothing is logged with ``DREVALPY_FORCE_CPU`` set, or on a machine where torch finds no accelerator.
+
+The log is not tied to one vendor; it reads the counters through torch:
+
+- **Memory** is ``torch.accelerator.get_memory_info``, available on every backend with an
+  accelerator API (CUDA, ROCm, XPU, MPS). It is device-wide, so it counts the command's worker
+  processes and any other process on the device. The first reading may create a context on the
+  device in the command's own process.
+- **Utilization** is the backend's own ``torch.<backend>.utilization``, which needs the vendor's
+  library, not DrEvalPy: ``nvidia-ml-py`` for NVIDIA (the ``cu126`` and ``cu132`` extras install
+  it), ``amdsmi`` for AMD (ROCm builds of torch) and ``pyzes`` for Intel (XPU; the sampling also
+  needs the privilege Level Zero asks for). Torch has no such function for MPS. Where it is missing,
+  only the memory is logged, and one log line says why.
+
+The devices are numbered as torch numbers them, so ``CUDA_VISIBLE_DEVICES`` and its siblings apply as
+they do to the command itself.
 
 ``DREVALPY_STRICT_PLUGINS``
 ---------------------------

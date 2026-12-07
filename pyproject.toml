@@ -55,12 +55,12 @@ cpu = [
 # cu126 is the newest one that still covers Maxwell, Pascal and Volta GPUs and pre-580 drivers.
 cu126 = [
     "torch>=2.6",
-    # NVML, for the GPU utilization log (drevalpy._utils.gpu_monitor).
+    # What torch.cuda.utilization reads, for the GPU utilization log (drevalpy._utils.gpu_monitor).
     "nvidia-ml-py>=12",
 ]
 cu132 = [
     "torch>=2.6",
-    # NVML, for the GPU utilization log (drevalpy._utils.gpu_monitor).
+    # What torch.cuda.utilization reads, for the GPU utilization log (drevalpy._utils.gpu_monitor).
     "nvidia-ml-py>=12",
 ]
 # The MORGOTH forest of SingleDrugMorgoth. On Linux, morgoth requires fireducks, which pins
