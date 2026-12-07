@@ -10,7 +10,7 @@ from drevalpy.components.featurizers.shared.concat import ConcatFeaturizer
 from drevalpy.components.featurizers.shared.constant import ConstantFeaturizer
 from drevalpy.components.featurizers.shared.one_hot import OneHotFeaturizer
 from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
-from drevalpy.models._feature_preparation import prepare_features
+from drevalpy.models._feature_preparation import fit_featurizer, prepare_features
 from drevalpy.models.config import FeaturizerConfig
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
@@ -57,7 +57,7 @@ def _drug_features() -> MockFeatureSource:
 
 
 def _run(featurizer, source, ids) -> FeaturizerOutput:
-    return prepare_features(featurizer, source, ids, train_pair_ids=ids)
+    return prepare_features(fit_featurizer(featurizer, source, ids, None), source, ids)
 
 
 def _view_children() -> list[ViewSampleFeaturizer]:

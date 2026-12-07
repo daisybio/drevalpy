@@ -5,8 +5,12 @@ Optuna. :func:`_tune` is the one tuning loop: each trial trains a fresh ``DRPMod
 and is scored on the validation pairs with every metric, and the study optimizes the chosen metric.
 
 A multi-drug model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
-entries of the search space that are not fixed, each trial trained on the drug's training pairs and scored on its
-validation pairs alone, so the drugs with many pairs do not choose the values of the others. Every study runs
+entries of the search space that are not fixed, each trial scored on the drug's validation pairs alone, so the drugs
+with many pairs do not choose the values of the others. A trial of a drug fits its featurizers on the usable entities of
+the whole training scope and its response transformation and predictor on the drug's training pairs
+(:func:`~drevalpy.models.drp_model.fit_drug_model`), and the featurizer fits of one run go through one
+:class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache`, so identical fits are done once across trials, drugs
+and worker processes. Every study runs
 ``Tuning.n_trials`` trials, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed
 of the run and the drug id, and the studies run in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`, so the values of a drug depend neither on
@@ -32,6 +36,8 @@ from __future__ import annotations
 
 import logging
 import math
+import random
+import tempfile
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -39,6 +45,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from upath import UPath
 
 from drevalpy._utils.seed import keyed_seed
 from drevalpy.components.hyperparameter_space import is_fixed
@@ -46,6 +53,7 @@ from drevalpy.components.predictors.abstract.single_drug import run_per_drug
 from drevalpy.errors import DrEvalError
 from drevalpy.evaluation._scoring import evaluate
 from drevalpy.execution._tracking import Tracking, log_summary, require_tracking
+from drevalpy.models._featurizer_cache import FeaturizerFitCache
 from drevalpy.models.hyperparameters import PREDICTOR_SLOT
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.search_space import (
@@ -135,11 +143,12 @@ def tune_spec(
 
 @dataclass(frozen=True)
 class _Search:
-    """What every trial of a run shares: the search, the W&B tracking and the response transformation."""
+    """What every trial of a run shares: the search, tracking, response transformation and featurizer fit cache."""
 
     tuning: Tuning
     tracking: Tracking
     response_transformation: ResponseTransformer | None
+    featurizer_cache: FeaturizerFitCache | None = None
 
 
 def _tune_per_drug(
@@ -164,19 +173,15 @@ def _tune_per_drug(
     observed = ~np.isnan(dataset.response_matrix)
     scored = (fold.train.mask & observed).any(axis=0) & (fold.val.mask & observed).any(axis=0)
     tasks = [
-        (
-            str(dataset.drug_ids[column]),
-            replace(
-                fold,
-                train=fold.train.of_drug(column),
-                val=fold.val.of_drug(column),
-                stopping=None if fold.stopping is None else fold.stopping.of_drug(column),
-            ),
-        )
+        (str(dataset.drug_ids[column]), replace(fold, val=fold.val.of_drug(column)))
         for column in np.flatnonzero(scored)
     ]
-    tune_one = partial(_tune_drug, spec, dataset, search=search, space=space, root_seed=root_seed)
-    results = run_per_drug(tune_one, tasks, n_jobs)
+    with tempfile.TemporaryDirectory(prefix="drevalpy-featurizer-fits-") as cache_dir:
+        cache = FeaturizerFitCache(UPath(cache_dir), random.getrandbits(32))
+        tune_one = partial(
+            _tune_drug, spec, dataset, search=replace(search, featurizer_cache=cache), space=space, root_seed=root_seed
+        )
+        results = run_per_drug(tune_one, tasks, n_jobs)
     best = {drug_id: values for drug_id, (values, _) in results.items() if values is not None}
     fitted = dataset.drug_ids[(fold.train_val.mask & observed).any(axis=0)]
     untuned = sorted(str(drug_id) for drug_id in fitted if str(drug_id) not in best)
@@ -236,7 +241,8 @@ def _tune_drug(
     :param spec: Single-drug model spec.
     :param dataset: Full dataset with all features.
     :param drug_id: The drug.
-    :param fold: The fold cut down to the pairs of the drug.
+    :param fold: The fold with its validation pairs cut down to the drug's; the training and early-stopping scopes
+        stay whole.
     :param search: The search, tracking and response transformation of the run; the drug's trials are tracked under
         a run name and config that add the drug.
     :param space: The entries of the search space that are not fixed.
@@ -274,7 +280,8 @@ def _tune(
 
     :param spec: Named, unfitted model spec.
     :param dataset: Full dataset with all features.
-    :param fold: Training, validation and optional stopping pairs: the whole fold, or the pairs of one drug.
+    :param fold: Training, validation and optional stopping pairs: the whole fold, or, with a *drug_id*, the fold with
+        the validation pairs of that drug.
     :param search: The search, the W&B tracking (each trial gets a run of it) and the response transformation (cloned
         for every trial).
     :param space: The search space the trials draw from.
@@ -290,16 +297,29 @@ def _tune(
     scores: dict[str, float] = {}
 
     def objective(trial: optuna.Trial) -> float:
-        from drevalpy.models.drp_model import DRPModel
+        from drevalpy.models.drp_model import DRPModel, fit_drug_model
 
         drawn = draw(trial, space)
         key = repr(sorted(drawn.items()))
         if key in scores:
             return scores[key]
-        model = DRPModel(spec.with_hyperparameters(drawn), response_transformation=search.response_transformation)
+        trial_spec = spec.with_hyperparameters(drawn)
         try:
             with tracking.trial(trial.number, drawn):
-                model.train(dataset, fold.train, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
+                if drug_id is None:
+                    model = DRPModel(trial_spec, response_transformation=search.response_transformation)
+                    model.train(dataset, fold.train, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
+                else:
+                    model = fit_drug_model(
+                        trial_spec,
+                        dataset,
+                        fold.train,
+                        fold.stopping,
+                        drug_id,
+                        response_transformation=search.response_transformation,
+                        featurizer_cache=search.featurizer_cache,
+                        n_jobs=n_jobs,
+                    )
                 predictions = model.predict(dataset, fold.val)
                 metrics = evaluate(predictions, ground_truth)
                 log_summary(

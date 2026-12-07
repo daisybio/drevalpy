@@ -14,7 +14,7 @@ from drevalpy.components.featurizers._randomized import RandomizedFeaturizer
 from drevalpy.components.featurizers.drug.fingerprints import FingerprintsFeaturizer
 from drevalpy.errors import DrEvalError, InvalidInputError, NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
-from drevalpy.models._feature_preparation import prepare_features
+from drevalpy.models._feature_preparation import fit_featurizer, prepare_features
 from drevalpy.models.drp_model import ModelState, _build_components, validate_fit_scopes
 from drevalpy.registry.predictor import predictor_registry
 from drevalpy.types import SelectionMask
@@ -315,8 +315,9 @@ class TestRandomizedDataset:
 
         drug = _build_components(spec, randomized.randomization)[1]
         assert isinstance(drug, RandomizedFeaturizer)
-        permuted = prepare_features(drug, source, ids, train_pair_ids=ids).concatenated
-        real = prepare_features(FingerprintsFeaturizer(n_bits=512), source, ids, train_pair_ids=ids).concatenated
+        permuted = prepare_features(fit_featurizer(drug, source, ids, None), source, ids).concatenated
+        real_featurizer = fit_featurizer(FingerprintsFeaturizer(n_bits=512), source, ids, None)
+        real = prepare_features(real_featurizer, source, ids).concatenated
 
         assert permuted.shape == real.shape == (len(ids), 512)
         assert sorted(map(tuple, permuted.tolist())) == sorted(map(tuple, real.tolist()))

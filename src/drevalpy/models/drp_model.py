@@ -14,14 +14,20 @@
 
 A single-drug model whose spec has drug hyperparameters (per-drug tuning chooses them) fits each drug as a model of
 its own: one ``DRPModel`` per drug of the training scope, built from :meth:`ModelSpec.for_drug
-<drevalpy.models.spec.ModelSpec.for_drug>`, with featurizers, response transformation and predictor fitted on the
-drug's pairs alone, as the tuning trials of that drug were. A drug's values may set featurizer hyperparameters, so
-the drugs cannot share one featurizer. The drug models are fitted in ``n_jobs`` worker processes through
+<drevalpy.models.spec.ModelSpec.for_drug>` by :func:`fit_drug_model`. A drug's values may set featurizer
+hyperparameters, so the drugs cannot share one featurizer object, but each drug model fits its featurizers on the
+usable entities of the whole training scope (and the whole early-stopping scope), as an untuned single-drug model
+does, so a drug with a handful of pairs still gets a featurizer fitted on every training sample. Its response
+transformation and predictor fit on the drug's own pairs. A drug model keeps the pairs whose entities the whole-scope
+featurizer fit found usable. Drugs whose values give the same featurizer fit share it through one
+:class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache` per run, which :meth:`DRPModel._fit_drug_models` opens in
+a temporary directory of its own. The drug models are fitted in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`.
 """
 
 from __future__ import annotations
 
+import random
 import tempfile
 from contextlib import nullcontext
 from dataclasses import replace
@@ -38,7 +44,13 @@ from drevalpy.components.featurizers._randomized import RandomizedFeaturizer
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.abstract.single_drug import run_per_drug
 from drevalpy.errors import NotFittedError
-from drevalpy.models._feature_preparation import prepare_features, unique_entity_ids, usable_pairs
+from drevalpy.models._feature_preparation import (
+    fit_featurizer,
+    prepare_features,
+    unique_entity_ids,
+    usable_pairs,
+)
+from drevalpy.models._featurizer_cache import FeaturizerFitCache, featurizer_config_key
 from drevalpy.models.config.immutable import thaw_value
 from drevalpy.models.hyperparameters import PREDICTOR_SLOT, component_values
 from drevalpy.models.response_transformation._pipeline_ops import (
@@ -253,8 +265,49 @@ class DRPModel:
         :param n_jobs: Number of worker processes a single-drug predictor fits its per-drug models in; ``-1`` uses
             all CPUs. It changes the time a fit takes, not its result, and is ignored by every other model.
         """
+        self._train(
+            dataset,
+            scope,
+            early_stopping_scope,
+            model_checkpoint_dir=model_checkpoint_dir,
+            n_jobs=n_jobs,
+            drug_id=None,
+            featurizer_cache=None,
+        )
+
+    def _train(
+        self,
+        dataset: Dataset,
+        scope: SelectionMask,
+        early_stopping_scope: SelectionMask | None,
+        *,
+        model_checkpoint_dir: str | UPath | None,
+        n_jobs: int,
+        drug_id: str | None,
+        featurizer_cache: FeaturizerFitCache | None,
+    ) -> None:
+        """Run :meth:`train`, optionally as the model of one drug of a fold-wide scope.
+
+        :param dataset: Response matrix and raw features.
+        :param scope: Training response positions.
+        :param early_stopping_scope: Disjoint positions used only for stopping.
+        :param model_checkpoint_dir: Directory for component training checkpoints, or ``None`` for a temporary one.
+        :param n_jobs: Worker processes of a single-drug predictor or of the drug models.
+        :param drug_id: The drug this model is the model of: its response transformation and predictor fit on the
+            drug's pairs of *scope*, its featurizers on the whole of *scope*. ``None`` trains on *scope* alone.
+        :param featurizer_cache: Run-scoped cache of featurizer fits, used with a *drug_id*.
+        :raises ValueError: If *drug_id* is given for a spec with drug hyperparameters or one the dataset lacks.
+        """
         check_n_jobs(n_jobs)
         ensure_available(self.spec.accelerator, self.name)
+        column = None
+        if drug_id is not None:
+            if self.spec.drug_hyperparameters:
+                raise ValueError("A model with drug hyperparameters fits each drug itself and takes no drug_id")
+            columns = np.flatnonzero(dataset.drug_ids.astype(str) == drug_id)
+            if len(columns) == 0:
+                raise ValueError(f"Drug {drug_id!r} is not in the dataset")
+            column = int(columns[0])
         self._reset()
         directory = (
             tempfile.TemporaryDirectory(prefix="drevalpy-checkpoints-")
@@ -270,7 +323,15 @@ class DRPModel:
                     self.spec, dataset.randomization
                 )
                 self._predictor = predictor
-                self._fit(predictor, dataset, scope, early_stopping_scope, training_context=context)
+                self._fit(
+                    predictor,
+                    dataset,
+                    scope,
+                    early_stopping_scope,
+                    training_context=context,
+                    drug_column=column,
+                    featurizer_cache=featurizer_cache,
+                )
         self._measure = dataset.measure
 
     def _fit_drug_models(
@@ -281,7 +342,7 @@ class DRPModel:
         *,
         training_context: TrainingContext,
     ) -> None:
-        """Fit one model per drug with an observed response in *scope*, each on its drug's pairs.
+        """Fit one model per drug with an observed response in *scope*, each with its predictor on its drug's pairs.
 
         :param dataset: Response matrix and raw features.
         :param scope: Training response positions.
@@ -290,17 +351,19 @@ class DRPModel:
         """
         validate_fit_scopes(dataset, scope, early_stopping_scope)
         observed = scope.mask & ~np.isnan(dataset.response_matrix)
-        tasks = [
-            (
-                str(dataset.drug_ids[column]),
-                (scope.of_drug(column), None if early_stopping_scope is None else early_stopping_scope.of_drug(column)),
+        tasks = [(str(dataset.drug_ids[column]), None) for column in np.flatnonzero(observed.any(axis=0))]
+        with tempfile.TemporaryDirectory(prefix="drevalpy-featurizer-fits-") as cache_dir:
+            fit_one = partial(
+                _fit_listed_drug_model,
+                self.spec,
+                dataset,
+                scope,
+                early_stopping_scope,
+                self._response_transformation,
+                FeaturizerFitCache(UPath(cache_dir), random.getrandbits(32)),
+                training_context.checkpoint_dir,
             )
-            for column in np.flatnonzero(observed.any(axis=0))
-        ]
-        fit_one = partial(
-            _fit_drug_model, self.spec, dataset, self._response_transformation, training_context.checkpoint_dir
-        )
-        self._drug_models = run_per_drug(fit_one, tasks, training_context.n_jobs)
+            self._drug_models = run_per_drug(fit_one, tasks, training_context.n_jobs)
         fitted = any(model.is_fitted() for model in self._drug_models.values())
         self.state = ModelState.FITTED if fitted else ModelState.EMPTY
 
@@ -312,9 +375,15 @@ class DRPModel:
         early_stopping_scope: SelectionMask | None,
         *,
         training_context: TrainingContext,
+        drug_column: int | None = None,
+        featurizer_cache: FeaturizerFitCache | None = None,
     ) -> None:
         validate_fit_scopes(dataset, scope, early_stopping_scope)
         layers = predictor.response_layers
+        fold_scope, fold_stopping = scope, early_stopping_scope
+        if drug_column is not None:
+            scope = scope.of_drug(drug_column)
+            early_stopping_scope = None if early_stopping_scope is None else early_stopping_scope.of_drug(drug_column)
         raw = ResponseTable.from_dataset(dataset, scope, observed_only=True, layers=layers)
         if len(raw) == 0:
             self.state = ModelState.EMPTY
@@ -331,11 +400,18 @@ class DRPModel:
             else None
         )
         sample_input, drug_input = self._feature_sources(dataset)
-        output, stopping = usable_pairs(
-            output,
-            stopping,
-            (("sample_ids", self._sample_featurizer, sample_input), ("drug_ids", self._drug_featurizer, drug_input)),
-        )
+        sides = (("sample_ids", self._sample_featurizer, sample_input), ("drug_ids", self._drug_featurizer, drug_input))
+        if drug_column is None:
+            output, stopping = fit_pairs = usable_pairs(output, stopping, sides)
+        else:
+            fit_pairs = usable_pairs(
+                ResponseTable.from_dataset(dataset, fold_scope, observed_only=True),
+                None
+                if fold_stopping is None
+                else ResponseTable.from_dataset(dataset, fold_stopping, observed_only=True),
+                sides,
+            )
+            output, stopping = _keep_usable_entities(output, stopping, fit_pairs, sides)
         if len(output) == 0:
             self.state = ModelState.EMPTY
             return
@@ -346,6 +422,8 @@ class DRPModel:
             fitting=True,
             early_stopping=stopping,
             training_context=training_context,
+            fit_pairs=fit_pairs,
+            featurizer_cache=featurizer_cache,
         )
         if not predictor._valid_pair_mask(data).any():
             self.state = ModelState.EMPTY
@@ -377,11 +455,26 @@ class DRPModel:
         fitting: bool = False,
         early_stopping: ResponseTable | None = None,
         training_context: TrainingContext | None = None,
+        fit_pairs: tuple[ResponseTable, ResponseTable | None] | None = None,
+        featurizer_cache: FeaturizerFitCache | None = None,
     ) -> PredictorInput:
+        """Featurize *response* (and *early_stopping*) into the predictor's input.
+
+        :param response: Pairs to featurize.
+        :param sample_input: Sample feature source.
+        :param drug_input: Drug feature source, if the model has a drug featurizer.
+        :param fitting: Whether to fit the featurizers first.
+        :param early_stopping: Early-stopping pairs of a fit.
+        :param training_context: Training context handed to the predictor.
+        :param fit_pairs: The usable pairs the featurizers fit on; ``None`` fits on *response* and *early_stopping*.
+        :param featurizer_cache: Run-scoped cache the featurizer fits go through, or ``None``.
+        :returns: The predictor input.
+        """
+        fit_train, fit_stopping = fit_pairs if fit_pairs is not None else (response, early_stopping)
         results = []
-        for attr, featurizer, source in (
-            ("sample_ids", self._sample_featurizer, sample_input),
-            ("drug_ids", self._drug_featurizer, drug_input),
+        for slot, attr, featurizer, source in (
+            ("sample_featurizer", "sample_ids", self._sample_featurizer, sample_input),
+            ("drug_featurizer", "drug_ids", self._drug_featurizer, drug_input),
         ):
             ids = getattr(response, attr)
             es_ids = getattr(early_stopping, attr) if early_stopping is not None else None
@@ -389,15 +482,17 @@ class DRPModel:
             if featurizer is None or source is None:
                 results.append(FeaturizerOutput(unique_entity_ids(all_ids), {}))
                 continue
-            results.append(
-                prepare_features(
+            if fitting:
+                featurizer = fit_featurizer(
                     featurizer,
                     source,
-                    all_ids,
-                    train_pair_ids=ids if fitting else None,
-                    es_pair_ids=es_ids if fitting else None,
+                    getattr(fit_train, attr),
+                    None if fit_stopping is None else getattr(fit_stopping, attr),
+                    cache=featurizer_cache,
+                    cache_key=featurizer_config_key(slot, self.spec.hyperparameters),
                 )
-            )
+                setattr(self, f"_{slot}", featurizer)
+            results.append(prepare_features(featurizer, source, all_ids))
         sample, drug = results
         drug = drug if self._drug_featurizer is not None else None
         return PredictorInput(
@@ -547,27 +642,93 @@ class DRPModel:
         self.state = ModelState.FITTED
 
 
-def _fit_drug_model(
+def _keep_usable_entities(
+    output: ResponseTable,
+    stopping: ResponseTable | None,
+    fit_pairs: tuple[ResponseTable, ResponseTable | None],
+    sides: tuple[tuple[str, Featurizer | None, FeatureSource | None], ...],
+) -> tuple[ResponseTable, ResponseTable | None]:
+    """Keep the pairs of a drug whose entities appear in the usable whole-scope pairs of a featurizer's side.
+
+    :param output: The drug's transformed training pairs.
+    :param stopping: The drug's transformed early-stopping pairs, or ``None``.
+    :param fit_pairs: The usable whole-scope training and early-stopping pairs from :func:`usable_pairs`.
+    :param sides: ``(pair attribute, featurizer, source)`` per side, as :func:`usable_pairs` takes them.
+    :returns: The drug's usable training and early-stopping pairs with an observed transformed response.
+    """
+    keep = ~np.isnan(output.response)
+    keep_stopping = None if stopping is None else ~np.isnan(stopping.response)
+    for attr, featurizer, source in sides:
+        if featurizer is None or source is None:
+            continue
+        usable = np.concatenate([getattr(table, attr) for table in fit_pairs if table is not None])
+        keep &= np.isin(getattr(output, attr), usable)
+        if keep_stopping is not None and stopping is not None:
+            keep_stopping &= np.isin(getattr(stopping, attr), usable)
+    return output[keep], None if stopping is None else stopping[keep_stopping]
+
+
+def fit_drug_model(
     spec: ModelSpec,
     dataset: Dataset,
-    response_transformation: ResponseTransformer | None,
-    checkpoint_dir: UPath,
+    scope: SelectionMask,
+    early_stopping_scope: SelectionMask | None,
     drug_id: str,
-    scopes: tuple[SelectionMask, SelectionMask | None],
+    *,
+    response_transformation: ResponseTransformer | None,
+    featurizer_cache: FeaturizerFitCache | None,
+    model_checkpoint_dir: str | UPath | None = None,
+    n_jobs: int = 1,
 ) -> DRPModel:
-    """Fit the model of one drug of a model with drug hyperparameters.
+    """Fit the model of one drug, with featurizers fitted on the whole of *scope* and the rest on the drug's pairs.
 
-    A module function, so a worker process of :func:`run_per_drug` can unpickle it.
+    The one way a drug of a model with drug hyperparameters is fitted, by the final fit and by every tuning trial. A
+    module function, so a worker process of :func:`run_per_drug` can unpickle it.
 
-    :param spec: Spec of the whole model.
+    :param spec: Spec of the drug's model or of the whole model; its drug hyperparameters, if any, are applied.
     :param dataset: Response matrix and raw features.
-    :param response_transformation: Unfitted response transformation, cloned by the drug's model.
-    :param checkpoint_dir: Directory the drug models share; the single-drug predictor gives each drug its own below it.
+    :param scope: Training positions of all drugs: the featurizers fit on their usable entities.
+    :param early_stopping_scope: Early-stopping positions of all drugs, or ``None``.
     :param drug_id: The drug.
-    :param scopes: The drug's training positions and its early-stopping positions, if any.
+    :param response_transformation: Unfitted response transformation, cloned by the drug's model.
+    :param featurizer_cache: Run-scoped cache of featurizer fits, or ``None`` to fit every time.
+    :param model_checkpoint_dir: Directory the drug models share; the single-drug predictor gives each drug its own
+        below it. ``None`` uses a temporary directory.
+    :param n_jobs: Worker processes the predictor fits in.
     :returns: The drug's fitted model.
     """
-    scope, stopping = scopes
     model = DRPModel(spec.for_drug(drug_id), response_transformation=response_transformation)
-    model.train(dataset, scope, early_stopping_scope=stopping, model_checkpoint_dir=checkpoint_dir)
+    model._train(
+        dataset,
+        scope,
+        early_stopping_scope,
+        model_checkpoint_dir=model_checkpoint_dir,
+        n_jobs=n_jobs,
+        drug_id=drug_id,
+        featurizer_cache=featurizer_cache,
+    )
     return model
+
+
+def _fit_listed_drug_model(
+    spec: ModelSpec,
+    dataset: Dataset,
+    scope: SelectionMask,
+    early_stopping_scope: SelectionMask | None,
+    response_transformation: ResponseTransformer | None,
+    featurizer_cache: FeaturizerFitCache,
+    checkpoint_dir: UPath,
+    drug_id: str,
+    _task: None,
+) -> DRPModel:
+    """Call :func:`fit_drug_model` the way :func:`run_per_drug` calls its function: ``(drug_id, task)``."""
+    return fit_drug_model(
+        spec,
+        dataset,
+        scope,
+        early_stopping_scope,
+        drug_id,
+        response_transformation=response_transformation,
+        featurizer_cache=featurizer_cache,
+        model_checkpoint_dir=checkpoint_dir,
+    )

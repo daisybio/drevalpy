@@ -7,7 +7,7 @@ reads (``input_views``, empty for a featurizer that needs only entity IDs or com
 raw views it computes from when a view is absent (``source_views``) and, through
 :meth:`Featurizer.output_blocks` and :meth:`Featurizer.views`, the blocks it emits and the views it reads for a config.
 
-The caller (``models/_feature_preparation.prepare_features``) owns everything around
+The caller (``models/_feature_preparation``) owns everything around
 ``fit`` and ``transform``: which entities are usable (:meth:`Featurizer.valid_mask`),
 the NaN-threshold warning and padding unusable rows back in. So ``fit`` and
 ``transform`` only ever see usable entity IDs. ``fit`` receives them as one :class:`FitEntities`,
@@ -61,7 +61,7 @@ class Featurizer(TunableComponent, ABC):
     _view: str = ""
     #: Fraction of unusable entities above which ``prepare_features`` logs a warning.
     nan_threshold: ClassVar[float] = 0.2
-    #: Whether ``fit`` needs at least one usable early-stopping pair; ``prepare_features`` raises otherwise.
+    #: Whether ``fit`` needs at least one usable early-stopping pair; ``fit_featurizer`` raises otherwise.
     requires_early_stopping: ClassVar[bool] = False
     #: Whether it uses a torch accelerator, set by ``register(accelerator=...)``.
     accelerator: ClassVar[Accelerator] = Accelerator.NONE

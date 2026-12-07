@@ -1,4 +1,4 @@
-"""``DRPModel`` with drug hyperparameters: one model per drug, fitted on the drug's pairs with its own values."""
+"""``DRPModel`` with drug hyperparameters: one model per drug, its featurizers fitted on the whole training scope."""
 
 from __future__ import annotations
 
@@ -7,9 +7,11 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 
 from drevalpy.errors import NotFittedError
-from drevalpy.models import DRPModel
-from drevalpy.models.drp_model import ModelState
+from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.models.config import from_dict
+from drevalpy.models.drp_model import ModelState, fit_drug_model
 from drevalpy.types import SelectionMask
+from tests.models._featurizer_stubs import fit_lines, register_recording_scaled
 from tests.models.synthetic_fixtures import small_data_spec, synthetic_model_dataset_gene_expression_fingerprints
 
 pytestmark = pytest.mark.slow
@@ -25,7 +27,7 @@ def _all_pairs() -> SelectionMask:
     return SelectionMask(np.ones((2, 2), dtype=bool))
 
 
-def test_each_drug_is_fitted_alone_with_its_own_values_or_the_spec_values() -> None:
+def test_each_drug_is_fitted_as_fit_drug_model_with_its_own_values_or_the_spec_values() -> None:
     dataset = synthetic_model_dataset_gene_expression_fingerprints()
     spec = _spec()
     model = DRPModel(spec, response_transformation=StandardScaler())
@@ -34,8 +36,9 @@ def test_each_drug_is_fitted_alone_with_its_own_values_or_the_spec_values() -> N
     predictions = model.predict(dataset, _all_pairs())
 
     for column, drug_id in enumerate(("d1", "d2")):
-        alone = DRPModel(spec.for_drug(drug_id), response_transformation=StandardScaler())
-        alone.train(dataset, _all_pairs().of_drug(column))
+        alone = fit_drug_model(
+            spec, dataset, _all_pairs(), None, drug_id, response_transformation=StandardScaler(), featurizer_cache=None
+        )
         own = _all_pairs().pairs[:, 1] == column
         np.testing.assert_array_equal(predictions[own], alone.predict(dataset, _all_pairs().of_drug(column)))
     assert model.state is ModelState.FITTED
@@ -84,3 +87,77 @@ def test_without_training_pairs_the_model_is_empty_and_cannot_be_saved(tmp_path)
     assert np.isnan(model.predict(dataset, _all_pairs())).all()
     with pytest.raises(NotFittedError, match="has not been trained"):
         model.save(tmp_path / "model")
+
+
+def test_a_drug_model_validates_its_drug_id() -> None:
+    dataset = synthetic_model_dataset_gene_expression_fingerprints()
+
+    with pytest.raises(ValueError, match="takes no drug_id"):
+        DRPModel(_spec())._train(
+            dataset, _all_pairs(), None, model_checkpoint_dir=None, n_jobs=1, drug_id="d1", featurizer_cache=None
+        )
+    with pytest.raises(ValueError, match="Drug 'nope' is not in the dataset"):
+        fit_drug_model(
+            small_data_spec("SingleDrugElasticNet"),
+            dataset,
+            _all_pairs(),
+            None,
+            "nope",
+            response_transformation=None,
+            featurizer_cache=None,
+        )
+
+
+class TestFoldWideFeaturizerFit:
+    """A drug model fits its featurizers on the whole training scope and its predictor on its own pairs."""
+
+    @pytest.fixture
+    def setup(self, tmp_path, synthetic_dataset):
+        register_recording_scaled()
+        log = tmp_path / "fits.log"
+        config = from_dict(
+            {
+                "sample_featurizer": {"name": "recordingScaled", "options": {"log": str(log)}},
+                "predictor": "singleDrugElasticNet",
+            }
+        )
+        spec = ModelSpec("RecordingSingleDrug", config)
+        mask = np.zeros(synthetic_dataset.response_matrix.shape, dtype=bool)
+        mask[:, 1:] = True  # every sample for the other drugs ...
+        mask[:6, 0] = True  # ... and 6 pairs for drug 0
+        return spec, synthetic_dataset, SelectionMask(mask), log
+
+    def test_a_drug_with_few_pairs_gets_a_featurizer_fitted_on_every_training_sample(self, setup) -> None:
+        spec, dataset, scope, log = setup
+        observed = ~np.isnan(dataset.response_matrix)
+        usable = {str(s) for s in dataset.sample_ids[(scope.mask & observed).any(axis=1)]}
+        own = {str(s) for s in dataset.sample_ids[(scope.of_drug(0).mask & observed).any(axis=1)]}
+
+        model = fit_drug_model(
+            spec, dataset, scope, None, str(dataset.drug_ids[0]), response_transformation=None, featurizer_cache=None
+        )
+
+        (fitted,) = fit_lines(log)
+        assert set(fitted) == usable
+        assert own < usable
+        predictor = model._predictor
+        assert predictor is not None
+        assert model.is_fitted()
+        assert len(model.predict(dataset, scope.of_drug(0))) == int(scope.of_drug(0).mask.sum())
+
+    def test_the_final_fit_of_drug_hyperparameters_shares_one_featurizer_fit(self, setup) -> None:
+        spec, dataset, scope, log = setup
+        tuned = spec.with_drug_hyperparameters({str(d): {"alpha": 0.1} for d in dataset.drug_ids[:3]})
+
+        DRPModel(tuned).train(dataset, scope, n_jobs=1)
+
+        assert len(fit_lines(log)) == 1
+
+    def test_an_untuned_single_drug_model_is_unchanged(self, setup) -> None:
+        spec, dataset, scope, log = setup
+
+        model = DRPModel(spec)
+        model.train(dataset, scope)
+
+        assert len(fit_lines(log)) == 1
+        assert model.is_fitted()

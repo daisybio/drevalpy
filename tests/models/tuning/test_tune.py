@@ -21,6 +21,7 @@ from drevalpy.models.tuning.tune import TrialsFailedError, tune_spec
 from drevalpy.types import Fold, SelectionMask
 from tests._fake_wandb import FakeWandb, install_fake_wandb
 from tests._import_shims import block_imports
+from tests.models._featurizer_stubs import RegisteringScaler, fit_lines, register_recording_scaled
 from tests.models.synthetic_fixtures import synthetic_model_dataset_gene_expression_fingerprints
 
 ALL_PAIRS = SelectionMask.from_pairs(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]), shape=(2, 2))
@@ -203,7 +204,7 @@ class TestPerDrugTuning:
     TUNED = {"predictor.singleDrugElasticNet.alpha", "predictor.singleDrugElasticNet.l1_ratio"}
 
     @patch.object(DRPModel, "predict", return_value=np.zeros(2))
-    @patch.object(DRPModel, "train")
+    @patch.object(DRPModel, "_train")
     def test_each_drug_has_a_seeded_study_of_its_own_on_its_own_pairs(
         self, train, predict, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -220,8 +221,8 @@ class TestPerDrugTuning:
         assert seeds == [keyed_seed(5, "d1"), keyed_seed(5, "d2")]
         assert [trial.drug_id for trial in trials] == ["d1", "d1", "d2", "d2"]
         assert all(set(trial.hyperparameters) == self.TUNED for trial in trials)
-        trained_drugs = [np.flatnonzero(call.args[1].mask.any(axis=0)).tolist() for call in train.call_args_list]
-        assert trained_drugs == [[0], [0], [1], [1]]
+        assert [call.kwargs["drug_id"] for call in train.call_args_list] == ["d1", "d1", "d2", "d2"]
+        assert all(call.args[1] is ALL_PAIRS for call in train.call_args_list)
         assert best.hyperparameters == spec.hyperparameters
         assert best.drug_hyperparameters == {"d1": trials[1].hyperparameters, "d2": trials[2].hyperparameters}
 
@@ -234,7 +235,7 @@ class TestPerDrugTuning:
         ids=["no-validation-pair", "no-finite-score"],
     )
     @patch.object(DRPModel, "predict", return_value=np.zeros(2))
-    @patch.object(DRPModel, "train")
+    @patch.object(DRPModel, "_train")
     def test_a_drug_that_cannot_be_scored_keeps_the_recipe_values(self, train, predict, val, scores, caplog) -> None:
         spec = ModelSpec.from_name("SingleDrugElasticNet")
 
@@ -266,11 +267,10 @@ class TestPerDrugTuning:
         def tuned(columns: list[int]) -> tuple[ModelSpec, list]:
             keep = np.zeros(fold.shape, dtype=bool)
             keep[:, columns] = True
-            masks = {name: SelectionMask(getattr(fold, name).mask & keep) for name in ("train", "val")}
             return tune_spec(
                 ModelSpec.from_name("SingleDrugElasticNet"),
                 synthetic_dataset,
-                Fold(masks["train"], fold.test, masks["val"]),
+                Fold(fold.train, fold.test, SelectionMask(fold.val.mask & keep)),
                 tuning=Tuning(n_trials=2),
                 seed=42,
                 tracking=Tracking(),
@@ -470,3 +470,66 @@ class TestSmallDiscreteSpaces:
         assert fits == len(trials) == 2
         assert {t.hyperparameters[self.ALPHA] for t in trials} == {0.2, 0.8}
         assert best.hyperparameters[self.ALPHA] in {0.2, 0.8}
+
+
+@pytest.mark.slow
+class TestPerDrugFeaturizerFit:
+    """Per-drug trials fit the featurizer on the whole training scope, once per distinct fit for the whole run."""
+
+    @staticmethod
+    def _spec(log, *, tuned_featurizer: bool):
+        register_recording_scaled()
+        featurizer = {"name": "recordingScaled", "options": {"log": str(log)}}
+        if tuned_featurizer:
+            featurizer["hyperparameter_space"] = {
+                "transform": {"type": "categorical", "choices": ["arcsinh", "rank"], "default": "arcsinh"}
+            }
+        config = from_dict({"sample_featurizer": featurizer, "predictor": "singleDrugElasticNet"})
+        return ModelSpec("RecordingSingleDrug", config)
+
+    @staticmethod
+    def _tune(spec, dataset, n_jobs: int = 1):
+        fold = split(dataset, "LPO", n_splits=2)[0]
+        best, trials = tune_spec(
+            spec,
+            dataset,
+            fold,
+            tuning=Tuning(n_trials=3),
+            seed=7,
+            tracking=Tracking(),
+            response_transformation=RegisteringScaler(),
+            n_jobs=n_jobs,
+        )
+        return fold, best, trials
+
+    def test_every_trial_of_every_drug_shares_one_fold_wide_fit(self, tmp_path, synthetic_dataset) -> None:
+        log = tmp_path / "fits.log"
+
+        fold, best, trials = self._tune(self._spec(log, tuned_featurizer=False), synthetic_dataset)
+
+        observed = ~np.isnan(synthetic_dataset.response_matrix)
+        training_samples = {str(s) for s in synthetic_dataset.sample_ids[(fold.train.mask & observed).any(axis=1)]}
+        assert len(best.drug_hyperparameters) > 1
+        assert len(trials) == 3 * len(best.drug_hyperparameters)
+        assert fit_lines(log) == [sorted(training_samples)]
+
+    def test_the_featurizer_fits_are_bounded_by_its_distinct_values(self, tmp_path, synthetic_dataset) -> None:
+        log = tmp_path / "fits.log"
+
+        _, best, trials = self._tune(self._spec(log, tuned_featurizer=True), synthetic_dataset)
+
+        assert len(trials) > 2
+        assert len(fit_lines(log)) <= 2
+
+    def test_n_jobs_changes_neither_the_drug_hyperparameters_nor_the_trial_metrics(
+        self, tmp_path, synthetic_dataset
+    ) -> None:
+        results = {}
+        for n_jobs in (1, 2):
+            log = tmp_path / f"fits{n_jobs}.log"
+            _, best, trials = self._tune(self._spec(log, tuned_featurizer=True), synthetic_dataset, n_jobs)
+            trial_rows = [(t.drug_id, t.hyperparameters, t.metrics) for t in trials]
+            results[n_jobs] = (best.drug_hyperparameters, repr(trial_rows))
+            assert 1 <= len(fit_lines(log)) <= 2
+
+        assert results[1] == results[2]

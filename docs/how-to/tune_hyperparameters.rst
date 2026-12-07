@@ -79,9 +79,11 @@ Tune a single-drug model
 ------------------------
 
 A single-drug model, such as ``SingleDrugElasticNet``, ``MOLIR`` or ``SuperFELTR``, is tuned per
-drug: every drug gets a search of its own, of ``--tuning-trials`` trials, trained on the drug's
-training pairs and scored on its validation pairs alone, so the drugs with many pairs do not choose
-the values of the others. A trial fits one drug, so 3 trials on 2 folds of a dataset with 100 drugs
+drug: every drug gets a search of its own, of ``--tuning-trials`` trials, scored on the drug's
+validation pairs alone, so the drugs with many pairs do not choose the values of the others. A
+trial fits its featurizers on the samples of the whole training set, as an untuned model does, and
+its predictor on the drug's training pairs; featurizer fits with the same values are done once per
+run and shared by the drugs and trials. A trial fits one drug, so 3 trials on 2 folds of a dataset with 100 drugs
 are 2 × 100 × 3 fits of one drug each. ``--n-jobs`` runs the searches of the drugs in parallel
 worker processes, as it does for the per-drug fits, and does not change their results. The final
 model fits every drug as a model of its own, with the values of its search, featurizers included.

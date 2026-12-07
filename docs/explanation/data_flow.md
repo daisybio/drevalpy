@@ -179,7 +179,7 @@ Before fitting, `models/_feature_preparation.usable_pairs` asks each featurizer'
 `valid_mask(source, unique_ids)` once which entities have usable input (by default, rows that
 are not all `NaN`) and drops pairs whose sample or drug is unusable.
 
-`prepare_features` then drives each featurizer on **unique entity IDs** rather than repeated
+`fit_featurizer` and `prepare_features` then drive each featurizer on **unique entity IDs** rather than repeated
 pairs:
 
 1. During training, `featurizer.fit` receives one `FitEntities`: the unique training entity IDs

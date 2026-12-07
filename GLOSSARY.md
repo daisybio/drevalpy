@@ -183,8 +183,9 @@ tuning never draws, such as a solver's `random_state`.
 _Avoid_: non-tunable hyperparameter
 
 **Per-drug tuning**:
-How a single-drug model is tuned: one search per drug, trained on the drug's
-training pairs and scored on its validation pairs alone.
+How a single-drug model is tuned: one search per drug, scored on the drug's
+validation pairs alone. Each trial fits its featurizers on the whole training
+scope and its predictor on the drug's training pairs.
 _Avoid_: drug-wise tuning, per-drug HPO
 
 **Grid**:
