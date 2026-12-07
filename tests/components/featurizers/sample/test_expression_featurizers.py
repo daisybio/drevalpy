@@ -12,7 +12,10 @@ from upath import UPath
 
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample import gene_lists
-from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
+from drevalpy.components.featurizers.sample.gene_list_featurizers import (
+    LandmarkGenesFeaturizer,
+    LandmarkGenesReducedFeaturizer,
+)
 from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
 from drevalpy.errors import NotFittedError
@@ -186,7 +189,7 @@ def _source(names: tuple[str, ...], values: dict[str, list[float]] | None = None
 
 def test_gene_list_selects_the_list_in_list_order_and_persists_state(small_lists: tuple[str, ...]) -> None:
     features = _source((*reversed(small_lists), "EXTRA"), {"cl1": [1, 2, 3, 4, 5], "cl2": [5, 4, 3, 2, 1]})
-    featurizer = GeneListFeaturizer(standardize=False, arcsinh=False)
+    featurizer = LandmarkGenesFeaturizer(standardize=False, arcsinh=False)
     ids = np.array(["cl1", "cl2"])
     featurizer.fit(features, FitEntities(ids))
     matrix = featurizer.transform(features, ids).concatenated
@@ -200,7 +203,7 @@ def test_gene_list_transforms_no_samples_into_an_empty_matrix_of_the_fitted_widt
     small_lists: tuple[str, ...], scaling: dict[str, bool]
 ) -> None:
     fitted_on = _source(small_lists, {"cl1": [1, 2, 3, 4], "cl2": [4, 3, 2, 1]})
-    featurizer = GeneListFeaturizer(**scaling).fit(fitted_on, FitEntities(np.array(["cl1", "cl2"])))
+    featurizer = LandmarkGenesFeaturizer(**scaling).fit(fitted_on, FitEntities(np.array(["cl1", "cl2"])))
     nothing = MockFeatureSource({}, fitted_on._meta_info)
 
     result = featurizer.transform(nothing, np.array([], dtype=str))
@@ -212,7 +215,7 @@ def test_gene_list_transforms_no_samples_into_an_empty_matrix_of_the_fitted_widt
 def test_gene_list_works_on_the_shipped_reduced_list() -> None:
     symbols = resolve_gene_list("landmark_genes_reduced")
     source = mock_source(random_views({"gene_expression": symbols}, n_samples=3))
-    featurizer = GeneListFeaturizer(gene_list="landmark_genes_reduced", standardize=False, arcsinh=False).fit(
+    featurizer = LandmarkGenesReducedFeaturizer(standardize=False, arcsinh=False).fit(
         source, FitEntities(source.entity_ids())
     )
     assert featurizer.transform(source, source.entity_ids()).concatenated.shape == (3, len(symbols))
@@ -221,24 +224,24 @@ def test_gene_list_works_on_the_shipped_reduced_list() -> None:
 def test_gene_list_keeps_the_genes_the_view_has_and_needs_feature_names(
     small_lists: tuple[str, ...], caplog: pytest.LogCaptureFixture
 ) -> None:
-    featurizer = GeneListFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
+    featurizer = LandmarkGenesFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
     assert featurizer._names == small_lists[:2]
     assert "view 'gene_expression' lacks 2 of 4 genes in 'landmark_genes'" in caplog.text
     unnamed = MockFeatureSource(features={"cl1": {"gene_expression": np.array([1.0, 2.0], dtype=np.float32)}})
     with pytest.raises(ValueError, match="no feature names for view"):
-        GeneListFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))
+        LandmarkGenesFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))
 
 
 def test_gene_list_scaling_options(small_lists: tuple[str, ...]) -> None:
     features = _source(small_lists, {"cl1": [1, 5, 2, 7], "cl2": [9, 2, 4, 1]})
     ids = np.array(["cl1", "cl2"])
-    scaled = GeneListFeaturizer(standardize=True, minmax_scale=True).fit(features, FitEntities(ids))
+    scaled = LandmarkGenesFeaturizer(standardize=True, minmax_scale=True).fit(features, FitEntities(ids))
     matrix = scaled.transform(features, ids).concatenated
     assert matrix.min() >= 0.0
     assert matrix.max() <= 1.0
 
     raw = _source(small_lists, {"cl1": [0, 1, 2, 3]})
-    arcsinh = GeneListFeaturizer(standardize=False, arcsinh=True).fit(raw, FitEntities(ids[:1]))
+    arcsinh = LandmarkGenesFeaturizer(standardize=False, arcsinh=True).fit(raw, FitEntities(ids[:1]))
     np.testing.assert_allclose(
         arcsinh.transform(raw, ids[:1]).concatenated, np.arcsinh([[0.0, 1.0, 2.0, 3.0]]), rtol=1e-6
     )
@@ -246,7 +249,7 @@ def test_gene_list_scaling_options(small_lists: tuple[str, ...]) -> None:
 
 def test_gene_list_unfitted_featurizer_raises() -> None:
     with pytest.raises(NotFittedError, match="must be fit before transform"):
-        GeneListFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
+        LandmarkGenesFeaturizer().transform(_source(SYMBOLS), np.array(["cl1"]))
 
 
 def test_gene_list_blocks_carry_the_selected_gene_names_even_without_source_metadata(
@@ -254,7 +257,7 @@ def test_gene_list_blocks_carry_the_selected_gene_names_even_without_source_meta
 ) -> None:
     features = _source((*small_lists, "EXTRA"), {"cl1": [1, 2, 3, 4, 5]})
     ids = np.array(["cl1"])
-    featurizer = GeneListFeaturizer(standardize=False).fit(features, FitEntities(ids))
+    featurizer = LandmarkGenesFeaturizer(standardize=False).fit(features, FitEntities(ids))
 
     blocks = featurizer.transform(features, ids).blocks
 
@@ -266,9 +269,9 @@ def test_gene_list_blocks_carry_the_selected_gene_names_even_without_source_meta
 
 def test_gene_list_reads_genes_by_name_and_does_not_need_the_others(small_lists: tuple[str, ...]) -> None:
     fit_views = random_views({"gene_expression": [*small_lists, "NOT_A_GENE"]})
-    assert_reads_by_name(GeneListFeaturizer, fit_views, drop_view="gene_expression")
+    assert_reads_by_name(LandmarkGenesFeaturizer, fit_views, drop_view="gene_expression")
     fit_source = mock_source(fit_views)
-    featurizer = GeneListFeaturizer(standardize=False).fit(fit_source, FitEntities(fit_source.entity_ids()))
+    featurizer = LandmarkGenesFeaturizer(standardize=False).fit(fit_source, FitEntities(fit_source.entity_ids()))
     without_extra = mock_source({"gene_expression": (fit_views["gene_expression"][0][:, :4], small_lists)})
 
     np.testing.assert_allclose(
@@ -277,10 +280,10 @@ def test_gene_list_reads_genes_by_name_and_does_not_need_the_others(small_lists:
     )
 
 
-def _pair_fit(fit_on_pairs: bool, small_lists: tuple[str, ...], pairs: bool = True) -> GeneListFeaturizer:
+def _pair_fit(fit_on_pairs: bool, small_lists: tuple[str, ...], pairs: bool = True) -> LandmarkGenesFeaturizer:
     features = _source(small_lists, {"cl1": [1, 2, 3, 4], "cl2": [5, 8, 9, 20]})
     pair_ids = np.array(["cl1", "cl1", "cl1", "cl2"]) if pairs else None
-    return GeneListFeaturizer(arcsinh=False, fit_on_pairs=fit_on_pairs).fit(
+    return LandmarkGenesFeaturizer(arcsinh=False, fit_on_pairs=fit_on_pairs).fit(
         features, FitEntities(np.array(["cl1", "cl2"]), train_pairs=pair_ids)
     )
 

@@ -354,7 +354,14 @@ _BUILTIN_FEATURIZERS = [
 #: Featurizers whose checks take 0.2s or more: they read a shipped gene list, fit a model or pickle a large block.
 _SLOW_FEATURIZERS = frozenset(
     {
-        ("sample", "geneList"),
+        ("sample", "landmarkGenes"),
+        ("sample", "landmarkGenesReduced"),
+        ("sample", "geneExpressionIntersection"),
+        ("sample", "paccmannNetworkPropGenes"),
+        ("sample", "paccmannNetworkPropGenesReduced"),
+        ("sample", "drugTargetGenes"),
+        ("sample", "drugTargetGenesReduced"),
+        ("sample", "tcgaAutoencoderGenes"),
         ("sample", "pathways"),
         ("sample", "pca"),
         ("sample", "superfeltrOmics"),

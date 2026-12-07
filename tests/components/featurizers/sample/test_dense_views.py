@@ -10,7 +10,7 @@ import pytest
 from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
-from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
+from drevalpy.components.featurizers.sample.gene_list_featurizers import LandmarkGenesFeaturizer
 from drevalpy.components.featurizers.sample.molir_omics import MOLIROmicsFeaturizer
 from drevalpy.components.featurizers.sample.normalized_proteomics import (
     NormalizedProteomicsSampleFeaturizer,
@@ -60,7 +60,7 @@ def test_raw_passes_through_view_and_requires_one() -> None:
 @pytest.mark.parametrize(
     ("make", "view"),
     [
-        (lambda: GeneListFeaturizer(), "gene_expression"),
+        (lambda: LandmarkGenesFeaturizer(), "gene_expression"),
         (lambda: AEGeneExpressionFeaturizer(gene_list=None), "gene_expression"),
         (lambda: NormalizedProteomicsSampleFeaturizer(), "proteomics"),
         (lambda: ViewSampleFeaturizer(view="proteomics"), "proteomics"),

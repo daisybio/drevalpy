@@ -64,10 +64,10 @@ def _slots(spec: str) -> tuple[str | None, str | None, str]:
 
 
 def test_model_recipe_payload_carries_exactly_the_config_field_keys() -> None:
-    assert parse_model_recipe("view[expression]+geneList:fingerprints:randomForest") == {
+    assert parse_model_recipe("view[expression]+landmarkGenes:fingerprints:randomForest") == {
         "sample_featurizer": {
             "name": "concatFeaturizers",
-            "featurizers": [{"name": "view", "view": "expression"}, {"name": "geneList"}],
+            "featurizers": [{"name": "view", "view": "expression"}, {"name": "landmarkGenes"}],
         },
         "drug_featurizer": {"name": "fingerprints"},
         "predictor": "randomForest",

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
+from drevalpy.components.featurizers.sample.gene_list_featurizers import LandmarkGenesFeaturizer
 from drevalpy.models.config import FeaturizerConfig, from_dict, from_recipe
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.featurizer import register
@@ -76,11 +76,11 @@ _PCA_SPACE = {"n_components": {"type": "int", "low": 2, "high": 99, "default": 5
             },
         ),
         (
-            {"name": "geneList", "options": {"arcsinh": False}, "defaults": {"standardize": False}},
+            {"name": "landmarkGenes", "options": {"arcsinh": False}, "defaults": {"standardize": False}},
             {
-                "name": "geneList",
+                "name": "landmarkGenes",
                 "options": {"arcsinh": False},
-                "hyperparameter_space": _space(get_featurizer("geneList", "sample"), standardize=False),
+                "hyperparameter_space": _space(get_featurizer("landmarkGenes", "sample"), standardize=False),
             },
         ),
     ],
@@ -260,8 +260,8 @@ class TestFeaturizerCreateInstance:
             "drug featurizer 'fingerprints' cannot read the view 'mutations'; valid views: morgan_fingerprint",
         ),
         (
-            "geneList[morgan_fingerprint]:fingerprints:randomForest",
-            "sample featurizer 'geneList' cannot read the view 'morgan_fingerprint'; valid views: gene_expression",
+            "landmarkGenes[morgan_fingerprint]:fingerprints:randomForest",
+            "sample featurizer 'landmarkGenes' cannot read the view 'morgan_fingerprint'; valid views: gene_expression",
         ),
         ("oneHot[foo]:fingerprints:randomForest", "sample featurizer 'oneHot' takes no view, but 'foo' was given"),
         (
@@ -356,7 +356,7 @@ def test_an_unknown_option_fails_through_the_model_mapping_too() -> None:
 
 def test_a_constructor_with_keyword_arguments_accepts_any_option() -> None:
     @register("kwargsFeaturizer", side=Side.SAMPLE, description="Takes any option.")
-    class _KwargsFeaturizer(GeneListFeaturizer):
+    class _KwargsFeaturizer(LandmarkGenesFeaturizer):
         def __init__(self, **kwargs: Any) -> None:
             super().__init__(**kwargs)
 
@@ -367,7 +367,7 @@ def test_a_constructor_with_keyword_arguments_accepts_any_option() -> None:
 def test_selector_uses_view_brackets() -> None:
     assert FeaturizerConfig(name="pca", side="sample", view="gene_expression").selector == "pca[gene_expression]"
     assert FeaturizerConfig(name="view", side="sample", view="mutations").selector == "view[mutations]"
-    assert FeaturizerConfig(name="geneList", side="sample").selector == "geneList"
+    assert FeaturizerConfig(name="landmarkGenes", side="sample").selector == "landmarkGenes"
     assert FeaturizerConfig(name="fingerprints", side="drug").selector == "fingerprints"
 
 

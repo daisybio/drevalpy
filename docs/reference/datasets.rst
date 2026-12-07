@@ -248,8 +248,16 @@ two datasets with different gene columns give the same feature order.
 
 The featurizers ``scaledGeneExpression``, ``pharmaFormerGeneExpression`` and ``dipkGeneExpression``
 take ``gene_list: <name>``; ``None``, the default, keeps the whole view. ``molirOmics`` and
-``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name. ``geneList`` takes
-``gene_list`` (default ``landmark_genes``, always a list; ``landmark_genes_reduced`` is the reduced one).
+``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name.
+
+Each list of the ``gene_expression`` view has a featurizer of its own that keeps exactly that list and takes no
+``gene_list`` option: ``landmarkGenes`` (``landmark_genes``), ``landmarkGenesReduced``,
+``geneExpressionIntersection``, ``paccmannNetworkPropGenes``, ``paccmannNetworkPropGenesReduced``,
+``drugTargetGenes``, ``drugTargetGenesReduced`` and ``tcgaAutoencoderGenes``. They arcsinh-transform and scale the
+genes like ``scaledGeneExpression``, with the options ``standardize``, ``minmax_scale``, ``arcsinh`` and
+``fit_on_pairs``. The list is part of the featurizer's name, so a recipe such as
+``landmarkGenes:fingerprints:randomForest`` and the hyperparameter keys ``sample_featurizer.landmarkGenes.*`` say
+which genes a model reads.
 
 A list is kept as its source publishes it, so a view may lack some of its genes. The featurizer
 then keeps the genes the view has and logs a warning that names the others::

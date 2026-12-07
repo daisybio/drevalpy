@@ -19,14 +19,14 @@ def test_a_shared_zoo_config_is_deeply_frozen() -> None:
     child = first.sample_featurizer.featurizers[1]
     assert child.options is not None
     with pytest.raises(TypeError):
-        child.options["gene_list"] = "landmark_genes"  # type: ignore[index]
+        child.options["fit_on_pairs"] = "landmark_genes"  # type: ignore[index]
 
 
 def test_mapping_fields_are_deeply_frozen_views() -> None:
     featurizer = FeaturizerConfig.parse(
         {
-            "name": "geneList",
-            "options": {"gene_list": {"allow_missing": True, "nested": {"inner": [1, {"deep": 2}]}}},
+            "name": "landmarkGenes",
+            "options": {"fit_on_pairs": {"allow_missing": True, "nested": {"inner": [1, {"deep": 2}]}}},
         },
         "sample",
     )
@@ -39,29 +39,29 @@ def test_mapping_fields_are_deeply_frozen_views() -> None:
     assert predictor.hyperparameter_space is not None
     for mapping in (
         featurizer.options,
-        featurizer.options["gene_list"],
-        featurizer.options["gene_list"]["nested"],
+        featurizer.options["fit_on_pairs"],
+        featurizer.options["fit_on_pairs"]["nested"],
         predictor.hyperparameter_space,
         predictor.hyperparameter_space["n_estimators"],
     ):
         assert isinstance(mapping, MappingProxyType)
         with pytest.raises(TypeError):
             mapping["injected"] = 1  # type: ignore[index]
-    assert featurizer.options["gene_list"]["nested"]["inner"] == (1, MappingProxyType({"deep": 2}))
+    assert featurizer.options["fit_on_pairs"]["nested"]["inner"] == (1, MappingProxyType({"deep": 2}))
     assert predictor.hyperparameter_space["n_estimators"]["options"] == (1, 2)
 
 
 def test_frozen_mappings_dump_plain_containers() -> None:
     featurizer = FeaturizerConfig.parse(
-        {"name": "geneList", "options": {"gene_list": {"nested": {"inner": [1, {"deep": 2}]}}}}, "sample"
+        {"name": "landmarkGenes", "options": {"fit_on_pairs": {"nested": {"inner": [1, {"deep": 2}]}}}}, "sample"
     )
 
     dumped = featurizer.model_dump(mode="python")
 
-    assert dumped["options"] == {"gene_list": {"nested": {"inner": [1, {"deep": 2}]}}}
+    assert dumped["options"] == {"fit_on_pairs": {"nested": {"inner": [1, {"deep": 2}]}}}
     assert isinstance(dumped["options"], dict)
-    assert isinstance(dumped["options"]["gene_list"]["nested"]["inner"], list)
-    assert isinstance(dumped["options"]["gene_list"]["nested"]["inner"][1], dict)
+    assert isinstance(dumped["options"]["fit_on_pairs"]["nested"]["inner"], list)
+    assert isinstance(dumped["options"]["fit_on_pairs"]["nested"]["inner"][1], dict)
     assert featurizer.model_dump(mode="json")["options"] == dumped["options"]
     assert PredictorConfig(name="elasticNet").model_dump(mode="python")["hyperparameter_space"] is None
 
