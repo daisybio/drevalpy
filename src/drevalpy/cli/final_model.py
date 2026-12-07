@@ -73,22 +73,24 @@ def final_model_cmd(
 ) -> None:
     """Train a final model on all pairs of a dataset and save it."""
     from drevalpy._final_model import final_model
+    from drevalpy._utils.gpu_monitor import gpu_monitor
     from drevalpy.models import ModelSpec
 
     spec = ModelSpec.from_name(model)
     search = tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed)
     transformer = get_response_transformation(response_transformation.value)
     quality = quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change)
-    fitted = final_model(
-        spec,
-        dataset_from_cli(dataset, measure),
-        tuning=search,
-        response_transformation=transformer,
-        quality=quality,
-        seed=seed,
-        n_jobs=n_jobs,
-        split_mode=split_mode,
-    )
+    with gpu_monitor():
+        fitted = final_model(
+            spec,
+            dataset_from_cli(dataset, measure),
+            tuning=search,
+            response_transformation=transformer,
+            quality=quality,
+            seed=seed,
+            n_jobs=n_jobs,
+            split_mode=split_mode,
+        )
 
     out = UPath(output)
     fitted.save(out / MODEL_FILE)

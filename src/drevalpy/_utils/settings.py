@@ -36,5 +36,7 @@ class Settings(BaseSettings):
     extensions_dir: str = ""
     #: Keep the built-in torch components on the CPU.
     force_cpu: bool = False
+    #: Seconds between the GPU utilization log lines of ``run``, ``final-model`` and ``experiment``; 0 turns them off.
+    gpu_log_interval: float = 60.0
     #: Re-raise the error of a plugin that fails to import.
     strict_plugins: bool = False

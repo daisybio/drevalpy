@@ -106,30 +106,32 @@ def experiment_cmd(
 ) -> None:
     """Run the full evaluation pipeline."""
     from drevalpy._experiment import experiment
+    from drevalpy._utils.gpu_monitor import gpu_monitor
     from drevalpy.types.results.failure import ExperimentFailedError
 
     transformer = get_response_transformation(response_transformation.value)
     model_specs = resolve_model_specs(models or [], sample_featurizer or [], drug_featurizer or [], predictor or [])
     group_dataset = resolve_group_by_dataset(group_by, [dataset])
-    result = experiment(
-        models=model_specs,
-        dataset=dataset_from_cli(dataset if group_dataset is None else group_dataset, measure),
-        split_mode=split_mode,
-        n_splits=n_splits,
-        validation_ratio=validation_ratio,
-        randomization_modes=randomization_modes or (),
-        randomization_type=randomization_type,
-        seed=seed,
-        tuning=tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
-        robustness_repeats=robustness_repeats,
-        response_transformation=transformer,
-        quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),
-        wandb_project=wandb_project,
-        on_error=on_error,
-        n_jobs=n_jobs,
-        output_dir=output,
-        overwrite=overwrite,
-    )
+    with gpu_monitor():
+        result = experiment(
+            models=model_specs,
+            dataset=dataset_from_cli(dataset if group_dataset is None else group_dataset, measure),
+            split_mode=split_mode,
+            n_splits=n_splits,
+            validation_ratio=validation_ratio,
+            randomization_modes=randomization_modes or (),
+            randomization_type=randomization_type,
+            seed=seed,
+            tuning=tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
+            robustness_repeats=robustness_repeats,
+            response_transformation=transformer,
+            quality=quality_from_cli(no_quality_filter, min_relevance_score, min_abs_fold_change),
+            wandb_project=wandb_project,
+            on_error=on_error,
+            n_jobs=n_jobs,
+            output_dir=output,
+            overwrite=overwrite,
+        )
 
     typer.echo(f"Wrote experiment results to {UPath(output)}")
     typer.echo(repr(result))

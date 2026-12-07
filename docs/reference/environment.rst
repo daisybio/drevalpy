@@ -1,7 +1,7 @@
 Environment variables
 =====================
 
-DrEvalPy reads seven environment variables. All are optional. An empty variable counts as unset.
+DrEvalPy reads eight environment variables. All are optional. An empty variable counts as unset.
 A value that does not parse, such as ``DREVALPY_FORCE_CPU=maybe``, raises an error that names the
 variable.
 
@@ -30,6 +30,9 @@ variable.
    * - ``DREVALPY_FORCE_CPU``
      - unset
      - Keep the built-in torch components on the CPU
+   * - ``DREVALPY_GPU_LOG_INTERVAL``
+     - ``60``
+     - Seconds between GPU utilization log lines; ``0`` turns them off
    * - ``DREVALPY_STRICT_PLUGINS``
      - unset
      - Make a failing plugin an error
@@ -92,6 +95,30 @@ Without the variable, a component whose ``accelerator`` is ``optional`` uses the
 accelerator. A model whose component requires an accelerator then fails in ``DRPModel.train``
 and ``predict`` with a ``DrEvalError``. See :ref:`how-to/install:Use a GPU or another
 accelerator`.
+
+``DREVALPY_GPU_LOG_INTERVAL``
+-----------------------------
+
+While ``drevalpy run``, ``drevalpy final-model`` and ``drevalpy experiment`` run, DrEvalPy logs the
+utilization and memory of each visible accelerator every ``DREVALPY_GPU_LOG_INTERVAL`` seconds
+(default 60), and a summary line per device at the end: the mean and peak utilization, the share of
+samples in which the device was idle, and the peak memory. Set the variable to ``0`` to turn the log
+off. Nothing is logged with ``DREVALPY_FORCE_CPU`` set, or on a machine where torch finds no accelerator.
+
+The log is not tied to one vendor; it reads the counters through torch:
+
+- **Memory** is ``torch.accelerator.get_memory_info``, available on every backend with an
+  accelerator API (CUDA, ROCm, XPU, MPS). It is device-wide, so it counts the command's worker
+  processes and any other process on the device. The first reading may create a context on the
+  device in the command's own process.
+- **Utilization** is the backend's own ``torch.<backend>.utilization``, which needs the vendor's
+  library, not DrEvalPy: ``nvidia-ml-py`` for NVIDIA (the ``cu126`` and ``cu132`` extras install
+  it), ``amdsmi`` for AMD (ROCm builds of torch) and ``pyzes`` for Intel (XPU; the sampling also
+  needs the privilege Level Zero asks for). Torch has no such function for MPS. Where it is missing,
+  only the memory is logged, and one log line says why.
+
+The devices are numbered as torch numbers them, so ``CUDA_VISIBLE_DEVICES`` and its siblings apply as
+they do to the command itself.
 
 ``DREVALPY_STRICT_PLUGINS``
 ---------------------------
