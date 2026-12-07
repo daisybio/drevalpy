@@ -136,10 +136,15 @@ def test_molir_omics_gene_lists_select_each_view_and_name_the_variance_selection
     assert restored._gene_lists == {"gene_expression": "ge", "mutations": "mut"}
 
 
-def test_molir_omics_gene_lists_raise_when_a_view_lacks_genes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_molir_omics_gene_lists_keep_the_genes_a_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mut": ["m1", "missing"]})
-    with pytest.raises(InvalidInputError, match="view 'mutations' lacks 1 of 2 genes in 'mut'"):
-        MOLIROmicsFeaturizer(gene_lists={"mutations": "mut"}).fit(_molir_omics(), FitEntities(np.array(["cl0"])))
+    featurizer = MOLIROmicsFeaturizer(gene_lists={"mutations": "mut"}).fit(
+        _molir_omics(), FitEntities(np.array(["cl0"]))
+    )
+    assert featurizer._view_names["mutations"] == ("m1",)
+    assert "view 'mutations' lacks 1 of 2 genes in 'mut'" in caplog.text
 
 
 def test_superfeltr_omics_selects_each_view_and_round_trips_through_pickle() -> None:
@@ -251,14 +256,15 @@ def test_superfeltr_omics_gene_lists_restrict_the_variance_selection_per_view(
     )
 
 
-def test_superfeltr_omics_gene_lists_raise_when_a_view_lacks_genes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_superfeltr_omics_gene_lists_keep_the_genes_a_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"bad": ["gene_expression0", "nope"]})
-    with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'bad'"):
-        SuperFELTROmicsFeaturizer(gene_lists={"gene_expression": "bad"}).fit(
-            _superfeltr_omics(), FitEntities(np.array(["cl0"]))
-        )
+    featurizer = SuperFELTROmicsFeaturizer(gene_lists={"gene_expression": "bad"}).fit(
+        _superfeltr_omics(), FitEntities(np.array(["cl0"]))
+    )
+    assert featurizer._source_names["gene_expression"] == ("gene_expression0",)
+    assert "lacks 1 of 2 genes in 'bad'" in caplog.text
 
 
 def _features() -> MockFeatureSource:
@@ -316,12 +322,13 @@ def test_pharmaformer_gene_expression_gene_list_selects_and_round_trips(
     )
 
 
-def test_pharmaformer_gene_expression_gene_list_raises_when_genes_are_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_pharmaformer_gene_expression_gene_list_keeps_the_genes_the_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["a", "z"]})
-    with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'mine'"):
-        PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(_features(), FitEntities(np.array(["cl0"])))
+    featurizer = PharmaFormerGeneExpressionFeaturizer(gene_list="mine").fit(_features(), FitEntities(np.array(["cl0"])))
+    assert featurizer._names == ("a",)
+    assert "lacks 1 of 2 genes in 'mine'" in caplog.text
 
 
 @pytest.mark.parametrize(

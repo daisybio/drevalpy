@@ -1,4 +1,4 @@
-"""Maintenance script that records how the shipped gene-list files were made; nothing imports it.
+"""Maintenance script that records how the gene-list files were made; only ``_make_source_gene_lists`` uses it.
 
 It reads ``<data-path>/<DATASET>/<omic>.csv`` tables (a sample-ID column, then one column per
 gene; not in the repository) and writes one-column ``Symbol`` Parquet files into
@@ -6,10 +6,12 @@ gene; not in the repository) and writes one-column ``Symbol`` Parquet files into
 
 * ``<omic>_intersection.parquet``: the genes of that omic in every dataset of :data:`OMIC_DATASETS`;
 * per curated list, the list restricted to the proteomics intersection and to the genes of the
-  :data:`REDUCED_OMICS` intersections, under the names of :data:`DERIVED_STEMS`.
+  :data:`REDUCED_OMICS` intersections, under the names of :data:`DERIVED_STEMS`, in the curated
+  list's order.
 
-The curated lists (``landmark_genes``, ``drug_target_genes_all_drugs``,
-``gene_list_paccmann_network_prop``) are inputs of unrecorded origin, read from this directory.
+``landmark_genes`` and ``drug_target_genes_all_drugs`` are built from their published sources by
+``_make_source_gene_lists.py``, which then rederives their lists from the shipped intersections.
+``gene_list_paccmann_network_prop`` is an input of unrecorded origin, read from this directory.
 
 ``CCLE`` is the only proteomics source, but :data:`OMIC_DATASETS` lists no proteomics dataset, so a
 rerun raises in :func:`gene_intersection`; the shipped proteomics files were made before the
@@ -101,14 +103,14 @@ def write_symbols(symbols: Iterable[str], path: UPath) -> None:
     pd.DataFrame({"Symbol": list(symbols)}).to_parquet(str(path), index=False, compression="zstd")
 
 
-def read_curated_symbols(stem: str, gene_lists_dir: UPath) -> set[str]:
+def read_curated_symbols(stem: str, gene_lists_dir: UPath) -> list[str]:
     """Read the ``Symbol`` column of a curated gene list checked into this directory.
 
     :param stem: Filename stem without ``.parquet``.
     :param gene_lists_dir: Directory holding the curated lists.
-    :returns: Curated gene symbols.
+    :returns: Curated gene symbols in list order, the order derived lists keep.
     """
-    return {str(symbol) for symbol in pd.read_parquet(str(gene_lists_dir / f"{stem}.parquet"))["Symbol"]}
+    return [str(symbol) for symbol in pd.read_parquet(str(gene_lists_dir / f"{stem}.parquet"))["Symbol"]]
 
 
 def build_intersections(data_path: UPath, output_dir: UPath) -> dict[str, set[str]]:
@@ -127,22 +129,31 @@ def build_intersections(data_path: UPath, output_dir: UPath) -> dict[str, set[st
     return intersections
 
 
-def build_derived_lists(intersections: dict[str, set[str]], gene_lists_dir: UPath, output_dir: UPath) -> None:
+def build_derived_lists(
+    intersections: dict[str, set[str]],
+    gene_lists_dir: UPath,
+    output_dir: UPath,
+    stems: Iterable[str] = tuple(DERIVED_STEMS),
+) -> None:
     """Restrict each curated list to the proteomics and reduced gene universes.
 
     :param intersections: Per-omic gene sets from :func:`build_intersections`.
     :param gene_lists_dir: Directory holding the curated input lists.
     :param output_dir: Directory the derived lists are written to.
+    :param stems: The curated lists of :data:`DERIVED_STEMS` to derive from.
     """
     proteomics = intersections["proteomics"]
     reduced_universe = set.intersection(*(intersections[omic] for omic in REDUCED_OMICS))
     print(f"reduced universe: {len(reduced_universe)} genes shared by {', '.join(REDUCED_OMICS)}")
 
-    for stem, (proteomics_stem, reduced_stem) in DERIVED_STEMS.items():
+    for stem in stems:
+        proteomics_stem, reduced_stem = DERIVED_STEMS[stem]
         curated = read_curated_symbols(stem, gene_lists_dir)
-        write_symbols(curated & proteomics, output_dir / f"{proteomics_stem}.parquet")
-        write_symbols(curated & reduced_universe, output_dir / f"{reduced_stem}.parquet")
-        print(f"{stem}: {len(curated & proteomics)} proteomics, {len(curated & reduced_universe)} reduced")
+        in_proteomics = [symbol for symbol in curated if symbol in proteomics]
+        in_reduced = [symbol for symbol in curated if symbol in reduced_universe]
+        write_symbols(in_proteomics, output_dir / f"{proteomics_stem}.parquet")
+        write_symbols(in_reduced, output_dir / f"{reduced_stem}.parquet")
+        print(f"{stem}: {len(in_proteomics)} proteomics, {len(in_reduced)} reduced")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

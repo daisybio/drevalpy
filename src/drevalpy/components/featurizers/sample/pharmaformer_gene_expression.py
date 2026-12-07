@@ -29,8 +29,9 @@ class PharmaFormerGeneExpressionFeaturizer(Featurizer):
     def __init__(self, *, gene_list: str | None = None) -> None:
         """Store the gene list.
 
-        :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every
-            gene of it. ``None`` keeps the whole view.
+        :param gene_list: Name of a shipped gene list to keep, in list order; genes the view lacks are left
+            out with a warning (:func:`~drevalpy.components.featurizers.sample.gene_lists.select_genes`). ``None``
+            keeps the whole view.
         """
         self._gene_list = gene_list
         self._names: tuple[str, ...] | None = None

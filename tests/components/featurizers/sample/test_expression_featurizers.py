@@ -15,7 +15,7 @@ from drevalpy.components.featurizers.sample import gene_lists
 from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
 from drevalpy.components.featurizers.sample.gene_lists import resolve_gene_list
 from drevalpy.components.featurizers.sample.scaled_gene_expression import ScaledGeneExpressionFeaturizer, rank_transform
-from drevalpy.errors import InvalidInputError, NotFittedError
+from drevalpy.errors import NotFittedError
 from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
 from tests.components.featurizers._helpers import mock_source, random_views
@@ -92,12 +92,13 @@ def test_scaled_gene_expression_gene_list_keeps_list_genes_in_order_and_round_tr
     )
 
 
-def test_scaled_gene_expression_gene_list_raises_when_genes_are_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_scaled_gene_expression_gene_list_keeps_the_genes_the_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["g1", "absent1", "absent2"]})
-    with pytest.raises(InvalidInputError, match="view 'gene_expression' lacks 2 of 3 genes in 'mine'"):
-        ScaledGeneExpressionFeaturizer(gene_list="mine").fit(_four_genes(), FitEntities(np.array(["cl1"])))
+    featurizer = ScaledGeneExpressionFeaturizer(gene_list="mine").fit(_four_genes(), FitEntities(np.array(["cl1"])))
+    assert featurizer._names == ("g1",)
+    assert "view 'gene_expression' lacks 2 of 3 genes in 'mine'" in caplog.text
 
 
 def test_scaled_gene_expression_publishes_gene_expression_whatever_the_view() -> None:
@@ -217,9 +218,12 @@ def test_gene_list_works_on_the_shipped_reduced_list() -> None:
     assert featurizer.transform(source, source.entity_ids()).concatenated.shape == (3, len(symbols))
 
 
-def test_gene_list_fit_errors(small_lists: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(InvalidInputError, match=r"view 'gene_expression' lacks 2 of 4 genes in 'landmark_genes'"):
-        GeneListFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
+def test_gene_list_keeps_the_genes_the_view_has_and_needs_feature_names(
+    small_lists: tuple[str, ...], caplog: pytest.LogCaptureFixture
+) -> None:
+    featurizer = GeneListFeaturizer().fit(_source(small_lists[:2]), FitEntities(np.array(["cl1"])))
+    assert featurizer._names == small_lists[:2]
+    assert "view 'gene_expression' lacks 2 of 4 genes in 'landmark_genes'" in caplog.text
     unnamed = MockFeatureSource(features={"cl1": {"gene_expression": np.array([1.0, 2.0], dtype=np.float32)}})
     with pytest.raises(ValueError, match="no feature names for view"):
         GeneListFeaturizer().fit(unnamed, FitEntities(np.array(["cl1"])))

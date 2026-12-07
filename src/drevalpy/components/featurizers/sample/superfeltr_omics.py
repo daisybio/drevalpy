@@ -28,8 +28,8 @@ class SuperFELTROmicsFeaturizer(Featurizer):
         """Store the per-view variance-selection feature count and gene lists.
 
         :param n_features_per_view: Number of features to keep per omics view.
-        :param gene_lists: Shipped gene-list name per view, keyed by view name; each named view must hold
-            every gene of its list. A view left out or mapped to ``None`` keeps all its genes. A key that is not
+        :param gene_lists: Shipped gene-list name per view, keyed by view name; genes a named view lacks are left
+            out with a warning. A view left out or mapped to ``None`` keeps all its genes. A key that is not
         one of the three input views is rejected with ``InvalidInputError``.
         """
         self._gene_lists = checked_view_gene_lists(gene_lists, OMICS_VIEWS)

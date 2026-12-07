@@ -65,8 +65,9 @@ class DIPKGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
     ) -> None:
         """Store the autoencoder training settings.
 
-        :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every gene of
-            it. ``None`` keeps the whole view.
+        :param gene_list: Name of a shipped gene list to keep, in list order; genes the view lacks are left
+            out with a warning (:func:`~drevalpy.components.featurizers.sample.gene_lists.select_genes`). ``None``
+            keeps the whole view.
         :param epochs_autoencoder: Maximum number of autoencoder training epochs.
         :param lr_autoencoder: Learning rate of the autoencoder's Adam optimizer.
         :param patience_autoencoder: Epochs without improvement before the autoencoder stops.

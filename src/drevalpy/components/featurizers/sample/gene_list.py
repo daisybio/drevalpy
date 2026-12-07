@@ -46,7 +46,8 @@ class GeneListFeaturizer(Featurizer):
 
         :param view: Name of the gene-expression view to read.
         :param gene_list: Name of the shipped gene list to keep, such as ``landmark_genes`` (the L1000 landmark
-            genes) or ``gene_list_paccmann_network_prop``; the view must hold every gene of it.
+            genes) or ``gene_list_paccmann_network_prop``; genes the view lacks are left
+            out with a warning.
         :param standardize: Z-score the selected genes with a scaler fit on the training samples.
         :param minmax_scale: Min-max scale after standardization; only applied when *standardize* is set.
         :param arcsinh: Apply ``arcsinh`` to the selected genes before scaling.

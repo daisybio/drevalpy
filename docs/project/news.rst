@@ -237,15 +237,19 @@ Defaults and results that changed
   and the dataset name, the split mode and the model name are read from the run files, which load in fold
   order. The
   split mode is always stored under ``split_mode``. :doc:`/reference/results` has the layout.
-- **Models use the 1.6.x gene lists.** The sklearn models, ``SimpleNeuralNetwork``, ``DrugGNN``,
-  ``PharmaFormer``, ``DIPK``, ``EnsembleMF`` and ``SingleDrugKNN`` read the 867 landmark genes, ``PaccMann``
+- **Models use shipped gene lists.** The sklearn models, ``SimpleNeuralNetwork``, ``DrugGNN``,
+  ``PharmaFormer``, ``DIPK``, ``EnsembleMF`` and ``SingleDrugKNN`` read the 978 L1000 landmark genes, ``PaccMann``
   its network-propagation list, ``RandomForestAEMolGNet`` the TCGA autoencoder list, and the ``MultiView*``
   models, ``MOLIR`` and ``SuperFELTR`` the lists of their views, instead of every gene of the view. Scores
   differ from a model that reads the whole view. The lists ship inside the package as Parquet files and
   :ref:`reference/datasets:Gene lists` describes them.
-- **A missing gene is an error.** If a dataset lacks genes of a list, the featurizer raises an
-  ``InvalidInputError`` that names the list, the view and the number of missing genes, instead of silently
-  keeping a smaller selection. ``gene_list=None`` keeps the whole
+- **The landmark and drug-target lists follow their sources.** ``landmark_genes`` holds all 978 L1000
+  landmark genes, where 1.6 shipped 867, and ``drug_target_genes_all_drugs`` holds the genes GDSC release 8.5
+  annotates as targets of its compounds, where 1.6 shipped a list built from release 8.2 with additions of
+  unrecorded origin.
+- **A missing gene is a warning.** If a dataset lacks genes of a list, the featurizer keeps the genes it has
+  and logs a warning that names the list, the view and the missing genes; a dataset with none of them raises
+  an ``InvalidInputError``. ``gene_list=None`` keeps the whole
   view (``geneList`` always reads a list). ``PDX_Bruna`` and ``BeatAML2`` lack genes of several lists; see :doc:`/how-to/bring_your_own_data`.
 - **Default hyperparameters follow 1.6.1** for the sklearn, boosted-tree, neural-network, ``PharmaFormer`` and
   ``SparseGO`` presets, and ``GradientBoosting`` is seeded with ``random_state=42``. The values are in

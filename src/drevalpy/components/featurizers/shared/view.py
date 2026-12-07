@@ -25,8 +25,9 @@ class ViewFeaturizer(Featurizer):
         """Bind the view to pass through.
 
         :param view: Name of the view to emit.
-        :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every gene of
-            it. ``None`` keeps the whole view.
+        :param gene_list: Name of a shipped gene list to keep, in list order; genes the view lacks are left
+            out with a warning (:func:`~drevalpy.components.featurizers.sample.gene_lists.select_genes`). ``None``
+            keeps the whole view.
         """
         self._view = view
         self._gene_list = gene_list
@@ -60,8 +61,9 @@ class ViewSampleFeaturizer(ViewFeaturizer):
         """Bind the omics view to pass through.
 
         :param view: Name of the omics view to emit unchanged.
-        :param gene_list: Name of a shipped gene list to keep, in list order; the view must hold every gene of
-            it. ``None`` keeps the whole view.
+        :param gene_list: Name of a shipped gene list to keep, in list order; genes the view lacks are left
+            out with a warning (:func:`~drevalpy.components.featurizers.sample.gene_lists.select_genes`). ``None``
+            keeps the whole view.
         :raises ValueError: If *view* is empty or blank.
         """
         if not view or not view.strip():
