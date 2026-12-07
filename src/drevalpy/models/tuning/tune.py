@@ -14,6 +14,14 @@ the other drugs nor on ``n_jobs``. The best values of each drug become the drug 
 (:attr:`ModelSpec.drug_hyperparameters <drevalpy.models.spec.ModelSpec.drug_hyperparameters>`), and the final fit
 fits every drug as a model of its own (:mod:`drevalpy.models.drp_model`).
 
+A per-drug study draws a featurizer entry only from its ``grid`` and default
+(:func:`~drevalpy.models.tuning.search_space.per_drug_space`), and logs a warning once per run
+for featurizer entries held at their defaults for lack of a grid and for more than
+``MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS`` featurizer configurations. Multi-drug tuning drops the grids. A study whose
+entries are all discrete, with at most ``Tuning.n_trials`` combinations, tries each once with a grid sampler instead of
+TPE. A trial whose drawn values equal those of an earlier scored trial of its study returns that score without
+training and records no second ``TrialResult``.
+
 A drug that cannot be scored keeps the recipe's values and gets no drug hyperparameters: one without an observed
 training or validation pair in the fold, and one on whose validation pairs no trial scored a finite value, such as a
 correlation over fewer than two pairs. These drugs are logged as a warning. When every trial of a drug raises, the run
@@ -23,6 +31,7 @@ fails, as it does for a multi-drug model.
 from __future__ import annotations
 
 import logging
+import math
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -37,8 +46,15 @@ from drevalpy.components.predictors.abstract.single_drug import run_per_drug
 from drevalpy.errors import DrEvalError
 from drevalpy.evaluation._scoring import evaluate
 from drevalpy.execution._tracking import Tracking, log_summary, require_tracking
+from drevalpy.models.hyperparameters import PREDICTOR_SLOT
 from drevalpy.models.spec import ModelSpec
-from drevalpy.models.tuning.search_space import draw
+from drevalpy.models.tuning.search_space import (
+    MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+    draw,
+    optuna_grid,
+    per_drug_space,
+    without_grids,
+)
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.enums import ModelScope
@@ -49,6 +65,7 @@ if TYPE_CHECKING:
 
     from drevalpy.models.response_transformation import ResponseTransformer
     from drevalpy.models.tuning import Tuning
+    from drevalpy.models.tuning.search_space import PerDrugSpace
     from drevalpy.types.data.fold import Fold
 
 logger = logging.getLogger(__name__)
@@ -106,7 +123,7 @@ def tune_spec(
         dataset,
         fold,
         search,
-        space=spec.hyperparameter_space,
+        space=without_grids(spec.hyperparameter_space),
         sampler_seed=tuning.sampler_seed(seed),
         n_jobs=n_jobs,
     )
@@ -138,9 +155,12 @@ def _tune_per_drug(
     :param n_jobs: Worker processes the studies run in.
     :returns: *spec* with the best values of every tuned drug as its drug hyperparameters, and the trials of all drugs.
     """
-    space = {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}
-    if not space:
+    non_fixed_space = {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}
+    if not non_fixed_space:
         return spec, []
+    per_drug = per_drug_space(non_fixed_space)
+    space = per_drug.space
+    _warn_about_featurizer_space(per_drug)
     observed = ~np.isnan(dataset.response_matrix)
     scored = (fold.train.mask & observed).any(axis=0) & (fold.val.mask & observed).any(axis=0)
     tasks = [
@@ -169,6 +189,36 @@ def _tune_per_drug(
         )
     trials = [trial for _, drug_trials in results.values() for trial in drug_trials]
     return spec.with_drug_hyperparameters(best), trials
+
+
+def _warn_about_featurizer_space(per_drug: PerDrugSpace) -> None:
+    """Warn once when the featurizer entries of a per-drug space are held back or too many to fit per fold.
+
+    :param per_drug: The narrowed space of the run.
+    """
+    if per_drug.continuous_keys:
+        logger.warning(
+            "Per-drug tuning keeps the featurizer entries without a grid at their defaults: %s. Give them a 'grid' "
+            "to tune them per drug.",
+            ", ".join(per_drug.continuous_keys),
+        )
+    if per_drug.n_configurations > MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS:
+        longest = sorted(
+            (key for key in per_drug.space if not key.startswith(f"{PREDICTOR_SLOT}.")),
+            key=lambda key: -_n_values(per_drug.space[key]),
+        )[:3]
+        logger.warning(
+            "Per-drug tuning has %d featurizer configurations, more than %d, and each may cost one featurizer fit per "
+            "fold. The longest entries are: %s",
+            per_drug.n_configurations,
+            MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+            ", ".join(f"{key} ({_n_values(per_drug.space[key])})" for key in longest),
+        )
+
+
+def _n_values(spec: Mapping[str, Any]) -> int:
+    """Return the number of values a featurizer entry of a per-drug space draws from."""
+    return len(spec["grid"]) if "grid" in spec else len(spec.get("choices", [1]))
 
 
 def _tune_drug(
@@ -237,11 +287,15 @@ def _tune(
     ground_truth = ResponseTable.from_dataset(dataset, fold.val).response
     trials: list[TrialResult] = []
     failures: list[Exception] = []
+    scores: dict[str, float] = {}
 
     def objective(trial: optuna.Trial) -> float:
         from drevalpy.models.drp_model import DRPModel
 
         drawn = draw(trial, space)
+        key = repr(sorted(drawn.items()))
+        if key in scores:
+            return scores[key]
         model = DRPModel(spec.with_hyperparameters(drawn), response_transformation=search.response_transformation)
         try:
             with tracking.trial(trial.number, drawn):
@@ -265,17 +319,28 @@ def _tune(
         if metrics:
             trials.append(TrialResult(drawn, metrics, tuning.metric.value, predictions, drug_id))
         target = metrics.get(tuning.metric, float("nan"))
-        return target if np.isfinite(target) else float("nan")
+        if not np.isfinite(target):
+            return float("nan")
+        scores[key] = target
+        return target
 
-    study = _run_study(objective, tuning, sampler_seed, drug_id)
+    study = _run_study(objective, tuning, sampler_seed, drug_id, space)
     _report_trial_failures(study, failures, drug_id)
     return _best_values(study, space), trials
 
 
 def _run_study(
-    objective: Callable[[optuna.Trial], float], tuning: Tuning, sampler_seed: int, drug_id: str | None
+    objective: Callable[[optuna.Trial], float],
+    tuning: Tuning,
+    sampler_seed: int,
+    drug_id: str | None,
+    space: Mapping[str, Any],
 ) -> optuna.Study:
-    """Run a seeded TPE study in the direction of the metric.
+    """Run a seeded study in the direction of the metric: TPE, or a grid when *space* is small and discrete.
+
+    When every entry of *space* is discrete (:func:`~drevalpy.models.tuning.search_space.optuna_grid`) and the grid has
+    at most ``tuning.n_trials`` combinations, the study tries each once with ``optuna.samplers.GridSampler``, which
+    stops it when the grid is exhausted.
 
     Each scored trial is logged at INFO by drevalpy rather than by Optuna, whose own INFO lines are held back
     during the study, so the trials honour the ``drevalpy`` log level and format.
@@ -284,14 +349,22 @@ def _run_study(
     :param tuning: The search: its metric and number of trials.
     :param sampler_seed: Seed of the Optuna sampler.
     :param drug_id: The drug the study tunes, named in the trial lines; ``None`` for a multi-drug model.
+    :param space: The search space the objective draws from.
     :returns: Completed Optuna study.
     """
     import optuna
 
     direction = "minimize" if tuning.metric.direction == "min" else "maximize"
-    sampler = optuna.samplers.TPESampler(seed=sampler_seed)
-    study = optuna.create_study(direction=direction, sampler=sampler)
     of_drug = "" if drug_id is None else f" of drug {drug_id}"
+    grid = optuna_grid(space)
+    sampler: optuna.samplers.BaseSampler
+    n_combinations = math.prod(len(values) for values in grid.values()) if grid else 0
+    if grid and n_combinations <= tuning.n_trials:
+        logger.info("The search space%s has %d combinations: trying each once", of_drug, n_combinations)
+        sampler = optuna.samplers.GridSampler(grid, seed=sampler_seed)
+    else:
+        sampler = optuna.samplers.TPESampler(seed=sampler_seed)
+    study = optuna.create_study(direction=direction, sampler=sampler)
 
     def log_trial(study: optuna.Study, trial: optuna.trial.FrozenTrial) -> None:
         if trial.state == optuna.trial.TrialState.COMPLETE:

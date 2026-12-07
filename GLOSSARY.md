@@ -189,7 +189,7 @@ _Avoid_: drug-wise tuning, per-drug HPO
 
 **Grid**:
 The values of a numeric search-space entry that per-drug tuning draws a
-featurizer value from.
+featurizer value from, together with the entry's default.
 
 **Drug hyperparameters**:
 The values per-drug tuning chose for one drug of a single-drug model, which

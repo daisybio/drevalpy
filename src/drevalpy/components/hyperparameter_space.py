@@ -5,8 +5,8 @@ earlier, when a component registers or a config is built, and cover what Optuna 
 ``default`` an untuned model is built with, and values a user passes (:func:`admits`).
 
 An ``int``, ``float`` or ``pow2`` entry may carry an optional ``grid``: a non-empty list of distinct values the
-entry admits, one of which is the ``default``. Multi-drug tuning ignores it and draws from the full range. Per-drug
-tuning draws a featurizer entry only from its grid (see
+entry admits. The ``default`` need not be on it. Multi-drug tuning ignores it and draws from the full range. Per-drug
+tuning draws a featurizer entry only from its grid and its default (see
 :func:`drevalpy.models.tuning.search_space.per_drug_space`), so that the featurizer fits of different drugs coincide
 and a cache can serve them; for ``pow2`` the grid values are the powers themselves, such as ``[64, 128, 256]``. A
 ``fixed`` entry takes no grid, and a ``categorical`` entry needs none, since its ``choices`` are already discrete.
@@ -159,8 +159,6 @@ def _grid_problem(name: str, spec: Mapping[str, Any]) -> str | None:
         return f"'grid' value outside the range for {name!r}"
     if len(set(grid)) != len(grid):
         return f"'grid' has duplicate values for {name!r}"
-    if spec["default"] not in grid:
-        return f"'grid' does not contain the 'default' for {name!r}"
     return None
 
 

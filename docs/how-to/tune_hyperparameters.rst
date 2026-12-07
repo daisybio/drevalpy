@@ -90,6 +90,15 @@ A drug that cannot be scored keeps the defaults of the recipe: one without a tra
 validation pair in the fold, or one on whose validation pairs no trial has a finite score, such as
 ``Pearson`` over a single pair. The log names these drugs.
 
+Per drug, a featurizer entry (a PCA's ``n_components``, say) is drawn only from its ``grid``, a short
+list of values declared beside its range, and from its default; a featurizer entry without a grid stays
+at its default. This keeps the number of distinct featurizer fits small, since the fits of different
+drugs and trials then coincide and are done once per fold. The log warns when an entry has no grid,
+and when the featurizer entries multiply to more than 100 configurations. Multi-drug models ignore
+grids. When every entry of a study is discrete and its combinations fit in the number of trials, the
+study tries each combination once, as a grid search, instead of sampling; a combination drawn twice is
+not trained twice.
+
 Choose the tuning metric
 ------------------------
 

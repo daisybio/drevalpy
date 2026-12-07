@@ -376,10 +376,10 @@ def test_selector_uses_view_brackets() -> None:
     [
         (
             FeaturizerConfig.parse(
-                {"name": "pca", "view": "gene_expression", "defaults": {"n_components": 64}}, "sample"
+                {"name": "pca", "view": "gene_expression", "defaults": {"n_components": 16}}, "sample"
             ),
             "n_components",
-            64,
+            16,
         ),
         (
             FeaturizerConfig(

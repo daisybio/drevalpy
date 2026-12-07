@@ -234,6 +234,7 @@ def test_configs_reject_a_default_outside_the_space() -> None:
         pytest.param({"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128, 256]}, id="int"),
         pytest.param({"type": "float", "low": 0.1, "high": 0.9, "default": 0.5, "grid": [0.3, 0.5]}, id="float"),
         pytest.param({"type": "pow2", "low": 6, "high": 8, "default": 128, "grid": [64, 128, 256]}, id="pow2"),
+        pytest.param({"type": "int", "low": 1, "high": 9, "default": 2, "grid": [3, 4]}, id="default-off-the-grid"),
     ],
 )
 def test_a_numeric_entry_may_carry_a_grid(spec) -> None:
@@ -261,11 +262,6 @@ def test_a_numeric_entry_may_carry_a_grid(spec) -> None:
             {"type": "pow2", "low": 6, "high": 8, "default": 64, "grid": [64, 100]},
             "value outside the range",
             id="not-a-power",
-        ),
-        pytest.param(
-            {"type": "int", "low": 1, "high": 9, "default": 2, "grid": [3, 4]},
-            "does not contain the 'default'",
-            id="default",
         ),
     ],
 )

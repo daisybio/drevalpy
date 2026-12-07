@@ -4,7 +4,10 @@ The space itself is :attr:`drevalpy.models.config.ModelConfig.hyperparameter_spa
 values for one Optuna trial. :func:`per_drug_space` narrows a space to the discrete one per-drug tuning draws from,
 so the featurizer fits of different drugs coincide.
 
-Multi-drug tuning ignores the ``grid`` of an entry and draws from its full range.
+An entry with a ``grid`` is drawn by position: Optuna sees an integer index into the grid, so TPE treats the grid as an
+ordered axis, and :func:`draw` returns the grid value. Multi-drug tuning drops every grid with :func:`without_grids` and
+draws from the full range. :func:`optuna_grid` lists the values Optuna draws for a space of discrete entries, so a
+study whose space is small enough can try every combination with a grid sampler.
 """
 
 from __future__ import annotations
@@ -40,9 +43,10 @@ def _suggest_categorical(trial: Any, name: str, choices: list[Any]) -> Any:
 def draw(trial: Any, space: Mapping[str, Any]) -> dict[str, Any]:
     """Draw one value per entry of *space* from an Optuna trial.
 
-    A ``fixed`` entry keeps its ``default`` without asking the trial. A ``pow2`` entry is sampled as
-    an integer exponent and returned as the power of two, so replaying a trial's ``params`` through
-    this function (``optuna.trial.FixedTrial``) gives the values it trained with.
+    A ``fixed`` entry keeps its ``default`` without asking the trial. An entry with a ``grid`` is sampled as an index
+    into the grid and returned as the grid value. A ``pow2`` entry is sampled as an integer exponent and returned as the
+    power of two, so replaying a trial's ``params`` through this function
+    (``optuna.trial.FixedTrial``) gives the values it trained with.
 
     :param trial: An ``optuna.Trial`` instance.
     :param space: Search space such as
@@ -54,6 +58,8 @@ def draw(trial: Any, space: Mapping[str, Any]) -> dict[str, Any]:
         kind = space_type(spec)
         if kind is SpaceType.FIXED:
             result[name] = spec["default"]
+        elif "grid" in spec:
+            result[name] = spec["grid"][trial.suggest_int(name, 0, len(spec["grid"]) - 1)]
         elif kind is SpaceType.INT:
             result[name] = trial.suggest_int(name, int(spec["low"]), int(spec["high"]), log=spec.get("log", False))
         elif kind is SpaceType.FLOAT:
@@ -67,12 +73,56 @@ def draw(trial: Any, space: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
+def without_grids(space: Mapping[str, Any]) -> dict[str, Any]:
+    """Return *space* with the ``grid`` removed from every entry, so a draw covers the full ranges.
+
+    :param space: A search space.
+    :returns: The same entries without a ``grid``.
+    """
+    return {name: {key: value for key, value in spec.items() if key != "grid"} for name, spec in space.items()}
+
+
+def optuna_grid(space: Mapping[str, Any]) -> dict[str, list[Any]] | None:
+    """List the values Optuna draws for each entry of *space*, when every entry is discrete.
+
+    These are the parameter values of :func:`draw`, not the decoded ones: the index for an entry with a ``grid`` and for
+    a categorical entry whose choices are lists, the exponent for a ``pow2`` entry. Fixed entries are skipped.
+
+    :param space: A search space.
+    :returns: The values per drawn entry, in the form ``optuna.samplers.GridSampler`` takes; ``None`` when an entry
+        has no finite list of values: a ``float`` or a logarithmic ``int`` without a grid.
+    """
+    values: dict[str, list[Any]] = {}
+    for name, spec in space.items():
+        if space_type(spec) is SpaceType.FIXED:
+            continue
+        entry_values = _optuna_values(spec)
+        if entry_values is None:
+            return None
+        values[name] = entry_values
+    return values
+
+
+def _optuna_values(spec: Mapping[str, Any]) -> list[Any] | None:
+    """Return the values Optuna draws for one entry, or ``None`` when they are not a finite list."""
+    kind = space_type(spec)
+    if "grid" in spec:
+        return list(range(len(spec["grid"])))
+    if kind is SpaceType.CATEGORICAL:
+        choices = list(spec.get("choices", []))
+        nested = any(isinstance(choice, (list, tuple, dict)) for choice in choices)
+        return list(range(len(choices))) if nested else choices
+    if kind is SpaceType.POW2 or (kind is SpaceType.INT and not spec.get("log", False)):
+        return list(range(int(spec["low"]), int(spec["high"]) + 1))
+    return None
+
+
 @dataclass(frozen=True)
 class PerDrugSpace:
     """The space a per-drug study draws from, with what narrowing it left out."""
 
     space: dict[str, Any]
-    """Predictor entries as declared; each featurizer entry categorical or fixed."""
+    """Predictor entries without their grids; each featurizer entry gridded, categorical or fixed."""
 
     continuous_keys: tuple[str, ...]
     """Sorted keys of featurizer ``int``, ``float`` and ``pow2`` entries without a grid, held at their defaults."""
@@ -84,8 +134,10 @@ class PerDrugSpace:
 def per_drug_space(space: Mapping[str, Any]) -> PerDrugSpace:
     """Narrow *space* to the discrete space per-drug tuning draws from.
 
-    Predictor entries pass through. A featurizer entry with a ``grid`` becomes a ``categorical`` entry over the grid,
-    a featurizer ``categorical`` entry stays, and any other featurizer entry becomes ``fixed`` at its ``default``.
+    Predictor entries pass through without a grid, so they keep their full ranges. A featurizer entry with a ``grid``
+    keeps its numeric entry, with the grid sorted and extended by the ``default``, so :func:`draw` draws it from the
+    grid. A featurizer ``categorical`` entry stays, and any other featurizer entry becomes ``fixed`` at its
+    ``default``.
 
     :param space: The qualified, non-fixed search space of a model.
     :returns: The narrowed space, the sorted keys fixed for lack of a grid and the number of featurizer
@@ -96,10 +148,11 @@ def per_drug_space(space: Mapping[str, Any]) -> PerDrugSpace:
     lengths: list[int] = []
     for name, spec in space.items():
         if name.startswith(f"{PREDICTOR_SLOT}."):
-            narrowed[name] = spec
+            narrowed[name] = without_grids({name: spec})[name]
         elif "grid" in spec:
-            narrowed[name] = {"type": SpaceType.CATEGORICAL, "choices": list(spec["grid"]), "default": spec["default"]}
-            lengths.append(len(spec["grid"]))
+            grid = sorted(set(spec["grid"]) | {spec["default"]})
+            narrowed[name] = {**spec, "grid": grid}
+            lengths.append(len(grid))
         elif space_type(spec) is SpaceType.CATEGORICAL:
             narrowed[name] = spec
             lengths.append(len(spec.get("choices", [])))

@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import warnings
+from typing import Any
 
 import optuna
 import pytest
 from optuna.trial import FixedTrial
 
-from drevalpy.models.tuning.search_space import MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS, draw, per_drug_space
+from drevalpy.models.tuning.search_space import (
+    MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+    draw,
+    optuna_grid,
+    per_drug_space,
+    without_grids,
+)
 
 
 class TestDraw:
@@ -79,17 +86,75 @@ class TestDraw:
             draw(optuna.create_study().ask(), {"param": {"type": "nope"}})
 
 
-def test_draw_ignores_the_grid_of_an_entry() -> None:
-    spec = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128]}
+class TestGriddedDraw:
+    SPEC: dict[str, Any] = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128, 256]}
 
-    drawn = draw(FixedTrial({"n": 300}), {"n": spec})
+    def test_a_gridded_entry_suggests_an_index_and_returns_the_grid_value(self) -> None:
+        trial = optuna.create_study().ask()
 
-    assert drawn == {"n": 300}
+        drawn = draw(trial, {"n": self.SPEC})
+
+        assert drawn["n"] in self.SPEC["grid"]
+        assert trial.params["n"] == self.SPEC["grid"].index(drawn["n"])
+
+    def test_a_fixed_trial_replay_decodes_the_index(self) -> None:
+        assert draw(FixedTrial({"n": 2}), {"n": self.SPEC}) == {"n": 256}
+
+    def test_a_gridded_pow2_entry_returns_the_power(self) -> None:
+        spec = {"type": "pow2", "low": 6, "high": 8, "default": 128, "grid": [64, 128, 256]}
+
+        assert draw(FixedTrial({"n": 0}), {"n": spec}) == {"n": 64}
+
+
+def test_without_grids_drops_only_the_grids() -> None:
+    gridded = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128]}
+    plain = {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5}
+
+    result = without_grids({"a": gridded, "b": plain})
+
+    assert result == {"a": {"type": "int", "low": 8, "high": 512, "default": 128}, "b": plain}
+    assert "grid" in gridded
+    assert draw(FixedTrial({"a": 300}), {"a": result["a"]}) == {"a": 300}
+
+
+class TestOptunaGrid:
+    def test_a_float_entry_has_no_grid(self) -> None:
+        space = {
+            "a": {"type": "int", "low": 1, "high": 2, "default": 1},
+            "b": {"type": "float", "low": 0, "high": 1, "default": 0},
+        }
+
+        assert optuna_grid(space) is None
+
+    def test_a_logarithmic_int_has_no_grid(self) -> None:
+        assert optuna_grid({"a": {"type": "int", "low": 1, "high": 8, "log": True, "default": 2}}) is None
+
+    def test_the_values_are_those_optuna_draws(self) -> None:
+        space = {
+            "fixed": {"type": "fixed", "default": 1},
+            "pow2": {"type": "pow2", "low": 9, "high": 11, "default": 1024},
+            "int": {"type": "int", "low": 2, "high": 4, "default": 3},
+            "cat": {"type": "categorical", "choices": ["a", "b"], "default": "a"},
+            "lists": {"type": "categorical", "choices": [[1, 2], [3]], "default": [1, 2]},
+            "gridded": {"type": "float", "low": 0.1, "high": 0.9, "default": 0.5, "grid": [0.1, 0.5, 0.9]},
+        }
+
+        assert optuna_grid(space) == {
+            "pow2": [9, 10, 11],
+            "int": [2, 3, 4],
+            "cat": ["a", "b"],
+            "lists": [0, 1],
+            "gridded": [0, 1, 2],
+        }
+
+    def test_a_space_of_fixed_entries_has_an_empty_grid(self) -> None:
+        assert optuna_grid({"a": {"type": "fixed", "default": 1}}) == {}
 
 
 class TestPerDrugSpace:
     PREDICTOR = {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5}
     GRIDDED = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128, 256]}
+    OFF_GRID = {"type": "int", "low": 8, "high": 512, "default": 16, "grid": [64, 32]}
     CATEGORICAL = {"type": "categorical", "choices": [1, 2], "default": 1}
     CONTINUOUS = {"type": "float", "low": 0.1, "high": 0.9, "default": 0.3}
 
@@ -105,16 +170,20 @@ class TestPerDrugSpace:
 
         assert result.space == {
             "predictor.ridge.alpha": self.PREDICTOR,
-            "sample_featurizer.pca[gene_expression].n_components": {
-                "type": "categorical",
-                "choices": [64, 128, 256],
-                "default": 128,
-            },
+            "sample_featurizer.pca[gene_expression].n_components": self.GRIDDED,
             "drug_featurizer.fp.radius": self.CATEGORICAL,
             "sample_featurizer.pca[gene_expression].scale": {"type": "fixed", "default": 0.3},
         }
         assert result.continuous_keys == ("sample_featurizer.pca[gene_expression].scale",)
         assert result.n_configurations == 3 * 2
+
+    def test_the_default_joins_the_sorted_grid(self) -> None:
+        key = "sample_featurizer.pca[gene_expression].n_components"
+
+        result = per_drug_space({key: self.OFF_GRID})
+
+        assert result.space[key] == {**self.OFF_GRID, "grid": [16, 32, 64]}
+        assert result.n_configurations == 3
 
     def test_continuous_keys_are_sorted(self) -> None:
         space = {"sample_featurizer.b.x": self.CONTINUOUS, "drug_featurizer.a.y": self.CONTINUOUS}
@@ -124,7 +193,7 @@ class TestPerDrugSpace:
     def test_a_predictor_only_space_has_one_configuration(self) -> None:
         result = per_drug_space({"predictor.ridge.alpha": self.GRIDDED})
 
-        assert result.space == {"predictor.ridge.alpha": self.GRIDDED}
+        assert result.space == {"predictor.ridge.alpha": without_grids({"x": self.GRIDDED})["x"]}
         assert result.continuous_keys == ()
         assert result.n_configurations == 1
 

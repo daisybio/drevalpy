@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from unittest.mock import patch
 
@@ -342,3 +343,130 @@ def test_a_missing_wandb_fails_before_the_first_trial(monkeypatch: pytest.Monkey
 
     with pytest.raises(ImportError, match="pip install wandb"):
         _tune_wandb("proj")
+
+
+_ALPHA = {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5}
+_L1_FIXED = {"type": "fixed", "default": 0.5}
+_PCA_KEY = "sample_featurizer.pca[gene_expression].n_components"
+
+
+def _pca_elastic_net(
+    n_components: dict, *, single_drug: bool = True, alpha: dict = _ALPHA, l1_ratio: dict = _L1_FIXED
+) -> ModelSpec:
+    """An ElasticNet on PCA of gene expression whose ``n_components`` entry is *n_components*."""
+    predictor = "singleDrugElasticNet" if single_drug else "elasticNet"
+    config = from_dict(
+        {
+            "sample_featurizer": {
+                "name": "pca",
+                "view": "gene_expression",
+                "hyperparameter_space": {"n_components": n_components},
+            },
+            "drug_featurizer": None if single_drug else "oneHot",
+            "predictor": {"name": predictor, "hyperparameter_space": {"alpha": alpha, "l1_ratio": l1_ratio}},
+        }
+    )
+    return ModelSpec("PcaElasticNet", config)
+
+
+def _tune_mocked(spec: ModelSpec, n_trials: int, **kwargs):
+    """Tune *spec* without fitting: every trial trains a mocked model and scores 0.5."""
+    with patch.object(DRPModel, "train") as train, patch.object(DRPModel, "predict", return_value=np.zeros(4)):
+        with patch.object(tune, "evaluate", return_value={"RMSE": 0.5}):
+            best, trials = _tune(spec, tuning=Tuning(n_trials=n_trials), **kwargs)
+    return best, trials, train.call_count
+
+
+class TestPerDrugWarnings:
+    @pytest.mark.parametrize(
+        ("n_components", "message"),
+        [
+            pytest.param(
+                {"type": "int", "low": 2, "high": 4, "default": 3},
+                f"at their defaults: {re.escape(_PCA_KEY)}",
+                id="key",
+            ),
+            pytest.param(
+                {"type": "int", "low": 1, "high": 200, "default": 5, "grid": list(range(1, 102))},
+                f"101 featurizer configurations, more than 100.*{re.escape(_PCA_KEY)} \\(101\\)",
+                id="count",
+            ),
+        ],
+    )
+    def test_a_featurizer_entry_without_a_grid_or_too_many_combinations_warns_once(
+        self, n_components, message, caplog
+    ) -> None:
+        with caplog.at_level("WARNING", logger="drevalpy"):
+            _tune_mocked(_pca_elastic_net(n_components), n_trials=1)
+
+        warned = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+        assert len(warned) == 1
+        assert re.search(message, warned[0])
+
+    def test_a_small_gridded_space_does_not_warn(self, caplog) -> None:
+        with caplog.at_level("WARNING", logger="drevalpy"):
+            _tune_mocked(_pca_elastic_net({"type": "int", "low": 2, "high": 9, "default": 5, "grid": [2, 3]}), 1)
+
+        assert caplog.text == ""
+
+    def test_multi_drug_tuning_never_warns_and_draws_from_the_full_range(self, caplog) -> None:
+        grid = [2, 3]
+        spec = _pca_elastic_net({"type": "int", "low": 2, "high": 99, "default": 5, "grid": grid}, single_drug=False)
+
+        with caplog.at_level("WARNING", logger="drevalpy"):
+            _, trials, _ = _tune_mocked(spec, 8)
+
+        assert caplog.text == ""
+        assert {trial.hyperparameters[_PCA_KEY] for trial in trials} - set(grid)
+
+
+class TestPerDrugGrids:
+    def test_featurizer_values_lie_on_the_grid_and_the_default_and_predictor_values_vary(self) -> None:
+        spec = _pca_elastic_net({"type": "int", "low": 2, "high": 9, "default": 5, "grid": [2, 3]})
+
+        _, trials, _ = _tune_mocked(spec, 6)
+
+        assert {trial.hyperparameters[_PCA_KEY] for trial in trials} <= {2, 3, 5}
+        alphas = {trial.hyperparameters["predictor.singleDrugElasticNet.alpha"] for trial in trials}
+        assert len(alphas) > 1
+
+
+class TestSmallDiscreteSpaces:
+    CATEGORICAL = {"type": "categorical", "choices": [0.1, 0.5, 1.0], "default": 0.5}
+    BINARY = {"type": "categorical", "choices": [0.2, 0.8], "default": 0.2}
+    ALPHA = "predictor.elasticNet.alpha"
+    L1_RATIO = "predictor.elasticNet.l1_ratio"
+
+    def _spec(self, alpha: dict, l1_ratio: dict) -> ModelSpec:
+        return _elastic_net("oneHot", alpha=alpha, l1_ratio=l1_ratio)
+
+    def test_a_space_that_fits_in_the_trials_is_tried_exhaustively(self, caplog) -> None:
+        with caplog.at_level("INFO", logger="drevalpy"):
+            _, trials, fits = _tune_mocked(self._spec(self.CATEGORICAL, self.BINARY), 16)
+
+        combinations = {(t.hyperparameters[self.ALPHA], t.hyperparameters[self.L1_RATIO]) for t in trials}
+        assert fits == len(trials) == 6
+        assert len(combinations) == 6
+        assert "6 combinations" in caplog.text
+
+    def test_a_mixed_space_keeps_tpe(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import optuna
+
+        samplers = []
+        real = optuna.create_study
+        monkeypatch.setattr(optuna, "create_study", lambda **kw: samplers.append(kw["sampler"]) or real(**kw))
+
+        _, trials, _ = _tune_mocked(self._spec(self.CATEGORICAL, _ALPHA), 8)
+
+        assert [type(sampler) for sampler in samplers] == [optuna.samplers.TPESampler]
+        assert len(trials) == 8
+
+    def test_a_repeated_draw_reuses_its_score_without_training(self) -> None:
+        spec = self._spec(self.BINARY, _L1_FIXED)
+
+        with patch.object(tune, "optuna_grid", return_value=None):
+            best, trials, fits = _tune_mocked(spec, 6)
+
+        assert fits == len(trials) == 2
+        assert {t.hyperparameters[self.ALPHA] for t in trials} == {0.2, 0.8}
+        assert best.hyperparameters[self.ALPHA] in {0.2, 0.8}

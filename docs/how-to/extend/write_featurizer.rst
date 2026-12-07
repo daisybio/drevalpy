@@ -108,8 +108,8 @@ NaN rows. Its hyperparameters are declared like a predictor's, with
 keyword arguments.
 
 Give each ``int``, ``float`` or ``pow2`` entry a ``grid``, such as
-``"grid": [64, 128, 256]`` next to ``"default": 128``: a short list of values, including the
-default, that per-drug tuning draws the featurizer value from. Without a grid the entry stays at
+``"grid": [64, 128, 256]`` next to ``"default": 128``: a short list of values that
+per-drug tuning draws the featurizer value from, together with the default. Without a grid the entry stays at
 its default in per-drug tuning. Multi-drug tuning ignores the grid.
 
 Registration rejects a class that is not a ``Featurizer``, still has unimplemented abstract
