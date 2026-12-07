@@ -124,7 +124,8 @@ Inside `fit`, six steps run in order:
 3. Build a {py:class}`~drevalpy.models.drp_model.DRPModel` with those hyperparameters and train it
    on `fold.train_val`, passing `fold.stopping` for early stopping.
 4. Predict on `fold.test` and check for non-finite values: if more than 20% of finite ground-truth
-   pairs receive a `NaN` or infinite prediction, raise {py:class}`~drevalpy.errors.NaNPredictionError`.
+   pairs (or the share `DREVALPY_MAX_NAN_PREDICTION_SHARE` sets) receive a `NaN` or infinite prediction,
+   raise {py:class}`~drevalpy.errors.NaNPredictionError`.
 5. Score the predictions against ground truth with {func}`~drevalpy.evaluation.evaluate`.
 6. Return the fitted model alongside its {py:class}`~drevalpy.types.results.run.RunResult`.
 

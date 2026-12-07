@@ -6,8 +6,9 @@ is always fitted on the untransformed response. For runs with tuning disabled, t
 model spec's values.
 
 After the final prediction, :func:`fit` checks the non-finite (NaN or infinite) predictions on the test scope, with the
-rule written in the "Missing and degenerate input" section of the metrics reference. Tuning
-trials are not checked.
+rule written in the "Missing and degenerate input" section of the metrics reference: at most
+:data:`MAX_NAN_PREDICTION_SHARE` of them, or ``DREVALPY_MAX_NAN_PREDICTION_SHARE`` when it is set. The
+run's ``execution`` record keeps the share that applied. Tuning trials are not checked.
 """
 
 from __future__ import annotations
@@ -40,7 +41,26 @@ logger = logging.getLogger(__name__)
 
 #: Largest share of non-finite (NaN or infinite) test predictions, among pairs with a finite response, that a run may
 #: have and still be scored; a larger share raises :class:`~drevalpy.errors.NaNPredictionError`.
+#: ``DREVALPY_MAX_NAN_PREDICTION_SHARE`` replaces it.
 MAX_NAN_PREDICTION_SHARE = 0.2
+
+
+def max_nan_prediction_share() -> float:
+    """Return the largest share of non-finite test predictions a run may have, logging one that is not the default.
+
+    :returns: ``DREVALPY_MAX_NAN_PREDICTION_SHARE`` when it is set, else :data:`MAX_NAN_PREDICTION_SHARE`.
+    """
+    from drevalpy._utils.settings import Settings
+
+    share = Settings().max_nan_prediction_share
+    if share is None or share == MAX_NAN_PREDICTION_SHARE:
+        return MAX_NAN_PREDICTION_SHARE
+    logger.info(
+        "DREVALPY_MAX_NAN_PREDICTION_SHARE: a run may have up to %s of NaN or infinite test predictions (default %s)",
+        f"{share:.0%}",
+        f"{MAX_NAN_PREDICTION_SHARE:.0%}",
+    )
+    return share
 
 
 def fit(
@@ -80,6 +100,8 @@ def fit(
         logger.info("%s trains on the untransformed response: it is the normalization reference", spec.name)
         response_transformation = None
     execution = execution_record(spec, fold, tuning=None if tuning is None else tuning.to_metadata(seed), seed=seed)
+    max_nan_share = max_nan_prediction_share()
+    execution["max_nan_prediction_share"] = max_nan_share
     identity = RunIdentity.from_fold(spec.name, dataset, fold)
     tracking = Tracking(
         project=wandb_project,
@@ -121,7 +143,7 @@ def fit(
             predictions, metrics = np.empty(0), {}
         else:
             predictions = model.predict(dataset, fold.test)
-            _check_non_finite_predictions(identity.model_name, predictions, test.response)
+            _check_non_finite_predictions(identity.model_name, predictions, test.response, max_nan_share)
             metrics = evaluate(predictions, test.response)
             log_summary({f"test_{key}": value for key, value in metrics.items()})
     result = RunResult(
@@ -139,7 +161,12 @@ def fit(
     return model, result
 
 
-def _check_non_finite_predictions(model_name: str, predictions: np.ndarray, ground_truth: np.ndarray) -> None:
+def _check_non_finite_predictions(
+    model_name: str,
+    predictions: np.ndarray,
+    ground_truth: np.ndarray,
+    max_share: float = MAX_NAN_PREDICTION_SHARE,
+) -> None:
     """Warn about non-finite test predictions and refuse to score a run with too many of them.
 
     Only pairs with a finite response count, since scoring drops the others anyway.
@@ -147,8 +174,9 @@ def _check_non_finite_predictions(model_name: str, predictions: np.ndarray, grou
     :param model_name: Model name, for the messages.
     :param predictions: One prediction per test pair.
     :param ground_truth: The observed response of each test pair.
-    :raises NaNPredictionError: If more than :data:`MAX_NAN_PREDICTION_SHARE` of the pairs with a
-        finite response have a NaN or infinite prediction.
+    :param max_share: Largest share of the pairs with a finite response that may have a NaN or infinite prediction.
+    :raises NaNPredictionError: If more than *max_share* of the pairs with a finite response have a NaN or
+        infinite prediction.
     """
     scored = np.isfinite(ground_truth)
     n_pairs = int(scored.sum())
@@ -158,9 +186,10 @@ def _check_non_finite_predictions(model_name: str, predictions: np.ndarray, grou
     logger.warning(
         "%s: %d of %d test predictions are NaN or infinite and are excluded from scoring", model_name, n_bad, n_pairs
     )
-    if n_bad > MAX_NAN_PREDICTION_SHARE * n_pairs:
+    if n_bad > max_share * n_pairs:
         raise NaNPredictionError(
             f"{model_name}: {n_bad} of {n_pairs} test predictions are NaN or infinite, more than "
-            f"{MAX_NAN_PREDICTION_SHARE:.0%}; the model cannot predict these pairs, for example because "
-            "their features are missing or it has no state for their sample or drug."
+            f"{max_share:.0%}; the model cannot predict these pairs, for example because "
+            "their features are missing or it has no state for their sample or drug. "
+            "DREVALPY_MAX_NAN_PREDICTION_SHARE sets the share."
         )

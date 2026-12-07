@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ARTIFACTS_URI = "s3://orakl-open-source-data/drevalpy/artifacts/"
@@ -38,5 +39,8 @@ class Settings(BaseSettings):
     force_cpu: bool = False
     #: Seconds between the GPU utilization log lines of ``run``, ``final-model`` and ``experiment``; 0 turns them off.
     gpu_log_interval: float = 60.0
+    #: Largest share of NaN or infinite test predictions a run may have and still be scored, from 0 to 1; unset
+    #: means ``drevalpy.execution._fit.MAX_NAN_PREDICTION_SHARE`` (0.2).
+    max_nan_prediction_share: float | None = Field(default=None, ge=0.0, le=1.0)
     #: Re-raise the error of a plugin that fails to import.
     strict_plugins: bool = False

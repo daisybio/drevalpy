@@ -1,7 +1,7 @@
 Environment variables
 =====================
 
-DrEvalPy reads eight environment variables. All are optional. An empty variable counts as unset.
+DrEvalPy reads nine environment variables. All are optional. An empty variable counts as unset.
 A value that does not parse, such as ``DREVALPY_FORCE_CPU=maybe``, raises an error that names the
 variable.
 
@@ -33,6 +33,9 @@ variable.
    * - ``DREVALPY_GPU_LOG_INTERVAL``
      - ``60``
      - Seconds between GPU utilization log lines; ``0`` turns them off
+   * - ``DREVALPY_MAX_NAN_PREDICTION_SHARE``
+     - ``0.2``
+     - Largest share of NaN or infinite test predictions a run may have and still be scored
    * - ``DREVALPY_STRICT_PLUGINS``
      - unset
      - Make a failing plugin an error
@@ -119,6 +122,19 @@ The log is not tied to one vendor; it reads the counters through torch:
 
 The devices are numbered as torch numbers them, so ``CUDA_VISIBLE_DEVICES`` and its siblings apply as
 they do to the command itself.
+
+``DREVALPY_MAX_NAN_PREDICTION_SHARE``
+-------------------------------------
+
+A run that predicts NaN or infinity for more than this share of its test pairs (counting the pairs
+with a finite response) raises ``NaNPredictionError`` instead of being scored on the rest; see
+:doc:`metrics`. The default is ``0.2``. The value is a number from ``0`` to ``1``: ``0`` refuses any
+such prediction, and ``1`` scores every run on the pairs it predicted. A run logs the share when it
+is not the default, and keeps the share that applied in its ``execution`` record
+(``execution["max_nan_prediction_share"]``).
+
+Raise it for a model that cannot predict some pairs by design, for example one that needs a view
+that part of the test samples lack, and then compare models on the pairs they all predicted.
 
 ``DREVALPY_STRICT_PLUGINS``
 ---------------------------

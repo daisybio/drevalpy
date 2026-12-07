@@ -66,6 +66,55 @@ class TestCheckNonFinitePredictions:
 
         assert caplog.messages == ["Model: 1 of 5 test predictions are NaN or infinite and are excluded from scoring"]
 
+    def test_a_larger_share_scores_up_to_it_and_one_more_raises(self) -> None:
+        FIT_MODULE._check_non_finite_predictions("Model", _predictions(100, 50), np.zeros(100), 0.5)
+
+        with pytest.raises(NaNPredictionError, match="51 of 100 test predictions are NaN or infinite, more than 50%"):
+            FIT_MODULE._check_non_finite_predictions("Model", _predictions(100, 51), np.zeros(100), 0.5)
+
+
+class TestMaxNanPredictionShare:
+    def test_unset_is_the_default_without_a_log_line(self, monkeypatch, caplog) -> None:
+        monkeypatch.delenv("DREVALPY_MAX_NAN_PREDICTION_SHARE", raising=False)
+
+        with caplog.at_level("INFO"):
+            assert FIT_MODULE.max_nan_prediction_share() == FIT_MODULE.MAX_NAN_PREDICTION_SHARE
+
+        assert caplog.messages == []
+
+    def test_the_variable_sets_the_share_and_is_logged(self, monkeypatch, caplog) -> None:
+        monkeypatch.setenv("DREVALPY_MAX_NAN_PREDICTION_SHARE", "0.5")
+
+        with caplog.at_level("INFO"):
+            assert FIT_MODULE.max_nan_prediction_share() == 0.5
+
+        assert caplog.messages == [
+            "DREVALPY_MAX_NAN_PREDICTION_SHARE: a run may have up to 50% of NaN or infinite test predictions "
+            "(default 20%)"
+        ]
+
+    @pytest.mark.parametrize("value", ["1.5", "-0.1", "half"])
+    def test_a_value_outside_0_to_1_raises(self, monkeypatch, value) -> None:
+        from pydantic import ValidationError
+
+        monkeypatch.setenv("DREVALPY_MAX_NAN_PREDICTION_SHARE", value)
+
+        with pytest.raises(ValidationError, match="max_nan_prediction_share"):
+            FIT_MODULE.max_nan_prediction_share()
+
+    @pytest.mark.parametrize(("value", "expected"), [(None, 0.2), ("0.5", 0.5)])
+    def test_the_run_records_the_share_that_applied(
+        self, synthetic_dataset, folds, stub_model, monkeypatch, value, expected
+    ) -> None:
+        if value is None:
+            monkeypatch.delenv("DREVALPY_MAX_NAN_PREDICTION_SHARE", raising=False)
+        else:
+            monkeypatch.setenv("DREVALPY_MAX_NAN_PREDICTION_SHARE", value)
+
+        result = run(stub_model.recipe, synthetic_dataset, folds[0], tuning=None)
+
+        assert result.execution["max_nan_prediction_share"] == expected
+
 
 class _NaNForBadModel(DRPModel):
     """A ``DRPModel`` that predicts NaN for every test pair when its spec is named ``Bad``."""
