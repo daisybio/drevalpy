@@ -123,10 +123,34 @@ class NormalizedProteomicsSampleFeaturizer(Featurizer):
         :returns: HP space mapping.
         """
         return {
-            "proteomics_feature_threshold": {"type": "float", "low": 0.3, "high": 0.9, "default": 0.7},
-            "proteomics_n_features": {"type": "int", "low": 500, "high": 2000, "default": 1000},
-            "proteomics_normalization_downshift": {"type": "float", "low": 1.0, "high": 3.0, "default": 1.8},
-            "proteomics_normalization_width": {"type": "float", "low": 0.1, "high": 0.6, "default": 0.3},
+            "proteomics_feature_threshold": {
+                "type": "float",
+                "low": 0.3,
+                "high": 0.9,
+                "default": 0.7,
+                "grid": [0.5, 0.7, 0.9],
+            },
+            "proteomics_n_features": {
+                "type": "int",
+                "low": 500,
+                "high": 2000,
+                "default": 1000,
+                "grid": [500, 1000, 2000],
+            },
+            "proteomics_normalization_downshift": {
+                "type": "float",
+                "low": 1.0,
+                "high": 3.0,
+                "default": 1.8,
+                "grid": [1.0, 1.8, 2.5],
+            },
+            "proteomics_normalization_width": {
+                "type": "float",
+                "low": 0.1,
+                "high": 0.6,
+                "default": 0.3,
+                "grid": [0.2, 0.3, 0.5],
+            },
         }
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:

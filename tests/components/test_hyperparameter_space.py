@@ -226,3 +226,49 @@ def test_configs_reject_a_default_outside_the_space() -> None:
             name="elasticNet",
             hyperparameter_space={"alpha": {"type": "float", "low": 0.1, "high": 1.0, "default": 5.0}},
         )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param({"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128, 256]}, id="int"),
+        pytest.param({"type": "float", "low": 0.1, "high": 0.9, "default": 0.5, "grid": [0.3, 0.5]}, id="float"),
+        pytest.param({"type": "pow2", "low": 6, "high": 8, "default": 128, "grid": [64, 128, 256]}, id="pow2"),
+    ],
+)
+def test_a_numeric_entry_may_carry_a_grid(spec) -> None:
+    validate_hyperparameter_space({"knob": spec}, context="unit-test")
+
+
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        pytest.param({"type": "fixed", "default": 1, "grid": [1]}, "not allowed for the fixed entry", id="fixed"),
+        pytest.param(
+            {"type": "categorical", "choices": [1, 2], "default": 1, "grid": [1, 2]},
+            "not allowed for the categorical entry",
+            id="categorical",
+        ),
+        pytest.param({"type": "int", "low": 1, "high": 9, "default": 2, "grid": []}, "non-empty list", id="empty"),
+        pytest.param({"type": "int", "low": 1, "high": 9, "default": 2, "grid": 2}, "non-empty list", id="scalar"),
+        pytest.param(
+            {"type": "int", "low": 1, "high": 9, "default": 2, "grid": [2, 4, 2]}, "duplicate values", id="duplicates"
+        ),
+        pytest.param(
+            {"type": "int", "low": 1, "high": 9, "default": 2, "grid": [2, 20]}, "value outside the range", id="range"
+        ),
+        pytest.param(
+            {"type": "pow2", "low": 6, "high": 8, "default": 64, "grid": [64, 100]},
+            "value outside the range",
+            id="not-a-power",
+        ),
+        pytest.param(
+            {"type": "int", "low": 1, "high": 9, "default": 2, "grid": [3, 4]},
+            "does not contain the 'default'",
+            id="default",
+        ),
+    ],
+)
+def test_validate_hyperparameter_space_rejects_an_invalid_grid(spec, message) -> None:
+    with pytest.raises(ValueError, match=f"{message}.*'knob'|'knob'.*{message}"):
+        validate_hyperparameter_space({"knob": spec}, context="unit-test")

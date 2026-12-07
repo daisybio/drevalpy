@@ -107,9 +107,14 @@ NaN rows. Its hyperparameters are declared like a predictor's, with
 ``get_hyperparameter_space`` (see :doc:`write_predictor`), and are passed to ``__init__`` as
 keyword arguments.
 
+Give each ``int``, ``float`` or ``pow2`` entry a ``grid``, such as
+``"grid": [64, 128, 256]`` next to ``"default": 128``: a short list of values, including the
+default, that per-drug tuning draws the featurizer value from. Without a grid the entry stays at
+its default in per-drug tuning. Multi-drug tuning ignores the grid.
+
 Registration rejects a class that is not a ``Featurizer``, still has unimplemented abstract
 methods, declares malformed views, or has a hyperparameter entry without a
-``default``.
+``default`` or with an invalid ``grid``.
 
 A featurizer that reads a view
 ------------------------------

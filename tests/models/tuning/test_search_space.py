@@ -8,7 +8,7 @@ import optuna
 import pytest
 from optuna.trial import FixedTrial
 
-from drevalpy.models.tuning.search_space import draw
+from drevalpy.models.tuning.search_space import MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS, draw, per_drug_space
 
 
 class TestDraw:
@@ -77,3 +77,61 @@ class TestDraw:
             ValueError, match="Unknown hyperparameter type 'nope'. Available: fixed, int, float, categorical, pow2"
         ):
             draw(optuna.create_study().ask(), {"param": {"type": "nope"}})
+
+
+def test_draw_ignores_the_grid_of_an_entry() -> None:
+    spec = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128]}
+
+    drawn = draw(FixedTrial({"n": 300}), {"n": spec})
+
+    assert drawn == {"n": 300}
+
+
+class TestPerDrugSpace:
+    PREDICTOR = {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5}
+    GRIDDED = {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [64, 128, 256]}
+    CATEGORICAL = {"type": "categorical", "choices": [1, 2], "default": 1}
+    CONTINUOUS = {"type": "float", "low": 0.1, "high": 0.9, "default": 0.3}
+
+    def test_each_entry_kind_is_narrowed_by_its_slot_and_type(self) -> None:
+        space = {
+            "predictor.ridge.alpha": self.PREDICTOR,
+            "sample_featurizer.pca[gene_expression].n_components": self.GRIDDED,
+            "drug_featurizer.fp.radius": self.CATEGORICAL,
+            "sample_featurizer.pca[gene_expression].scale": self.CONTINUOUS,
+        }
+
+        result = per_drug_space(space)
+
+        assert result.space == {
+            "predictor.ridge.alpha": self.PREDICTOR,
+            "sample_featurizer.pca[gene_expression].n_components": {
+                "type": "categorical",
+                "choices": [64, 128, 256],
+                "default": 128,
+            },
+            "drug_featurizer.fp.radius": self.CATEGORICAL,
+            "sample_featurizer.pca[gene_expression].scale": {"type": "fixed", "default": 0.3},
+        }
+        assert result.continuous_keys == ("sample_featurizer.pca[gene_expression].scale",)
+        assert result.n_configurations == 3 * 2
+
+    def test_continuous_keys_are_sorted(self) -> None:
+        space = {"sample_featurizer.b.x": self.CONTINUOUS, "drug_featurizer.a.y": self.CONTINUOUS}
+
+        assert per_drug_space(space).continuous_keys == ("drug_featurizer.a.y", "sample_featurizer.b.x")
+
+    def test_a_predictor_only_space_has_one_configuration(self) -> None:
+        result = per_drug_space({"predictor.ridge.alpha": self.GRIDDED})
+
+        assert result.space == {"predictor.ridge.alpha": self.GRIDDED}
+        assert result.continuous_keys == ()
+        assert result.n_configurations == 1
+
+    def test_an_empty_space_has_one_configuration(self) -> None:
+        result = per_drug_space({})
+
+        assert (result.space, result.continuous_keys, result.n_configurations) == ({}, (), 1)
+
+    def test_the_limit_is_a_hundred_configurations(self) -> None:
+        assert MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS == 100

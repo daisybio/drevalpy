@@ -3,6 +3,13 @@
 Optuna checks the bounds and choices of an entry only when a trial draws it. The checks here run
 earlier, when a component registers or a config is built, and cover what Optuna never sees: the
 ``default`` an untuned model is built with, and values a user passes (:func:`admits`).
+
+An ``int``, ``float`` or ``pow2`` entry may carry an optional ``grid``: a non-empty list of distinct values the
+entry admits, one of which is the ``default``. Multi-drug tuning ignores it and draws from the full range. Per-drug
+tuning draws a featurizer entry only from its grid (see
+:func:`drevalpy.models.tuning.search_space.per_drug_space`), so that the featurizer fits of different drugs coincide
+and a cache can serve them; for ``pow2`` the grid values are the powers themselves, such as ``[64, 128, 256]``. A
+``fixed`` entry takes no grid, and a ``categorical`` entry needs none, since its ``choices`` are already discrete.
 :class:`TunableComponent` lives here rather than in either component package, so ``Featurizer``
 and ``Predictor`` need not depend on each other.
 """
@@ -136,6 +143,24 @@ def _problem(name: str, spec: Any) -> str | None:
         return f"missing 'default' for {name!r}"
     if not admits(spec, spec["default"]):
         return f"'default' outside the range or choices for {name!r}"
+    if "grid" in spec:
+        return _grid_problem(name, spec)
+    return None
+
+
+def _grid_problem(name: str, spec: Mapping[str, Any]) -> str | None:
+    """Phrase what is wrong with the ``grid`` of one entry, or return ``None`` for a valid one."""
+    if space_type(spec) not in (SpaceType.INT, SpaceType.FLOAT, SpaceType.POW2):
+        return f"'grid' not allowed for the {space_type(spec)} entry {name!r}"
+    grid = spec["grid"]
+    if not isinstance(grid, (list, tuple)) or not grid:
+        return f"'grid' must be a non-empty list for {name!r}"
+    if any(not admits(spec, value) for value in grid):
+        return f"'grid' value outside the range for {name!r}"
+    if len(set(grid)) != len(grid):
+        return f"'grid' has duplicate values for {name!r}"
+    if spec["default"] not in grid:
+        return f"'grid' does not contain the 'default' for {name!r}"
     return None
 
 

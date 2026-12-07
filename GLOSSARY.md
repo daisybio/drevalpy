@@ -187,6 +187,10 @@ How a single-drug model is tuned: one search per drug, trained on the drug's
 training pairs and scored on its validation pairs alone.
 _Avoid_: drug-wise tuning, per-drug HPO
 
+**Grid**:
+The values of a numeric search-space entry that per-drug tuning draws a
+featurizer value from.
+
 **Drug hyperparameters**:
 The values per-drug tuning chose for one drug of a single-drug model, which
 that drug is fitted with instead of the model's hyperparameters

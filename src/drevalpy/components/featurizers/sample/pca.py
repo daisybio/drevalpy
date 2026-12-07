@@ -47,7 +47,7 @@ class PCASampleFeaturizer(Featurizer):
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
         """Return the searchable hyperparameters."""
         return {
-            "n_components": {"type": "int", "low": 8, "high": 512, "default": 128},
+            "n_components": {"type": "int", "low": 8, "high": 512, "default": 128, "grid": [32, 64, 128, 256]},
         }
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:

@@ -92,7 +92,14 @@ class AEGeneExpressionFeaturizer(AutoencoderGeneExpressionFeaturizer):
         """
         return {
             "epochs_autoencoder": {"type": "fixed", "default": 2000},
-            "lr_autoencoder": {"type": "float", "low": 1e-5, "high": 1e-3, "log": True, "default": 1e-4},
+            "lr_autoencoder": {
+                "type": "float",
+                "low": 1e-5,
+                "high": 1e-3,
+                "log": True,
+                "default": 1e-4,
+                "grid": [1e-5, 1e-4, 1e-3],
+            },
             "patience_autoencoder": {"type": "fixed", "default": 50},
             "batch_size_autoencoder": {"type": "fixed", "default": 32},
             "latent_dim_autoencoder": {
