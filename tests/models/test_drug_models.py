@@ -15,7 +15,7 @@ from drevalpy.models._featurizer_cache import FeaturizerFitCache
 from drevalpy.models.config import from_dict
 from drevalpy.models.drp_model import ModelState, fit_drug_model
 from drevalpy.types import SelectionMask
-from tests.models._featurizer_stubs import fit_lines, register_recording_scaled
+from tests.models._featurizer_stubs import RegisteringScaler, fit_lines, register_recording_scaled
 from tests.models.synthetic_fixtures import small_data_spec, synthetic_model_dataset_gene_expression_fingerprints
 
 pytestmark = pytest.mark.slow
@@ -178,6 +178,22 @@ class TestFoldWideFeaturizerFit:
         DRPModel(tuned).train(dataset, scope, n_jobs=1)
 
         assert len(fit_lines(log)) == 1
+
+    def test_drug_models_from_workers_share_one_featurizer_and_predict_as_in_one_process(self, setup) -> None:
+        spec, dataset, scope, log = setup
+        tuned = spec.with_drug_hyperparameters({str(d): {"alpha": 0.1} for d in dataset.drug_ids[:3]})
+        predictions = {}
+        for n_jobs in (1, 2):
+            # The scaler registers the recording featurizer in the workers, as they unpickle it.
+            model = DRPModel(tuned, response_transformation=RegisteringScaler())
+            model.train(dataset, scope, n_jobs=n_jobs)
+            predictions[n_jobs] = model.predict(dataset, scope)
+            featurizers = {id(drug_model._sample_featurizer) for drug_model in model._drug_models.values()}
+            assert len(featurizers) == 1
+            assert None not in {drug_model._sample_featurizer for drug_model in model._drug_models.values()}
+
+        assert len(fit_lines(log)) == 2
+        np.testing.assert_array_equal(predictions[1], predictions[2])
 
     def test_the_predictor_draws_the_same_numbers_after_a_cache_hit_and_a_miss(self, setup, tmp_path, monkeypatch):
         spec, dataset, scope, _ = setup

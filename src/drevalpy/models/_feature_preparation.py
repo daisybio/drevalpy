@@ -27,6 +27,21 @@ if TYPE_CHECKING:
     from drevalpy.types.data.response_table import ResponseTable
 
 
+def entity_isin(entity_ids: np.ndarray, allowed: np.ndarray) -> np.ndarray:
+    """Return whether each of *entity_ids* is one of *allowed*, as ``np.isin`` does.
+
+    Through a hash table: entity IDs are object arrays, for which ``np.isin`` compares element by element, and the
+    pairs of a whole fold against its entities took seconds per call, once per drug and per-drug trial.
+
+    :param entity_ids: Entity IDs to test, such as one per pair.
+    :param allowed: Entity IDs to keep, possibly repeated.
+    :returns: Boolean mask of the shape of *entity_ids*.
+    """
+    import pandas as pd
+
+    return pd.Index(entity_ids).isin(allowed)
+
+
 def unique_entity_ids(entity_ids: np.ndarray) -> np.ndarray:
     """Return unique entity IDs in first-seen order.
 
@@ -61,9 +76,9 @@ def usable_pairs(
         warn_if_above_nan_threshold(featurizer, valid, "fit")
         if valid.all():
             continue
-        keep &= np.isin(pair_ids, ids[valid])
+        keep &= entity_isin(pair_ids, ids[valid])
         if keep_stopping is not None:
-            keep_stopping &= np.isin(stopping_ids, ids[valid])
+            keep_stopping &= entity_isin(stopping_ids, ids[valid])
     return response[keep], None if stopping is None else stopping[keep_stopping]
 
 

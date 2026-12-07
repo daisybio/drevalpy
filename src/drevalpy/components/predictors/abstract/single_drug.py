@@ -25,12 +25,16 @@ accelerator, such as a tabular foundation model, registers with ``accelerator="o
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import logging
+import pickle
 import random
+import tempfile
 from abc import abstractmethod
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 import numpy as np
@@ -197,7 +201,10 @@ def run_per_drug(
     from the root seed afterwards, so the results do not depend on ``n_jobs``; a lone drug runs in the
     calling process with the RNG state it finds. Workers run single-threaded, so a forest with
     ``n_jobs=-1`` or BLAS does not start one thread per CPU in each. An error for one drug is raised
-    for the whole call. ``fit_one``, the tasks and the results must be picklable. Every drug runs in
+    for the whole call. ``fit_one``, the tasks and the results must be picklable. ``fit_one`` is
+    pickled once, to a file each worker loads once (:class:`_SharedTaskFunction`), since what it
+    holds, such as the whole dataset of a drug model, would cost seconds per drug to send with every
+    task. Every drug runs in
     its :func:`~drevalpy.execution._training_log.fit_scope`, and what a worker logs is replayed here,
     drug by drug in the order of *tasks*.
 
@@ -224,15 +231,58 @@ def run_per_drug(
 
         rows, level = active_run() is not None, logging.getLogger("drevalpy").getEffectiveLevel()
         results = []
-        with joblib.parallel_config(backend="loky", inner_max_num_threads=1):
+        with (
+            _SharedTaskFunction.written(fit_one) as shared,
+            joblib.parallel_config(backend="loky", inner_max_num_threads=1),
+        ):
             for result, output in joblib.Parallel(n_jobs=n_jobs, return_as="generator")(
-                joblib.delayed(_fit_in_worker)(fit_one, keyed_seed(root_seed, drug_id), drug_id, task, rows, level)
+                joblib.delayed(_fit_in_worker)(shared, keyed_seed(root_seed, drug_id), drug_id, task, rows, level)
                 for drug_id, task in tasks
             ):
                 replay(output)
                 results.append(result)
     seed_everything(root_seed)
     return dict(zip((drug_id for drug_id, _ in tasks), results, strict=True))
+
+
+@dataclass(frozen=True)
+class _SharedTaskFunction:
+    """The task function of :func:`run_per_drug`, pickled to a file that each worker process loads once.
+
+    Only the path is sent with a task; :func:`_load_task_function` keeps the function a worker loaded last, so the
+    worker of a later call, which loky may reuse, loads that call's function anew.
+
+    :param path: File holding the pickled task function.
+    """
+
+    path: str
+
+    @classmethod
+    @contextmanager
+    def written(cls, fit_one: Callable[[str, _Task], _Result]) -> Iterator[_SharedTaskFunction]:
+        """Pickle *fit_one* to a temporary file for the duration of the block.
+
+        :param fit_one: Task function of :func:`run_per_drug`.
+        :yields: The shared task function.
+        """
+        from joblib.externals import cloudpickle
+
+        with tempfile.TemporaryDirectory(prefix="drevalpy-per-drug-") as directory:
+            path = UPath(directory) / "task_function.pkl"
+            with path.open("wb") as handle:
+                cloudpickle.dump(fit_one, handle)
+            yield cls(str(path))
+
+    def __call__(self, drug_id: str, task: Any) -> Any:
+        """Run the task of one drug with the loaded task function."""
+        return _load_task_function(self.path)(drug_id, task)
+
+
+@functools.lru_cache(maxsize=1)
+def _load_task_function(path: str) -> Callable[[str, Any], Any]:
+    """Load the task function at *path*, once per process for the latest path."""
+    with UPath(path).open("rb") as handle:
+        return pickle.load(handle)  # noqa: S301 - written by this run's run_per_drug
 
 
 def _fit_seeded(fit_one: Callable[[str, _Task], _Result], seed: int, drug_id: str, task: _Task) -> _Result:

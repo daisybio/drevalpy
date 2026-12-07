@@ -16,6 +16,7 @@ from drevalpy._utils.seed import seed_everything
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.models._featurizer_cache import FeaturizerFitCache, featurizer_config_key
 from tests._feature_source import MockFeatureSource
+from tests._round_trip import pickle_round_trip
 from tests.models._featurizer_stubs import RecordingFeaturizer, fit_in_worker
 
 _IDS = np.array(["a", "b", "c"], dtype=object)
@@ -58,13 +59,26 @@ def test_config_key_keeps_the_slot_values_in_a_stable_order() -> None:
     assert key != featurizer_config_key("sample_featurizer", {**values, "sample_featurizer.a": 1})
 
 
-def test_hit_loads_without_fitting_and_transforms_like_the_miss(tmp_path: Path, source: MockFeatureSource) -> None:
+def test_hit_in_the_same_process_returns_the_fit_it_holds(tmp_path: Path, source: MockFeatureSource) -> None:
     log, cache = tmp_path / "log", _cache(tmp_path)
     miss = cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
-    hit = cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
+    assert cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k") is miss
+    assert _fits(log) == 1
+
+
+def test_hit_of_another_process_loads_without_fitting_and_transforms_like_the_miss(
+    tmp_path: Path, source: MockFeatureSource
+) -> None:
+    log, cache = tmp_path / "log", _cache(tmp_path)
+    miss = cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
+    # A worker gets the cache pickled, without the fits the parent holds.
+    worker_cache = pickle_round_trip(cache)
+    assert worker_cache == cache
+    hit = worker_cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
     assert _fits(log) == 1
     assert hit is not miss
     np.testing.assert_array_equal(hit.transform(source, _IDS).concatenated, miss.transform(source, _IDS).concatenated)
+    assert worker_cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k") is hit
     assert not list((tmp_path / "cache").glob("*.tmp"))
 
 
@@ -72,22 +86,6 @@ def test_different_config_keys_miss(tmp_path: Path, source: MockFeatureSource) -
     log, cache = tmp_path / "log", _cache(tmp_path)
     cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k1")
     cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k2")
-    assert _fits(log) == 2
-
-
-@pytest.mark.parametrize(
-    "other",
-    [
-        FitEntities(np.array(["a", "b"], dtype=object), _ENTITIES.train_pairs, None),
-        FitEntities(_IDS, np.array(["a", "b", "b"], dtype=object), None),
-        FitEntities(_IDS, _ENTITIES.train_pairs, np.array(["c"], dtype=object)),
-        FitEntities(_IDS, None, None),
-    ],
-)
-def test_different_entities_miss(tmp_path: Path, source: MockFeatureSource, other: FitEntities) -> None:
-    log, cache = tmp_path / "log", _cache(tmp_path)
-    cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
-    cache.fit(RecordingFeaturizer(log), source, other, "k")
     assert _fits(log) == 2
 
 

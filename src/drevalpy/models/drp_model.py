@@ -48,6 +48,7 @@ from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.abstract.single_drug import run_per_drug
 from drevalpy.errors import NotFittedError
 from drevalpy.models._feature_preparation import (
+    entity_isin,
     fit_featurizer,
     prepare_features,
     unique_entity_ids,
@@ -147,6 +148,11 @@ def _build_components(
         }
     )
     return sample, drug, predictor
+
+
+def _featurizer_slots(spec: ModelSpec) -> list[str]:
+    """Return the featurizer slots *spec* configures, such as ``sample_featurizer``; ``DRPModel._<slot>`` holds each."""
+    return [f"{side}_featurizer" for side in (Side.SAMPLE, Side.DRUG) if side in spec.config.featurizers()]
 
 
 class DRPModel:
@@ -365,6 +371,7 @@ class DRPModel:
             for drug_id in dataset.drug_ids[np.flatnonzero(observed.any(axis=0))].astype(str)
         ]
         with tempfile.TemporaryDirectory(prefix="drevalpy-featurizer-fits-") as cache_dir:
+            cache = FeaturizerFitCache(UPath(cache_dir), run_seed)
             fit_one = partial(
                 _fit_listed_drug_model,
                 self.spec,
@@ -372,10 +379,14 @@ class DRPModel:
                 scope,
                 early_stopping_scope,
                 self._response_transformation,
-                FeaturizerFitCache(UPath(cache_dir), run_seed),
+                cache,
                 training_context.checkpoint_dir,
             )
             self._drug_models = run_per_drug(fit_one, tasks, training_context.n_jobs)
+            for model in self._drug_models.values():
+                if model.is_fitted():
+                    for slot in _featurizer_slots(model.spec):
+                        setattr(model, f"_{slot}", cache.load(featurizer_config_key(slot, model.spec.hyperparameters)))
         fitted = any(model.is_fitted() for model in self._drug_models.values())
         self.state = ModelState.FITTED if fitted else ModelState.EMPTY
 
@@ -417,13 +428,7 @@ class DRPModel:
         if drug_column is None:
             output, stopping = fit_pairs = usable_pairs(output, stopping, sides)
         else:
-            fit_pairs = usable_pairs(
-                ResponseTable.from_dataset(dataset, fold_scope, observed_only=True),
-                None
-                if fold_stopping is None
-                else ResponseTable.from_dataset(dataset, fold_stopping, observed_only=True),
-                sides,
-            )
+            fit_pairs = _whole_scope_pairs(self.spec, dataset, fold_scope, fold_stopping, sides, featurizer_cache)
             output, stopping = _keep_usable_entities(output, stopping, fit_pairs, sides)
         if len(output) == 0:
             self.state = ModelState.EMPTY
@@ -657,6 +662,44 @@ class DRPModel:
         self.state = ModelState.FITTED
 
 
+def _whole_scope_pairs(
+    spec: ModelSpec,
+    dataset: Dataset,
+    scope: SelectionMask,
+    early_stopping_scope: SelectionMask | None,
+    sides: tuple[tuple[str, Featurizer | None, FeatureSource | None], ...],
+    featurizer_cache: FeaturizerFitCache | None,
+) -> tuple[ResponseTable, ResponseTable | None]:
+    """Return the usable pairs of the whole scopes, which the featurizers of a drug model fit on.
+
+    They are the same for every drug model of a run with the same featurizer values, so *featurizer_cache* selects
+    them once per process.
+
+    :param spec: Spec of the drug's model.
+    :param dataset: Response matrix and raw features.
+    :param scope: Training positions of all drugs.
+    :param early_stopping_scope: Early-stopping positions of all drugs, or ``None``.
+    :param sides: ``(pair attribute, featurizer, source)`` per side, as :func:`usable_pairs` takes them.
+    :param featurizer_cache: Run-scoped cache of featurizer fits, or ``None`` to select the pairs every time.
+    :returns: The usable training and early-stopping pairs.
+    """
+
+    def select() -> tuple[ResponseTable, ResponseTable | None]:
+        stopping = (
+            None
+            if early_stopping_scope is None
+            else ResponseTable.from_dataset(dataset, early_stopping_scope, observed_only=True)
+        )
+        return usable_pairs(ResponseTable.from_dataset(dataset, scope, observed_only=True), stopping, sides)
+
+    if featurizer_cache is None:
+        return select()
+    values = spec.hyperparameters
+    return featurizer_cache.fit_pairs(
+        "".join(featurizer_config_key(slot, values) for slot in _featurizer_slots(spec)), select
+    )
+
+
 def _keep_usable_entities(
     output: ResponseTable,
     stopping: ResponseTable | None,
@@ -677,9 +720,9 @@ def _keep_usable_entities(
         if featurizer is None or source is None:
             continue
         usable = np.concatenate([getattr(table, attr) for table in fit_pairs if table is not None])
-        keep &= np.isin(getattr(output, attr), usable)
+        keep &= entity_isin(getattr(output, attr), usable)
         if keep_stopping is not None and stopping is not None:
-            keep_stopping &= np.isin(getattr(stopping, attr), usable)
+            keep_stopping &= entity_isin(getattr(stopping, attr), usable)
     return output[keep], None if stopping is None else stopping[keep_stopping]
 
 
@@ -742,8 +785,13 @@ def _fit_listed_drug_model(
     drug_id: str,
     seed: int,
 ) -> DRPModel:
-    """Call :func:`fit_drug_model` the way :func:`run_per_drug` calls its function, with the drug's seed as the task."""
-    return fit_drug_model(
+    """Call :func:`fit_drug_model` the way :func:`run_per_drug` calls its function, with the drug's seed as the task.
+
+    A fitted drug model is returned without its fitted featurizers, which *featurizer_cache* holds:
+    :meth:`DRPModel._fit_drug_models` sets them again from it, so the drugs that share a fit share one featurizer
+    object rather than each bringing a copy back from its worker (a PCA of the whole transcriptome is tens of MB).
+    """
+    model = fit_drug_model(
         spec,
         dataset,
         scope,
@@ -754,3 +802,7 @@ def _fit_listed_drug_model(
         seed=seed,
         model_checkpoint_dir=checkpoint_dir,
     )
+    if model.is_fitted():
+        for slot in _featurizer_slots(spec):
+            setattr(model, f"_{slot}", None)
+    return model
