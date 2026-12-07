@@ -54,7 +54,15 @@ class SuperFELTROmicsFeaturizer(Featurizer):
 
         :returns: Hyperparameter search space mapping.
         """
-        return {"n_features_per_view": {"type": "int", "low": 1, "high": 1000, "default": 1000}}
+        return {
+            "n_features_per_view": {
+                "type": "int",
+                "low": 1,
+                "high": 1000,
+                "default": 1000,
+                "grid": [100, 250, 500, 1000],
+            }
+        }
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit variance selectors independently in each omics view on the sorted unique training samples.

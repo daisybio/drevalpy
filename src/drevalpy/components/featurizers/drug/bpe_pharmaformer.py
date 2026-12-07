@@ -84,7 +84,7 @@ class BpePharmaformerDrugFeaturizer(Featurizer):
         """
         return {
             "num_symbols": {"type": "categorical", "choices": [5000, 10000, 20000], "default": 10000},
-            "max_length": {"type": "pow2", "low": 6, "high": 8, "default": 128},
+            "max_length": {"type": "pow2", "low": 6, "high": 8, "default": 128, "grid": [64, 128, 256]},
         }
 
     @classmethod

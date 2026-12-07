@@ -247,7 +247,7 @@ with tempfile.TemporaryDirectory() as tmp:
 Once `DRPModel.train` has built fresh components, it fits the optional response transformation
 ({func}`~drevalpy.models.response_transformation._pipeline_ops.fit_response_transformation`),
 featurizes the unique sample and drug IDs
-({func}`~drevalpy.models._feature_preparation.prepare_features`), packs the response table and
+({func}`~drevalpy.models._feature_preparation.fit_featurizer` and `prepare_features`), packs the response table and
 entity tables into a {class}`~drevalpy.types.data.predictor_input.PredictorInput`, and passes it to
 `Predictor.fit`. See {doc}`data_flow` for how `PredictorInput` works and {doc}`training_lifecycle`
 for how tuning and early stopping wrap this core path.

@@ -63,7 +63,15 @@ class MOLIROmicsFeaturizer(Featurizer):
 
         :returns: Hyperparameter search space mapping.
         """
-        return {"n_gene_expression_features": {"type": "int", "low": 1, "high": 1000, "default": 1000}}
+        return {
+            "n_gene_expression_features": {
+                "type": "int",
+                "low": 1,
+                "high": 1000,
+                "default": 1000,
+                "grid": [100, 250, 500, 1000],
+            }
+        }
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
         """Fit the scaler and pick the highest-variance gene-expression features of the sorted unique samples.

@@ -115,9 +115,11 @@ def feature_source_for(cls: type[Featurizer], dataset: Dataset) -> FeatureSource
 
 
 def _features(featurizer: Featurizer, source: FeatureSource, ids: np.ndarray, *, fit: bool) -> FeaturizerOutput:
-    from drevalpy.models._feature_preparation import prepare_features
+    from drevalpy.models._feature_preparation import fit_featurizer, prepare_features
 
-    return prepare_features(featurizer, source, ids, train_pair_ids=ids if fit else None)
+    if fit:
+        featurizer = fit_featurizer(featurizer, source, ids, None)
+    return prepare_features(featurizer, source, ids)
 
 
 def check_featurizer_instantiates(

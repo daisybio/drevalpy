@@ -1,9 +1,12 @@
-"""Prepare entity features once and select usable response pairs for a fit.
+"""Fit featurizers, prepare entity features once and select usable response pairs for a fit.
 
 :func:`usable_pairs` asks each featurizer's ``valid_mask`` once per fit and keeps pairs whose
-entities are usable. :func:`prepare_features` runs ``fit``/``transform`` on unique entities,
-checks side and entity order, logs NaN-threshold warnings, and pads unusable rows back in at
-prediction time.
+entities are usable. :func:`fit_featurizer` fits a featurizer on those pairs' entities, through the
+run's :class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache` when given one, and returns the
+fitted instance. :func:`prepare_features` transforms unique entities with a fitted featurizer,
+checks side and entity order, logs NaN-threshold warnings, and pads unusable rows back in. The two
+are separate because the entities a featurizer fits on need not be the ones it transforms: a drug
+model of a per-drug tuned model fits on the whole training scope and transforms its drug's entities.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 
 if TYPE_CHECKING:
     from drevalpy.components.featurizers.featurizer import Featurizer
+    from drevalpy.models._featurizer_cache import FeaturizerFitCache
     from drevalpy.types.data.feature_source import FeatureSource
     from drevalpy.types.data.response_table import ResponseTable
 
@@ -75,42 +79,64 @@ def _padded_block(block: FeatureBlock, valid: np.ndarray) -> FeatureBlock:
     return replace(block, values=full)
 
 
-def prepare_features(
-    featurizer: Featurizer,
-    source: FeatureSource,
-    ids: np.ndarray,
-    *,
-    train_pair_ids: np.ndarray | None = None,
-    es_pair_ids: np.ndarray | None = None,
-) -> FeaturizerOutput:
-    """Fit *featurizer* when *train_pair_ids* is given, then transform every unique entity in *ids*.
-
-    When *train_pair_ids* is given, every ID is assumed usable (from :func:`usable_pairs`).
-    Otherwise (prediction), unusable entities are excluded from ``transform`` and padded back
-    with NaN (or ``None`` for object blocks).
+def _check_side(featurizer: Featurizer, source: FeatureSource) -> None:
+    """Raise unless *featurizer* can run on the side of *source*.
 
     :param featurizer: Featurizer to run.
     :param source: Feature source of the featurizer's side.
-    :param ids: Entities to compute, possibly repeated (one per pair).
-    :param train_pair_ids: Usable training pair entity IDs to fit on; ``None`` only transforms.
-    :param es_pair_ids: Usable early-stopping pair entity IDs, or ``None``.
-    :returns: Features in stable unique entity order.
-    :raises ValueError: If the featurizer side mismatches *source*, requires early stopping
-        without a holdout, or reorders entities.
+    :raises ValueError: If the featurizer is bound to the other side.
     """
     side = getattr(featurizer, "side", None)
     if side is not None and side != source.side:
         msg = f"{type(featurizer).__name__} is a {side} featurizer and cannot be used on the {source.side} side"
         raise ValueError(msg)
+
+
+def fit_featurizer(
+    featurizer: Featurizer,
+    source: FeatureSource,
+    train_pair_ids: np.ndarray,
+    es_pair_ids: np.ndarray | None,
+    *,
+    cache: FeaturizerFitCache | None = None,
+    cache_key: str = "",
+) -> Featurizer:
+    """Fit *featurizer* on the usable entities of the training pairs, from *cache* when it holds the same fit.
+
+    :param featurizer: Unfitted featurizer.
+    :param source: Feature source of the featurizer's side.
+    :param train_pair_ids: Usable training pair entity IDs to fit on, one per pair.
+    :param es_pair_ids: Usable early-stopping pair entity IDs, or ``None``.
+    :param cache: Run-scoped fit cache, or ``None`` to fit in place.
+    :param cache_key: :func:`~drevalpy.models._featurizer_cache.featurizer_config_key` of the featurizer's slot; only
+        used with *cache*.
+    :returns: The fitted featurizer: *featurizer* itself, or the cached copy on a hit.
+    :raises ValueError: If the featurizer side mismatches *source*, or it requires early stopping without a holdout.
+    """
+    _check_side(featurizer, source)
+    if featurizer.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
+        raise ValueError(f"{type(featurizer).__name__} requires a usable early-stopping holdout")
+    entities = FitEntities(unique_entity_ids(train_pair_ids), train_pair_ids, es_pair_ids)
+    if cache is None:
+        return featurizer.fit(source, entities)
+    return cache.fit(featurizer, source, entities, cache_key)
+
+
+def prepare_features(featurizer: Featurizer, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
+    """Transform every unique entity in *ids* with a fitted *featurizer*.
+
+    Unusable entities are excluded from ``transform`` and padded back with NaN (or ``None`` for object blocks).
+
+    :param featurizer: Fitted featurizer.
+    :param source: Feature source of the featurizer's side.
+    :param ids: Entities to compute, possibly repeated (one per pair).
+    :returns: Features in stable unique entity order.
+    :raises ValueError: If the featurizer side mismatches *source*, or it reorders entities.
+    """
+    _check_side(featurizer, source)
     ids = unique_entity_ids(ids)
-    if train_pair_ids is None:
-        valid = featurizer.valid_mask(source, ids)
-        warn_if_above_nan_threshold(featurizer, valid, "transform")
-    else:
-        if featurizer.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
-            raise ValueError(f"{type(featurizer).__name__} requires a usable early-stopping holdout")
-        featurizer.fit(source, FitEntities(unique_entity_ids(train_pair_ids), train_pair_ids, es_pair_ids))
-        valid = np.ones(len(ids), dtype=bool)
+    valid = featurizer.valid_mask(source, ids)
+    warn_if_above_nan_threshold(featurizer, valid, "transform")
     features = featurizer.transform(source, ids[valid])
     if not np.array_equal(features.entity_ids, ids[valid]):
         raise ValueError(f"{type(featurizer).__name__} must preserve requested entity order")

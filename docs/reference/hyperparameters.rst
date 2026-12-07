@@ -41,6 +41,11 @@ predictor; Optuna draws it by position and the model receives the list itself.
 ``pow2`` the bounds are exponents: ``{type: pow2, low: 9, high: 11}`` draws 512, 1024 or 2048,
 and its ``default`` is written as the value, such as ``2048``. An entry without a ``type``
 is treated as ``categorical``. Any other ``type`` raises ``ValueError`` when the space is read.
+An ``int``, ``float`` or ``pow2`` entry may also carry a ``grid``: a non-empty list of distinct
+values the entry admits (for ``pow2`` the powers themselves, such as
+``[64, 128, 256]``). Per-drug tuning draws a featurizer entry from its grid and its ``default``, and holds a featurizer
+entry without one at its ``default``; multi-drug tuning ignores the grid. A ``fixed`` entry takes
+no grid, and a ``categorical`` entry needs none.
 Fixed entries hold settings that are not tuned, such as a solver's ``random_state``; they still
 have a key, so ``with_hyperparameters`` can set them.
 
