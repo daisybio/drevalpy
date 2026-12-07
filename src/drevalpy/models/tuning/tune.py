@@ -19,7 +19,7 @@ the other drugs nor on ``n_jobs``. The best values of each drug become the drug 
 fits every drug as a model of its own (:mod:`drevalpy.models.drp_model`).
 
 A per-drug study draws a featurizer entry only from its ``grid`` and default
-(:func:`~drevalpy.models.tuning.search_space.per_drug_space`), and logs a warning once per run
+(:func:`~drevalpy.models.tuning.search_space.per_drug_space`), and logs a warning once per fold
 for featurizer entries held at their defaults for lack of a grid and for more than
 ``MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS`` featurizer configurations. Multi-drug tuning drops the grids. A study whose
 entries are all discrete, with at most ``Tuning.n_trials`` combinations, tries each once with a grid sampler instead of

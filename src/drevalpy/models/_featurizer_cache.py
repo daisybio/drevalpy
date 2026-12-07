@@ -95,7 +95,7 @@ class FeaturizerFitCache:
                 separators=(",", ":"),
             ).encode()
         ).hexdigest()
-        directory = UPath(self.directory)
+        directory = self.directory
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{key}.joblib"
         with FileLock(str(directory / f"{key}.lock")):

@@ -10,6 +10,7 @@ tuning draws a featurizer entry only from its grid and its default (see
 :func:`drevalpy.models.tuning.search_space.per_drug_space`), so that the featurizer fits of different drugs coincide
 and a cache can serve them; for ``pow2`` the grid values are the powers themselves, such as ``[64, 128, 256]``. A
 ``fixed`` entry takes no grid, and a ``categorical`` entry needs none, since its ``choices`` are already discrete.
+
 :class:`TunableComponent` lives here rather than in either component package, so ``Featurizer``
 and ``Predictor`` need not depend on each other.
 """
