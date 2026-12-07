@@ -50,6 +50,7 @@ def run_cmd(
     fold was split on.
     """
     from drevalpy._run import run
+    from drevalpy._utils.gpu_monitor import gpu_monitor
     from drevalpy.models import ModelSpec
     from drevalpy.types.results import RunResult
 
@@ -60,17 +61,18 @@ def run_cmd(
             "drop --tuning and the --tuning-* options.",
             param_hint="--original",
         )
-    result = run(
-        ModelSpec.from_name(model),
-        dataset,
-        fold_from_cli(fold),
-        tuning=None if original is not None else tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
-        response_transformation=get_response_transformation(response_transformation.value),
-        seed=seed,
-        wandb_project=wandb_project,
-        n_jobs=n_jobs,
-        original=None if original is None else RunResult.load(original),
-    )
+    with gpu_monitor():
+        result = run(
+            ModelSpec.from_name(model),
+            dataset,
+            fold_from_cli(fold),
+            tuning=None if original is not None else tuning_from_cli(tuning, tuning_metric, tuning_trials, tuning_seed),
+            response_transformation=get_response_transformation(response_transformation.value),
+            seed=seed,
+            wandb_project=wandb_project,
+            n_jobs=n_jobs,
+            original=None if original is None else RunResult.load(original),
+        )
     result.save(output)
     identity = result.identity
     typer.echo(f"Result: {identity.model_name} on {identity.dataset_name} (fold {identity.fold_index}) -> {output}")

@@ -1,7 +1,7 @@
 Environment variables
 =====================
 
-DrEvalPy reads seven environment variables. All are optional. An empty variable counts as unset.
+DrEvalPy reads eight environment variables. All are optional. An empty variable counts as unset.
 A value that does not parse, such as ``DREVALPY_FORCE_CPU=maybe``, raises an error that names the
 variable.
 
@@ -30,6 +30,9 @@ variable.
    * - ``DREVALPY_FORCE_CPU``
      - unset
      - Keep the built-in torch components on the CPU
+   * - ``DREVALPY_GPU_LOG_INTERVAL``
+     - ``60``
+     - Seconds between GPU utilization log lines; ``0`` turns them off
    * - ``DREVALPY_STRICT_PLUGINS``
      - unset
      - Make a failing plugin an error
@@ -92,6 +95,19 @@ Without the variable, a component whose ``accelerator`` is ``optional`` uses the
 accelerator. A model whose component requires an accelerator then fails in ``DRPModel.train``
 and ``predict`` with a ``DrEvalError``. See :ref:`how-to/install:Use a GPU or another
 accelerator`.
+
+``DREVALPY_GPU_LOG_INTERVAL``
+-----------------------------
+
+While ``drevalpy run``, ``drevalpy final-model`` and ``drevalpy experiment`` run, DrEvalPy logs
+the utilization and memory of each visible NVIDIA GPU every ``DREVALPY_GPU_LOG_INTERVAL``
+seconds (default 60), and a summary line per GPU at the end: the mean and peak utilization, the
+share of samples in which the GPU was idle, and the peak memory. The counters are NVML's, which
+are device-wide, so they include the command's worker processes and any other process on the
+GPU. NVML comes with the ``cu126`` and ``cu132`` extras (``nvidia-ml-py``). Set the variable to
+``0`` to turn the log off. Nothing is logged on a machine without an NVIDIA GPU or driver, without
+``nvidia-ml-py``, or with ``DREVALPY_FORCE_CPU`` set. ``CUDA_VISIBLE_DEVICES`` restricts the GPUs
+to those it lists, numbered as CUDA numbers them.
 
 ``DREVALPY_STRICT_PLUGINS``
 ---------------------------
