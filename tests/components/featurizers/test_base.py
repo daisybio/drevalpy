@@ -54,7 +54,7 @@ def test_only_view_parameterized_featurizers_require_an_explicit_view(name: str,
 
 #: Built-in literature featurizers, the sample ones first.
 _LITERATURE = (
-    "geneList",
+    "landmarkGenes",
     "pathways",
     "dipkGeneExpression",
     "pharmaFormerGeneExpression",

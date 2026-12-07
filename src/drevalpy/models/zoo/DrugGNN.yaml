@@ -1,7 +1,6 @@
 sample_featurizer:
-  name: geneList
+  name: landmarkGenes
   options:
-    gene_list: landmark_genes
     arcsinh: false
   defaults:
     standardize: false

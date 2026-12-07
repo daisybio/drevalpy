@@ -141,8 +141,8 @@
         "predictor.drugGNN.learning_rate": "0.001",
         "predictor.drugGNN.log_every_n_steps": "50",
         "predictor.drugGNN.precision": "32",
-        "sample_featurizer.geneList.minmax_scale": "False",
-        "sample_featurizer.geneList.standardize": "False"
+        "sample_featurizer.landmarkGenes.minmax_scale": "False",
+        "sample_featurizer.landmarkGenes.standardize": "False"
       },
       "deterministic": true,
       "hyperparameter_overrides": {},
@@ -804,8 +804,8 @@
         "predictor.paccMann.smiles_embedding_size": "8",
         "predictor.paccMann.stacked_dense_hidden_sizes": "[512, 256]",
         "predictor.paccMann.weight_decay": "0.0",
-        "sample_featurizer.geneList.minmax_scale": "False",
-        "sample_featurizer.geneList.standardize": "True"
+        "sample_featurizer.paccmannNetworkPropGenes.minmax_scale": "False",
+        "sample_featurizer.paccmannNetworkPropGenes.standardize": "True"
       },
       "deterministic": true,
       "hyperparameter_overrides": {
@@ -1174,8 +1174,8 @@
         "predictor.singleDrugKnn.mrmr_k": "20",
         "predictor.singleDrugKnn.n_neighbors": "3",
         "predictor.singleDrugKnn.weights": "'distance'",
-        "sample_featurizer.geneList.minmax_scale": "False",
-        "sample_featurizer.geneList.standardize": "False"
+        "sample_featurizer.landmarkGenes.minmax_scale": "False",
+        "sample_featurizer.landmarkGenes.standardize": "False"
       },
       "deterministic": true,
       "hyperparameter_overrides": {},

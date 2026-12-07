@@ -1,0 +1,208 @@
+target	genes	note
+ABL	ABL1	legacy symbol
+AKT	AKT1 AKT2 AKT3	AKT family
+ALK5	TGFBR1	activin receptor-like kinase 5
+Alkylating agent		drug class
+AMPK agonist	PRKAA1 PRKAA2	AMPK catalytic subunits
+Amyloid beta20	APP	amyloid-beta peptide, cleaved from APP
+Amyloid beta40	APP	amyloid-beta peptide, cleaved from APP
+Anthracycline		drug class
+Anti-metabolite		drug class
+anti-oxidant proteins		no target named
+Antimetabolite		drug class
+Antimetabolite (DNA & RNA)		drug class
+Autophagy inducer		mechanism, not a gene
+Bax activator	BAX	BAX
+BCL-2 selective	BCL2	BCL-2
+BCL-B	BCL2L10	BCL-B
+BCL-W	BCL2L2	BCL-W
+BCL-XL	BCL2L1	BCL-XL
+BCR-ABL	BCR ABL1	fusion protein of both genes
+BET	BRD2 BRD3 BRD4 BRDT	BET bromodomain family
+BFL1	BCL2A1	BFL-1/A1
+Biguanide agent		drug class
+BMP		a ligand family, not the receptors the drug inhibits
+Broad spectrum kinase inhibitor		no target named
+BRPF1B	BRPF1	isoform B of BRPF1
+BRPF2	BRD1	BRPF2 is BRD1
+c-FGR	FGR	c-Fgr
+CAMK2	CAMK2A CAMK2B CAMK2D CAMK2G	CaMKII family
+CBP	CREBBP	CREB binding protein; HGNC's previous symbol CBP is the unrelated OPN1LW
+CDK		broad family; no members named
+cIAP	BIRC2 BIRC3	cIAP1 and cIAP2
+cIAP1	BIRC2	cIAP1
+cIAP2	BIRC3	cIAP2
+CP11A	CYP11A1	UniProt entry name CP11A_HUMAN
+CRAF	RAF1	C-RAF
+Dihydrofolate reductase (DHFR)	DHFR	named in the entry
+DNA alkylating agent		mechanism, not a gene
+DNA crosslinker		mechanism, not a gene
+DNA damage		mechanism, not a gene
+DNA methyltransferases	DNMT1 DNMT3A DNMT3B	catalytic DNA methyltransferases
+DNAPK	PRKDC	DNA-PK catalytic subunit
+dsDNA break induction		mechanism, not a gene
+eEF2K	EEF2K	eEF2 kinase
+EG5	KIF11	Eg5
+Endothelin-1 receptor (EDNRA)	EDNRA	named in the entry
+Ephrins		a ligand family, not the receptors the drug binds
+ERK1	MAPK3	ERK1
+ERK2	MAPK1	ERK2
+ERK5	MAPK7	ERK5
+ESR	ESR1 ESR2	estrogen receptors
+FAK	PTK2	focal adhesion kinase
+FAK1	PTK2	focal adhesion kinase 1
+FAK2	PTK2B	legacy name
+Farnesyl-transferase (FNTA)	FNTA	named in the entry
+FGFR	FGFR1 FGFR2 FGFR3 FGFR4	FGFR family
+FGRF1	FGFR1	misspelt FGFR1
+FLT2	FGFR1	legacy symbol of FGFR1
+FXR	NR1H4	farnesoid X receptor
+G-quadruplex stabiliser		mechanism, not a gene
+G9A	EHMT2	G9a
+G9a and GLP methyltransferases	EHMT2 EHMT1	G9a and GLP
+GADD34	PPP1R15A	GADD34
+gamma-secretase	PSEN1 PSEN2	catalytic subunits of gamma-secretase
+GLP	EHMT1	G9a-like protein
+Glycolysis		process, not a gene
+GSK3	GSK3A GSK3B	GSK3 family
+HDAC	HDAC1 HDAC2 HDAC3 HDAC4 HDAC5 HDAC6 HDAC7 HDAC8 HDAC9 HDAC10 HDAC11	zinc-dependent HDACs, classes I, II and IV
+HDAC inhibitor Class I	HDAC1 HDAC2 HDAC3 HDAC8	class I HDACs
+HDAC1-10	HDAC1 HDAC2 HDAC3 HDAC4 HDAC5 HDAC6 HDAC7 HDAC8 HDAC9 HDAC10	HDAC1 to HDAC10
+HIF-PH	EGLN1 EGLN2 EGLN3	HIF prolyl hydroxylases
+HSP90	HSP90AA1 HSP90AB1	cytosolic HSP90
+IAP	BIRC2 BIRC3 XIAP	IAPs targeted by IAP antagonists: cIAP1, cIAP2, XIAP
+IAP1	BIRC2	cIAP1
+IAP2	BIRC3	cIAP2
+IDH1 (R132H)	IDH1	mutant IDH1
+IDH2 R140Q mutant	IDH2	mutant IDH2
+IDH2(R140Q)	IDH2	mutant IDH2
+IGFR1	IGF1R	IGF-1 receptor
+IIa	HDAC4 HDAC5 HDAC7 HDAC9	class IIa HDACs (vorinostat)
+IIb	HDAC6 HDAC10	class IIb HDACs (vorinostat)
+IKK	CHUK IKBKB	IKK-alpha and IKK-beta
+IKK-1	CHUK	IKK-alpha
+IKK-2	IKBKB	IKK-beta
+IKK1	CHUK	IKK-alpha
+IKK2	IKBKB	IKK-beta
+IKKb	IKBKB	IKK-beta
+Induces reactive oxygen species		mechanism, not a gene
+Inflammatory related		no target named
+IR	INSR	insulin receptor
+IV	HDAC11	class IV HDAC (vorinostat)
+JMJ histone demethylase		broad family; no members named
+JNK	MAPK8 MAPK9 MAPK10	JNK family
+JNK1	MAPK8	JNK1
+JNK2	MAPK9	JNK2
+JNK3	MAPK10	JNK3
+KDM1	KDM1A	legacy symbol
+KRAS (G12C)	KRAS	mutant KRAS
+KS6B1 (p70S6K)	RPS6KB1	UniProt entry name KS6B1_HUMAN, p70S6K
+KSP	KIF11	kinesin spindle protein, Eg5
+KSP11	KIF11	KSP (Eg5), as for the Eg5 compound it annotates
+LSD1	KDM1A	LSD1
+LXR	NR1H3 NR1H2	LXR-alpha and LXR-beta
+M4K2	MAP4K2	UniProt entry name M4K2_HUMAN
+MCL-1	MCL1	MCL-1
+MCT1	SLC16A1	monocarboxylate transporter 1
+MCT4	SLC16A3	monocarboxylate transporter 4
+MEK1	MAP2K1	MEK1
+MEK2	MAP2K2	MEK2
+MEK5	MAP2K5	MEK5
+Metabo		process, not a gene
+Metabolism		process, not a gene
+MetAP2	METAP2	methionine aminopeptidase 2
+Microtubule destabiliser		mechanism, not a gene
+Microtubule stabiliser		mechanism, not a gene
+Mitochondria		organelle, not a gene
+MNK1	MKNK1	MNK1
+MNK2	MKNK2	MNK2
+MPS1	TTK	MPS1 kinase; HGNC's alias MPS1 for IDUA is unrelated
+MRCKB	CDC42BPB	MRCK-beta
+MRCKB_HUMAN	CDC42BPB	UniProt entry name of MRCK-beta
+mTOR	MTOR	mTOR
+MTORC1	MTOR	kinase of mTORC1
+mTORC1	MTOR	kinase of mTORC1
+mTORC2	MTOR	kinase of mTORC2
+MTORC2	MTOR	kinase of mTORC2
+Mutant RAS	HRAS KRAS NRAS	RAS family
+N-myristoyltransferase 1/2	NMT1 NMT2	named in the entry
+NAE	NAE1 UBA3	the two subunits of NEDD8-activating enzyme
+NIK	MAP3K14	NF-kB inducing kinase
+not defined		no target named
+others		no target named
+p38	MAPK11 MAPK12 MAPK13 MAPK14	p38 MAPK family
+p38alpha	MAPK14	p38-alpha
+p38beta	MAPK11	p38-beta
+P53 Mut specific	TP53	mutant p53
+PARP5a	TNKS	tankyrase 1
+PARP5b)	TNKS2	tankyrase 2
+PARP7	TIPARP	PARP7
+PB1	PBRM1	polybromo 1
+PDGFR	PDGFRA PDGFRB	PDGF receptors
+PDK1 (PDPK1)	PDPK1	3-phosphoinositide dependent kinase 1
+Peptidyl arginine deaminase (PAD)	PADI1 PADI2 PADI3 PADI4 PADI6	PAD family
+PERK	EIF2AK3	PERK
+PI3K	PIK3CA PIK3CB PIK3CD PIK3CG	class I PI3K catalytic subunits
+PI3K (beta sparing)	PIK3CA PIK3CD PIK3CG	class I PI3K catalytic subunits except p110-beta
+PI3K (class 1)	PIK3CA PIK3CB PIK3CD PIK3CG	class I PI3K catalytic subunits
+PI3Kalpha	PIK3CA	p110-alpha
+PI3Kbeta	PIK3CB	p110-beta
+PI3Kdelta	PIK3CD	p110-delta
+PI3Kgamma	PIK3CG	p110-gamma
+PK3CG	PIK3CG	UniProt entry name PK3CG_HUMAN
+PKC	PRKCA PRKCB PRKCG PRKCD PRKCE PRKCH PRKCQ PRKCI PRKCZ	protein kinase C family
+PKCB	PRKCB	legacy symbol
+PKD	PRKD1 PRKD2 PRKD3	protein kinase D family; not polycystin PKD1
+PMRT5	PRMT5	misspelt PRMT5
+Polybromo 1	PBRM1	polybromo 1
+PPARdelta	PPARD	PPAR-delta
+PPARgamma	PPARG	PPAR-gamma
+PPK		meaning unclear
+Procaspase-3	CASP3	procaspase-3
+Procaspase-7	CASP7	procaspase-7
+Proteasome	PSMB1 PSMB2 PSMB5	catalytic subunits of the 20S proteasome
+Pyrimidine antimetabolite		drug class
+Pyrimidine synthesis inhibitor		mechanism, not a gene
+RAF	ARAF BRAF RAF1	RAF family
+RAR	RARA RARB RARG	retinoic acid receptors
+RAS effector		no target named
+Retinioic X receptor (RXR) agonist	RXRA RXRB RXRG	retinoid X receptors
+Retinoic acid		the drug itself, not a target
+RNA helicase A	DHX9	RNA helicase A
+RNA polymerase		multi-subunit complex; no subunit named
+RNA Polymerase 1		multi-subunit complex; no subunit named
+ROCK	ROCK1 ROCK2	ROCK family
+RON	MST1R	legacy name
+RSK	RPS6KA1 RPS6KA2 RPS6KA3 RPS6KA6	RSK family
+RSK1	RPS6KA1	RSK1
+RSK2	RPS6KA3	RSK2
+RSK3	RPS6KA2	RSK3
+S1P		a lipid, not a gene
+S6K1	RPS6KB1	p70S6K1
+SERCA	ATP2A1 ATP2A2 ATP2A3	SERCA pumps
+SETD8	KMT5A	legacy symbol
+Shh	SHH	sonic hedgehog
+SHP-1 (PTPN6)	PTPN6	SHP-1
+SHP-2 (PTPN11)	PTPN11	SHP-2
+SIR2	SIRT2	sirtuin; the compound it annotates, ICL-SIRT078, is SIRT2-selective
+SIRT	SIRT1 SIRT2 SIRT3 SIRT4 SIRT5 SIRT6 SIRT7	sirtuin family
+Sphingosine Kinase	SPHK1 SPHK2	sphingosine kinases
+Stearoyl-CoA desaturase	SCD SCD5	stearoyl-CoA desaturases
+TAK1	MAP3K7	TGF-beta activated kinase 1
+Tankyrase 1/2 (PARP5a	TNKS TNKS2	tankyrase 1 and 2
+Telomerase	TERT	catalytic subunit
+TGFB	TGFB1 TGFB2 TGFB3	TGF-beta ligands
+TIE2	TEK	TIE2
+TNKS1	TNKS	tankyrase 1
+TOP2	TOP2A TOP2B	topoisomerase II
+TP53 activation	TP53	p53
+TRAIL receptor agonist	TNFRSF10A TNFRSF10B	TRAIL death receptors DR4 and DR5
+TTK and microtubules	TTK	TTK; microtubules are not a gene
+UAF1	WDR48	USP1-associated factor 1
+VEGFR	FLT1 KDR FLT4	VEGF receptors
+VEGFR1	FLT1	VEGFR1
+VEGFR2	KDR	VEGFR2
+VEGFR3	FLT4	VEGFR3
+VEGFR3/FLT4	FLT4	VEGFR3
+VSP34	PIK3C3	misspelt VPS34
+WIP1	PPM1D	WIP1

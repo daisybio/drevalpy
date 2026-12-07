@@ -56,13 +56,9 @@ def _construct_global_model_spec(whole_name: str, model_name: str) -> ModelSpec:
         config = _zoo_config_variant(
             "PaccMann",
             sample_featurizer=FeaturizerConfig(
-                name="geneList",
+                name="paccmannNetworkPropGenesReduced",
                 side="sample",
-                options={
-                    "gene_list": "gene_list_paccmann_network_prop_reduced",
-                    "arcsinh": False,
-                    "fit_on_pairs": True,
-                },
+                options={"arcsinh": False, "fit_on_pairs": True},
             ),
             drug_featurizer=FeaturizerConfig(
                 name="smilesTokens", side="drug", options={"padding_length": 64, "n_variants": 4}

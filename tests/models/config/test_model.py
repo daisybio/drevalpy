@@ -315,12 +315,12 @@ def test_baseline_tag_does_not_allow_missing_featurizers() -> None:
 
 
 def test_hyperparameter_space_qualifies_every_leaf_of_a_concat_and_the_predictor() -> None:
-    config = from_recipe("pca[expression]+geneList:fingerprints:randomForest")
+    config = from_recipe("pca[expression]+landmarkGenes:fingerprints:randomForest")
 
     merged = config.hyperparameter_space
 
     assert any(key.startswith("sample_featurizer.pca[expression].") for key in merged)
-    assert any(key.startswith("sample_featurizer.geneList.") for key in merged)
+    assert any(key.startswith("sample_featurizer.landmarkGenes.") for key in merged)
     assert any(key.startswith("drug_featurizer.fingerprints.") for key in merged)
     assert any(key.startswith("predictor.randomForest.") for key in merged)
     assert not any(key.startswith("sample_featurizer.concatFeaturizers.") for key in merged)

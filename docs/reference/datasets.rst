@@ -243,18 +243,29 @@ Gene lists
 A gene list is a Parquet file of gene symbols that ships inside DrEvalPy, in
 ``drevalpy/components/featurizers/sample/gene_lists/``. It is the only source: a dataset never
 carries gene lists, so a list name selects the same genes on every dataset. A featurizer that
-takes a ``gene_list`` keeps exactly the genes of that list, in the order of the list, so two
-datasets with different gene columns give the same feature order.
+takes a ``gene_list`` keeps the genes of that list that the view has, in the order of the list, so
+two datasets with different gene columns give the same feature order.
 
 The featurizers ``scaledGeneExpression``, ``pharmaFormerGeneExpression`` and ``dipkGeneExpression``
 take ``gene_list: <name>``; ``None``, the default, keeps the whole view. ``molirOmics`` and
-``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name. ``geneList`` takes
-``gene_list`` (default ``landmark_genes``, always a list; ``landmark_genes_reduced`` is the reduced one).
+``superfeltrOmics`` take ``gene_lists`` mapping a view name to a list name.
 
-A list that names genes the view lacks is an error, not a smaller selection::
+Each list of the ``gene_expression`` view has a featurizer of its own that keeps exactly that list and takes no
+``gene_list`` option: ``landmarkGenes`` (``landmark_genes``), ``landmarkGenesReduced``,
+``geneExpressionIntersection``, ``paccmannNetworkPropGenes``, ``paccmannNetworkPropGenesReduced``,
+``drugTargetGenes``, ``drugTargetGenesReduced`` and ``tcgaAutoencoderGenes``. They arcsinh-transform and scale the
+genes like ``scaledGeneExpression``, with the options ``standardize``, ``minmax_scale``, ``arcsinh`` and
+``fit_on_pairs``. The list is part of the featurizer's name, so a recipe such as
+``landmarkGenes:fingerprints:randomForest`` and the hyperparameter keys ``sample_featurizer.landmarkGenes.*`` say
+which genes a model reads.
 
-   Error: view 'gene_expression' lacks 812 of 867 genes in 'landmark_genes' (missing: ...).
-   Pass gene_list=None to use every gene of the view.
+A list is kept as its source publishes it, so a view may lack some of its genes. The featurizer
+then keeps the genes the view has and logs a warning that names the others::
+
+   view 'gene_expression' lacks 812 of 978 genes in 'landmark_genes' (missing: ...); using the 166 it has.
+
+A view that has none of the list's genes is an ``InvalidInputError``; pass ``gene_list=None`` to
+use every gene of the view.
 
 The shipped lists, by the view they apply to:
 
@@ -265,7 +276,8 @@ The shipped lists, by the view they apply to:
    * - List
      - Genes and purpose
    * - ``landmark_genes``
-     - 867 L1000 landmark genes; the expression input of the sklearn models, SimpleNN,
+     - The 978 landmark genes of the L1000 assay (Subramanian et al., Cell 2017), as listed in the
+       gene table of GEO series GSE92742; the expression input of the sklearn models, SimpleNN,
        DrugGNN, PharmaFormer, DIPK, EnsembleMF, SingleDrugKNN and SingleDrugMorgoth
    * - ``landmark_genes_reduced``
      - The landmark genes also measured in the copy-number, mutation and proteomics
@@ -282,7 +294,8 @@ The shipped lists, by the view they apply to:
        panel, expressed above noise level and present in the TCGA gene annotation; the input of
        the TCGA-pretrained autoencoder
    * - ``drug_target_genes_all_drugs``, ``drug_target_genes_reduced``
-     - Drug-target genes; the mutation and copy-number input of the multi-view models
+     - The genes named in the ``TARGET`` annotation of every compound in the GDSC screened-compounds
+       table, release 8.5; the mutation and copy-number input of the multi-view models
    * - ``mutations_intersection``, ``copy_number_variation_gistic_intersection``,
        ``methylation_intersection``, ``proteomics_intersection``
      - Features shared by every dataset that has the view; the MOLIR inputs
@@ -292,17 +305,24 @@ The shipped lists, by the view they apply to:
 
 ``drevalpy.components.featurizers.sample.gene_lists.resolve_gene_list(name)`` returns the symbols
 of a list and raises ``UnknownNameError`` for a name that is not shipped, listing those that are.
-``select_genes(source, view, name)`` applies a list to a feature source and raises
-``InvalidInputError`` for the missing genes. ``GENE_LISTS_BY_VIEW`` assigns each list to its view.
-``_make_gene_lists.py`` and ``_make_autoencoder_gene_list.py`` in the same directory regenerate the
-CSVs; the second needs the network and the dataset files.
+``select_genes(source, view, name)`` applies a list to a feature source, keeping the genes the
+source has and warning about the others. ``GENE_LISTS_BY_VIEW`` assigns each list to its view. The
+maintenance scripts in the same directory record how each list was made.
+``_make_source_gene_lists.py`` builds ``landmark_genes`` and ``drug_target_genes_all_drugs`` from
+their published sources, each pinned by its SHA-256, and documents every choice it makes; the
+GDSC annotations that are not gene symbols, such as ``BCL-XL`` or ``PI3K``, are mapped to genes in
+the reviewed table ``_gdsc_target_map.tsv`` beside it. ``_make_gene_lists.py`` and
+``_make_autoencoder_gene_list.py`` regenerate the other lists; the second needs the network and the
+dataset files.
 
-The lists are those of drevalpy 1.6, minus the genes the re-curated cell-line screens no longer
-measure: ``PRRC2B`` from ``gene_expression_intersection``, ``PRRC2B`` and ``S100A7L2`` from
+``landmark_genes`` and ``drug_target_genes_all_drugs`` differ from drevalpy 1.6, which shipped 867 of
+the 978 landmark genes and a drug-target list of 242 genes built from GDSC release 8.2 with
+additions of unrecorded origin. The other lists are those of drevalpy 1.6, minus the genes the
+re-curated cell-line screens no longer measure: ``PRRC2B`` from ``gene_expression_intersection``, ``PRRC2B`` and ``S100A7L2`` from
 ``gene_list_paccmann_network_prop`` and 40 genes from
 ``copy_number_variation_gistic_intersection``. PDX_Bruna and BeatAML2 lack further genes of
-several lists, including ``landmark_genes``, so presets that use those lists raise the
-missing-genes error on them; pass ``gene_list=None`` to use their whole expression view.
+several lists, including ``landmark_genes``, so presets that use those lists warn on them and
+read the genes they have; pass ``gene_list=None`` to use their whole expression view.
 
 Global annotations
 ~~~~~~~~~~~~~~~~~~

@@ -43,8 +43,8 @@ def _source(view: str, names: tuple[str, ...] | None) -> MockFeatureSource:
 
 def test_resolve_gene_list_returns_the_symbols_in_file_order() -> None:
     genes = resolve_gene_list("landmark_genes")
-    assert genes[:2] == ("INSIG1", "FOXO3")
-    assert len(genes) == len(set(genes)) == 867
+    assert genes[:2] == ("DDR1", "PAX8")
+    assert len(genes) == len(set(genes)) == 978
 
 
 def test_resolve_gene_list_rejects_an_unknown_name() -> None:
@@ -58,15 +58,19 @@ def test_select_genes_follows_the_list_order_and_ignores_extra_genes() -> None:
     assert select_genes(source, "gene_expression", "landmark_genes_reduced") == genes
 
 
-def test_select_genes_names_the_list_the_view_and_the_missing_count() -> None:
+def test_select_genes_keeps_the_genes_the_view_has_and_warns_about_the_others(caplog: pytest.LogCaptureFixture) -> None:
     genes = resolve_gene_list("landmark_genes")
-    source = _source("gene_expression", genes[:55])
-    with pytest.raises(InvalidInputError) as raised:
-        select_genes(source, "gene_expression", "landmark_genes")
-    message = str(raised.value)
-    assert "view 'gene_expression' lacks 812 of 867 genes in 'landmark_genes'" in message
-    assert genes[55] in message
-    assert "gene_list=None" in message
+    source = _source("gene_expression", tuple(reversed(genes[:55])))
+
+    assert select_genes(source, "gene_expression", "landmark_genes") == genes[:55]
+    assert "view 'gene_expression' lacks 923 of 978 genes in 'landmark_genes'" in caplog.text
+    assert genes[55] in caplog.text
+    assert "using the 55 it has" in caplog.text
+
+
+def test_select_genes_raises_when_the_view_has_none_of_the_genes() -> None:
+    with pytest.raises(InvalidInputError, match="lacks 978 of 978 genes in 'landmark_genes'.*gene_list=None"):
+        select_genes(_source("gene_expression", ("EXTRA",)), "gene_expression", "landmark_genes")
 
 
 def test_select_genes_requires_feature_names() -> None:

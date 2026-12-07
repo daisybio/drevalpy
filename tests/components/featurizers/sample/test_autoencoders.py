@@ -185,8 +185,8 @@ def test_unfitted_transform_and_missing_holdout_raise(make) -> None:
         make().fit(_source(), FitEntities(np.array([], dtype=str), es_pairs=np.array(["cl2"])))
 
 
-def test_ae_gene_list_selects_genes_in_list_order_and_raises_when_genes_are_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recording_trainer
+def test_ae_gene_list_selects_genes_in_list_order_and_keeps_those_the_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recording_trainer, caplog: pytest.LogCaptureFixture
 ) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["c", "a"], "bad": ["a", "absent"]})
     source = _source()
@@ -196,8 +196,8 @@ def test_ae_gene_list_selects_genes_in_list_order_and_raises_when_genes_are_miss
     expected = source.view("gene_expression", np.array(["cl0", "cl1"]))[:, [2, 0]]
     np.testing.assert_allclose(recording_trainer["train"], expected)
     assert featurizer._names == ("c", "a")
-    with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'bad'"):
-        _fit(AEGeneExpressionFeaturizer(gene_list="bad"), source)
+    assert _fit(AEGeneExpressionFeaturizer(gene_list="bad"), source)._names == ("a",)
+    assert "lacks 1 of 2 genes in 'bad'" in caplog.text
 
 
 def test_dipk_gene_list_selects_the_autoencoder_input_and_survives_pickling(

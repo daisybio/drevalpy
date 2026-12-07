@@ -521,9 +521,9 @@ Match the gene lists of the presets
 -----------------------------------
 
 Most zoo presets keep a shipped gene list instead of the whole view, so that a model reads the
-same genes on every dataset. The lists are those of drevalpy 1.6.x:
+same genes on every dataset:
 
-- ``landmark_genes`` (867 genes) for the sklearn models, ``SimpleNeuralNetwork``,
+- ``landmark_genes`` (978 genes) for the sklearn models, ``SimpleNeuralNetwork``,
   ``DrugGNN``, ``PharmaFormer``, ``DIPK``, ``EnsembleMF``, ``SingleDrugKNN`` and
   ``SingleDrugMorgoth``;
 - ``gene_list_paccmann_network_prop`` for ``PaccMann`` and ``tcga_autoencoder_genes_available``
@@ -531,9 +531,10 @@ same genes on every dataset. The lists are those of drevalpy 1.6.x:
 - ``drug_target_genes_all_drugs`` in the ``mutations`` view for the ``MultiView*`` models;
 - the ``*_intersection`` lists of each view for ``MOLIR`` and ``SuperFELTR``.
 
-If your view lacks any gene of the list, the model stops instead of training on a smaller
-selection, and the error names the list, the view and the number of missing genes. The
-``gene_expression`` view of the example holds four made-up genes, so ``Ridge`` fails:
+If your view lacks some genes of the list, the featurizer keeps the ones it has and logs a warning
+that names the list, the view and the missing genes. If it has none of them, the model stops with
+that message. The ``gene_expression`` view of the example holds four made-up genes, so ``Ridge``
+fails:
 
 .. tab-set::
    :sync-group: interface
@@ -549,7 +550,7 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: text
 
-         Error: view 'gene_expression' lacks 867 of 867 genes in 'landmark_genes' (missing: INSIG1, FOXO3, CDH3, ORC1, ITGAE, ...). Pass gene_list=None to use every gene of the view.
+         Error: view 'gene_expression' lacks 978 of 978 genes in 'landmark_genes' (missing: DDR1, PAX8, RPS5, ABCF1, SPAG7, ...). Pass gene_list=None to use every gene of the view.
 
       To keep all genes of the view, compose the model from a recipe: a featurizer in a recipe
       has ``gene_list=None``, so it reads the whole view.
@@ -581,21 +582,21 @@ selection, and the error names the list, the view and the number of missing gene
 
       .. code-block:: text
 
-         view 'gene_expression' lacks 867 of 867 genes in 'landmark_genes' (missing: INSIG1, FOXO3, CDH3, ORC1, ITGAE, ...). Pass gene_list=None to use every gene of the view.
+         view 'gene_expression' lacks 978 of 978 genes in 'landmark_genes' (missing: DDR1, PAX8, RPS5, ABCF1, SPAG7, ...). Pass gene_list=None to use every gene of the view.
 
       A recipe passes no gene list, so the second call trains on the four genes.
 
 There are two ways to proceed. Add the missing genes to the view, or opt out of the list. A
-featurizer that takes ``gene_list`` keeps the whole view when it is ``None`` (``geneList``
-always reads a list, ``landmark_genes`` by default). A recipe sets no list, as above, and a zoo file in an
+featurizer that takes ``gene_list`` keeps the whole view when it is ``None``; the gene-list
+featurizers (``landmarkGenes`` and the others) always read their own list. A recipe sets no list, as above, and a zoo file in an
 extension directory sets the option by name (``gene_list: null``); see :doc:`/reference/recipes`
 and :doc:`/reference/datasets`. Opting out changes what the model reads, so its scores are no
 longer those of the preset.
 
 ``PDX_Bruna`` and ``BeatAML2`` lack some genes of several lists, including ``landmark_genes``, so
-the presets raise this error on them unless you opt out; the gene-list section of
-:doc:`/reference/datasets` has the details. The built-in screens and ``TOYv1`` hold the genes of
-the lists their presets use. The naive baselines need no list.
+the presets warn on them and read the genes they have; the gene-list section of
+:doc:`/reference/datasets` has the details. The cell-line screens hold every gene of the lists
+their presets use; ``TOYv1`` lacks some landmark genes. The naive baselines need no list.
 
 Share the dataset by name
 -------------------------

@@ -1,7 +1,5 @@
 sample_featurizer:
-  name: geneList
-  options:
-    gene_list: landmark_genes
+  name: landmarkGenes
   defaults:
     standardize: false
 predictor: singleDrugKnn

@@ -1,7 +1,18 @@
-"""Gene-list featurizer: the genes of one shipped gene list, by default the L1000 landmark genes."""
+"""The abstract gene-list featurizer: the genes of one shipped gene list, scaled.
+
+A concrete featurizer names the list it keeps by setting ``gene_list`` to the filename stem of a shipped list
+(``gene_lists/<name>.parquet``), so the list is part of what the featurizer *is*, not a hyperparameter of one:
+a recipe that reads the L1000 landmark genes names ``landmarkGenes``, and its hyperparameter keys are
+``sample_featurizer.landmarkGenes.*``. The shipped featurizers, one per list of the ``gene_expression`` view, are in
+:mod:`drevalpy.components.featurizers.sample.gene_list_featurizers`.
+
+The featurizer keeps the genes of the list that the view has, in list order, and logs a warning naming those it lacks
+(:func:`~drevalpy.components.featurizers.sample.gene_lists.select_genes`).
+"""
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
@@ -11,10 +22,9 @@ from drevalpy.components.featurizers._dense import dense_result, view_matrix
 from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
 from drevalpy.components.featurizers.sample.gene_lists import select_genes
 from drevalpy.errors import NotFittedError
-from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
-from drevalpy.types.data.feature_source import FeatureSource, Side
+from drevalpy.types.data.feature_source import FeatureSource
 
 if TYPE_CHECKING:
     from sklearn.preprocessing import MinMaxScaler, StandardScaler
@@ -22,21 +32,20 @@ if TYPE_CHECKING:
 _BLOCK = "gene_expression"
 
 
-@register(
-    "geneList",
-    side=Side.SAMPLE,
-    description="Genes of a shipped gene list (default: L1000 landmark genes) with arcsinh and optional scaling.",
-)
-class GeneListFeaturizer(Featurizer):
-    """Keep the genes of one gene list, apply an optional arcsinh, and scale them."""
+class GeneListFeaturizer(Featurizer, ABC):
+    """Keep the genes of the list named by ``gene_list``, apply an optional arcsinh, and scale them."""
 
     input_views: ClassVar[tuple[str, ...]] = ("gene_expression",)
+
+    @property
+    @abstractmethod
+    def gene_list(self) -> str:
+        """Name of the shipped gene list to keep, such as ``landmark_genes``; set by each concrete featurizer."""
 
     def __init__(
         self,
         *,
         view: str = "gene_expression",
-        gene_list: str = "landmark_genes",
         standardize: bool = True,
         minmax_scale: bool = False,
         arcsinh: bool = True,
@@ -45,8 +54,6 @@ class GeneListFeaturizer(Featurizer):
         """Configure the gene selection and preprocessing.
 
         :param view: Name of the gene-expression view to read.
-        :param gene_list: Name of the shipped gene list to keep, such as ``landmark_genes`` (the L1000 landmark
-            genes) or ``gene_list_paccmann_network_prop``; the view must hold every gene of it.
         :param standardize: Z-score the selected genes with a scaler fit on the training samples.
         :param minmax_scale: Min-max scale after standardization; only applied when *standardize* is set.
         :param arcsinh: Apply ``arcsinh`` to the selected genes before scaling.
@@ -54,7 +61,6 @@ class GeneListFeaturizer(Featurizer):
             DrEvalPy 1.7.0 PaccMann does, instead of once per sample.
         """
         self._view = view
-        self._gene_list = gene_list
         self._standardize = standardize
         self._minmax_scale = minmax_scale
         self._arcsinh = arcsinh
@@ -89,7 +95,7 @@ class GeneListFeaturizer(Featurizer):
             or, when ``fit_on_pairs`` is set and the pairs are given, the training pairs.
         :returns: This featurizer, fitted.
         """
-        self._names = select_genes(source, self._view, self._gene_list)
+        self._names = select_genes(source, self._view, self.gene_list)
         ids = entities.train_pairs if self._fit_on_pairs and entities.train_pairs is not None else entities.train
         self._fit_scalers(self._transform_genes(view_matrix(source, self._view, ids, self._names)))
         return self

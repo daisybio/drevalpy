@@ -2,21 +2,29 @@
 
 The Parquet files in this directory are the only source of gene lists: datasets never carry their own,
 so a list name means the same genes on every dataset. :func:`resolve_gene_list` reads one by
-name and :func:`select_genes` applies it to a view, raising when the view lacks any of its
-genes. ``GENE_LISTS_BY_VIEW`` records which view each list belongs to.
+name and :func:`select_genes` applies it to a view. A list is kept as its source publishes it,
+so a dataset may lack some of its genes: :func:`select_genes` then keeps the genes the view has
+and logs a warning naming the others. ``GENE_LISTS_BY_VIEW`` records which view each list
+belongs to.
 
-See the maintenance scripts ``_make_gene_lists.py`` and ``_make_autoencoder_gene_list.py`` in
-this directory for how each list was produced.
+The maintenance scripts in this directory record how each list was made:
+``_make_source_gene_lists.py`` builds ``landmark_genes`` (the L1000 landmark genes) and
+``drug_target_genes_all_drugs`` (the targets GDSC annotates its compounds with) from their
+published sources, ``_make_gene_lists.py`` the omic intersections and the lists derived from them,
+and ``_make_autoencoder_gene_list.py`` ``tcga_autoencoder_genes_available``.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Final
 
 from upath import UPath as Path
 
 from drevalpy.errors import InvalidInputError, UnknownNameError
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from drevalpy.types.data.feature_source import FeatureSource
@@ -87,13 +95,13 @@ def resolve_gene_list(name: str) -> tuple[str, ...]:
 
 
 def select_genes(source: FeatureSource, view: str, name: str) -> tuple[str, ...]:
-    """Return the genes of list *name*, in list order, after checking *source* holds all of them.
+    """Return the genes of list *name* that *source* holds, in list order, warning about the others.
 
     :param source: Feature source providing the view's feature names.
     :param view: View to read, such as ``gene_expression``.
     :param name: Gene-list name, resolved by :func:`resolve_gene_list`.
-    :returns: The list's genes in list order; the column order a featurizer reads the view in.
-    :raises InvalidInputError: If the view has no feature names, or lacks genes of the list.
+    :returns: The list's genes the view has, in list order; the column order a featurizer reads the view in.
+    :raises InvalidInputError: If the view has no feature names, or none of the list's genes.
     """
     names = source.feature_names(view)
     if names is None:
@@ -101,15 +109,17 @@ def select_genes(source: FeatureSource, view: str, name: str) -> tuple[str, ...]
         raise InvalidInputError(msg)
     genes = resolve_gene_list(name)
     available = {str(gene) for gene in names}
+    kept = tuple(gene for gene in genes if gene in available)
+    if len(kept) == len(genes):
+        return genes
     missing = [gene for gene in genes if gene not in available]
-    if missing:
-        preview = ", ".join(missing[:_MISSING_PREVIEW]) + (", ..." if len(missing) > _MISSING_PREVIEW else "")
-        msg = (
-            f"view {view!r} lacks {len(missing)} of {len(genes)} genes in {name!r} (missing: {preview}). "
-            "Pass gene_list=None to use every gene of the view."
-        )
+    preview = ", ".join(missing[:_MISSING_PREVIEW]) + (", ..." if len(missing) > _MISSING_PREVIEW else "")
+    lacks = f"view {view!r} lacks {len(missing)} of {len(genes)} genes in {name!r} (missing: {preview})"
+    if not kept:
+        msg = f"{lacks}. Pass gene_list=None to use every gene of the view."
         raise InvalidInputError(msg)
-    return genes
+    logger.warning("%s; using the %d it has.", lacks, len(kept))
+    return kept
 
 
 def view_genes(source: FeatureSource, view: str, name: str | None) -> tuple[str, ...] | None:

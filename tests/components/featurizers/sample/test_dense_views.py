@@ -10,7 +10,7 @@ import pytest
 from drevalpy.components.featurizers import FeatureMismatchError
 from drevalpy.components.featurizers.featurizer import FitEntities
 from drevalpy.components.featurizers.sample.ae_gene_expression import AEGeneExpressionFeaturizer
-from drevalpy.components.featurizers.sample.gene_list import GeneListFeaturizer
+from drevalpy.components.featurizers.sample.gene_list_featurizers import LandmarkGenesFeaturizer
 from drevalpy.components.featurizers.sample.molir_omics import MOLIROmicsFeaturizer
 from drevalpy.components.featurizers.sample.normalized_proteomics import (
     NormalizedProteomicsSampleFeaturizer,
@@ -23,7 +23,7 @@ from drevalpy.components.featurizers.sample.scaled_gene_expression import Scaled
 from drevalpy.components.featurizers.sample.superfeltr_omics import SuperFELTROmicsFeaturizer
 from drevalpy.components.featurizers.sample.tissue import TissueFeaturizer
 from drevalpy.components.featurizers.shared.view import ViewSampleFeaturizer
-from drevalpy.errors import InvalidInputError, NotFittedError
+from drevalpy.errors import NotFittedError
 from drevalpy.types.data.feature_format import FeatureFormat
 from tests._feature_source import MockFeatureSource
 from tests._round_trip import pickle_round_trip
@@ -60,7 +60,7 @@ def test_raw_passes_through_view_and_requires_one() -> None:
 @pytest.mark.parametrize(
     ("make", "view"),
     [
-        (lambda: GeneListFeaturizer(), "gene_expression"),
+        (lambda: LandmarkGenesFeaturizer(), "gene_expression"),
         (lambda: AEGeneExpressionFeaturizer(gene_list=None), "gene_expression"),
         (lambda: NormalizedProteomicsSampleFeaturizer(), "proteomics"),
         (lambda: ViewSampleFeaturizer(view="proteomics"), "proteomics"),
@@ -93,12 +93,15 @@ def test_raw_gene_list_keeps_the_listed_genes_in_list_order(tmp_path: Path, monk
     np.testing.assert_allclose(blocks["mutations"].values, [[1.0], [0.0]])
 
 
-def test_raw_gene_list_raises_when_genes_are_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_raw_gene_list_keeps_the_genes_the_view_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     use_gene_lists(monkeypatch, tmp_path, {"mine": ["a", "z"]})
-    with pytest.raises(InvalidInputError, match="lacks 1 of 2 genes in 'mine'"):
-        ViewSampleFeaturizer(view="mutations", gene_list="mine").fit(
-            _raw_features(), FitEntities(np.array(["cl1"], dtype=str))
-        )
+    featurizer = ViewSampleFeaturizer(view="mutations", gene_list="mine").fit(
+        _raw_features(), FitEntities(np.array(["cl1"], dtype=str))
+    )
+    assert featurizer._names == ("a",)
+    assert "lacks 1 of 2 genes in 'mine'" in caplog.text
 
 
 def _pca_features() -> MockFeatureSource:

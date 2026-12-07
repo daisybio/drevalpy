@@ -189,7 +189,7 @@ spaces are wider than 1.6.1 grids, so each grid value stays inside its range.
      - ``n_estimators=100``, ``max_depth=10``, ``min_samples_leaf=10``, ``max_features=sqrt``,
        ``impact_classification=0.5``, ``mrmr_k=50``, ``threshold_quantile=0.5``, ``random_state=42``
 
-The presets also read the gene lists of 1.6.1, so a dataset must hold every gene of the list:
+The presets read these shipped gene lists, keeping the genes a dataset has (see :doc:`datasets`):
 
 .. list-table::
    :header-rows: 1
