@@ -44,10 +44,6 @@ def _fits(log: Path) -> int:
     return len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
 
 
-def _rng_state() -> tuple:
-    return random.getstate(), np.random.get_state()[1].tolist(), torch.get_rng_state().tolist()
-
-
 def test_config_key_keeps_the_slot_values_in_a_stable_order() -> None:
     values = {
         "sample_featurizer.pca[g].n_components": (2, 3),
@@ -93,17 +89,6 @@ def test_different_entities_miss(tmp_path: Path, source: MockFeatureSource, othe
     cache.fit(RecordingFeaturizer(log), source, _ENTITIES, "k")
     cache.fit(RecordingFeaturizer(log), source, other, "k")
     assert _fits(log) == 2
-
-
-def test_global_rng_state_is_the_same_after_a_hit_and_a_miss(tmp_path: Path, source: MockFeatureSource) -> None:
-    cache = _cache(tmp_path)
-    seed_everything(5)
-    start = _rng_state()
-    cache.fit(RecordingFeaturizer(tmp_path / "log"), source, _ENTITIES, "k")
-    after_miss = _rng_state()
-    cache.fit(RecordingFeaturizer(tmp_path / "log"), source, _ENTITIES, "k")
-    assert after_miss == start
-    assert _rng_state() == after_miss
 
 
 def test_fit_sees_the_same_rng_state_on_misses_in_fresh_directories(tmp_path: Path, source: MockFeatureSource) -> None:

@@ -10,7 +10,8 @@ with many pairs do not choose the values of the others. A trial of a drug fits i
 the whole training scope and its response transformation and predictor on the drug's training pairs
 (:func:`~drevalpy.models.drp_model.fit_drug_model`), and the featurizer fits of one run go through one
 :class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache`, so identical fits are done once across trials, drugs
-and worker processes. Every study runs
+and worker processes. A trial of a drug seeds its predictor fit from the drug's sampler seed and the trial number, so
+its score does not depend on whether its featurizer fit came from the cache. Every study runs
 ``Tuning.n_trials`` trials, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed
 of the run and the drug id, and the studies run in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`, so the values of a drug depend neither on
@@ -318,6 +319,7 @@ def _tune(
                         drug_id,
                         response_transformation=search.response_transformation,
                         featurizer_cache=search.featurizer_cache,
+                        seed=keyed_seed(sampler_seed, f"trial {trial.number}"),
                         n_jobs=n_jobs,
                     )
                 predictions = model.predict(dataset, fold.val)

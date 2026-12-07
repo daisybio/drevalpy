@@ -14,9 +14,10 @@ entities is therefore the same fit every time; this module does it once and reus
   workers that need the same entry wait for the first fit and then load it.
 - **Write.** The fitted featurizer is dumped under a temporary name and moved into place with ``os.replace``, so a
   reader never sees a partial file.
-- **Determinism.** A miss fits inside :func:`~drevalpy._utils.seed.isolated_rng` seeded from the run seed and the key,
-  so the fit does not depend on the global RNG state it was started from or on which drug fits first, and the global
-  RNG state is the same after a hit and after a miss. Results do not depend on ``n_jobs``.
+- **Determinism.** A miss seeds every RNG from the run seed and the key before it fits, so the fitted featurizer does
+  not depend on the RNG state it finds or on which drug fits first. A miss leaves the global RNGs elsewhere than a hit
+  does, so whatever draws random numbers after it is seeded again by the caller:
+  :func:`~drevalpy.models.drp_model.fit_drug_model` seeds the predictor fit. Results do not depend on ``n_jobs``.
 
 ``filelock`` and ``joblib`` are imported inside the functions that use them (import-cost policy).
 """
@@ -33,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from upath import UPath
 
-from drevalpy._utils.seed import isolated_rng, keyed_seed
+from drevalpy._utils.seed import keyed_seed, seed_everything
 
 if TYPE_CHECKING:
     from drevalpy.components.featurizers.featurizer import Featurizer, FitEntities
@@ -71,9 +72,9 @@ class FeaturizerFitCache:
     def fit(self, featurizer: Featurizer, source: FeatureSource, entities: FitEntities, config_key: str) -> Featurizer:
         """Return *featurizer* fitted on *entities*, from the cache when an identical fit exists.
 
-        A hit and a miss return equivalent featurizers and leave the global RNG state the same, so results do not
-        depend on ``n_jobs`` or on which drug fits first. On a hit the featurizer passed in is not fitted and the
-        loaded one is returned.
+        A hit and a miss return equivalent featurizers, so the fit does not depend on ``n_jobs`` or on which drug fits
+        first. On a hit the featurizer passed in is not fitted and the loaded one is returned. A miss reseeds every
+        RNG; a hit leaves them as they are.
 
         :param featurizer: Unfitted featurizer with the hyperparameter values of *config_key*.
         :param source: Feature source of the featurizer's side.
@@ -102,8 +103,8 @@ class FeaturizerFitCache:
             if path.exists():
                 with path.open("rb") as handle:
                     return joblib.load(handle)
-            with isolated_rng(keyed_seed(self.seed, key)):
-                fitted = featurizer.fit(source, entities)
+            seed_everything(keyed_seed(self.seed, key))
+            fitted = featurizer.fit(source, entities)
             temporary = directory / f"{key}.{os.getpid()}.tmp"
             with temporary.open("wb") as handle:
                 joblib.dump(fitted, handle)

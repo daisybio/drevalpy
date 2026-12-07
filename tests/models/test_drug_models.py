@@ -5,9 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
+from upath import UPath
 
+from drevalpy._utils.seed import seed_everything
+from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.models._featurizer_cache import FeaturizerFitCache
 from drevalpy.models.config import from_dict
 from drevalpy.models.drp_model import ModelState, fit_drug_model
 from drevalpy.types import SelectionMask
@@ -37,7 +41,14 @@ def test_each_drug_is_fitted_as_fit_drug_model_with_its_own_values_or_the_spec_v
 
     for column, drug_id in enumerate(("d1", "d2")):
         alone = fit_drug_model(
-            spec, dataset, _all_pairs(), None, drug_id, response_transformation=StandardScaler(), featurizer_cache=None
+            spec,
+            dataset,
+            _all_pairs(),
+            None,
+            drug_id,
+            response_transformation=StandardScaler(),
+            featurizer_cache=None,
+            seed=0,
         )
         own = _all_pairs().pairs[:, 1] == column
         np.testing.assert_array_equal(predictions[own], alone.predict(dataset, _all_pairs().of_drug(column)))
@@ -94,7 +105,14 @@ def test_a_drug_model_validates_its_drug_id() -> None:
 
     with pytest.raises(ValueError, match="takes no drug_id"):
         DRPModel(_spec())._train(
-            dataset, _all_pairs(), None, model_checkpoint_dir=None, n_jobs=1, drug_id="d1", featurizer_cache=None
+            dataset,
+            _all_pairs(),
+            None,
+            model_checkpoint_dir=None,
+            n_jobs=1,
+            drug_id="d1",
+            featurizer_cache=None,
+            predictor_seed=None,
         )
     with pytest.raises(ValueError, match="Drug 'nope' is not in the dataset"):
         fit_drug_model(
@@ -105,6 +123,7 @@ def test_a_drug_model_validates_its_drug_id() -> None:
             "nope",
             response_transformation=None,
             featurizer_cache=None,
+            seed=0,
         )
 
 
@@ -134,7 +153,14 @@ class TestFoldWideFeaturizerFit:
         own = {str(s) for s in dataset.sample_ids[(scope.of_drug(0).mask & observed).any(axis=1)]}
 
         model = fit_drug_model(
-            spec, dataset, scope, None, str(dataset.drug_ids[0]), response_transformation=None, featurizer_cache=None
+            spec,
+            dataset,
+            scope,
+            None,
+            str(dataset.drug_ids[0]),
+            response_transformation=None,
+            featurizer_cache=None,
+            seed=0,
         )
 
         (fitted,) = fit_lines(log)
@@ -152,6 +178,33 @@ class TestFoldWideFeaturizerFit:
         DRPModel(tuned).train(dataset, scope, n_jobs=1)
 
         assert len(fit_lines(log)) == 1
+
+    def test_the_predictor_draws_the_same_numbers_after_a_cache_hit_and_a_miss(self, setup, tmp_path, monkeypatch):
+        spec, dataset, scope, _ = setup
+        draws: list[float] = []
+        fit = SingleDrugElasticNetPredictor.fit
+
+        def recording_fit(predictor, data):
+            draws.append(float(np.random.rand()))
+            return fit(predictor, data)
+
+        monkeypatch.setattr(SingleDrugElasticNetPredictor, "fit", recording_fit)
+        cache = FeaturizerFitCache(UPath(tmp_path / "cache"), seed=1)
+        for _ in ("miss", "hit"):
+            seed_everything(0)
+            fit_drug_model(
+                spec,
+                dataset,
+                scope,
+                None,
+                str(dataset.drug_ids[0]),
+                response_transformation=None,
+                featurizer_cache=cache,
+                seed=7,
+            )
+
+        assert len(draws) == 2
+        assert draws[0] == draws[1]
 
     def test_an_untuned_single_drug_model_is_unchanged(self, setup) -> None:
         spec, dataset, scope, log = setup

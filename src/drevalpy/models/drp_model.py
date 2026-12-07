@@ -21,7 +21,9 @@ does, so a drug with a handful of pairs still gets a featurizer fitted on every 
 transformation and predictor fit on the drug's own pairs. A drug model keeps the pairs whose entities the whole-scope
 featurizer fit found usable. Drugs whose values give the same featurizer fit share it through one
 :class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache` per run, which :meth:`DRPModel._fit_drug_models` opens in
-a temporary directory of its own. The drug models are fitted in ``n_jobs`` worker processes through
+a temporary directory of its own. A cached fit seeds itself from its cache key, and each drug's predictor fit is
+seeded from a run seed and the drug id, so neither depends on which drug fitted a shared featurizer first. The drug
+models are fitted in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`.
 """
 
@@ -40,6 +42,7 @@ from upath import UPath
 
 from drevalpy._utils.accelerator import ensure_available
 from drevalpy._utils.n_jobs import check_n_jobs
+from drevalpy._utils.seed import keyed_seed, seed_everything
 from drevalpy.components.featurizers._randomized import RandomizedFeaturizer
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.abstract.single_drug import run_per_drug
@@ -273,6 +276,7 @@ class DRPModel:
             n_jobs=n_jobs,
             drug_id=None,
             featurizer_cache=None,
+            predictor_seed=None,
         )
 
     def _train(
@@ -285,6 +289,7 @@ class DRPModel:
         n_jobs: int,
         drug_id: str | None,
         featurizer_cache: FeaturizerFitCache | None,
+        predictor_seed: int | None,
     ) -> None:
         """Run :meth:`train`, optionally as the model of one drug of a fold-wide scope.
 
@@ -296,6 +301,8 @@ class DRPModel:
         :param drug_id: The drug this model is the model of: its response transformation and predictor fit on the
             drug's pairs of *scope*, its featurizers on the whole of *scope*. ``None`` trains on *scope* alone.
         :param featurizer_cache: Run-scoped cache of featurizer fits, used with a *drug_id*.
+        :param predictor_seed: Seed every RNG is set to after the featurizers fit and before the predictor fits, or
+            ``None`` to leave the RNGs as the featurizer fits left them.
         :raises ValueError: If *drug_id* is given for a spec with drug hyperparameters or one the dataset lacks.
         """
         check_n_jobs(n_jobs)
@@ -331,6 +338,7 @@ class DRPModel:
                     training_context=context,
                     drug_column=column,
                     featurizer_cache=featurizer_cache,
+                    predictor_seed=predictor_seed,
                 )
         self._measure = dataset.measure
 
@@ -351,7 +359,11 @@ class DRPModel:
         """
         validate_fit_scopes(dataset, scope, early_stopping_scope)
         observed = scope.mask & ~np.isnan(dataset.response_matrix)
-        tasks = [(str(dataset.drug_ids[column]), None) for column in np.flatnonzero(observed.any(axis=0))]
+        run_seed = random.getrandbits(32)
+        tasks = [
+            (drug_id, keyed_seed(run_seed, drug_id))
+            for drug_id in dataset.drug_ids[np.flatnonzero(observed.any(axis=0))].astype(str)
+        ]
         with tempfile.TemporaryDirectory(prefix="drevalpy-featurizer-fits-") as cache_dir:
             fit_one = partial(
                 _fit_listed_drug_model,
@@ -360,7 +372,7 @@ class DRPModel:
                 scope,
                 early_stopping_scope,
                 self._response_transformation,
-                FeaturizerFitCache(UPath(cache_dir), random.getrandbits(32)),
+                FeaturizerFitCache(UPath(cache_dir), run_seed),
                 training_context.checkpoint_dir,
             )
             self._drug_models = run_per_drug(fit_one, tasks, training_context.n_jobs)
@@ -377,6 +389,7 @@ class DRPModel:
         training_context: TrainingContext,
         drug_column: int | None = None,
         featurizer_cache: FeaturizerFitCache | None = None,
+        predictor_seed: int | None = None,
     ) -> None:
         validate_fit_scopes(dataset, scope, early_stopping_scope)
         layers = predictor.response_layers
@@ -428,6 +441,8 @@ class DRPModel:
         if not predictor._valid_pair_mask(data).any():
             self.state = ModelState.EMPTY
             return
+        if predictor_seed is not None:
+            seed_everything(predictor_seed)
         predictor.fit(data)
         self.state = ModelState.FITTED
 
@@ -677,13 +692,17 @@ def fit_drug_model(
     *,
     response_transformation: ResponseTransformer | None,
     featurizer_cache: FeaturizerFitCache | None,
+    seed: int,
     model_checkpoint_dir: str | UPath | None = None,
     n_jobs: int = 1,
 ) -> DRPModel:
     """Fit the model of one drug, with featurizers fitted on the whole of *scope* and the rest on the drug's pairs.
 
     The one way a drug of a model with drug hyperparameters is fitted, by the final fit and by every tuning trial. A
-    module function, so a worker process of :func:`run_per_drug` can unpickle it.
+    module function, so a worker process of :func:`run_per_drug` can unpickle it. Every RNG is seeded with *seed*
+    between the featurizer fits and the predictor fit: a featurizer fit that misses *featurizer_cache* reseeds the
+    RNGs and a hit does not, so without it the predictor would draw different numbers depending on which drug or
+    trial happened to fit the featurizer first.
 
     :param spec: Spec of the drug's model or of the whole model; its drug hyperparameters, if any, are applied.
     :param dataset: Response matrix and raw features.
@@ -692,6 +711,7 @@ def fit_drug_model(
     :param drug_id: The drug.
     :param response_transformation: Unfitted response transformation, cloned by the drug's model.
     :param featurizer_cache: Run-scoped cache of featurizer fits, or ``None`` to fit every time.
+    :param seed: Seed of the predictor fit.
     :param model_checkpoint_dir: Directory the drug models share; the single-drug predictor gives each drug its own
         below it. ``None`` uses a temporary directory.
     :param n_jobs: Worker processes the predictor fits in.
@@ -706,6 +726,7 @@ def fit_drug_model(
         n_jobs=n_jobs,
         drug_id=drug_id,
         featurizer_cache=featurizer_cache,
+        predictor_seed=seed,
     )
     return model
 
@@ -719,9 +740,9 @@ def _fit_listed_drug_model(
     featurizer_cache: FeaturizerFitCache,
     checkpoint_dir: UPath,
     drug_id: str,
-    _task: None,
+    seed: int,
 ) -> DRPModel:
-    """Call :func:`fit_drug_model` the way :func:`run_per_drug` calls its function: ``(drug_id, task)``."""
+    """Call :func:`fit_drug_model` the way :func:`run_per_drug` calls its function, with the drug's seed as the task."""
     return fit_drug_model(
         spec,
         dataset,
@@ -730,5 +751,6 @@ def _fit_listed_drug_model(
         drug_id,
         response_transformation=response_transformation,
         featurizer_cache=featurizer_cache,
+        seed=seed,
         model_checkpoint_dir=checkpoint_dir,
     )

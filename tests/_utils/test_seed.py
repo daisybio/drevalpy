@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import torch
 
-from drevalpy._utils.seed import fit_seed, isolated_rng, keyed_seed, seed_everything
+from drevalpy._utils.seed import fit_seed, keyed_seed, seed_everything
 from drevalpy.types.results._identity import RunIdentity
 from tests.synthetic import make_randomization
 
@@ -117,25 +117,3 @@ def test_keyed_seed() -> None:
     assert keyed_seed(1, "Afatinib") != keyed_seed(2, "Afatinib")
     assert keyed_seed(1, "Afatinib") != keyed_seed(1, "Erlotinib")
     assert keyed_seed(1, "23") != keyed_seed(12, "3")
-
-
-def test_isolated_rng_seeds_the_body_and_restores_the_state() -> None:
-    seed_everything(1)
-    before = random.getstate(), np.random.get_state()[1].copy(), torch.get_rng_state()
-    with isolated_rng(7):
-        inside = _draw()
-    after = random.getstate(), np.random.get_state()[1].copy(), torch.get_rng_state()
-    assert after[0] == before[0]
-    assert np.array_equal(after[1], before[1])
-    assert torch.equal(after[2], before[2])
-    seed_everything(7)
-    assert _draw() == inside
-
-
-def test_isolated_rng_restores_the_state_when_the_body_raises() -> None:
-    seed_everything(1)
-    expected = random.getstate()
-    with pytest.raises(RuntimeError, match="boom"), isolated_rng(7):
-        random.random()  # noqa: S311
-        raise RuntimeError("boom")
-    assert random.getstate() == expected
