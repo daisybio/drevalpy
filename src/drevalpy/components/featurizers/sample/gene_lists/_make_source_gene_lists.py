@@ -204,6 +204,20 @@ def read_target_map(path: UPath, hgnc: Mapping[str, Gene]) -> dict[str, tuple[st
     return mapping
 
 
+def target_entries(path: UPath) -> list[str]:
+    """Read the ``TARGET`` entries of the GDSC screened-compounds table, in table order.
+
+    :param path: ``screened_compounds_rel_8.5.csv``.
+    :returns: Every entry of every compound, repeats included.
+    """
+    with path.open(encoding="utf-8") as handle:
+        return [
+            entry
+            for row in csv.DictReader(handle)
+            for entry in filter(None, (part.strip() for part in (row["TARGET"] or "").split(",")))
+        ]
+
+
 def drug_target_genes(
     path: UPath, target_map: Mapping[str, tuple[str, ...]], hgnc: Mapping[str, Gene], vocabulary: set[str]
 ) -> pd.DataFrame:
@@ -216,34 +230,23 @@ def drug_target_genes(
     :returns: One row per gene, in order of first mention, with the entries that name it.
     :raises ValueError: If an entry is neither an approved symbol nor mapped, or a mapped entry is unused.
     """
-    named: dict[str, list[str]] = {}
-    used: set[str] = set()
-    unmapped: set[str] = set()
-    with path.open(encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
-            for entry in filter(None, (part.strip() for part in (row["TARGET"] or "").split(","))):
-                if entry in hgnc:
-                    genes: tuple[str, ...] = (entry,)
-                elif entry in target_map:
-                    genes = target_map[entry]
-                    used.add(entry)
-                else:
-                    unmapped.add(entry)
-                    continue
-                for gene in genes:
-                    entries = named.setdefault(gene, [])
-                    if entry not in entries:
-                        entries.append(entry)
-    if unmapped:
-        msg = f"Add these GDSC TARGET entries to {TARGET_MAP}: {sorted(unmapped)}"
+    entries = target_entries(path)
+    if unmapped := sorted(set(entries) - set(hgnc) - set(target_map)):
+        msg = f"Add these GDSC TARGET entries to {TARGET_MAP}: {unmapped}"
         raise ValueError(msg)
-    if unused := sorted(set(target_map) - used):
+    mapped = {entry for entry in entries if entry not in hgnc}
+    if unused := sorted(set(target_map) - mapped):
         msg = f"{TARGET_MAP} has entries the GDSC table does not use: {unused}"
         raise ValueError(msg)
+    named: dict[str, list[str]] = {}
+    for entry in entries:
+        for gene in (entry,) if entry in hgnc else target_map[entry]:
+            if entry not in named.setdefault(gene, []):
+                named[gene].append(entry)
     return pd.DataFrame(
         {
             "Symbol": [dataset_symbol(hgnc[gene], vocabulary) for gene in named],
-            "GDSC Targets": ["; ".join(entries) for entries in named.values()],
+            "GDSC Targets": ["; ".join(names) for names in named.values()],
         }
     )
 
