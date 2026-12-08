@@ -68,6 +68,7 @@ class TestDeclaration:
 
     def test_built_in_transductive_components_are_tagged(self) -> None:
         assert ModelSpec.from_name("SRMF").transductive_components == ("srmf",)
+        assert ModelSpec.from_name("MOLIR").transductive_components == ("molir",)
         assert "pathways" in ModelSpec.from_name("Precily").transductive_components
         assert not ModelSpec.from_name("ElasticNet").transductive
 
