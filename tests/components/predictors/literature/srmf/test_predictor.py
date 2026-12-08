@@ -18,6 +18,7 @@ from tests.components.predictors.literature._helpers import (
     assert_training_predictions,
     finite_predictions,
     seed_literature,
+    tuned_extremes,
     two_by_two_batch,
 )
 
@@ -115,3 +116,11 @@ class TestTinySRMFFit:
         assert_frozen_reference("srmf")
 
         assert_pickle_round_trip(predictor, batch, expected)
+
+
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(SRMFPredictor))
+def test_fits_at_both_ends_of_every_tuned_regularisation_weight(name, value) -> None:
+    predictor = SRMFPredictor({**_HYPERPARAMETERS, name: value})
+    predictor.fit(_TRAIN)
+
+    assert np.isfinite(predictor.predict(_TEST)).all()

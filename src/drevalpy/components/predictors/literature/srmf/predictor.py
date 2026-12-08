@@ -20,7 +20,7 @@ keeps the fitted features and the training response matrix.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
@@ -39,6 +39,9 @@ _REFERENCE = LiteratureReference(
     citation_doi="10.1186/s12885-017-3500-5",
     citation_text="Similarity-regularized matrix factorization for drug response prediction.",
     deviations=(
+        "The three regularisation weights are tuned over the published grids and the default 0.01; the response "
+        "is not scaled to [-1, 1] as in the paper, so the published values (K = 45 fixed, 0.25 / 0 / 0.25 in the "
+        "demonstration) do not carry over. "
         "Alternating updates and best-objective factor selection match the MATLAB reference with shared "
         "initial factors. Retain the regression wrapper's response units and configured feature "
         "similarities instead of the MATLAB demonstration's max-abs scaling and fixed matrices. "
@@ -96,12 +99,32 @@ class SRMFPredictor(Predictor):
 
     fixed_hyperparameters = {
         "K": 45,
-        "lambda_l": 0.01,
-        "lambda_d": 0.0,
-        "lambda_c": 0.01,
         "max_iter": 50,
         "seed": 1,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed rank and iterations and the regularisation weights, tuned.
+
+        The paper (Wang et al., BMC Cancer 2017) fixes K = 45 for GDSC and selects the weights from
+        ``lambda_l`` in 2^-3 to 2^2, ``lambda_d`` and ``lambda_c`` in 2^-5 to 2^1 and 0, on a response matrix
+        scaled to [-1, 1] by its largest absolute value; the demonstration script has 0.25, 0 and 0.25. This
+        predictor keeps the response in its own units, so the published values do not carry over: each grid is
+        the published one plus the DrEvalPy 1.7.0 default 0.01, which is the default here.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        small = [0.0, 0.01, *(2.0**exponent for exponent in range(-5, 2))]
+        return super().get_hyperparameter_space() | {
+            "lambda_l": {
+                "type": "categorical",
+                "choices": [0.01, *(2.0**exponent for exponent in range(-3, 3))],
+                "default": 0.01,
+            },
+            "lambda_d": {"type": "categorical", "choices": small, "default": 0.0},
+            "lambda_c": {"type": "categorical", "choices": small, "default": 0.01},
+        }
 
     #: The training entities, their features and responses; set by ``_fit``.
     _training: _Entities
