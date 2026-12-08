@@ -312,6 +312,24 @@ It is a port of the SingleDrugMorgoth of DrEvalPy 1.7.0, and the forest is the o
   ``fast_split`` off it also fits in one. In the worker processes of a parallel per-drug fit it
   runs in the worker itself. Windows starts each process anew, so the pool is slow there.
 
+Search spaces
+-------------
+
+Tuning draws only the entries below; architecture, epoch budgets and patience stay at the
+published values. Where the authors published a grid it is used as it is, and where they did
+not, the training knobs are tuned around the published value, which is each default.
+
+- **Published grids:** Precily (learning rate 1e-3, 1e-4, 1e-5 and dropout 0.1 to 0.5, restoring
+  what 1.7.0 tuned), MOLIR (the grid of the benchmark repository: batch size, learning rate,
+  dropout, weight decay and the three encoder widths, one value for all modules), SuperFELTR
+  (the dropouts and weight decays of the eight published sets) and SRMF (the three
+  regularisation weights; the published values assume a response scaled to [-1, 1], which this
+  implementation does not do, so 0.01 is added and is the default).
+- **Our addition:** DIPK (learning rate, batch size, dropout of the prediction network; the
+  default learning rate is the published 1e-5, where 1.7.0 used 1e-4), PharmaFormer (learning
+  rate, dropout, batch size), PaccMann (learning rate, batch size, dropout, weight decay) and
+  EnsembleMF (the same four, around the 1.7.0 values). The authors published no search for these.
+
 What was checked
 ----------------
 
