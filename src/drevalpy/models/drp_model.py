@@ -140,6 +140,26 @@ def _build_featurizer(
     return RandomizedFeaturizer(featurizer, randomization, views)
 
 
+def _build_featurizers(
+    spec: ModelSpec, randomization: Randomization | None = None
+) -> tuple[Featurizer | None, Featurizer | None]:
+    """Instantiate fresh featurizers with the spec's hyperparameters.
+
+    :param spec: Model spec.
+    :param randomization: The randomization of the dataset the model is trained on; each leaf
+        featurizer that reads a randomized view is wrapped in a ``RandomizedFeaturizer``.
+    :returns: Sample featurizer and optional drug featurizer.
+    """
+    roots = spec.config.featurizers()
+    sample, drug = (
+        _build_featurizer(roots[side], f"{side}_featurizer", spec.hyperparameters, randomization)
+        if side in roots
+        else None
+        for side in (Side.SAMPLE, Side.DRUG)
+    )
+    return sample, drug
+
+
 def _build_components(
     spec: ModelSpec, randomization: Randomization | None = None
 ) -> tuple[Featurizer | None, Featurizer | None, Predictor]:
@@ -151,11 +171,7 @@ def _build_components(
     :returns: Sample featurizer, optional drug featurizer and predictor.
     """
     config, values = spec.config, spec.hyperparameters
-    roots = config.featurizers()
-    sample, drug = (
-        _build_featurizer(roots[side], f"{side}_featurizer", values, randomization) if side in roots else None
-        for side in (Side.SAMPLE, Side.DRUG)
-    )
+    sample, drug = _build_featurizers(spec, randomization)
     # A plain string: networks pass their hyperparameters to Lightning's ``save_hyperparameters``, and a checkpoint
     # holding the enum cannot be reloaded with ``torch.load(weights_only=True)``.
     predictor = config.predictor.create_instance(
@@ -165,6 +181,26 @@ def _build_components(
         }
     )
     return sample, drug, predictor
+
+
+def usable_pair_mask(spec: ModelSpec, dataset: Dataset) -> np.ndarray:
+    """Return which pairs of *dataset* have a sample and a drug that every featurizer of *spec* accepts.
+
+    The ``valid_mask`` of each featurizer decides, as it does when the model is fitted; a pair's response is not read.
+
+    :param spec: Model spec.
+    :param dataset: Dataset whose entities are checked.
+    :returns: Boolean matrix of the shape of the response matrix, ``True`` at the usable pairs.
+    """
+    sample_featurizer, drug_featurizer = _build_featurizers(spec, dataset.randomization)
+    sample_source, drug_source = FeatureSource(dataset, Side.SAMPLE), FeatureSource(dataset, Side.DRUG)
+    samples = np.ones(len(dataset.sample_ids), dtype=bool)
+    drugs = np.ones(len(dataset.drug_ids), dtype=bool)
+    if sample_featurizer is not None:
+        samples = np.asarray(sample_featurizer.valid_mask(sample_source, dataset.sample_ids), dtype=bool)
+    if drug_featurizer is not None:
+        drugs = np.asarray(drug_featurizer.valid_mask(drug_source, dataset.drug_ids), dtype=bool)
+    return samples[:, None] & drugs[None, :]
 
 
 def _featurizer_slots(spec: ModelSpec) -> list[str]:

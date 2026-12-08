@@ -117,3 +117,28 @@ def test_concatenated_studies_keep_a_source_sample_out_of_the_stopping_set_and_t
         stopping, rest = early_stopping_split(concatenated, fold, mode)
 
         assert _groups_of(groups, stopping).isdisjoint(_groups_of(groups, fold.train | rest | fold.test))
+
+
+def test_an_unusable_sample_is_drawn_for_the_stopping_set_only_when_no_usable_one_is_left(dataset: Dataset) -> None:
+    fold = drevalpy.split(dataset, "LSO", n_splits=3, validation_ratio=0.5)[0]
+    groups = pair_groups(dataset, "LSO")
+    validation_groups = _groups_of(groups, fold.val)
+    plain = early_stopping_split(dataset, fold, "LSO")[0]
+    usable = np.ones(dataset.response_matrix.shape, dtype=bool)
+
+    assert early_stopping_split(dataset, fold, "LSO", usable=usable)[0] == plain
+
+    drawn = _groups_of(groups, plain)
+    unusable = usable.copy()
+    unusable[np.isin(groups, list(drawn))] = False
+    safe, _ = early_stopping_split(dataset, fold, "LSO", usable=unusable)
+    assert _groups_of(groups, safe).isdisjoint(drawn)
+    assert len(_groups_of(groups, safe)) == len(drawn)
+
+    nothing_usable = np.zeros_like(usable)
+    assert early_stopping_split(dataset, fold, "LSO", usable=nothing_usable)[0] == plain
+    only_one = nothing_usable.copy()
+    only_one[np.isin(groups, [sorted(validation_groups - drawn)[0]])] = True
+    assert sorted(validation_groups - drawn)[0] in _groups_of(
+        groups, early_stopping_split(dataset, fold, "LSO", usable=only_one)[0]
+    )

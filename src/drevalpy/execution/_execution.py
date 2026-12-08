@@ -74,7 +74,11 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     validate_folds([fold], validation, dataset)
     stopping, validation_scope = None, fold.val
     if model.early_stopping is not EarlyStopping.NONE:
-        stopping, validation_scope = early_stopping_split(dataset, fold, validation)
+        from drevalpy.models.drp_model import usable_pair_mask
+
+        stopping, validation_scope = early_stopping_split(
+            dataset, fold, validation, usable=usable_pair_mask(model, dataset)
+        )
     return replace(fold, val=validation_scope, stopping=stopping)
 
 
