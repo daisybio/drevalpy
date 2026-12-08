@@ -60,6 +60,8 @@ _REFERENCE = LiteratureReference(
     citation_doi="10.1038/s41698-025-01082-6",
     citation_text="PharmaFormer integrates gene expression and compound views via a transformer encoder.",
     deviations=(
+        "Learning rate (3e-6 to 3e-5, log), dropout (0 to 0.3) and batch size (64, 128, 256) are tuned: our "
+        "addition, the published script has no search; its 1e-5, 0.1 and 128 are the defaults. "
         "Architecture follows upstream pretrain.py, not its extra-dropout finetuning variant. Scale "
         "dataset-provided expression without an additional log2 transform, learn fold-specific BPE, "
         "and stop on disjoint validation instead of training loss."
@@ -88,12 +90,24 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
         "nhead": 8,
         "num_layers": 3,
         "dim_feedforward": 2048,
-        "dropout": 0.1,
-        "batch_size": 128,
-        "lr": 0.00001,
         "epochs": 100,
         "patience": 10,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed architecture and budget and the three training knobs.
+
+        The published pre-training script (``pretrain.py``) has no search; the three entries are our addition.
+        Learning rate 1e-5, batch size 128 and dropout 0.1 are its values and the defaults.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "lr": {"type": "float", "low": 3e-6, "high": 3e-5, "log": True, "default": 1e-5},
+            "dropout": {"type": "float", "low": 0.0, "high": 0.3, "default": 0.1},
+            "batch_size": {"type": "pow2", "low": 6, "high": 8, "default": 128},
+        }
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the PharmaFormer predictor.
