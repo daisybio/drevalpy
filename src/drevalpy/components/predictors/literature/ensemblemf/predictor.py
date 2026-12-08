@@ -39,6 +39,8 @@ _REFERENCE = LiteratureReference(
         "framework."
     ),
     deviations=(
+        "Learning rate (1e-4 to 1e-3, log), dropout (0.1 to 0.4), batch size (1024, 2048, 4096) and weight "
+        "decay (0, 1e-5, 1e-4, 1e-3) are tuned: our addition, there is no publication and no published search. "
         "Port of the DrEvalPy 1.7.0 model with the same network and ensemble training. Features are float32 "
         "from the dataset featurizers, ids without a feature row are not scored here but get NaN like every "
         "predictor, and the 10% early-stopping fallback split uses a generator seeded from the seed "
@@ -66,18 +68,30 @@ class EnsembleMFPredictor(DevicePicklingMixin, Predictor):
         "hidden_dim": 256,
         "emb_dim": 128,
         "n_layers": 1,
-        "dropout": 0.2,
         "use_mlp_head": True,
         "mlp_hidden": 256,
         "use_drug_id_embedding": True,
         "n_ensemble": 20,
-        "learning_rate": 3e-4,
-        "weight_decay": 1e-5,
-        "batch_size": 2048,
         "max_epochs": 300,
         "patience": 25,
         "seed": 0,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed architecture and ensemble budget and the four training knobs.
+
+        EnsembleMF has no publication; its defaults are those of DrEvalPy 1.7.0 (a CTRPv2 ablation), so the four
+        tuned entries are our addition. The default of each lies inside its range.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "learning_rate": {"type": "float", "low": 1e-4, "high": 1e-3, "log": True, "default": 3e-4},
+            "dropout": {"type": "float", "low": 0.1, "high": 0.4, "default": 0.2},
+            "batch_size": {"type": "pow2", "low": 10, "high": 12, "default": 2048},
+            "weight_decay": {"type": "categorical", "choices": [0.0, 1e-5, 1e-4, 1e-3], "default": 1e-5},
+        }
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the EnsembleMF predictor.
