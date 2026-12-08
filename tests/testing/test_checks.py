@@ -640,15 +640,6 @@ _SLOW_PREDICTORS = frozenset(
 )
 
 
-#: Built-in predictors that fail ``check_predictor_inductive`` today, each with the reason. The check stays blocking for
-#: every other builtin; these are asserted to still fail, so an entry goes when the predictor is fixed or tagged
-#: ``transductive=True``.
-KNOWN_NOT_INDUCTIVE = {
-    "molir": "MOLIModel._encode_and_concatenate L2-normalises the concatenated encodings over the batch "
-    "(normalize(z, p=2, dim=0)), at prediction too, so a pair's prediction depends on the pairs predicted with it",
-}
-
-
 @pytest.mark.parametrize(
     ("check", "name"),
     _conformance_params(
@@ -662,15 +653,12 @@ def test_builtin_predictors_conform(check, name):
     cls = predictor_registry.get(name)
     data = _predictor_input(cls, name)
     hyperparameters = predictor_small_hyperparameters(name)
-    if check is check_predictor_inductive and name in KNOWN_NOT_INDUCTIVE:
-        with pytest.raises(ConformanceError, match="transductive=True"):
-            check(cls, data, hyperparameters=hyperparameters)
-        return
     check(cls, data, hyperparameters=hyperparameters)
 
 
-def test_the_known_not_inductive_predictors_are_registered_builtins():
-    assert set(KNOWN_NOT_INDUCTIVE) <= set(_BUILTIN_PREDICTORS)
+def test_the_builtin_transductive_predictors_are_the_declared_ones():
+    transductive = {name for name in _BUILTIN_PREDICTORS if predictor_registry.get(name).transductive}
+    assert transductive == {"molir", "srmf"}
 
 
 def test_the_checks_leave_out_only_registered_components():

@@ -37,9 +37,15 @@ _REFERENCE = LiteratureReference(
     description="MOLIR single-drug multi-omics model.",
     reference=_REFERENCE,
     license="GPL-3.0-only",
+    transductive=True,
 )
 class MOLIRPredictor(SingleDrugOmicsPredictor):
-    """MOLIR predictor: per-drug multi-omics late integration model."""
+    """MOLIR predictor: per-drug multi-omics late integration model.
+
+    It is transductive: the model L2-normalises the concatenated encodings over the batch, at prediction too
+    (``normalize(z, p=2, dim=0)``, as in the published model), so a pair's prediction depends on the pairs predicted
+    with it. The responses of those pairs are never read.
+    """
 
     _models: dict[str, MOLIModel]
 

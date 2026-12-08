@@ -30,9 +30,10 @@ and ``drevalpy describe``, recorded in the ``execution`` record of every run
 :attr:`ModelResult.transductive <drevalpy.types.results.ModelResult.transductive>`.
 
 The built-in transductive components are the ``srmf`` predictor, which factorizes the
-responses together with the similarities of every sample and drug it has seen, and
-Precily's ``pathways`` featurizer, whose GSVA scores of a new sample depend on the other
-new samples scored with it.
+responses together with the similarities of every sample and drug it has seen, the ``molir``
+predictor, which normalizes the encodings over the batch it predicts, and Precily's
+``pathways`` featurizer, whose GSVA scores of a new sample depend on the other new samples
+scored with it.
 
 What a transductive fit sees
 ----------------------------
