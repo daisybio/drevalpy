@@ -15,7 +15,7 @@ from typing import Any, ClassVar
 import numpy as np
 
 from drevalpy._utils.torch_io import load_state_dict
-from drevalpy.components.featurizers._dense import stored_or_computed
+from drevalpy.components.featurizers._dense import smiles_mask, stored_or_computed
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.data.artifacts import get_artifact
 from drevalpy.registry.featurizer import register
@@ -45,6 +45,15 @@ class MolGNetDrugFeaturizer(Featurizer):
         :returns: The one block, a ragged sequence block.
         """
         return {_BLOCK: FeatureFormat.RAGGED_SEQUENCE}
+
+    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
+        """Flag the drugs that have a SMILES to compute the node matrix from.
+
+        :param source: Drug feature source.
+        :param ids: Drug IDs to check.
+        :returns: Boolean mask; a drug without a SMILES is left out of the fit and predicted as NaN.
+        """
+        return smiles_mask(source, ids)
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one MolGNet node matrix per drug.

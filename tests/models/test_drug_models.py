@@ -231,3 +231,40 @@ class TestFoldWideFeaturizerFit:
 
         assert len(fit_lines(log)) == 1
         assert model.is_fitted()
+
+
+def _synthetic_without_smiles_of_the_first_drug():
+    import drevalpy
+
+    dataset = drevalpy.synthetic()
+    dataset.response.var.loc[dataset.drug_ids[0], "canonical_smiles"] = ""
+    return dataset
+
+
+@pytest.mark.parametrize("model_name", ["DrugGNN", "DIPK"])
+def test_a_drug_without_a_smiles_is_unusable_to_the_models_of_a_drug_graph_or_molgnet(model_name) -> None:
+    from drevalpy.models.drp_model import usable_pair_mask
+
+    dataset = _synthetic_without_smiles_of_the_first_drug()
+
+    usable = usable_pair_mask(ModelSpec.from_name(model_name), dataset)
+
+    assert not usable[:, 0].any()
+    assert usable[:, 1:].any(axis=0).all()
+
+
+def test_a_drug_without_a_smiles_is_predicted_as_nan_instead_of_raising() -> None:
+    import drevalpy
+
+    dataset = _synthetic_without_smiles_of_the_first_drug()
+    fold = drevalpy.split(dataset, "LSO", n_splits=3)[0]
+    spec = ModelSpec.from_name("DrugGNN").with_hyperparameters({"predictor.drugGNN.epochs": 1})
+    model = DRPModel(spec, response_transformation=StandardScaler())
+
+    model.train(dataset, fold.train)
+    predictions = model.predict(dataset, fold.test)
+
+    blank = fold.test.pairs[:, 1] == 0
+    assert blank.any()
+    assert np.isnan(predictions[blank]).all()
+    assert np.isfinite(predictions[~blank]).all()

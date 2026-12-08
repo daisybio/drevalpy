@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import stored_or_computed
+from drevalpy.components.featurizers._dense import smiles_mask, stored_or_computed
 from drevalpy.components.featurizers.featurizer import Featurizer
 from drevalpy.registry.featurizer import register
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
@@ -55,6 +55,17 @@ class DrugGraphFeaturizer(Featurizer):
         :returns: The one block, a graph block.
         """
         return {_BLOCK: FeatureFormat.GRAPH}
+
+    def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
+        """Flag the drugs that have a stored graph or a SMILES to compute one from.
+
+        :param source: Drug feature source.
+        :param ids: Drug IDs to check.
+        :returns: Boolean mask; a drug with neither is left out of the fit and predicted as NaN.
+        """
+        stored = source.graphs(ids) if self._view in source else None
+        has_graph = np.zeros(len(ids), dtype=bool) if stored is None else np.array([g is not None for g in stored])
+        return has_graph | smiles_mask(source, ids)
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:
         """Return one graph per drug: the stored graph when the source has one, else computed from the SMILES.

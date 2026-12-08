@@ -172,3 +172,14 @@ def test_molgnet_state_dict_keys_are_those_of_the_pretrained_checkpoint() -> Non
         "gnns.0.gru.weight_ih_l0",
         "gnns.0.LayerNorm.weight",
     } <= keys
+
+
+def test_drug_graph_flags_the_drugs_with_neither_a_graph_nor_a_smiles_as_unusable() -> None:
+    ids = np.array(["d1", "d2", "d3"], dtype=str)
+    source = MockFeatureSource(
+        {"d1": {"drug_graph": _graph()}}, side=Side.DRUG, smiles={"d2": "CCO", "d3": float("nan")}
+    )
+
+    assert DrugGraphFeaturizer().valid_mask(source, ids).tolist() == [True, True, False]
+    # A source with no SMILES column at all is left to ``transform``, which names the missing view.
+    assert DrugGraphFeaturizer().valid_mask(MockFeatureSource({}, side=Side.DRUG), ids).all()

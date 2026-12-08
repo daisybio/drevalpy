@@ -12,7 +12,7 @@ from typing import Any, ClassVar, Self
 
 import numpy as np
 
-from drevalpy.components.featurizers._dense import required_smiles
+from drevalpy.components.featurizers._dense import required_smiles, smiles_mask
 from drevalpy.components.featurizers.drug.smiles_tokenizer import (
     BASE_VOCABULARY,
     build_vocabulary,
@@ -90,10 +90,7 @@ class SmilesTokensFeaturizer(Featurizer):
         :param ids: Drug identifiers to check.
         :returns: Boolean mask; all ``True`` when the source carries no SMILES at all.
         """
-        smiles = source.smiles(ids)
-        if smiles is None:
-            return np.ones(len(ids), dtype=bool)
-        return np.array([isinstance(value, str) and bool(value) for value in smiles], dtype=bool)
+        return smiles_mask(source, ids)
 
     def _smiles(self, source: FeatureSource, entity_ids: np.ndarray) -> list[str]:
         """Read the SMILES string of every drug; a source without SMILES raises ``ValueError``.

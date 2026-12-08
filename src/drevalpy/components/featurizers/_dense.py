@@ -95,6 +95,19 @@ def required_smiles(source: FeatureSource, ids: np.ndarray, purpose: str) -> np.
     return smiles
 
 
+def smiles_mask(source: FeatureSource, ids: np.ndarray) -> np.ndarray:
+    """Return which drugs of *ids* have a non-empty SMILES; all of them when the source holds no SMILES at all.
+
+    :param source: Drug feature source.
+    :param ids: Drug IDs.
+    :returns: Boolean array with one entry per ID.
+    """
+    smiles = source.smiles(ids)
+    if smiles is None:
+        return np.ones(len(ids), dtype=bool)
+    return np.array([isinstance(value, str) and bool(value) for value in smiles], dtype=bool)
+
+
 def stored_or_computed(
     stored: Sequence[Any | None],
     ids: np.ndarray,
