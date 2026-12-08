@@ -24,6 +24,7 @@ from tests.components.predictors.literature._helpers import (
     finite_predictions,
     seed_literature,
     single_drug_omics_batch,
+    tuned_extremes,
 )
 
 
@@ -270,3 +271,13 @@ def test_fit_runs_on_the_cpu_without_a_default_logger(tmp_path, monkeypatch, fak
     assert kwargs["accelerator"] == "cpu"
     assert kwargs["logger"] is False
     assert not (tmp_path / "lightning_logs").exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(SuperFELTRPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> None:
+    batch = single_drug_omics_batch(tmp_path)
+    predictor = SuperFELTRPredictor({"epochs": 1, "mini_batch": 2, name: value})
+    predictor.fit(batch)
+
+    finite_predictions(predictor, batch)
