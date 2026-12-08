@@ -25,6 +25,9 @@ _REFERENCE = LiteratureReference(
         "compares MOLI and Super.FELT."
     ),
     deviations=(
+        "Batch size, learning rate, dropout, weight decay and the three encoder widths are tuned on the published "
+        "grid of the benchmark repository (with one value for the encoders, where the benchmark has one each); "
+        "the triplet weight, the margin and the 30 epochs are fixed. "
         "Regression adaptation of kramerlab Multi-Omics_analysis MOLI: preserve encoders and late "
         "integration, replace classification sigmoid/BCE with continuous outputs/MSE and response-based "
         "triplet sampling."
@@ -43,12 +46,9 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
 
     _models: dict[str, MOLIModel]
 
-    #: Untuned settings; the encoder widths are tuned, see ``get_hyperparameter_space``.
+    #: Untuned settings: the triplet weight and margin and the epoch budget. The rest is tuned, see
+    #: ``get_hyperparameter_space``.
     fixed_hyperparameters = {
-        "mini_batch": 32,
-        "learning_rate": 0.01,
-        "dropout_rate": 0.5,
-        "weight_decay": 0.0001,
         "gamma": 0.5,
         "epochs": 30,
         "margin": 1.5,
@@ -56,12 +56,26 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
 
     @classmethod
     def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
-        """Return the fixed settings and the DrEvalPy 1.7.0 grid of each encoder width, 64 or 16.
+        """Return the fixed settings and the published grid of the training knobs and encoder widths.
+
+        The grid is the one of the Hauptmann and Kramer benchmark (``src/config/hyperparameter.yaml`` of
+        kramerlab/Multi-Omics_analysis, searched there with Ax): batch size 8, 16 or 32, learning rate 1e-3 or
+        1e-2, dropout 0.1, 0.3, 0.5 or 0.7, weight decay 1e-4 to 1e-1 and the encoder widths 32 to 1024. One value
+        serves all three encoders and the classifier, where the benchmark tunes each separately. The
+        triplet weight ``gamma`` and the ``margin`` (1.5 of the original MOLI, outside the benchmark's 0.2 to 1
+        because the triplets here are response-based) and the epochs (the benchmark's range is 2 to 20) are
+        fixed. The defaults are the DrEvalPy 1.7.0 values, all inside the grid.
 
         :returns: Search-space specs with a declared default for each parameter.
         """
-        widths = {"type": "categorical", "choices": [64, 16], "default": 64}
-        return super().get_hyperparameter_space() | {name: dict(widths) for name in ("h_dim1", "h_dim2", "h_dim3")}
+        widths = {"type": "categorical", "choices": [32, 64, 128, 256, 512, 1024], "default": 64}
+        return super().get_hyperparameter_space() | {
+            "mini_batch": {"type": "categorical", "choices": [8, 16, 32], "default": 32},
+            "learning_rate": {"type": "categorical", "choices": [1e-3, 1e-2], "default": 1e-2},
+            "dropout_rate": {"type": "categorical", "choices": [0.1, 0.3, 0.5, 0.7], "default": 0.5},
+            "weight_decay": {"type": "categorical", "choices": [1e-4, 1e-3, 1e-2, 5e-2, 1e-1], "default": 1e-4},
+            **{name: dict(widths) for name in ("h_dim1", "h_dim2", "h_dim3")},
+        }
 
     def _fit_drug(self, drug_id: str, data: PredictorInput) -> MOLIModel:
         """Fit a single-drug MOLIR model.
