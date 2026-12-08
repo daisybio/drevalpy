@@ -74,13 +74,13 @@ class MOLIRPredictor(SingleDrugOmicsPredictor):
 
         :param drug_id: Identifier of the drug to train on.
         :param data: Subset batch for this drug.
-        :returns: The model; left untrained when the drug has fewer pairs than one mini-batch.
+        :returns: The fitted model, or ``None`` when the drug has fewer pairs than one mini-batch: its pairs are then
+            predicted as NaN, not by an untrained network.
         """
+        if not self._trainable(data):
+            return None
         model = self._build_model(omic_widths(data))
-
-        if self._trainable(data):
-            model.fit(data, self.accelerator)
-
+        model.fit(data, self.accelerator)
         return model
 
     def _build_model(self, widths: tuple[int, ...]) -> MOLIModel:

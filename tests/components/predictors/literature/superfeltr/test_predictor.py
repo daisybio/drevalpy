@@ -270,3 +270,13 @@ def test_fit_runs_on_the_cpu_without_a_default_logger(tmp_path, monkeypatch, fak
     assert kwargs["accelerator"] == "cpu"
     assert kwargs["logger"] is False
     assert not (tmp_path / "lightning_logs").exists()
+
+
+def test_a_drug_with_fewer_pairs_than_a_mini_batch_is_predicted_as_nan(tmp_path) -> None:
+    batch = single_drug_omics_batch(tmp_path)
+    predictor = SuperFELTRPredictor({"mini_batch": len(batch) + 1})
+
+    predictor.fit(batch)
+
+    assert predictor._models == {}
+    assert np.isnan(predictor.predict(batch)).all()

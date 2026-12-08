@@ -190,8 +190,8 @@ class SingleDrugOmicsPredictor(SingleDrugPredictor):
     def _trainable(self, data: PredictorInput) -> bool:
         """Return whether a drug's pairs fill at least one mini-batch.
 
-        Below one mini-batch the training loader's ``drop_last`` empties it, so the model stays randomly
-        initialized rather than being fitted.
+        Below one mini-batch the training loader's ``drop_last`` empties it, so such a drug gets no model and its
+        pairs are predicted as NaN.
 
         :param data: The drug's pairs.
         :returns: Whether *data* has at least ``mini_batch`` pairs.

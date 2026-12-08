@@ -62,26 +62,27 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         "learning_rate": 0.01,
     }
 
-    def _fit_drug(self, drug_id: str, data: PredictorInput) -> SuperFELTRegressor:
+    def _fit_drug(self, drug_id: str, data: PredictorInput) -> SuperFELTRegressor | None:
         """Fit a single-drug SuperFELTR model including encoders and regressor.
 
         :param drug_id: Identifier of the drug to train on.
         :param data: Subset batch for this drug.
-        :returns: The fitted regressor, which holds the fitted encoders.
+        :returns: The fitted regressor, which holds the fitted encoders; ``None`` when the drug has fewer pairs than one
+            mini-batch, so its pairs are predicted as NaN, not by an untrained network.
         """
         from drevalpy.components.predictors.literature.molir.utils import triplet_ranges
 
+        if not self._trainable(data):
+            return None
         ranges = triplet_ranges(data.response)
-        trainable = self._trainable(data)
-        encoders = self._fit_encoders(omic_widths(data), ranges, data, trainable)
-        return self._fit_regressor(encoders, data, trainable)
+        encoders = self._fit_encoders(omic_widths(data), ranges, data)
+        return self._fit_regressor(encoders, data)
 
     def _fit_encoders(
         self,
         widths: tuple[int, ...],
         ranges: tuple[float, float],
         data: PredictorInput,
-        trainable: bool,
     ) -> tuple[SuperFELTEncoder, SuperFELTEncoder, SuperFELTEncoder]:
         """Train one independent encoder per omic view.
 
@@ -91,7 +92,6 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         :param widths: Input width of each omic view.
         :param ranges: Positive and negative triplet-loss ranges.
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
-        :param trainable: Whether there are enough pairs to fit at all.
         :returns: The three encoders, in ``OMIC_BLOCK_NAMES`` order.
         """
         from .utils import SuperFELTEncoder
@@ -104,24 +104,20 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
                 omic_type=omic_type,
                 ranges=ranges,
             )
-            if trainable:
-                best_ckpt = self._fit_module(encoder, data, f"{omic_type}_encoder")
-                encoder = SuperFELTEncoder.load_from_checkpoint(best_ckpt.best_model_path)
-            encoders.append(encoder)
+            best_ckpt = self._fit_module(encoder, data, f"{omic_type}_encoder")
+            encoders.append(SuperFELTEncoder.load_from_checkpoint(best_ckpt.best_model_path))
         return encoders[0], encoders[1], encoders[2]
 
     def _fit_regressor(
         self,
         encoders: tuple[SuperFELTEncoder, SuperFELTEncoder, SuperFELTEncoder],
         data: PredictorInput,
-        trainable: bool,
     ) -> SuperFELTRegressor:
         """Train the regression head on top of the frozen encoders.
 
         :param encoders: The fitted encoders.
         :param data: Training batch carrying all three omic views and optional early-stopping pairs.
-        :param trainable: Whether there are enough pairs to fit at all.
-        :returns: The regressor, loaded from its best checkpoint when it was fitted.
+        :returns: The regressor, loaded from its best checkpoint.
         """
         from .utils import ENCODER_DIM_KEYS, SuperFELTRegressor
 
@@ -131,9 +127,6 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
             hpams=dict(self._hyperparameters),
             encoders=encoders,
         )
-        if not trainable:
-            return regressor
-
         best_checkpoint = self._fit_module(regressor, data, "regressor")
         return SuperFELTRegressor.load_from_checkpoint(
             best_checkpoint.best_model_path,
