@@ -365,7 +365,11 @@ def test_load_chemberta_fetches_each_checkpoint_from_its_pinned_artifact(stub_ch
         load_chemberta(checkpoint)
         load_chemberta(checkpoint)
 
-    assert calls.artifacts == ["chemberta_zinc_base_v1_761d6a1", "pubchem10m_smiles_bpe_450k_c18fccd"]
+    assert calls.artifacts == [
+        "chemberta_zinc_base_v1_761d6a1",
+        "pubchem10m_smiles_bpe_450k_c18fccd",
+        "chemberta_zinc250k_v2_40k_460f884",
+    ]
 
 
 def test_load_chemberta_wraps_unexpected_failures_with_guidance(
@@ -510,3 +514,11 @@ def test_the_view_is_read_only_when_built_with_the_featurizers_settings(featuriz
 
     assert featurizer.reads_view(source) is reads
     assert featurizer.reads_view(MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)) is False
+
+
+def test_a_preset_selects_the_zinc250k_checkpoint() -> None:
+    raw = yaml.safe_load("name: chemberta\noptions:\n  checkpoint: seyonec/ChemBERTa_zinc250k_v2_40k\n")
+
+    featurizer = FeaturizerConfig.parse(raw, "drug").create_instance()
+
+    assert featurizer.settings["checkpoint"] is ChemBertaCheckpoint.ZINC250K_V2_40K
