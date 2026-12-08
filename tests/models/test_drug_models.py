@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
 from drevalpy._utils.seed import seed_everything
+from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
@@ -268,3 +271,40 @@ def test_a_drug_without_a_smiles_is_predicted_as_nan_instead_of_raising() -> Non
     assert blank.any()
     assert np.isnan(predictions[blank]).all()
     assert np.isfinite(predictions[~blank]).all()
+
+
+class _DrugFingerprintWidth(SingleDrugElasticNetPredictor):
+    """A single-drug predictor that reads the fingerprints of its drug, as CellHit reads its drug's gene set."""
+
+    drug_inputs = Inputs.matrix()
+    seen: ClassVar[list[tuple[int, ...]]] = []
+
+    def _fit_drug(self, drug_id, data):
+        self.seen.append(data.drug.concatenated.shape)
+        return SingleDrugElasticNetPredictor._fit_drug(self, drug_id, data)
+
+
+def test_a_single_drug_predictor_can_read_a_drug_featurizer() -> None:
+    from drevalpy.models.config import from_dict
+    from drevalpy.registry.predictor import register
+
+    register("drugFingerprintWidth", description="single-drug, reads the fingerprints", replace=True)(
+        _DrugFingerprintWidth
+    )
+    spec = ModelSpec(
+        "DrugAware",
+        from_dict(
+            {
+                "sample_featurizer": "scaledGeneExpression",
+                "drug_featurizer": "fingerprints",
+                "predictor": "drugFingerprintWidth",
+            }
+        ),
+    )
+    dataset = synthetic_model_dataset_gene_expression_fingerprints()
+    model = DRPModel(spec, response_transformation=StandardScaler())
+
+    model.train(dataset, _all_pairs())
+
+    assert sorted(_DrugFingerprintWidth.seen) == [(1, 2), (1, 2)]
+    assert np.isfinite(model.predict(dataset, _all_pairs())).all()
