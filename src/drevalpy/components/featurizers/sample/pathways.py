@@ -24,12 +24,17 @@ from drevalpy.types.data.views import PATHWAYS_GMT_KEY
     description="GSVA pathway features computed per-split (set-dependent).",
     # MSigDB is CC-BY-4.0; its KEGG and BioCarta gene sets come with their own terms.
     artifact_license="CC-BY-4.0 AND LicenseRef-KEGG AND LicenseRef-BioCarta",
+    transductive=True,
 )
 class PathwaysSampleFeaturizer(Featurizer):
     """Pathways sample featurizer component.
 
     Set-dependent: GSVA enrichment scores depend on the distribution of all
     samples in the expression matrix, so they must be computed per-split.
+
+    Transductive: ``transform`` scores samples it was not fitted on by running GSVA again over the
+    training samples and every new sample of the call, so the score of a new sample depends on the
+    other new samples transformed with it.
 
     The gene sets come from ``mdata.uns["pathways_gmt"]`` when the dataset carries them, and
     otherwise from the MSigDB C2 CP v6.1 file, which is downloaded into the cache on first use.

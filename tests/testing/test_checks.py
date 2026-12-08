@@ -23,6 +23,13 @@ from drevalpy.registry._builtins import builtin_names
 from drevalpy.registry.featurizer import featurizer_registries, register
 from drevalpy.registry.featurizer import get as get_featurizer
 from drevalpy.registry.predictor import predictor_registry
+from drevalpy.testing import (
+    check_featurizer_inductive,
+    check_featurizer_transductive_gate,
+    check_predictor_inductive,
+    check_predictor_label_blind,
+    check_predictor_transductive_gate,
+)
 from drevalpy.testing import plugins as plugins_module
 from drevalpy.testing.conformance import (
     FEATURIZER_CHECKS,
@@ -48,7 +55,7 @@ from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
-from drevalpy.types.data.predictor_input import PredictorInput
+from drevalpy.types.data.predictor_input import PredictorInput, UnlabelledEntities
 from drevalpy.types.enums import ModelScope
 from tests.components.predictors._helpers import with_stopping
 from tests.synthetic.variants import predictor_small_hyperparameters
@@ -75,8 +82,9 @@ class GoodFeaturizer(Featurizer):
         return self
 
     def transform(self, source, ids):
-        values = np.arange(len(ids) * self._n_features, dtype=np.float32)
-        values = values.reshape(len(ids), self._n_features) + self._offset
+        columns = np.arange(self._n_features, dtype=np.float32)
+        values = np.array([sum(map(ord, str(entity))) + columns for entity in ids], dtype=np.float32) + self._offset
+        values = values.reshape(len(ids), self._n_features)
         return FeaturizerOutput(ids, {BLOCK: FeatureBlock(values)})
 
 
@@ -245,6 +253,83 @@ class GlobalMeanForUnseenDrugsPredictor(PerDrugMeanPredictor):
         return float(np.mean(list(self._means.values())))
 
 
+class BatchCenteredFeaturizer(GoodFeaturizer):
+    """Defect: centres the features on the mean of the entities transformed together."""
+
+    def transform(self, source, ids):
+        result = super().transform(source, ids)
+        values = result.blocks[BLOCK].values
+        return FeaturizerOutput(ids, {BLOCK: FeatureBlock(values - values.mean(axis=0))})
+
+
+class TransductiveBatchCenteredFeaturizer(BatchCenteredFeaturizer):
+    """Conforming: the same dependence on the other entities, declared."""
+
+    transductive: ClassVar[bool] = True
+
+
+class ReadsEveryEntityFeaturizer(GoodFeaturizer):
+    """Defect: ``fit`` reads the view of every entity, the unlabelled ones included."""
+
+    def fit(self, source, entities):
+        source.view("gene_expression", source.entity_ids())
+        return super().fit(source, entities)
+
+
+class BatchCenteredPredictor(GoodPredictor):
+    """Defect: subtracts the mean prediction of the pairs predicted together."""
+
+    def _predict_matrix(self, x: np.ndarray) -> np.ndarray:
+        predictions = super()._predict_matrix(x)
+        return predictions - predictions.mean()
+
+
+class TransductiveBatchCenteredPredictor(BatchCenteredPredictor):
+    """Conforming: the same dependence on the other pairs, declared."""
+
+    transductive: ClassVar[bool] = True
+
+
+class LabelReadingPredictor(GoodPredictor):
+    """Defect: adds the response of the pair to predict to its prediction."""
+
+    def _predict(self, batch) -> np.ndarray:
+        return super()._predict(batch) + np.nan_to_num(batch.response)
+
+
+class TransductiveLabelReadingPredictor(LabelReadingPredictor):
+    """Defect, declared transductive: being transductive allows no reading of the response either."""
+
+    transductive: ClassVar[bool] = True
+
+
+class SecondHandUnlabelledPredictor(GoodPredictor):
+    """Defect: ``fit`` bypasses the gate, so an inductive predictor receives the unlabelled entities."""
+
+    def fit(self, data) -> None:
+        self._fit(data)
+        self._fitted = True
+
+
+class TransductivePredictor(GoodPredictor):
+    """Conforming transductive predictor."""
+
+    transductive: ClassVar[bool] = True
+
+
+class StrippingTransductivePredictor(TransductivePredictor):
+    """Defect: declared transductive but its ``fit`` strips the unlabelled entities."""
+
+    def fit(self, data) -> None:
+        super().fit(replace(data, unlabelled=None))
+
+
+class TransductiveFeaturizer(GoodFeaturizer):
+    """Conforming transductive featurizer."""
+
+    transductive: ClassVar[bool] = True
+
+
 @pytest.fixture(scope="module")
 def batch(synthetic_dataset):
     return build_synthetic_input(synthetic_dataset)
@@ -317,6 +402,78 @@ def test_featurizer_defects_are_rejected(check, cls, error, match, synthetic_dat
 def test_predictor_defects_are_rejected(check, cls, match, batch):
     with pytest.raises(ConformanceError, match=match):
         check(cls, batch)
+
+
+class TestTransductiveContract:
+    """The label-blind, inductive and gate checks, and the unlabelled input of ``build_synthetic_input``."""
+
+    @pytest.mark.parametrize("cls", [GoodFeaturizer, TransductiveFeaturizer, TransductiveBatchCenteredFeaturizer])
+    def test_a_featurizer_that_conforms_passes(self, cls, synthetic_dataset):
+        check_featurizer_inductive(cls, synthetic_dataset)
+        check_featurizer_transductive_gate(cls, synthetic_dataset)
+
+    @pytest.mark.parametrize(
+        ("cls", "match"),
+        [
+            (BatchCenteredFeaturizer, "transformed an entity differently.*transductive=True"),
+            (ReadsEveryEntityFeaturizer, r"fit read the features of \d+ entities it was not fitted on"),
+        ],
+    )
+    def test_a_featurizer_that_is_not_inductive_is_rejected_or_warned_about(self, cls, match, synthetic_dataset):
+        with pytest.raises(ConformanceError, match=match):
+            check_featurizer_inductive(cls, synthetic_dataset)
+        with pytest.warns(UserWarning, match=match):
+            check_featurizer_inductive(cls, synthetic_dataset, strict=False)
+
+    @pytest.mark.parametrize("cls", [GoodPredictor, TransductivePredictor, TransductiveBatchCenteredPredictor])
+    def test_a_predictor_that_conforms_passes(self, cls, batch):
+        check_predictor_label_blind(cls, batch)
+        check_predictor_inductive(cls, batch)
+        check_predictor_transductive_gate(cls, batch)
+
+    def test_a_predictor_that_is_not_inductive_is_rejected_or_warned_about(self, batch):
+        match = "predicted a pair differently.*transductive=True"
+        with pytest.raises(ConformanceError, match=match):
+            check_predictor_inductive(BatchCenteredPredictor, batch)
+        with pytest.warns(UserWarning, match=match):
+            check_predictor_inductive(BatchCenteredPredictor, batch, strict=False)
+
+    @pytest.mark.parametrize("cls", [LabelReadingPredictor, TransductiveLabelReadingPredictor])
+    def test_a_predictor_that_reads_the_response_is_rejected(self, cls, batch):
+        with pytest.raises(ConformanceError, match="must not read data.response"):
+            check_predictor_label_blind(cls, batch)
+
+    @pytest.mark.parametrize(
+        ("cls", "match"),
+        [
+            (SecondHandUnlabelledPredictor, "not registered with transductive=True"),
+            (StrippingTransductivePredictor, "did not receive the unlabelled samples"),
+        ],
+    )
+    def test_a_predictor_the_gate_misroutes_is_rejected(self, cls, match, batch):
+        with pytest.raises(ConformanceError, match=match):
+            check_predictor_transductive_gate(cls, batch)
+
+    def test_the_inductive_checks_leave_a_transductive_component_alone(self, batch, synthetic_dataset):
+        check_predictor_inductive(TransductiveBatchCenteredPredictor, batch)
+        check_featurizer_inductive(TransductiveBatchCenteredFeaturizer, synthetic_dataset)
+
+    def test_a_transductive_input_leaves_out_the_pairs_of_the_unlabelled_entities(self, synthetic_dataset):
+        full = build_synthetic_input(synthetic_dataset)
+        unlabelled = UnlabelledEntities(np.unique(full.sample_ids)[-2:], np.unique(full.drug_ids)[:1])
+        data = build_synthetic_input(synthetic_dataset, unlabelled=unlabelled)
+
+        assert data.unlabelled is unlabelled
+        assert not np.isin(data.sample_ids, unlabelled.sample_ids).any()
+        assert not np.isin(data.drug_ids, unlabelled.drug_ids).any()
+        assert 0 < len(data) < len(full)
+        assert np.array_equal(data.sample.entity_ids, full.sample.entity_ids)
+        assert np.array_equal(data.sample.concatenated, full.sample.concatenated)
+
+    def test_an_unlabelled_entity_outside_the_dataset_is_rejected(self, synthetic_dataset):
+        unlabelled = UnlabelledEntities(np.array(["no-such-sample"], dtype=object), np.empty(0, dtype=object))
+        with pytest.raises(ValueError, match="no-such-sample"):
+            build_synthetic_input(synthetic_dataset, unlabelled=unlabelled)
 
 
 def test_every_check_takes_the_component_and_its_data_as_two_positional_arguments():
@@ -483,6 +640,15 @@ _SLOW_PREDICTORS = frozenset(
 )
 
 
+#: Built-in predictors that fail ``check_predictor_inductive`` today, each with the reason. The check stays blocking for
+#: every other builtin; these are asserted to still fail, so an entry goes when the predictor is fixed or tagged
+#: ``transductive=True``.
+KNOWN_NOT_INDUCTIVE = {
+    "molir": "MOLIModel._encode_and_concatenate L2-normalises the concatenated encodings over the batch "
+    "(normalize(z, p=2, dim=0)), at prediction too, so a pair's prediction depends on the pairs predicted with it",
+}
+
+
 @pytest.mark.parametrize(
     ("check", "name"),
     _conformance_params(
@@ -494,7 +660,17 @@ _SLOW_PREDICTORS = frozenset(
 )
 def test_builtin_predictors_conform(check, name):
     cls = predictor_registry.get(name)
-    check(cls, _predictor_input(cls, name), hyperparameters=predictor_small_hyperparameters(name))
+    data = _predictor_input(cls, name)
+    hyperparameters = predictor_small_hyperparameters(name)
+    if check is check_predictor_inductive and name in KNOWN_NOT_INDUCTIVE:
+        with pytest.raises(ConformanceError, match="transductive=True"):
+            check(cls, data, hyperparameters=hyperparameters)
+        return
+    check(cls, data, hyperparameters=hyperparameters)
+
+
+def test_the_known_not_inductive_predictors_are_registered_builtins():
+    assert set(KNOWN_NOT_INDUCTIVE) <= set(_BUILTIN_PREDICTORS)
 
 
 def test_the_checks_leave_out_only_registered_components():

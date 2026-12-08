@@ -132,6 +132,19 @@ What a predictor reads from one side's featurizer (`sample_inputs`,
 whose featurizers do not provide the inputs is rejected before training.
 _Avoid_: input interface, input format
 
+**Transductive**:
+Said of a component that sees the features of the entities it will predict when
+it is fitted, or whose output for one entity depends on the other entities it is
+given with; declared with `register(..., transductive=True)`. A model is
+transductive when one of its components is. The opposite is inductive.
+_Avoid_: semi-supervised, set-dependent (for the declaration)
+
+**Unlabelled entity**:
+A sample or drug of the scope a model will predict that is in no training or
+early-stopping pair; only a transductive component sees it when fitted
+(`FitEntities.unlabelled`, `PredictorInput.unlabelled`).
+_Avoid_: test entity, unseen entity, unlabeled
+
 **Prediction mode**:
 Whether a model predicts a continuous response (regression) or a class
 (classification).

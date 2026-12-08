@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from html import escape
 from typing import TYPE_CHECKING
 
 from upath import UPath
@@ -17,6 +18,7 @@ from drevalpy._utils._progress import log_stage, rss_gb
 from drevalpy._utils.filenames import safe_filename
 from drevalpy.types.results import ExperimentResult, ModelResult, RunResult
 from drevalpy.visualization.base import Plot, Section, is_matplotlib_figure, plotly_png_supported, write_png
+from drevalpy.visualization.plots._utils import TRANSDUCTIVE_NOTE
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -112,6 +114,39 @@ def _failures_module(failures: Sequence[RunFailure]) -> ReportModule:
         content=table.to_html(index=False, border=0, classes="table table-condensed"),
     )
     return ReportModule("Failed runs", "failed_runs", (section,))
+
+
+def _transductive_module(experiment: ExperimentResult) -> ReportModule | None:
+    """Build the "Transductive models" module that names the models whose rankings are not like for like.
+
+    A transductive model sees the features of the predicted entities when fitted, so it must not be ranked silently
+    among inductive models. Models that record nothing about it are listed too, since they may be transductive.
+
+    :param experiment: The experiment to report on.
+    :returns: The module, or ``None`` when every model is known to be inductive.
+    """
+    transductive = [model.model_name for model in experiment.models if model.transductive]
+    unknown = [model.model_name for model in experiment.models if model.transductive is None]
+    if not transductive and not unknown:
+        return None
+    paragraphs = []
+    if transductive:
+        paragraphs.append(
+            f"Transductive models in the {escape(experiment.split_mode)} split: {escape(', '.join(transductive))}. "
+            f"{escape(TRANSDUCTIVE_NOTE)}. Their task is easier than that of inductive models, so the plots mark them "
+            "and the leaderboard awards them no medal."
+        )
+    if unknown:
+        paragraphs.append(
+            f"Not recorded whether these models are transductive: {escape(', '.join(unknown))}. "
+            "They are treated as inductive."
+        )
+    section = Section(
+        name="Transductive models",
+        anchor="transductive_models",
+        content="".join(f"<p>{paragraph}</p>" for paragraph in paragraphs),
+    )
+    return ReportModule("Transductive models", "transductive_models", (section,))
 
 
 def _ensure_experiment(result: ExperimentResult | ModelResult | RunResult) -> ExperimentResult:
@@ -217,6 +252,8 @@ def report(
     log_stage(logger, "report: experiment ready")
 
     modules: list[ReportModule] = []
+    if (transductive_module := _transductive_module(experiment)) is not None:
+        modules.append(transductive_module)
     for plot_cls, targets in _applicable_plots(experiment):
         plot_started = time.monotonic()
         plot = plot_cls()

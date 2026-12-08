@@ -5,14 +5,16 @@ using matrix factorization with similarity regularization. BMC Cancer 17, 513 (2
 https://doi.org/10.1186/s12885-017-3500-5.
 Matlab code adapted from https://github.com/linwang1982/SRMF.
 
-SRMF is transductive, as in DrEvalPy 1.7.0: the similarity matrices and the latent factors cover
-every entity whose features the model has seen, not only the entities with a training response.
-The fit factorizes the entities of the training batch. A prediction that asks for a sample or a
-drug outside them factorizes again, over the training entities and the new ones of that call, so
-a new entity gets its factors from the similarity term; the responses are always those of the
-training pairs, never those of the pairs to predict. The predictor therefore keeps the training
-features and the training response matrix, and the prediction of a new entity depends on which
-other new entities are predicted in the same call.
+SRMF is transductive, as in DrEvalPy 1.7.0, and registered with ``transductive=True``: the similarity
+matrices and the latent factors cover every entity whose features the model has seen, not only the
+entities with a training response. The fit factorizes every entity of its entity tables: the training
+entities and, in a transductive fit, the unlabelled entities the model will predict
+(``data.unlabelled``), whose rows have no response. A new entity gets its factors from the similarity
+term; the responses are always those of the training pairs, never those of the pairs to predict. A
+prediction that asks for a sample or a drug outside the fitted ones, which only a predictor used
+outside a model can, factorizes again over the fitted entities and the new ones of that call, so its
+prediction depends on which other new entities are predicted in the same call; the predictor therefore
+keeps the fitted features and the training response matrix.
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ _REFERENCE = LiteratureReference(
         "initial factors. Retain the regression wrapper's response units and configured feature "
         "similarities instead of the MATLAB demonstration's max-abs scaling and fixed matrices. "
         "NumPy/MATLAB RNG streams differ. A sample or drug without training response is factorized "
-        "transductively, from the similarities to the training entities, when it is predicted."
+        "transductively, from the similarities to the training entities, when the model is fitted."
     ),
 )
 
@@ -84,6 +86,7 @@ class _Entities:
     description="SRMF matrix factorization model.",
     reference=_REFERENCE,
     license="NOASSERTION",
+    transductive=True,
 )
 class SRMFPredictor(Predictor):
     """Registered SRMF predictor using similarity-regularized matrix factorization."""

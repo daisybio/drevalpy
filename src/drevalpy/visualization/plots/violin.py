@@ -13,6 +13,7 @@ from drevalpy.evaluation import Metric
 from drevalpy.registry.visualization import register
 from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
+from drevalpy.visualization.plots._utils import model_labels, note_on_plotly
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -61,7 +62,8 @@ class ViolinPlot(Plot):
             logger.warning("violin: no metric has a finite value in any fold; the figure is empty")
 
         fig = go.Figure()
-        labels = violins["model"] + ": " + violins["metric"]
+        models = violins["model"].map(model_labels(result.models))
+        labels = models + ": " + violins["metric"]
         for label, values in violins["value"].groupby(labels, sort=False):
             fig.add_trace(
                 go.Violin(
@@ -74,4 +76,5 @@ class ViolinPlot(Plot):
             )
 
         fig.update_layout(title_text="All Metrics", height=600, width=1100)
+        note_on_plotly(fig, models.unique())
         return fig

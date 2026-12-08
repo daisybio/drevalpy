@@ -7,6 +7,11 @@ otherwise only fail when an experiment instantiates it), runs the kind's own che
 the class. The description and tags live once, in the registry entry's metadata; the class gets its
 ``reference``, ``accelerator``, ``license`` and ``artifact_license``. The licenses and the
 reference's fields are plain text shown in the catalog, stored as given.
+
+``transductive`` is the one fact kept in both places: the entry's metadata, so ``drevalpy list`` shows
+it as a column, and the class attribute, which decides at fit time whether the component receives the
+unlabelled entities (``docs/explanation/transductive.rst``). The class attribute is the one runtime
+code reads, since a fitted component is an instance whose registry entry may be gone.
 """
 
 from __future__ import annotations
@@ -96,6 +101,7 @@ def component_decorator(
     accelerator: Accelerator | str,
     license: str | None,
     artifact_license: str | None,
+    transductive: bool,
     replace: bool,
     validate: Callable[[str, type[Any]], None],
 ) -> Callable[[C], C]:
@@ -115,13 +121,15 @@ def component_decorator(
         ``license``; ``None`` means the license of the package that ships the component.
     :param artifact_license: SPDX license of the third-party files the component downloads, set
         as the class's ``artifact_license``; ``None`` when it downloads none.
+    :param transductive: Whether the component reads the features of the entities it will be asked to
+        predict when it is fitted, set as the class's ``transductive`` and stored in the entry's metadata.
     :param replace: Replace a component already registered under *name* instead of raising.
     :param validate: Invariants of the component kind, called as ``validate(name, cls)``.
     :returns: Decorator that registers and returns the decorated class.
     :raises ValueError: If *description* is blank, *accelerator* is not a level, or (when
         decorating) the class still has unimplemented abstract members.
-    :raises TypeError: If *reference* is not a :class:`LiteratureReference`; bad *tags* raise
-        ``TypeError`` too.
+    :raises TypeError: If *reference* is not a :class:`LiteratureReference` or *transductive* is not a
+        ``bool``; bad *tags* raise ``TypeError`` too.
     """
     stripped = str(description).strip()
     if not stripped:
@@ -130,8 +138,11 @@ def component_decorator(
     if reference is not None and not isinstance(reference, LiteratureReference):
         msg = f"reference must be LiteratureReference, got {type(reference).__name__}"
         raise TypeError(msg)
+    if not isinstance(transductive, bool):
+        msg = f"transductive must be a bool, got {type(transductive).__name__}"
+        raise TypeError(msg)
     level = Accelerator(accelerator)
-    metadata = {"description": stripped, "tags": _clean_tags(tags)}
+    metadata = {"description": stripped, "tags": _clean_tags(tags), "transductive": transductive}
 
     def decorate(cls: C) -> C:
         missing = sorted(getattr(cls, "__abstractmethods__", frozenset()))
@@ -147,6 +158,7 @@ def component_decorator(
         cls.accelerator = level
         cls.license = license
         cls.artifact_license = artifact_license
+        cls.transductive = transductive
         return cls
 
     return decorate
@@ -176,6 +188,7 @@ def _component_metadata(registry: Registry[type[Any]], name: str) -> dict[str, A
         "accelerator": getattr(cls, "accelerator", Accelerator.NONE).value,
         "license": component_license(cls),
         "artifact_license": getattr(cls, "artifact_license", None) or "",
+        "transductive": entry.get("transductive", False),
     }
 
 

@@ -3,7 +3,8 @@
 :func:`fit` prepares the fold and fits the model for ``drevalpy.experiment``, ``drevalpy.run``,
 ``drevalpy.final_model`` and the golden recorder. The normalization reference ``NaiveMeanEffectsPredictor``
 is always fitted on the untransformed response. For runs with tuning disabled, the tuner returns the
-model spec's values.
+model spec's values. A transductive model is fitted with the test scope as its unlabelled scope, as each tuning
+trial is with its validation scope; an inductive model ignores it.
 
 After the final prediction, :func:`fit` checks the non-finite (NaN or infinite) predictions on the test scope, with the
 rule written in the "Missing and degenerate input" section of the metrics reference: at most
@@ -137,7 +138,7 @@ def fit(
         seed_everything(rng_seed)
         training = fold.train_val
         logger.info("Training %s on %d pairs", spec.name, len(training))
-        model.train(dataset, training, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
+        model.train(dataset, training, early_stopping_scope=fold.stopping, unlabelled_scope=fold.test, n_jobs=n_jobs)
         test = ResponseTable.from_dataset(dataset, fold.test)
         if len(test.response) == 0:  # ``drevalpy.final_model`` has no test set
             predictions, metrics = np.empty(0), {}

@@ -38,6 +38,7 @@ def register(
     accelerator: Accelerator | str = Accelerator.NONE,
     license: str | None = None,
     artifact_license: str | None = None,
+    transductive: bool = False,
     replace: bool = False,
 ) -> Callable[[type[Any]], type[Any]]:
     """Return a class decorator that registers a predictor under *name*.
@@ -54,6 +55,10 @@ def register(
     :param license: SPDX license of the code the predictor was ported from. Without one, the
         predictor has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the predictor downloads.
+    :param transductive: Whether the predictor reads, when it is fitted, the features of the entities it
+        will be asked to predict, or gives an entity an output that depends on the other entities it is
+        given with. Only a transductive predictor receives the unlabelled entities of a fit
+        (``data.unlabelled``), and results and plots mark the models that use one.
     :param replace: Replace a predictor already registered under *name* instead of raising.
     :returns: Class decorator that registers and returns the decorated predictor.
     """
@@ -66,6 +71,7 @@ def register(
         accelerator=accelerator,
         license=license,
         artifact_license=artifact_license,
+        transductive=transductive,
         replace=replace,
         validate=_validate,
     )

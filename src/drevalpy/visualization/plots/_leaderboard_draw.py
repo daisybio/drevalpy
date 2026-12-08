@@ -33,6 +33,10 @@ COMPETITOR_COLOR = "#6A5ACD"
 BASELINE_COLOR = "#5a5a5a"
 #: Bar colors of the first three ranks: gold, silver, bronze.
 MEDAL_COLORS = ("#F4D03F", "#BDC3C7", "#E67E22")
+#: The medal glyphs of the first three places, beside the bars.
+MEDALS = ("\u2460", "\u2461", "\u2462")
+#: Hatch of the bars of transductive models.
+TRANSDUCTIVE_HATCH = "//"
 
 #: Height of a bar in data units, where the ranks are one unit apart.
 _BAR_HEIGHT = 0.65
@@ -71,11 +75,16 @@ def rc_theme(font_adder: int) -> dict[str, Any]:
     }
 
 
-def get_bar_color(rank: int, is_baseline: bool) -> dict[str, Any]:
-    """Return the bar color and opacity: grey for baselines, medals for the top three, purple otherwise."""
+def get_bar_color(rank: int | None, is_baseline: bool) -> dict[str, Any]:
+    """Return the bar color and opacity: grey for baselines, medals for the top three, purple otherwise.
+
+    :param rank: Place among the models that can win a medal, or ``None`` for a transductive model, which cannot.
+    :param is_baseline: Whether the model is a baseline.
+    :returns: The ``color`` and ``alpha`` of the bar.
+    """
     if is_baseline:
         return {"color": BASELINE_COLOR, "alpha": 1.0}
-    if rank < len(MEDAL_COLORS):
+    if rank is not None and rank < len(MEDAL_COLORS):
         return {"color": MEDAL_COLORS[rank], "alpha": 1.0}
     return {"color": COMPETITOR_COLOR, "alpha": 0.85}
 
@@ -108,6 +117,19 @@ def axis_bounds(values: np.ndarray, stds: np.ndarray) -> tuple[float, float]:
     return low - span * 0.06, high + span * 0.18
 
 
+def _medal_ranks(df_metric: pd.DataFrame) -> list[int | None]:
+    """Place the rows for the medals, so that the best inductive models take the podium and transductive ones get none.
+
+    :param df_metric: The ranked rows of one panel, best first.
+    :returns: Per row its place among the non-transductive rows (a baseline holds its place), or ``None``.
+    """
+    places = (~df_metric["is_transductive"]).cumsum() - 1
+    return [
+        None if transductive else int(place)
+        for transductive, place in zip(df_metric["is_transductive"], places, strict=True)
+    ]
+
+
 def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder: int) -> None:
     """Draw the models ranked on ``panel.column`` as horizontal bars, with their values and medals.
 
@@ -127,8 +149,10 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
     )
     span = right - left
 
+    medal_ranks = _medal_ranks(df_metric)
     for i, (_, row) in enumerate(df_metric.iterrows()):
-        style = get_bar_color(i, row["is_baseline"])
+        medal_rank = medal_ranks[i]
+        style = get_bar_color(medal_rank, row["is_baseline"])
         ax.add_patch(
             FancyBboxPatch(
                 (0, y_positions[i] - _BAR_HEIGHT / 2),
@@ -137,7 +161,9 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
                 boxstyle="round,pad=0.01,rounding_size=0.015",
                 facecolor=style["color"],
                 alpha=style["alpha"],
-                edgecolor="none",
+                edgecolor=colors["text_secondary"] if row["is_transductive"] else "none",
+                hatch=TRANSDUCTIVE_HATCH if row["is_transductive"] else None,
+                linewidth=0,
                 zorder=3,
             )
         )
@@ -153,12 +179,11 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
             color=label_color,
             zorder=5,
         )
-        if i < 3 and not row["is_baseline"]:
-            medals = ["\u2460", "\u2461", "\u2462"]
+        if medal_rank is not None and medal_rank < len(MEDALS) and not row["is_baseline"]:
             ax.text(
                 left + span * 0.02,
                 y_positions[i],
-                medals[i],
+                MEDALS[medal_rank],
                 va="center",
                 ha="center",
                 fontsize=14 + font_adder,
@@ -174,9 +199,10 @@ def draw_ranked_metric_axis(ax: Axes, df: pd.DataFrame, panel: Panel, font_adder
 
     for i, label in enumerate(ax.get_yticklabels()):
         row = df_metric.iloc[i]
-        if i < 3 and not row["is_baseline"]:
+        medal_rank = medal_ranks[i]
+        if medal_rank is not None and medal_rank < len(MEDALS) and not row["is_baseline"]:
             label.set_fontweight("bold")
-            label.set_color(get_bar_color(i, False)["color"])
+            label.set_color(get_bar_color(medal_rank, False)["color"])
         elif row["is_baseline"]:
             label.set_style("italic")
             label.set_color(colors["text_secondary"])
@@ -214,8 +240,14 @@ def draw_gradient_title(fig: Figure, title_text: str, font_adder: int, y: float 
         )
 
 
-def draw_legend(fig: Figure, font_adder: int, y: float = 0.02) -> None:
-    """Add the medal, competitor and baseline legend at the bottom of the figure."""
+def draw_legend(fig: Figure, font_adder: int, y: float = 0.02, *, transductive: bool = False) -> None:
+    """Add the medal, competitor and baseline legend at the bottom of the figure.
+
+    :param fig: The figure.
+    :param font_adder: Points added to the base font size.
+    :param y: Vertical position of the legend in figure fractions.
+    :param transductive: Whether to add the entry of the hatched bars of transductive models.
+    """
     import matplotlib.patches as mpatches
 
     colors = DARK_THEME
@@ -228,10 +260,21 @@ def draw_legend(fig: Figure, font_adder: int, y: float = 0.02) -> None:
         mpatches.Patch(facecolor=COMPETITOR_COLOR, alpha=0.85, label="Competitor", edgecolor="none"),
         mpatches.Patch(facecolor=BASELINE_COLOR, alpha=1, label="Baseline", edgecolor="none"),
     ]
+    if transductive:
+        legend_elements.append(
+            mpatches.Patch(
+                facecolor=COMPETITOR_COLOR,
+                alpha=0.85,
+                hatch=TRANSDUCTIVE_HATCH,
+                label="Transductive",
+                edgecolor=colors["text_secondary"],
+                linewidth=0,
+            )
+        )
     legend = fig.legend(
         handles=legend_elements,
         loc="lower center",
-        ncol=5,
+        ncol=len(legend_elements),
         frameon=True,
         facecolor=colors["surface"],
         edgecolor=colors["grid"],

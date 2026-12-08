@@ -15,7 +15,7 @@ import numpy as np
 
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
-from drevalpy.types.data.predictor_input import PredictorInput
+from drevalpy.types.data.predictor_input import PredictorInput, UnlabelledEntities
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.selection_mask import SelectionMask
 
@@ -44,6 +44,7 @@ def build_synthetic_input(
     n_drug_features: int | None = N_DRUG_FEATURES,
     seed: int = SEED,
     response_layers: Collection[str] = (),
+    unlabelled: UnlabelledEntities | None = None,
 ) -> PredictorInput:
     """Build a featurized :class:`PredictorInput` over every measured pair in *dataset*.
 
@@ -62,10 +63,26 @@ def build_synthetic_input(
     :param seed: Seed for the drawn features and noise.
     :param response_layers: Response layers of *dataset* to carry in ``data.response_layers``, as
         ``Predictor.response_layers`` declares them; missing ones are left out.
+    :param unlabelled: Entities of *dataset* to hand a transductive predictor as unlabelled: they keep their rows in
+        the entity tables, and every pair of one of them is left out of the input, so they have no training pair.
+        The features are the same as without it, so the left-out pairs can be predicted from the input built
+        without. ``None`` builds an inductive input.
     :returns: A :class:`PredictorInput` ready for :meth:`~drevalpy.plugin.Predictor.fit`.
+    :raises ValueError: If *unlabelled* names an entity that is not in *dataset*.
     """
     rng = np.random.default_rng(seed)
     response = observed_pairs(dataset, layers=response_layers)
+    if unlabelled is not None:
+        for kind, wanted, known in (
+            ("sample", unlabelled.sample_ids, dataset.sample_ids),
+            ("drug", unlabelled.drug_ids, dataset.drug_ids),
+        ):
+            unknown = np.setdiff1d(wanted, known)
+            if len(unknown):
+                raise ValueError(f"unlabelled {kind} IDs {unknown.tolist()} are not in the dataset")
+        response = response[
+            ~np.isin(response.sample_ids, unlabelled.sample_ids) & ~np.isin(response.drug_ids, unlabelled.drug_ids)
+        ]
     sample_entity_ids = dataset.sample_ids
     drug_entity_ids = dataset.drug_ids
 
@@ -88,6 +105,7 @@ def build_synthetic_input(
         _learnable_response(response, sample_features, sample_result.rows_for(response.sample_ids), rng),
         sample=sample_result,
         drug=drug_result,
+        unlabelled=unlabelled,
     )
 
 

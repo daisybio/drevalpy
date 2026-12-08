@@ -65,8 +65,8 @@ class RunResult:
     ``best_hyperparameters`` holds the values the model was fitted with. A single-drug model tuned per
     drug has ``drug_hyperparameters`` with each drug's tuned values; a drug without an entry could not
     be tuned and used ``best_hyperparameters``. ``execution`` records how the run was made (model
-    ``config``, fold ``scopes`` with counts and checksums, the ``tuning`` settings, ``seed``) and is empty for
-    a run that was not fitted, such as a prediction file.
+    ``config``, fold ``scopes`` with counts and checksums, the ``tuning`` settings, ``seed``, whether the model is
+    ``transductive``) and is empty for a run that was not fitted, such as a prediction file.
     """
 
     identity: RunIdentity
@@ -81,6 +81,16 @@ class RunResult:
     trials: list[TrialResult] | None = None
     raw_metrics: dict[str, float] = field(default_factory=dict)
     raw_per_drug_pearson: float | None = None
+
+    @property
+    def transductive(self) -> bool | None:
+        """Whether the model saw the features of the predicted entities when fitted; ``None`` when not recorded.
+
+        A run without an execution record (a prediction file) and one recorded before drevalpy recorded the fact
+        are ``None``: unknown, not inductive.
+        """
+        value = self.execution.get("transductive")
+        return None if value is None else bool(value)
 
     @property
     def n_scored(self) -> int:

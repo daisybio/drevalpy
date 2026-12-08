@@ -20,6 +20,7 @@ from drevalpy.evaluation._grouping import GROUPINGS, describe_grouping
 from drevalpy.registry.visualization import register
 from drevalpy.visualization.base import Plot, Section, plotly_html
 from drevalpy.visualization.plots._correlation_matrix import model_group_correlations
+from drevalpy.visualization.plots._utils import model_labels, note_on_plotly
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -161,6 +162,7 @@ def _build_figure(grouping: str, matrix: pd.DataFrame) -> go.Figure:
         ],
         margin={"t": 130},
     )
+    note_on_plotly(fig, matrix.index)
     return fig
 
 
@@ -174,9 +176,11 @@ def _matrices(result: ExperimentResult) -> dict[str, pd.DataFrame]:
     :returns: Matrices keyed by grouping, in :data:`GROUPINGS` order, leaving out a grouping
         with fewer than two models that have a defined correlation or with no group.
     """
+    labels = model_labels(result.models)
     matrices = {}
     for grouping in GROUPINGS:
         matrix = model_group_correlations(result, grouping)
+        matrix = matrix.rename(index=labels)
         if matrix.shape[0] >= 2 and matrix.shape[1] > 0:
             matrices[grouping] = matrix
     return matrices

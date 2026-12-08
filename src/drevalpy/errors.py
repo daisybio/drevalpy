@@ -10,6 +10,7 @@ __all__ = [
     "NotFittedError",
     "OriginalRunFailedError",
     "OutputDirectoryConflictError",
+    "TransductiveScopeError",
     "UnknownNameError",
 ]
 
@@ -53,3 +54,11 @@ class OutputDirectoryConflictError(DrEvalError, FileExistsError):
 
 class OriginalRunFailedError(DrEvalError, RuntimeError):
     """The original run of a fold failed, so its stress-test runs have no hyperparameters to reuse."""
+
+
+class TransductiveScopeError(DrEvalError, ValueError):
+    """A transductive model was asked to predict a sample or drug it did not see when it was fitted.
+
+    A transductive model fits on the features of the entities it will predict, so it can only predict those, and
+    the entities it trained on.
+    """

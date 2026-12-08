@@ -10,7 +10,7 @@ from tests._barrel_surface import DeclaredSurface
 from tests._trusted_subprocess import run_trusted_python
 
 EXPECTED_ORIGINS: dict[str, str] = {
-    "ConformanceError": "drevalpy.testing.conformance",
+    "ConformanceError": "drevalpy.testing._support",
     "ENTRY_POINT_GROUP": "drevalpy.registry._plugins",
     "FEATURIZER_CHECKS": "drevalpy.testing.conformance",
     "PREDICTOR_CHECKS": "drevalpy.testing.conformance",
@@ -18,14 +18,19 @@ EXPECTED_ORIGINS: dict[str, str] = {
     "PluginReport": "drevalpy.testing.plugins",
     "build_synthetic_input": "drevalpy.testing.inputs",
     "check_featurizer_fit_transform": "drevalpy.testing.conformance",
+    "check_featurizer_inductive": "drevalpy.testing._inductive",
     "check_featurizer_instantiates": "drevalpy.testing.conformance",
     "check_featurizer_pickle_round_trip": "drevalpy.testing.conformance",
+    "check_featurizer_transductive_gate": "drevalpy.testing._inductive",
     "check_plugin": "drevalpy.testing.plugins",
     "check_predictor_fit_predict": "drevalpy.testing.conformance",
+    "check_predictor_inductive": "drevalpy.testing._inductive",
     "check_predictor_instantiates": "drevalpy.testing.conformance",
+    "check_predictor_label_blind": "drevalpy.testing._inductive",
     "check_predictor_pickle_round_trip": "drevalpy.testing.conformance",
     "check_predictor_single_drug_routing": "drevalpy.testing.conformance",
-    "feature_source_for": "drevalpy.testing.conformance",
+    "check_predictor_transductive_gate": "drevalpy.testing._inductive",
+    "feature_source_for": "drevalpy.testing._support",
     "observed_pairs": "drevalpy.testing.inputs",
 }
 
@@ -39,7 +44,10 @@ class TestItShipsInTheWheel:
     pytestmark = pytest.mark.slow
 
     def test_every_submodule_is_in_the_built_wheel(self, built_wheel_contents):
-        expected = {f"drevalpy/testing/{name}.py" for name in ("__init__", "inputs", "conformance", "plugins")}
+        expected = {
+            f"drevalpy/testing/{name}.py"
+            for name in ("__init__", "inputs", "conformance", "plugins", "_inductive", "_support")
+        }
         assert expected <= built_wheel_contents
 
     def test_it_is_importable_without_pytest(self):

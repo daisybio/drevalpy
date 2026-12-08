@@ -47,7 +47,13 @@ from drevalpy.components.predictors.literature._torch_training import (
 )
 from drevalpy.data.quality import CurveQuality
 from drevalpy.data.splitters import observed_mask
-from drevalpy.errors import DrEvalError, InvalidInputError, NotFittedError, UnknownNameError
+from drevalpy.errors import (
+    DrEvalError,
+    InvalidInputError,
+    NotFittedError,
+    TransductiveScopeError,
+    UnknownNameError,
+)
 from drevalpy.execution._training_log import fit_scope, log_epoch
 from drevalpy.registry import load_extensions
 from drevalpy.registry._component import LiteratureReference
@@ -61,7 +67,7 @@ from drevalpy.types.data.feature_block import FeatureBlock, FeaturizerOutput
 from drevalpy.types.data.feature_format import FeatureFormat
 from drevalpy.types.data.feature_source import FeatureSource, Side
 from drevalpy.types.data.fold import Fold
-from drevalpy.types.data.predictor_input import PredictorInput
+from drevalpy.types.data.predictor_input import PredictorInput, UnlabelledEntities
 from drevalpy.types.data.selection_mask import SelectionMask
 from drevalpy.types.enums import Accelerator, ModelScope, PredictionMode
 from drevalpy.types.results import ExperimentResult, ModelResult
@@ -106,7 +112,9 @@ __all__ = [
     "SingleDrugPredictor",
     "SplitValidationError",
     "Splitter",
+    "TransductiveScopeError",
     "UnknownNameError",
+    "UnlabelledEntities",
     "Validation",
     "all_nan_rows_mask",
     "dense_result",

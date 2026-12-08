@@ -52,7 +52,7 @@ def test_direct_component_round_trip(preset: str, naive: bool, tmp_path) -> None
     fold = lso_fold()
     spec = ModelSpec.from_name(preset) if naive else small_data_spec(preset)
     model = DRPModel(spec, small_hyperparameters(preset), check_values=False)
-    model.train(dataset, fold.train)
+    model.train(dataset, fold.train, unlabelled_scope=fold.test)
     preds = model.predict(dataset, fold.test)
     assert preds.shape[0] > 0
     assert np.isfinite(preds).all()
@@ -172,7 +172,7 @@ def test_literature_model_lifecycle(model_name: str, extra_views: tuple[str, ...
     dataset = synthetic_model_dataset(n_features_per_view=4, fingerprint_width=4, extra_views=extra_views)
     fold = lso_fold()
     model = DRPModel(small_data_spec(model_name), small_hyperparameters(model_name), check_values=False)
-    model.train(dataset, fold.train)
+    model.train(dataset, fold.train, unlabelled_scope=fold.test)
     preds = model.predict(dataset, fold.test)
     assert preds.shape[0] > 0
     assert np.isfinite(preds).all()

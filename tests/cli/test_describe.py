@@ -21,6 +21,7 @@ HEADER = [
     "drug_featurizer",
     "accelerator",
     "early_stopping",
+    "transductive",
     "licenses",
 ]
 
@@ -55,6 +56,7 @@ def test_output_file_holds_a_header_and_one_row_per_model(tmp_path: UPath) -> No
         "drug_featurizer": "fingerprints",
         "accelerator": "none",
         "early_stopping": "none",
+        "transductive": "",
         "licenses": "MIT",
     }
     assert rows["DIPK"]["predictor"] == "dipk"

@@ -108,6 +108,7 @@ def test_a_drug_model_validates_its_drug_id() -> None:
             dataset,
             _all_pairs(),
             None,
+            None,
             model_checkpoint_dir=None,
             n_jobs=1,
             drug_id="d1",

@@ -2,7 +2,8 @@
 
 An untuned run, an empty search space or one whose entries are all fixed returns the model spec itself without
 Optuna. :func:`_tune` is the one tuning loop: each trial trains a fresh ``DRPModel`` on the training pairs it is given
-and is scored on the validation pairs with every metric, and the study optimizes the chosen metric.
+and is scored on the validation pairs with every metric, and the study optimizes the chosen metric. A transductive
+model sees the entities of the fold's validation scope when each trial is fitted (``_Search.unlabelled_scope``).
 
 A multi-drug model is tuned once, on the whole fold. A single-drug model is tuned per drug: one study per drug, over the
 entries of the search space that are not fixed, each trial scored on the drug's validation pairs alone, so the drugs
@@ -76,6 +77,7 @@ if TYPE_CHECKING:
     from drevalpy.models.tuning import Tuning
     from drevalpy.models.tuning.search_space import PerDrugSpace
     from drevalpy.types.data.fold import Fold
+    from drevalpy.types.data.selection_mask import SelectionMask
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +126,7 @@ def tune_spec(
         return spec, []
 
     require_tracking(tracking.project)
-    search = _Search(tuning, tracking, response_transformation)
+    search = _Search(tuning, tracking, response_transformation, unlabelled_scope=fold.val)
     if single_drug:
         return _tune_per_drug(spec, dataset, fold, search, root_seed=tuning.sampler_seed(seed), n_jobs=n_jobs)
     best, trials = _tune(
@@ -144,12 +146,18 @@ def tune_spec(
 
 @dataclass(frozen=True)
 class _Search:
-    """What every trial of a run shares: the search, tracking, response transformation and featurizer fit cache."""
+    """What every trial of a run shares: the search, tracking, response transformation and featurizer fit cache.
+
+    ``unlabelled_scope`` is the validation scope of the whole fold, whose entities a transductive trial sees when
+    fitted. A per-drug study cuts ``fold.val`` down to its drug for scoring, but its trials fit their featurizers on
+    the whole fold through the run's one fit cache, so they see the whole fold's validation entities.
+    """
 
     tuning: Tuning
     tracking: Tracking
     response_transformation: ResponseTransformer | None
     featurizer_cache: FeaturizerFitCache | None = None
+    unlabelled_scope: SelectionMask | None = None
 
 
 def _tune_per_drug(
@@ -309,7 +317,13 @@ def _tune(
             with tracking.trial(trial.number, drawn):
                 if drug_id is None:
                     model = DRPModel(trial_spec, response_transformation=search.response_transformation)
-                    model.train(dataset, fold.train, early_stopping_scope=fold.stopping, n_jobs=n_jobs)
+                    model.train(
+                        dataset,
+                        fold.train,
+                        early_stopping_scope=fold.stopping,
+                        unlabelled_scope=search.unlabelled_scope,
+                        n_jobs=n_jobs,
+                    )
                 else:
                     model = fit_drug_model(
                         trial_spec,
@@ -320,6 +334,7 @@ def _tune(
                         response_transformation=search.response_transformation,
                         featurizer_cache=search.featurizer_cache,
                         seed=keyed_seed(sampler_seed, f"trial {trial.number}"),
+                        unlabelled_scope=search.unlabelled_scope,
                         n_jobs=n_jobs,
                     )
                 predictions = model.predict(dataset, fold.val)

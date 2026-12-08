@@ -53,6 +53,17 @@ class ModelResult:
         return self.runs[0].identity.dataset_name
 
     @property
+    def transductive(self) -> bool | None:
+        """Whether the model is transductive, from its runs' execution records; ``None`` when no run records it.
+
+        :raises InvalidInputError: If some runs record it as transductive and others as inductive.
+        """
+        values = {run.transductive for run in self.runs} - {None}
+        if len(values) > 1:
+            raise InvalidInputError(f"The runs of {self.model_name} disagree on whether it is transductive")
+        return values.pop() if values else None
+
+    @property
     def n_folds(self) -> int:
         """Number of distinct folds, independent of stress-test variants."""
         return len({run.identity.fold_key for run in self.runs})

@@ -32,11 +32,21 @@ class StubModel(DRPModel):
         self.predict_calls = []
         type(self).instances.append(self)
 
-    def train(self, dataset, scope, *, early_stopping_scope=None, model_checkpoint_dir="checkpoints", n_jobs=1):
+    def train(
+        self,
+        dataset,
+        scope,
+        *,
+        early_stopping_scope=None,
+        unlabelled_scope=None,
+        model_checkpoint_dir="checkpoints",
+        n_jobs=1,
+    ):
         super().train(
             dataset,
             scope,
             early_stopping_scope=early_stopping_scope,
+            unlabelled_scope=unlabelled_scope,
             model_checkpoint_dir=model_checkpoint_dir,
             n_jobs=n_jobs,
         )
@@ -44,6 +54,7 @@ class StubModel(DRPModel):
             {
                 "scope": scope,
                 "early_stopping_scope": early_stopping_scope,
+                "unlabelled_scope": unlabelled_scope,
                 "model_checkpoint_dir": model_checkpoint_dir,
                 "n_jobs": n_jobs,
                 "response_transformation": self._fitted_response_transformation,

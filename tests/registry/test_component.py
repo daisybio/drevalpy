@@ -54,6 +54,7 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
         "accelerator": Accelerator.NONE,
         "license": None,
         "artifact_license": None,
+        "transductive": False,
         "replace": False,
         "validate": _no_checks,
     } | kwargs
@@ -67,6 +68,7 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
         ({"tags": "baseline"}, TypeError, "iterable of strings"),
         ({"tags": ("ok", 1)}, TypeError, "tags must contain strings"),
         ({"reference": "not-a-reference"}, TypeError, "reference must be LiteratureReference"),
+        ({"transductive": "yes"}, TypeError, "transductive must be a bool"),
         ({"accelerator": "gpu"}, ValueError, "Unknown accelerator .gpu.. Available: none, optional, required"),
     ],
     ids=[
@@ -74,6 +76,7 @@ def _decorator(registry: Registry[type], name: str = "demo", **kwargs):
         "bare-string-tags",
         "non-string-tags",
         "bad-reference-type",
+        "non-bool-transductive",
         "unknown-accelerator-level",
     ],
 )
@@ -97,13 +100,19 @@ def test_registration_stores_description_and_tags_in_the_registry_and_the_refere
         reference=reference,
         accelerator="optional",
         license="GPL-3.0-only",
+        transductive=True,
     )(lit)
 
     assert returned is lit
     assert registry.get("lit") is lit
-    assert dict(registry.metadata("lit")) == {"description": "lit model", "tags": frozenset({"b"})}
+    assert dict(registry.metadata("lit")) == {
+        "description": "lit model",
+        "tags": frozenset({"b"}),
+        "transductive": True,
+    }
     assert vars(lit)["reference"] is reference
     assert (lit.accelerator, lit.license, lit.artifact_license) == (Accelerator.OPTIONAL, "GPL-3.0-only", None)
+    assert lit.transductive is True
     assert not {"description", "tags", "registry_name"} & set(vars(lit))
 
 
@@ -215,6 +224,7 @@ def test_featurizer_metadata(kwargs: dict, output_format: str) -> None:
     assert (meta["description"], meta["tags"], meta["side"]) == ("d", frozenset({"t"}), "drug")
     assert (meta["repo_url"], meta["citation_doi"], meta["deviations"]) == ("", "", "")
     assert (meta["accelerator"], meta["license"], meta["artifact_license"]) == ("none", "NOASSERTION", "")
+    assert meta["transductive"] is False
 
 
 @pytest.mark.usefixtures("_empty_registries")
@@ -243,7 +253,9 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
             "artifact_license": "CC-BY-4.0",
         },
     )
-    predictor_registry.register("declared", cls, metadata={"description": "p", "tags": frozenset()})
+    predictor_registry.register(
+        "declared", cls, metadata={"description": "p", "tags": frozenset(), "transductive": True}
+    )
 
     meta = predictor_component_metadata(predictor_registry, "declared")
 
@@ -259,6 +271,7 @@ def test_predictor_metadata_summarizes_the_inputs_and_copies_the_reference(
         "Apache-2.0",
         "CC-BY-4.0",
     )
+    assert meta["transductive"] is True
 
 
 def test_replace_swaps_a_registered_component() -> None:

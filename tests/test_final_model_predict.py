@@ -32,7 +32,9 @@ class _RecordingModel(DRPModel):
 
     fits: list[dict[str, Any]] = []  # plain class-level log, reset by the fixture
 
-    def train(self, dataset, scope, *, early_stopping_scope=None, model_checkpoint_dir=None, n_jobs=1) -> None:
+    def train(
+        self, dataset, scope, *, early_stopping_scope=None, unlabelled_scope=None, model_checkpoint_dir=None, n_jobs=1
+    ) -> None:
         type(self).fits.append({"scope": scope, "early_stopping_scope": early_stopping_scope, "n_jobs": n_jobs})
 
 

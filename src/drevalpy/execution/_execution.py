@@ -85,11 +85,14 @@ def execution_record(model: ModelSpec, fold: Fold, *, tuning: dict[str, Any] | N
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
     :param tuning: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.
-    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``tuning`` settings and the ``seed``.
+    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``tuning`` settings, the ``seed``, and
+        whether the model is ``transductive`` with the names of its ``transductive_components``.
     """
     return {
         "config": model.config.model_dump(mode="json"),
         "scopes": _fold_provenance(fold),
         "tuning": tuning,
         "seed": seed,
+        "transductive": model.transductive,
+        "transductive_components": list(model.transductive_components),
     }

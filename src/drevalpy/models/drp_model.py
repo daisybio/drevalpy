@@ -25,6 +25,16 @@ a temporary directory of its own. A cached fit seeds itself from its cache key, 
 seeded from a run seed and the drug id, so neither depends on which drug fitted a shared featurizer first. The drug
 models are fitted in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`.
+
+A transductive model (:attr:`ModelSpec.transductive <drevalpy.models.spec.ModelSpec.transductive>`) is fitted with
+the ``unlabelled_scope`` it will be asked to predict. Its unlabelled entities, per side, are the samples and drugs
+with a position in that scope and in no usable training or early-stopping pair of the whole scope (of every drug, for
+a drug model), kept when the side's featurizer finds them usable; no response, layer or pair of the scope is read. A
+transductive featurizer gets them in ``FitEntities.unlabelled``. A transductive predictor gets, in
+``data.unlabelled``, every entity the fit saw (the usable entities of the whole scope and the unlabelled ones) that
+has no pair among its own training and early-stopping pairs, and the entity tables hold their rows. The model keeps
+the entities it saw, per side whose component is transductive, and :meth:`DRPModel.predict` raises
+:class:`~drevalpy.errors.TransductiveScopeError` for a pair outside them. An inductive model ignores the scope.
 """
 
 from __future__ import annotations
@@ -46,7 +56,7 @@ from drevalpy._utils.seed import keyed_seed, seed_everything
 from drevalpy.components.featurizers._randomized import RandomizedFeaturizer
 from drevalpy.components.featurizers.featurizer import CONCAT
 from drevalpy.components.predictors.abstract.single_drug import run_per_drug
-from drevalpy.errors import NotFittedError
+from drevalpy.errors import NotFittedError, TransductiveScopeError
 from drevalpy.models._feature_preparation import (
     entity_isin,
     fit_featurizer,
@@ -66,7 +76,7 @@ from drevalpy.models.spec import ModelSpec
 from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.feature_block import FeaturizerOutput
 from drevalpy.types.data.feature_source import FeatureSource, Side
-from drevalpy.types.data.predictor_input import PredictorInput
+from drevalpy.types.data.predictor_input import PredictorInput, UnlabelledEntities
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.selection_mask import SelectionMask
 from drevalpy.types.data.training_context import TrainingContext
@@ -81,24 +91,31 @@ if TYPE_CHECKING:
     from drevalpy.types.randomization import Randomization
 
 
-def validate_fit_scopes(dataset: Dataset, scope: SelectionMask, stopping: SelectionMask | None) -> None:
+def validate_fit_scopes(
+    dataset: Dataset, scope: SelectionMask, stopping: SelectionMask | None, unlabelled: SelectionMask | None = None
+) -> None:
     """Check dataset-backed selections without imposing split-mode entity rules.
 
     :param dataset: Dataset that *scope* and *stopping* index into.
     :param scope: Training or prediction positions.
     :param stopping: Optional disjoint stopping positions.
+    :param unlabelled: Optional positions a transductive model will predict, disjoint from both.
     :raises TypeError: If inputs do not meet the public model contract.
     :raises ValueError: If scope shapes differ or fitting selections overlap.
     """
     if not isinstance(dataset, Dataset):
         raise TypeError("Model operations require a Dataset")
-    for selection in (scope,) if stopping is None else (scope, stopping):
+    for selection in (part for part in (scope, stopping, unlabelled) if part is not None):
         if not isinstance(selection, SelectionMask):
             raise TypeError("Model scope must be a SelectionMask")
         if selection.shape != dataset.response_matrix.shape:
             raise ValueError("Model scope shape must match the dataset response matrix")
     if stopping is not None and np.any(scope.mask & stopping.mask):
         raise ValueError("Training and early-stopping scopes must be response-disjoint")
+    if unlabelled is not None and np.any(
+        unlabelled.mask & (scope.mask if stopping is None else scope.mask | stopping.mask)
+    ):
+        raise ValueError("The unlabelled scope must be disjoint from the training and early-stopping scopes")
 
 
 class ModelState(Enum):
@@ -191,6 +208,8 @@ class DRPModel:
         self._predictor: Predictor | None = None
         self._drug_models: dict[str, DRPModel] = {}
         self._measure: str | None = None
+        #: The entities a transductive fit saw, per side whose component is transductive; ``None`` for an inductive one.
+        self._transductive_entities: dict[Side, np.ndarray] | None = None
         self.state = ModelState.UNTRAINED
 
     @property
@@ -232,6 +251,7 @@ class DRPModel:
         self._fitted_response_transformation = None
         self._sample_featurizer = self._drug_featurizer = self._predictor = None
         self._drug_models = {}
+        self._transductive_entities = None
 
     def _check_fitted(self) -> None:
         """Raise unless the model trained or loaded.
@@ -257,18 +277,23 @@ class DRPModel:
         scope: SelectionMask,
         *,
         early_stopping_scope: SelectionMask | None = None,
+        unlabelled_scope: SelectionMask | None = None,
         model_checkpoint_dir: str | UPath | None = None,
         n_jobs: int = 1,
     ) -> None:
         """Start a fresh fit using training and optional disjoint stopping data.
 
         A model that requires an accelerator raises ``DrEvalError`` when torch finds none.
+        A transductive model can afterwards predict only the entities of *scope*, *early_stopping_scope* and
+        *unlabelled_scope*.
 
         :param dataset: Response matrix and raw features. On a dataset with a
             :attr:`~drevalpy.types.data.dataset.Dataset.randomization`, the model randomizes the output of
             each featurizer that reads a randomized view, in this fit and in every prediction after it.
         :param scope: Training response positions.
         :param early_stopping_scope: Disjoint positions used only for stopping.
+        :param unlabelled_scope: Disjoint positions the model will be asked to predict. A transductive model sees
+            the features of their samples and drugs, never their responses; an inductive model ignores them.
         :param model_checkpoint_dir: Directory for component training checkpoints. When omitted, a temporary
             directory is used for this fit and removed afterwards.
         :param n_jobs: Number of worker processes a single-drug predictor fits its per-drug models in; ``-1`` uses
@@ -278,6 +303,7 @@ class DRPModel:
             dataset,
             scope,
             early_stopping_scope,
+            unlabelled_scope,
             model_checkpoint_dir=model_checkpoint_dir,
             n_jobs=n_jobs,
             drug_id=None,
@@ -290,6 +316,7 @@ class DRPModel:
         dataset: Dataset,
         scope: SelectionMask,
         early_stopping_scope: SelectionMask | None,
+        unlabelled_scope: SelectionMask | None,
         *,
         model_checkpoint_dir: str | UPath | None,
         n_jobs: int,
@@ -302,6 +329,7 @@ class DRPModel:
         :param dataset: Response matrix and raw features.
         :param scope: Training response positions.
         :param early_stopping_scope: Disjoint positions used only for stopping.
+        :param unlabelled_scope: Disjoint positions the model will predict, which a transductive model sees.
         :param model_checkpoint_dir: Directory for component training checkpoints, or ``None`` for a temporary one.
         :param n_jobs: Worker processes of a single-drug predictor or of the drug models.
         :param drug_id: The drug this model is the model of: its response transformation and predictor fit on the
@@ -322,6 +350,8 @@ class DRPModel:
                 raise ValueError(f"Drug {drug_id!r} is not in the dataset")
             column = int(columns[0])
         self._reset()
+        if not self.spec.transductive:
+            unlabelled_scope = None
         directory = (
             tempfile.TemporaryDirectory(prefix="drevalpy-checkpoints-")
             if model_checkpoint_dir is None
@@ -330,7 +360,7 @@ class DRPModel:
         with directory as checkpoint_dir:
             context = TrainingContext(checkpoint_dir=UPath(checkpoint_dir), n_jobs=n_jobs)
             if self.spec.drug_hyperparameters:
-                self._fit_drug_models(dataset, scope, early_stopping_scope, training_context=context)
+                self._fit_drug_models(dataset, scope, early_stopping_scope, unlabelled_scope, training_context=context)
             else:
                 self._sample_featurizer, self._drug_featurizer, predictor = _build_components(
                     self.spec, dataset.randomization
@@ -341,6 +371,7 @@ class DRPModel:
                     dataset,
                     scope,
                     early_stopping_scope,
+                    unlabelled_scope,
                     training_context=context,
                     drug_column=column,
                     featurizer_cache=featurizer_cache,
@@ -353,6 +384,7 @@ class DRPModel:
         dataset: Dataset,
         scope: SelectionMask,
         early_stopping_scope: SelectionMask | None,
+        unlabelled_scope: SelectionMask | None,
         *,
         training_context: TrainingContext,
     ) -> None:
@@ -361,9 +393,10 @@ class DRPModel:
         :param dataset: Response matrix and raw features.
         :param scope: Training response positions.
         :param early_stopping_scope: Disjoint positions used only for stopping.
+        :param unlabelled_scope: Disjoint positions of all drugs a transductive model sees, or ``None``.
         :param training_context: Checkpoint directory the drug models share and the number of worker processes.
         """
-        validate_fit_scopes(dataset, scope, early_stopping_scope)
+        validate_fit_scopes(dataset, scope, early_stopping_scope, unlabelled_scope)
         observed = scope.mask & ~np.isnan(dataset.response_matrix)
         run_seed = random.getrandbits(32)
         tasks = [
@@ -378,6 +411,7 @@ class DRPModel:
                 dataset,
                 scope,
                 early_stopping_scope,
+                unlabelled_scope,
                 self._response_transformation,
                 cache,
                 training_context.checkpoint_dir,
@@ -396,13 +430,14 @@ class DRPModel:
         dataset: Dataset,
         scope: SelectionMask,
         early_stopping_scope: SelectionMask | None,
+        unlabelled_scope: SelectionMask | None,
         *,
         training_context: TrainingContext,
         drug_column: int | None = None,
         featurizer_cache: FeaturizerFitCache | None = None,
         predictor_seed: int | None = None,
     ) -> None:
-        validate_fit_scopes(dataset, scope, early_stopping_scope)
+        validate_fit_scopes(dataset, scope, early_stopping_scope, unlabelled_scope)
         layers = predictor.response_layers
         fold_scope, fold_stopping = scope, early_stopping_scope
         if drug_column is not None:
@@ -433,6 +468,12 @@ class DRPModel:
         if len(output) == 0:
             self.state = ModelState.EMPTY
             return
+        unlabelled = None
+        if self.spec.transductive:
+            unlabelled = _unlabelled_entities(self.spec, dataset, unlabelled_scope, fit_pairs, sides, featurizer_cache)
+            self._transductive_entities = _seen_entities(
+                self.spec, dataset, (fold_scope, fold_stopping, unlabelled_scope), predictor
+            )
         data = self._predictor_input(
             output,
             sample_input,
@@ -442,6 +483,7 @@ class DRPModel:
             training_context=training_context,
             fit_pairs=fit_pairs,
             featurizer_cache=featurizer_cache,
+            unlabelled=unlabelled,
         )
         if not predictor._valid_pair_mask(data).any():
             self.state = ModelState.EMPTY
@@ -477,6 +519,7 @@ class DRPModel:
         training_context: TrainingContext | None = None,
         fit_pairs: tuple[ResponseTable, ResponseTable | None] | None = None,
         featurizer_cache: FeaturizerFitCache | None = None,
+        unlabelled: Mapping[str, np.ndarray] | None = None,
     ) -> PredictorInput:
         """Featurize *response* (and *early_stopping*) into the predictor's input.
 
@@ -488,10 +531,14 @@ class DRPModel:
         :param training_context: Training context handed to the predictor.
         :param fit_pairs: The usable pairs the featurizers fit on; ``None`` fits on *response* and *early_stopping*.
         :param featurizer_cache: Run-scoped cache the featurizer fits go through, or ``None``.
+        :param unlabelled: The unlabelled entities of a transductive fit, by pair attribute (``sample_ids``,
+            ``drug_ids``), from :func:`_unlabelled_entities`; ``None`` for an inductive fit. A transductive predictor
+            also gets them, and the entities it has no pair of, in ``data.unlabelled``, with rows in the entity tables.
         :returns: The predictor input.
         """
         fit_train, fit_stopping = fit_pairs if fit_pairs is not None else (response, early_stopping)
-        results = []
+        to_predictor = unlabelled is not None and self._predictor is not None and self._predictor.transductive
+        results, predictor_unlabelled = [], {}
         for slot, attr, featurizer, source in (
             ("sample_featurizer", "sample_ids", self._sample_featurizer, sample_input),
             ("drug_featurizer", "drug_ids", self._drug_featurizer, drug_input),
@@ -499,6 +546,11 @@ class DRPModel:
             ids = getattr(response, attr)
             es_ids = getattr(early_stopping, attr) if early_stopping is not None else None
             all_ids = np.concatenate([ids, es_ids]) if es_ids is not None else ids
+            if to_predictor and unlabelled is not None:
+                fitted_on = [getattr(table, attr) for table in (fit_train, fit_stopping) if table is not None]
+                seen = unique_entity_ids(np.concatenate([*fitted_on, unlabelled[attr]]))
+                predictor_unlabelled[attr] = seen[~entity_isin(seen, all_ids)]
+                all_ids = np.concatenate([all_ids, predictor_unlabelled[attr]])
             if featurizer is None or source is None:
                 results.append(FeaturizerOutput(unique_entity_ids(all_ids), {}))
                 continue
@@ -508,6 +560,7 @@ class DRPModel:
                     source,
                     getattr(fit_train, attr),
                     None if fit_stopping is None else getattr(fit_stopping, attr),
+                    unlabelled_ids=None if unlabelled is None else unlabelled[attr],
                     cache=featurizer_cache,
                     cache_key=featurizer_config_key(slot, self.spec.hyperparameters),
                 )
@@ -521,6 +574,11 @@ class DRPModel:
             drug=drug,
             stopping=None if early_stopping is None else PredictorInput(early_stopping, sample=sample, drug=drug),
             training_context=training_context or TrainingContext(),
+            unlabelled=(
+                UnlabelledEntities(predictor_unlabelled["sample_ids"], predictor_unlabelled["drug_ids"])
+                if to_predictor
+                else None
+            ),
         )
 
     def predict(self, dataset: Dataset, scope: SelectionMask) -> np.ndarray:
@@ -528,7 +586,8 @@ class DRPModel:
 
         Pairs with missing features get NaN predictions. A model that requires an accelerator raises
         ``DrEvalError`` when torch finds none, and one that has not been trained or loaded raises
-        :class:`~drevalpy.errors.NotFittedError`.
+        :class:`~drevalpy.errors.NotFittedError`. A transductive model raises
+        :class:`~drevalpy.errors.TransductiveScopeError` for a pair whose sample or drug its fit did not see.
 
         :param dataset: Response matrix and raw features.
         :param scope: Requested response positions, including unobserved responses.
@@ -542,6 +601,8 @@ class DRPModel:
         validate_fit_scopes(dataset, scope, None)
         if self.spec.drug_hyperparameters:
             return self._predict_drug_models(dataset, scope)
+        if self._transductive_entities is not None:
+            _check_seen_entities(self.name, dataset, scope, self._transductive_entities)
         predictor = self._fitted_predictor()
         response = ResponseTable.from_dataset(dataset, scope)
         sample_input, drug_input = self._feature_sources(dataset)
@@ -595,19 +656,23 @@ class DRPModel:
     def _fitted_components(self) -> dict[str, Any]:
         """Return the fitted components by role, the inverse of :meth:`_restore`.
 
-        :returns: The fitted featurizers, predictor and response transformation; for a model with drug
-            hyperparameters, those of every drug model that fitted, under ``drug_models``.
+        :returns: The fitted featurizers, predictor and response transformation, and for a transductive model the
+            entities it saw; for a model with drug hyperparameters, those of every drug model that fitted, under
+            ``drug_models``.
         """
         if self.spec.drug_hyperparameters:
             self._check_fitted()
             fitted = {drug_id: model for drug_id, model in self._drug_models.items() if model.is_fitted()}
             return {"drug_models": {drug_id: model._fitted_components() for drug_id, model in fitted.items()}}
-        return {
+        components = {
             "sample_featurizer": self._sample_featurizer,
             "drug_featurizer": self._drug_featurizer,
             "predictor": self._fitted_predictor(),
             "fitted_response_transformation": self._fitted_response_transformation,
         }
+        if self._transductive_entities is not None:
+            components["transductive_entities"] = self._transductive_entities
+        return components
 
     @classmethod
     def load(cls, path: str | UPath) -> DRPModel:
@@ -658,6 +723,7 @@ class DRPModel:
             self._drug_featurizer = components.get("drug_featurizer")
             self._predictor = components["predictor"]
             self._fitted_response_transformation = components.get("fitted_response_transformation")
+            self._transductive_entities = components.get("transductive_entities")
         self._measure = measure
         self.state = ModelState.FITTED
 
@@ -726,6 +792,111 @@ def _keep_usable_entities(
     return output[keep], None if stopping is None else stopping[keep_stopping]
 
 
+def _unlabelled_entities(
+    spec: ModelSpec,
+    dataset: Dataset,
+    unlabelled_scope: SelectionMask | None,
+    fit_pairs: tuple[ResponseTable, ResponseTable | None],
+    sides: tuple[tuple[str, Featurizer | None, FeatureSource | None], ...],
+    featurizer_cache: FeaturizerFitCache | None,
+) -> dict[str, np.ndarray]:
+    """Return the usable unlabelled entities of a transductive fit, by pair attribute.
+
+    They are the entities with a position in *unlabelled_scope* and in none of *fit_pairs*, in dataset order, kept when
+    the side's featurizer finds them usable. Only the scope's mask is read, never a response. They are the same for
+    every drug model of a run with the same featurizer values, so *featurizer_cache* selects them once per process.
+
+    :param spec: Spec of the model.
+    :param dataset: Response matrix and raw features.
+    :param unlabelled_scope: Positions the model will predict, or ``None`` for none.
+    :param fit_pairs: The usable training and early-stopping pairs of the whole scope.
+    :param sides: ``(pair attribute, featurizer, source)`` per side, as :func:`usable_pairs` takes them.
+    :param featurizer_cache: Run-scoped cache of featurizer fits, or ``None`` to select the entities every time.
+    :returns: Unlabelled entity IDs under ``sample_ids`` and ``drug_ids``; empty without a scope.
+    """
+
+    def select() -> dict[str, np.ndarray]:
+        entities = {}
+        for attr, featurizer, source in sides:
+            ids = dataset.sample_ids if attr == "sample_ids" else dataset.drug_ids
+            if unlabelled_scope is None:
+                entities[attr] = ids[:0]
+                continue
+            candidates = ids[unlabelled_scope.mask.any(axis=1 if attr == "sample_ids" else 0)]
+            labelled = np.concatenate([getattr(table, attr) for table in fit_pairs if table is not None])
+            candidates = candidates[~entity_isin(candidates, labelled)]
+            if featurizer is not None and source is not None and len(candidates):
+                candidates = candidates[featurizer.valid_mask(source, candidates)]
+            entities[attr] = candidates
+        return entities
+
+    if featurizer_cache is None:
+        return select()
+    values = spec.hyperparameters
+    return featurizer_cache.fit_pairs(
+        "unlabelled:" + "".join(featurizer_config_key(slot, values) for slot in _featurizer_slots(spec)), select
+    )
+
+
+def _seen_entities(
+    spec: ModelSpec,
+    dataset: Dataset,
+    scopes: tuple[SelectionMask | None, ...],
+    predictor: Predictor,
+) -> dict[Side, np.ndarray]:
+    """Return the entities a transductive fit saw, on each side whose component is transductive.
+
+    An entity is seen when it has a position in one of *scopes*, whether or not its features are usable, so a seen
+    entity without features still gets a NaN prediction rather than an error. A transductive predictor sees both
+    sides; a transductive featurizer its own.
+
+    :param spec: Spec of the model.
+    :param dataset: Response matrix and raw features.
+    :param scopes: The training, early-stopping and unlabelled scopes of the whole fit, ``None`` where absent.
+    :param predictor: The predictor of the fit.
+    :returns: Seen entity IDs by side.
+    """
+    roots = spec.config.featurizers()
+    sides = [
+        side
+        for side in Side
+        if predictor.transductive
+        or (side in roots and any(leaf.featurizer_class.transductive for leaf in roots[side].leaves()))
+    ]
+    seen = np.zeros(dataset.response_matrix.shape, dtype=bool)
+    for part in scopes:
+        if part is not None:
+            seen |= part.mask
+    return {
+        side: dataset.sample_ids[seen.any(axis=1)] if side is Side.SAMPLE else dataset.drug_ids[seen.any(axis=0)]
+        for side in sides
+    }
+
+
+def _check_seen_entities(name: str, dataset: Dataset, scope: SelectionMask, seen: Mapping[Side, np.ndarray]) -> None:
+    """Raise unless every sample and drug of *scope* was seen by the transductive fit, on the sides it records.
+
+    :param name: Model name, for the message.
+    :param dataset: Response matrix and raw features.
+    :param scope: Requested response positions.
+    :param seen: Seen entity IDs by side, from :func:`_seen_entities`.
+    :raises TransductiveScopeError: If a requested entity of a recorded side was not seen.
+    """
+    for side, ids in seen.items():
+        requested = (
+            dataset.sample_ids[scope.mask.any(axis=1)]
+            if side is Side.SAMPLE
+            else dataset.drug_ids[scope.mask.any(axis=0)]
+        )
+        unseen = requested[~entity_isin(requested, ids)]
+        if len(unseen):
+            shown = ", ".join(map(str, unseen[:5])) + (", ..." if len(unseen) > 5 else "")
+            raise TransductiveScopeError(
+                f"{name} is transductive and was not fitted with {len(unseen)} {side}(s) it is asked to predict: "
+                f"{shown}. Fit it with an unlabelled_scope that holds the pairs to predict."
+            )
+
+
 def fit_drug_model(
     spec: ModelSpec,
     dataset: Dataset,
@@ -736,6 +907,7 @@ def fit_drug_model(
     response_transformation: ResponseTransformer | None,
     featurizer_cache: FeaturizerFitCache | None,
     seed: int,
+    unlabelled_scope: SelectionMask | None = None,
     model_checkpoint_dir: str | UPath | None = None,
     n_jobs: int = 1,
 ) -> DRPModel:
@@ -755,6 +927,8 @@ def fit_drug_model(
     :param response_transformation: Unfitted response transformation, cloned by the drug's model.
     :param featurizer_cache: Run-scoped cache of featurizer fits, or ``None`` to fit every time.
     :param seed: Seed of the predictor fit.
+    :param unlabelled_scope: Positions of all drugs the model will predict, which a transductive model sees; the same
+        for every drug and trial of a run, like *scope*.
     :param model_checkpoint_dir: Directory the drug models share; the single-drug predictor gives each drug its own
         below it. ``None`` uses a temporary directory.
     :param n_jobs: Worker processes the predictor fits in.
@@ -765,6 +939,7 @@ def fit_drug_model(
         dataset,
         scope,
         early_stopping_scope,
+        unlabelled_scope,
         model_checkpoint_dir=model_checkpoint_dir,
         n_jobs=n_jobs,
         drug_id=drug_id,
@@ -779,6 +954,7 @@ def _fit_listed_drug_model(
     dataset: Dataset,
     scope: SelectionMask,
     early_stopping_scope: SelectionMask | None,
+    unlabelled_scope: SelectionMask | None,
     response_transformation: ResponseTransformer | None,
     featurizer_cache: FeaturizerFitCache,
     checkpoint_dir: UPath,
@@ -800,6 +976,7 @@ def _fit_listed_drug_model(
         response_transformation=response_transformation,
         featurizer_cache=featurizer_cache,
         seed=seed,
+        unlabelled_scope=unlabelled_scope,
         model_checkpoint_dir=checkpoint_dir,
     )
     if model.is_fitted():

@@ -33,7 +33,7 @@ def describe_cmd(
         ),
     ] = None,
 ) -> None:
-    """Describe models: their components, whether they use an accelerator, early stopping and licenses.
+    """Describe models: their components, accelerator, early stopping, transductive components and licenses.
 
     The ``--output`` TSV is meant for pipelines such as Nextflow, to route the models that use an accelerator to
     GPU nodes.

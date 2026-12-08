@@ -44,7 +44,7 @@ from drevalpy._utils.seed import keyed_seed, seed_everything
 from drevalpy.components.predictors.abstract.base import Predictor
 from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.types.data.feature_block import FeaturizerOutput
-from drevalpy.types.data.predictor_input import PredictorInput
+from drevalpy.types.data.predictor_input import PredictorInput, UnlabelledEntities
 from drevalpy.types.data.training_context import TrainingContext
 from drevalpy.types.enums import ModelScope
 
@@ -149,7 +149,8 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
     :param data: Input holding every drug.
     :param drug_id: Drug the pairs of *mask* belong to.
     :param mask: The drug's pairs.
-    :returns: The drug's pairs and early-stopping pairs over entity tables reduced to the rows they use.
+    :returns: The drug's pairs and early-stopping pairs over entity tables reduced to the rows they use. A transductive
+        fit keeps every sample row, and its unlabelled samples are those without a pair of the drug.
     """
     context = TrainingContext(
         checkpoint_dir=_checkpoint_dir_for_drug(data.training_context.checkpoint_dir, drug_id), n_jobs=1
@@ -159,9 +160,20 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
     if stopping is not None:
         own = stopping.drug_ids == drug_id
         stopping = stopping[own] if own.any() else None
-    sample = _keep_used_rows(
-        sub_data.sample, sub_data.sample_pair_idx, None if stopping is None else stopping.sample_ids
-    )
+    unlabelled = None
+    if sub_data.unlabelled is None:
+        sample = _keep_used_rows(
+            sub_data.sample, sub_data.sample_pair_idx, None if stopping is None else stopping.sample_ids
+        )
+    else:
+        # A transductive drug model keeps every sample row; those without a pair of this drug are its unlabelled ones.
+        sample = sub_data.sample
+        labelled = (
+            sub_data.sample_ids if stopping is None else np.concatenate([sub_data.sample_ids, stopping.sample_ids])
+        )
+        unlabelled = UnlabelledEntities(
+            sample.entity_ids[~np.isin(sample.entity_ids, labelled)], np.empty(0, dtype=sub_data.drug_ids.dtype)
+        )
     drug = sub_data.drug
     if drug is not None and sub_data.drug_pair_idx is not None:
         drug = _keep_used_rows(drug, sub_data.drug_pair_idx, None if stopping is None else stopping.drug_ids)
@@ -171,6 +183,7 @@ def _drug_input(data: PredictorInput, drug_id: str, mask: np.ndarray) -> Predict
         drug=drug,
         stopping=None if stopping is None else replace(stopping, sample=sample, drug=drug),
         training_context=context,
+        unlabelled=unlabelled,
     )
 
 

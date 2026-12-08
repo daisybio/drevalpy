@@ -86,7 +86,10 @@ def _first_lto_fold(dataset: Dataset) -> Fold:
 
 
 def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:
-    """Train *model* on the fold's training scope, early-stopping on whole validation tissues when supported."""
+    """Train *model* on the fold's training scope, early-stopping on whole validation tissues when supported.
+
+    The test scope is the unlabelled scope, which a transductive model sees and an inductive one ignores.
+    """
     with tempfile.TemporaryDirectory() as checkpoint_dir:
         model.train(
             dataset,
@@ -94,6 +97,7 @@ def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:
             early_stopping_scope=early_stopping_split(dataset, fold, "LTO")[0]
             if model.spec.early_stopping is not EarlyStopping.NONE
             else None,
+            unlabelled_scope=fold.test,
             model_checkpoint_dir=checkpoint_dir,
         )
 
