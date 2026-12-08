@@ -66,8 +66,9 @@ training entities, ``fit``:
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,
-``target_genes(ids)``, ``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES strings,
-the target genes of each drug, drug graphs, tissue labels and dataset-level payloads.
+``target_genes(ids)``, ``native_ids(ids)``, ``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES
+strings, the target genes of each drug, the IDs of each drug in its source dataset (the GDSC ``DRUG_ID``, as a
+tuple per drug), drug graphs, tissue labels and dataset-level payloads.
 ``target_genes`` returns one ``frozenset`` of gene symbols per drug, parsed from the curated
 ``target_gene_all`` annotation (Probes & Drugs), with a complex such as ``MAP2K1,MAP2K2`` split
 into its genes and an empty set for a drug without an annotation.

@@ -38,6 +38,8 @@ from drevalpy.types.data.views import (
     DRUG_GRAPHS_KEY,
     EXPRESSION_UNIT_KEY,
     LAYER_UNITS_KEY,
+    NATIVE_IDS_COLUMN,
+    NATIVE_IDS_SEPARATOR,
     SMILES_COLUMN,
     TARGET_GENES_COLUMN,
     TISSUE_IDENTIFIER,
@@ -125,7 +127,7 @@ class FeatureSource:
         """Return whether the dataset holds view *name* for this side.
 
         Besides the dense views, the sample side has ``"tissue"`` (sample metadata) and the drug
-        side ``"canonical_smiles"`` and ``"target_gene_all"`` (``response.var`` columns) and
+        side ``"canonical_smiles"``, ``"target_gene_all"`` and ``"native_ids"`` (``response.var`` columns) and
         ``"drug_graph"`` (graphs in ``mdata.uns``).
 
         :param name: View name.
@@ -133,7 +135,7 @@ class FeatureSource:
         """
         if self.side == Side.SAMPLE and name == TISSUE_IDENTIFIER:
             return TISSUE_IDENTIFIER in self._dataset.sample_meta.columns
-        if self.side == Side.DRUG and name in (SMILES_COLUMN, TARGET_GENES_COLUMN):
+        if self.side == Side.DRUG and name in (SMILES_COLUMN, TARGET_GENES_COLUMN, NATIVE_IDS_COLUMN):
             return name in self._dataset.response.var.columns
         if self.side == Side.DRUG and name == DRUG_GRAPH_VIEW:
             return DRUG_GRAPHS_KEY in self._dataset.mdata.uns
@@ -274,6 +276,30 @@ class FeatureSource:
             return None
         entries = var[TARGET_GENES_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
         return [_parse_target_genes(entry) for entry in entries]
+
+    def native_ids(self, ids: np.ndarray) -> list[tuple[str, ...]] | None:
+        """Return the IDs the drugs *ids* have in their source dataset, such as the GDSC ``DRUG_ID``.
+
+        Requires a drug source (raises ``ValueError`` on a sample source).
+
+        The drug IDs of a curated dataset are canonical (PubChem CIDs); this column keeps the labels the input
+        table used, ``;``-separated when several source drugs became one.
+
+        :param ids: Drug IDs.
+        :returns: One tuple of source IDs per ID, in the order the column lists them, empty for an unknown drug and for
+            one without an annotation, or ``None`` when the dataset has no ``native_ids`` column.
+        """
+        self._require_side(Side.DRUG)
+        var = self._dataset.response.var
+        if NATIVE_IDS_COLUMN not in var.columns:
+            return None
+        entries = var[NATIVE_IDS_COLUMN].astype(object).reindex(np.asarray(ids, dtype=str))
+        return [
+            tuple(part for part in map(str.strip, entry.split(NATIVE_IDS_SEPARATOR)) if part)
+            if isinstance(entry, str)
+            else ()
+            for entry in entries
+        ]
 
     def graphs(self, ids: np.ndarray) -> list[dict[str, np.ndarray] | None] | None:
         """Return the stored graph of every drug in *ids*.

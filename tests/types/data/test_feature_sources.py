@@ -16,7 +16,13 @@ from drevalpy.types.data.dataset import Dataset
 from drevalpy.types.data.dataset._anndata import precomputed_views
 from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.feature_source import FeatureSource
-from drevalpy.types.data.views import PRECOMPUTED_VIEWS_KEY, SMILES_COLUMN, TARGET_GENES_COLUMN, X_MEASURE_KEY
+from drevalpy.types.data.views import (
+    NATIVE_IDS_COLUMN,
+    PRECOMPUTED_VIEWS_KEY,
+    SMILES_COLUMN,
+    TARGET_GENES_COLUMN,
+    X_MEASURE_KEY,
+)
 from tests.synthetic import BPE_LENGTH, CHEMBERTA_DIM, FINGERPRINT_BITS, N_GENES, N_PATHWAYS
 
 SAMPLES = np.array(["cl1", "cl2", "cl3"])
@@ -90,6 +96,8 @@ def test_side_specific_accessors_reject_the_wrong_side(sample_source: FeatureSou
         sample_source.graphs(DRUGS)
     with pytest.raises(ValueError, match="requires a 'drug' FeatureSource"):
         sample_source.target_genes(DRUGS)
+    with pytest.raises(ValueError, match="requires a 'drug' FeatureSource"):
+        sample_source.native_ids(DRUGS)
     with pytest.raises(ValueError, match="requires a 'sample' FeatureSource"):
         drug_source.tissue(SAMPLES)
     with pytest.raises(ValueError, match="requires a 'sample' FeatureSource"):
@@ -252,6 +260,27 @@ class TestDrugViews:
 
     def test_target_genes_are_none_without_the_annotation(self):
         assert FeatureSource(_dataset(), "drug").target_genes(DRUGS) is None
+
+    def test_native_ids_split_the_merged_source_drugs(self):
+        dataset = _dataset()
+        dataset.response.var[NATIVE_IDS_COLUMN] = ["1062;1736", " 1037 "]
+        source = FeatureSource(dataset, "drug")
+
+        assert NATIVE_IDS_COLUMN in source
+        assert source.native_ids(np.array(["d2", "d1", "not-a-drug"])) == [("1037",), ("1062", "1736"), ()]
+
+    @pytest.mark.parametrize("entry", [None, ""])
+    def test_a_missing_native_id_is_empty(self, entry: str | None):
+        dataset = _dataset()
+        dataset.response.var[NATIVE_IDS_COLUMN] = [entry, "7"]
+
+        assert FeatureSource(dataset, "drug").native_ids(DRUGS) == [(), ("7",)]
+
+    def test_native_ids_are_none_without_the_column(self):
+        source = FeatureSource(_dataset(), "drug")
+
+        assert NATIVE_IDS_COLUMN not in source
+        assert source.native_ids(DRUGS) is None
 
     def test_graphs(self, synthetic_dataset: Dataset, drug_source: FeatureSource):
         graphs = drug_source.graphs(np.array([synthetic_dataset.drug_ids[0], "NOT_A_DRUG"]))
