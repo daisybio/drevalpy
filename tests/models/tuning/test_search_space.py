@@ -11,6 +11,7 @@ from optuna.trial import FixedTrial
 
 from drevalpy.models.tuning.search_space import (
     MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+    default_params,
     draw,
     optuna_grid,
     per_drug_space,
@@ -204,3 +205,47 @@ class TestPerDrugSpace:
 
     def test_the_limit_is_a_hundred_configurations(self) -> None:
         assert MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS == 100
+
+
+_DEFAULTS_SPACE: dict[str, Any] = {
+    "fixed": {"type": "fixed", "default": 3},
+    "int": {"type": "int", "low": 10, "high": 20, "default": 15},
+    "log_int": {"type": "int", "low": 1, "high": 1000, "log": True, "default": 30},
+    "float": {"type": "float", "low": 0.1, "high": 0.9, "default": 0.2},
+    "log_float": {"type": "float", "low": 1e-4, "high": 1e-1, "log": True, "default": 1e-3},
+    "categorical": {"type": "categorical", "choices": ["linear", "rbf", "poly"], "default": "rbf"},
+    "lists": {"type": "categorical", "choices": [[32, 16], [128, 64]], "default": [128, 64]},
+    "pow2": {"type": "pow2", "low": 3, "high": 8, "default": 64},
+    "grid": {"type": "int", "low": 1, "high": 10, "grid": [2, 4, 8], "default": 4},
+}
+
+
+class TestDefaultParams:
+    def test_replaying_the_default_params_draws_the_defaults_of_every_kind(self) -> None:
+        params = default_params(_DEFAULTS_SPACE)
+
+        assert params is not None
+        assert "fixed" not in params
+        assert params["pow2"] == 6
+        assert params["grid"] == 1
+        assert params["lists"] == 1
+        drawn = draw(FixedTrial(params), _DEFAULTS_SPACE)
+        assert drawn == {name: spec["default"] for name, spec in _DEFAULTS_SPACE.items()}
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            {"type": "int", "low": 1, "high": 5, "default": 9},
+            {"type": "float", "low": 0.1, "high": 0.5, "default": 0.9},
+            {"type": "categorical", "choices": ["a", "b"], "default": "c"},
+            {"type": "pow2", "low": 3, "high": 5, "default": 100},
+            {"type": "pow2", "low": 3, "high": 5, "default": 128},
+            {"type": "int", "low": 1, "high": 5, "grid": [1, 2], "default": 3},
+        ],
+        ids=["int", "float", "categorical", "pow2-not-a-power", "pow2-out-of-range", "grid"],
+    )
+    def test_a_default_a_trial_cannot_draw_gives_none(self, spec) -> None:
+        assert default_params({"param": spec}) is None
+
+    def test_a_space_of_fixed_entries_has_no_params(self) -> None:
+        assert default_params({"epochs": {"type": "fixed", "default": 3}}) == {}

@@ -13,8 +13,9 @@ the whole training scope and its response transformation and predictor on the dr
 :class:`~drevalpy.models._featurizer_cache.FeaturizerFitCache`, so identical fits are done once across trials, drugs
 and worker processes. A trial of a drug seeds its predictor fit from the drug's sampler seed and the trial number, so
 its score does not depend on whether its featurizer fit came from the cache. Every study runs
-``Tuning.n_trials`` trials, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed
-of the run and the drug id, and the studies run in ``n_jobs`` worker processes through
+``Tuning.n_trials`` trials, the first at the defaults of the space (a grid study, which tries every combination, needs
+none), with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed of the run and the drug
+id, and the studies run in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`, so the values of a drug depend neither on
 the other drugs nor on ``n_jobs``. The best values of each drug become the drug hyperparameters of the spec
 (:attr:`ModelSpec.drug_hyperparameters <drevalpy.models.spec.ModelSpec.drug_hyperparameters>`), and the final fit
@@ -60,6 +61,7 @@ from drevalpy.models.hyperparameters import PREDICTOR_SLOT
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.search_space import (
     MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+    default_params,
     draw,
     optuna_grid,
     per_drug_space,
@@ -395,13 +397,21 @@ def _run_study(
     of_drug = "" if drug_id is None else f" of drug {drug_id}"
     grid = optuna_grid(space)
     sampler: optuna.samplers.BaseSampler
+    default_first = True
     n_combinations = math.prod(len(values) for values in grid.values()) if grid else 0
     if grid and n_combinations <= tuning.n_trials:
         logger.info("The search space%s has %d combinations: trying each once", of_drug, n_combinations)
         sampler = optuna.samplers.GridSampler(grid, seed=sampler_seed)
+        default_first = False  # the grid holds the defaults
     else:
         sampler = optuna.samplers.TPESampler(seed=sampler_seed)
     study = optuna.create_study(direction=direction, sampler=sampler)
+    if default_first:
+        defaults = default_params(space)
+        if defaults is None:
+            logger.warning("A default of the search space%s is not drawable: trial 0 is not the defaults", of_drug)
+        elif defaults:
+            study.enqueue_trial(defaults)
 
     def log_trial(study: optuna.Study, trial: optuna.trial.FrozenTrial) -> None:
         if trial.state == optuna.trial.TrialState.COMPLETE:

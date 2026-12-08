@@ -533,3 +533,68 @@ class TestPerDrugFeaturizerFit:
             assert 1 <= len(fit_lines(log)) <= 2
 
         assert results[1] == results[2]
+
+
+class TestDefaultsAsTrialZero:
+    """The first trial of a study that is not a grid study draws every entry at its default."""
+
+    SPACE = {
+        "fixed": {"type": "fixed", "default": 3},
+        "int": {"type": "int", "low": 10, "high": 20, "default": 15},
+        "float": {"type": "float", "low": 1e-4, "high": 1e-1, "log": True, "default": 1e-3},
+        "categorical": {"type": "categorical", "choices": ["linear", "rbf", "poly"], "default": "rbf"},
+        "pow2": {"type": "pow2", "low": 3, "high": 8, "default": 64},
+    }
+
+    @staticmethod
+    def _run(space, n_trials, **kwargs):
+        from drevalpy.models.tuning.search_space import draw
+
+        drawn = []
+
+        def objective(trial):
+            drawn.append(draw(trial, space))
+            return float(len(drawn))
+
+        study = tune._run_study(objective, Tuning(n_trials=n_trials, **kwargs), 7, None, space)
+        return study, drawn
+
+    def test_trial_zero_equals_the_defaults_of_every_kind(self) -> None:
+        _, drawn = self._run(self.SPACE, 5)
+
+        assert len(drawn) == 5
+        assert drawn[0] == {name: spec["default"] for name, spec in self.SPACE.items()}
+        assert any(trial != drawn[0] for trial in drawn[1:])
+
+    def test_a_space_with_grid_entries_starts_at_the_defaults_too(self) -> None:
+        space = {
+            "a": {"type": "int", "low": 1, "high": 100, "log": True, "grid": [2, 8, 32, 64], "default": 8},
+            "b": {"type": "float", "low": 0.0, "high": 1.0, "default": 0.25},
+        }
+
+        _, drawn = self._run(space, 3)
+
+        assert drawn[0] == {"a": 8, "b": 0.25}
+
+    def test_a_grid_study_still_tries_every_combination_once(self) -> None:
+        import optuna
+
+        space = {
+            "a": {"type": "categorical", "choices": [1, 2, 3], "default": 2},
+            "b": {"type": "categorical", "choices": ["x", "y"], "default": "y"},
+        }
+
+        study, drawn = self._run(space, 16)
+
+        assert isinstance(study.sampler, optuna.samplers.GridSampler)
+        assert len(drawn) == 6
+        assert {(d["a"], d["b"]) for d in drawn} == {(a, b) for a in (1, 2, 3) for b in ("x", "y")}
+
+    def test_a_default_outside_its_range_warns_and_leaves_the_sampler_free(self, caplog) -> None:
+        space = {"a": {"type": "int", "low": 1, "high": 5, "default": 9}}
+
+        with caplog.at_level("WARNING", logger="drevalpy"):
+            _, drawn = self._run(space, 3)
+
+        assert len(drawn) == 3
+        assert "not drawable" in caplog.text
