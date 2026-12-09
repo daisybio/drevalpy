@@ -65,6 +65,9 @@ _REFERENCE = LiteratureReference(
         "Attention-Based Convolutional Encoders, Molecular Pharmaceutics 2019."
     ),
     deviations=(
+        "Learning rate (3e-4 to 1e-2, log), batch size (32 to 256), dropout (0.2 to 0.6) and weight decay "
+        "(0, 1e-5, 1e-4, 1e-3) are tuned: our addition, the published configurations have no search and "
+        "describe a larger network. "
         "Port of the DrEvalPy 1.7.0 reimplementation of the multimodal attention network, not the upstream "
         "code. Keeps the pytoda atom tokenizer and draws each row's SMILES from a fixed bank of 20 "
         "randomized variants per drug in every batch; stops on a disjoint validation set and scales "
@@ -90,14 +93,10 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
     fixed_hyperparameters = {
         "epochs": 10,
         "patience": 10,
-        "batch_size": 64,
-        "learning_rate": 0.001,
-        "weight_decay": 0.0,
         "smiles_embedding_size": 8,
         "filters": [16, 16, 16],
         "molecule_heads": [2, 2, 2, 2],
         "gene_heads": [2, 2, 2, 2],
-        "dropout": 0.5,
         "batch_norm": True,
         "smiles_attention_size": 64,
         "gene_attention_size": 1,
@@ -105,6 +104,25 @@ class PaccMannPredictor(DevicePicklingMixin, Predictor):
         "gene_temperature": 1.0,
         "stacked_dense_hidden_sizes": [512, 256],
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed architecture and budget and the four training knobs.
+
+        The published example configurations (``examples/IC50/*.json``) fix the learning rate at 1e-2 and the
+        batch size at 256 or 2048 for a larger network (64 filters, 16-dimensional SMILES embedding, dense layers
+        1024 and 512); they have no search. The four entries are our addition, around the DrEvalPy 1.7.0 values
+        of this smaller network (learning rate 1e-3, batch size 64, dropout 0.5, no weight decay), with the
+        learning rate and batch size ranges reaching the published 1e-2 and 256.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "learning_rate": {"type": "float", "low": 3e-4, "high": 1e-2, "log": True, "default": 1e-3},
+            "batch_size": {"type": "pow2", "low": 5, "high": 8, "default": 64},
+            "dropout": {"type": "float", "low": 0.2, "high": 0.6, "default": 0.5},
+            "weight_decay": {"type": "categorical", "choices": [0.0, 1e-5, 1e-4, 1e-3], "default": 0.0},
+        }
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the PaccMann predictor.

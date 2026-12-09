@@ -27,6 +27,7 @@ from tests.components.predictors.literature._helpers import (
     seed_literature,
     train_validation_batch,
     trainable_parameter_vector,
+    tuned_extremes,
 )
 
 
@@ -129,3 +130,25 @@ def test_combined_model_predicts_one_deterministic_scalar_per_pair_and_trains_th
     model.train()
     model(gene, smiles).sum().backward()
     assert model.feature_extractor.gene_fc1.weight.grad is not None
+
+
+TINY_NETWORK = {
+    "epochs": 1,
+    "patience": 1,
+    "gene_hidden_size": 16,
+    "drug_hidden_size": 16,
+    "feature_dim": 16,
+    "nhead": 4,
+    "num_layers": 1,
+    "dim_feedforward": 32,
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(PharmaFormerPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> None:
+    batch = _trainable_batch(tmp_path)
+    predictor = PharmaFormerPredictor({**TINY_NETWORK, name: value})
+    predictor.fit(batch)
+
+    finite_predictions(predictor, batch)

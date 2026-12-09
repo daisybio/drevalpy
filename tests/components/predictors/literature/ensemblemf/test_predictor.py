@@ -14,7 +14,7 @@ from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
 from tests._round_trip import pickle_round_trip
-from tests.components.predictors.literature._helpers import entity_pair_batch
+from tests.components.predictors.literature._helpers import entity_pair_batch, tuned_extremes
 
 TINY = {
     "n_ensemble": 2,
@@ -202,3 +202,12 @@ def test_split_pairs_keeps_a_supplied_validation_set_and_holds_out_a_seeded_tent
     assert validation_a.sample_idx.tolist() == validation_b.sample_idx.tolist()
     unseeded_train, unseeded_validation = split_pairs(_pairs(20), None, -1)
     assert len(unseeded_train) + len(unseeded_validation) == 20
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(EnsembleMFPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> None:
+    predictor = EnsembleMFPredictor({**TINY, "n_ensemble": 1, name: value})
+    predictor.fit(_batch(tmp_path))
+
+    assert np.isfinite(predictor.predict(_query(["s0", "v0"], ["d0", "d1"]))).all()

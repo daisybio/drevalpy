@@ -39,6 +39,9 @@ _REFERENCE = LiteratureReference(
     citation_doi="10.1093/bib/bbae153",
     citation_text="DIPK deep integration model with BIONIC and MolGNet features.",
     deviations=(
+        "Learning rate 1e-5 is the published TrainConfig value (DrEvalPy 1.7.0 used 1e-4). The predictor's "
+        "learning rate (3e-6 to 1e-4, log), batch size (32, 64, 128) and dropout (0.1 to 0.5) are tuned: our "
+        "addition, the published code has no search. "
         "Preserve the upstream autoencoder architecture, 20% masking and final-epoch encoder return. Add "
         "disjoint validation stopping to autoencoder/predictor; predictor restores best validation "
         "weights. Real MolGNet/PPI artifacts are required for raw-input integration."
@@ -60,16 +63,31 @@ class DIPKPredictor(DevicePicklingMixin, Predictor):
     drug_inputs: ClassVar[Inputs] = Inputs.blocks("molgnet_features")
     requires_early_stopping: ClassVar[bool] = True
 
+    #: Architecture and budget, never tuned: the epochs and patience are the published 100 and the stop on the
+    #: early-stopping scope; ``heads`` is the documented deviation from the published single head.
     fixed_hyperparameters = {
-        "batch_size": 64,
-        "lr": 0.0001,
         "heads": 2,
         "fc_layer_num": 3,
         "fc_layer_dim": [256, 128, 64, 32, 16, 1],
-        "dropout_rate": 0.3,
         "epochs": 100,
         "patience": 10,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed architecture and the three training knobs of the prediction network.
+
+        The published code (``Task1/fold=0_model=0/TrainConfig.py``) has no search; the three entries are our
+        addition. Learning rate 1e-5, batch size 64 and dropout 0.3 are the published values and the defaults.
+        The range of the learning rate reaches 1e-4, the value DrEvalPy 1.7.0 used.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "lr": {"type": "float", "low": 3e-6, "high": 1e-4, "log": True, "default": 1e-5},
+            "batch_size": {"type": "pow2", "low": 5, "high": 7, "default": 64},
+            "dropout_rate": {"type": "float", "low": 0.1, "high": 0.5, "default": 0.3},
+        }
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the DIPK predictor.

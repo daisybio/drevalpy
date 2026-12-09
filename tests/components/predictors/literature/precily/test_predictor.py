@@ -19,6 +19,7 @@ from tests.components.predictors.literature._helpers import (
     finite_predictions,
     seed_literature,
     trainable_parameter_vector,
+    tuned_extremes,
     two_by_two_batch,
 )
 
@@ -87,3 +88,16 @@ def test_network_predicts_one_deterministic_differentiable_scalar_per_row() -> N
     network.train()
     network(features).sum().backward()
     assert network.net[0].weight.grad is not None
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(PrecilyPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(name, value) -> None:
+    batch = two_by_two_batch(
+        sample_blocks={"pathways": FeatureBlock(np.ones((2, 4), dtype=np.float32))},
+        drug_blocks={"smilesvec": FeatureBlock(np.ones((2, 4), dtype=np.float32))},
+    )
+    predictor = PrecilyPredictor({"epochs": 1, name: value})
+    predictor.fit(batch)
+
+    finite_predictions(predictor, batch)

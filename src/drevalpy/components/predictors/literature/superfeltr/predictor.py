@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from drevalpy.components.predictors.literature._omics import (
     OMIC_BLOCK_NAMES,
@@ -33,6 +33,8 @@ _REFERENCE = LiteratureReference(
         "compares MOLI and Super.FELT."
     ),
     deviations=(
+        "Dropout and weight decay are tuned over the values of the eight published hyperparameter sets, one value "
+        "for encoders and classifier; the 30 epochs replace the published 10, 5, 3 and 5 of the stages. "
         "Regression adaptation: preserve supervised omics encoders and triplet training; use continuous "
         "response triplets and MSE regression without the binary classifier sigmoid/BCE."
     ),
@@ -52,8 +54,6 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
 
     fixed_hyperparameters = {
         "mini_batch": 55,
-        "dropout_rate": 0.5,
-        "weight_decay": 0.01,
         "out_dim_expr_encoder": 256,
         "out_dim_mutation_encoder": 32,
         "out_dim_cnv_encoder": 64,
@@ -61,6 +61,22 @@ class SuperFELTRPredictor(SingleDrugOmicsPredictor):
         "margin": 1.0,
         "learning_rate": 0.01,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed settings and the published dropouts and weight decays.
+
+        The published ``Super_FELT_main.py`` runs eight hyperparameter sets of encoder and classifier dropout and
+        weight decay (dropouts 0.1, 0.3, 0.4, 0.5, 0.7; weight decays 0, 0.01, 0.05, 0.1, 0.15) with batch size 55,
+        learning rate 0.01 and margin 1 fixed. One dropout and one weight decay serve encoders and classifier here,
+        each tuned over the values of the sets. The default 0.5 and 0.01 is the published set 4.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "dropout_rate": {"type": "categorical", "choices": [0.1, 0.3, 0.4, 0.5, 0.7], "default": 0.5},
+            "weight_decay": {"type": "categorical", "choices": [0.0, 0.01, 0.05, 0.1, 0.15], "default": 0.01},
+        }
 
     def _fit_drug(self, drug_id: str, data: PredictorInput) -> SuperFELTRegressor | None:
         """Fit a single-drug SuperFELTR model including encoders and regressor.

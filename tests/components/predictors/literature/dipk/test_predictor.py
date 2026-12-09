@@ -31,6 +31,7 @@ from tests.components.predictors.literature._helpers import (
     seed_literature,
     train_validation_batch,
     trainable_parameter_vector,
+    tuned_extremes,
     two_by_two_batch,
 )
 
@@ -263,3 +264,13 @@ def test_attention_scale_moves_with_the_module_and_is_not_in_the_state_dict() ->
     assert "scale" in dict(layer.named_buffers())
     assert "scale" not in layer.state_dict()
     assert layer.to(torch.float64).scale.dtype == torch.float64
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(DIPKPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path: Path, name, value) -> None:
+    batch = _trainable_dipk_batch(tmp_path)
+    predictor = DIPKPredictor({"heads": 1, "epochs": 1, "patience": 1, name: value})
+    predictor.fit(batch)
+
+    finite_predictions(predictor, batch)

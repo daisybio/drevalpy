@@ -20,6 +20,7 @@ from tests.components.predictors.literature._helpers import (
     seed_literature,
     single_drug_omics_batch,
     trainable_parameter_vector,
+    tuned_extremes,
 )
 
 
@@ -209,3 +210,13 @@ def test_a_drug_with_fewer_pairs_than_a_mini_batch_is_predicted_as_nan(tmp_path)
 
     assert predictor._models == {}
     assert np.isnan(predictor.predict(batch)).all()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(MOLIRPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> None:
+    batch = single_drug_omics_batch(tmp_path)
+    predictor = MOLIRPredictor({"epochs": 1, name: value})
+    predictor.fit(batch)
+
+    finite_predictions(predictor, batch)

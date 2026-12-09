@@ -134,6 +134,29 @@ def entity_pair_batch(
     return with_stopping(batch, stopping if early_stopping else None)
 
 
+def tuned_extremes(predictor_class: Any) -> list[tuple[str, Any]]:
+    """Return every tuned dimension of *predictor_class* at both ends of its range, as ``(name, value)`` pairs.
+
+    A float or int entry gives ``low`` and ``high``, a power-of-two entry ``2**low`` and ``2**high``, a categorical
+    entry its first and last choice; fixed entries give nothing.
+
+    :param predictor_class: A predictor class declaring ``get_hyperparameter_space``.
+    :returns: The values to fit at, to catch a shape or memory failure at a corner of the search space.
+    """
+    points: list[tuple[str, Any]] = []
+    for name, spec in predictor_class.get_hyperparameter_space().items():
+        kind = spec.get("type", "categorical")
+        if kind == "fixed":
+            continue
+        if kind == "categorical":
+            points += [(name, spec["choices"][0]), (name, spec["choices"][-1])]
+        elif kind == "pow2":
+            points += [(name, 2 ** spec["low"]), (name, 2 ** spec["high"])]
+        else:
+            points += [(name, spec["low"]), (name, spec["high"])]
+    return points
+
+
 def finite_predictions(predictor: Any, batch: PredictorInput) -> np.ndarray:
     predictions = np.asarray(predictor.predict(batch))
     assert np.isfinite(predictions).all()
