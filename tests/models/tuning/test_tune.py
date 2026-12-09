@@ -535,6 +535,50 @@ class TestPerDrugFeaturizerFit:
         assert results[1] == results[2]
 
 
+class TestSpecOverridesUnderTuning:
+    """A spec's overrides of a space survive tuning: fixed entries in every trial, tuned entries as trial 0."""
+
+    SPACE = {
+        "alpha": {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5},
+        "l1_ratio": {"type": "fixed", "default": 0.5},
+    }
+
+    @patch.object(DRPModel, "predict", return_value=np.zeros(4))
+    @patch.object(DRPModel, "train")
+    def test_a_fixed_override_is_kept_in_every_trial_and_a_tuned_override_is_trial_zero(self, train, predict) -> None:
+        spec = _elastic_net("oneHot", **self.SPACE).with_hyperparameters({"l1_ratio": 0.9, "alpha": 0.7})
+
+        with _scores(0.3, 0.2, 0.1):
+            best, trials = _tune(spec, tuning=Tuning(n_trials=3))
+
+        assert train.call_count == 3
+        assert [trial.hyperparameters["predictor.elasticNet.l1_ratio"] for trial in trials] == [0.9] * 3
+        assert trials[0].hyperparameters["predictor.elasticNet.alpha"] == 0.7
+        assert best.hyperparameters["predictor.elasticNet.l1_ratio"] == 0.9
+
+    @patch.object(DRPModel, "predict", return_value=np.zeros(4))
+    @patch.object(DRPModel, "train")
+    def test_without_overrides_trial_zero_is_the_space_defaults(self, train, predict) -> None:
+        with _scores(0.3, 0.2):
+            _, trials = _tune(_elastic_net("oneHot", **self.SPACE), tuning=Tuning(n_trials=2))
+
+        assert trials[0].hyperparameters == {"predictor.elasticNet.alpha": 0.5, "predictor.elasticNet.l1_ratio": 0.5}
+
+    def test_the_trials_fit_the_model_with_the_override(self) -> None:
+        spec = _elastic_net("oneHot", **self.SPACE).with_hyperparameters({"l1_ratio": 0.9})
+        fitted = []
+        real_train = DRPModel.train
+
+        def record(model, *args, **kwargs):
+            fitted.append(model._spec.hyperparameters["predictor.elasticNet.l1_ratio"])
+            return real_train(model, *args, **kwargs)
+
+        with patch.object(DRPModel, "train", record):
+            _tune(spec, tuning=Tuning(n_trials=2))
+
+        assert fitted == [0.9, 0.9]
+
+
 class TestDefaultsAsTrialZero:
     """The first trial of a study that is not a grid study draws every entry at its default."""
 

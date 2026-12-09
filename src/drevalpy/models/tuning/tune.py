@@ -14,7 +14,9 @@ the whole training scope and its response transformation and predictor on the dr
 and worker processes. A trial of a drug seeds its predictor fit from the drug's sampler seed and the trial number, so
 its score does not depend on whether its featurizer fit came from the cache. Every study runs
 ``Tuning.n_trials`` trials, the first at the defaults of the space (a grid study, which tries every combination, needs
-none), with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed of the run and the drug
+none). Where the spec being tuned overrides a value (``with_hyperparameters``), the override replaces the default
+(:func:`~drevalpy.models.tuning.search_space.at_values`): a ``fixed`` entry keeps it in every trial and a tuned entry
+starts there in trial 0, with a sampler seeded by :func:`~drevalpy._utils.seed.keyed_seed` from the sampler seed of the run and the drug
 id, and the studies run in ``n_jobs`` worker processes through
 :func:`~drevalpy.components.predictors.abstract.single_drug.run_per_drug`, so the values of a drug depend neither on
 the other drugs nor on ``n_jobs``. The best values of each drug become the drug hyperparameters of the spec
@@ -61,6 +63,7 @@ from drevalpy.models.hyperparameters import PREDICTOR_SLOT
 from drevalpy.models.spec import ModelSpec
 from drevalpy.models.tuning.search_space import (
     MAX_PER_DRUG_FEATURIZER_CONFIGURATIONS,
+    at_values,
     default_params,
     draw,
     optuna_grid,
@@ -136,7 +139,7 @@ def tune_spec(
         dataset,
         fold,
         search,
-        space=without_grids(spec.hyperparameter_space),
+        space=at_values(without_grids(spec.hyperparameter_space), spec.hyperparameters),
         sampler_seed=tuning.sampler_seed(seed),
         n_jobs=n_jobs,
     )
@@ -175,7 +178,9 @@ def _tune_per_drug(
     :param n_jobs: Worker processes the studies run in.
     :returns: *spec* with the best values of every tuned drug as its drug hyperparameters, and the trials of all drugs.
     """
-    non_fixed_space = {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}
+    non_fixed_space = at_values(
+        {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}, spec.hyperparameters
+    )
     if not non_fixed_space:
         return spec, []
     per_drug = per_drug_space(non_fixed_space)

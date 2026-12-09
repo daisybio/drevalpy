@@ -113,6 +113,20 @@ def _default_param(spec: Mapping[str, Any], kind: SpaceType) -> Any:
     return int(default) if kind is SpaceType.INT else float(default)
 
 
+def at_values(space: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
+    """Return *space* with the ``default`` of each entry replaced by the value the spec being tuned holds for it.
+
+    A spec holds the defaults of its space unless the caller overrode some (``with_hyperparameters({"epochs": 3})``).
+    A ``fixed`` entry then stays at the override in every trial, and trial 0 of a tuned entry is the override, so
+    trial 0 is the configuration the spec would have been fitted with untuned.
+
+    :param space: A search space.
+    :param values: The spec's values under the qualified keys of *space*; an entry without one keeps its default.
+    :returns: The same entries with the spec's values as their defaults.
+    """
+    return {name: {**spec, "default": values.get(name, spec["default"])} for name, spec in space.items()}
+
+
 def without_grids(space: Mapping[str, Any]) -> dict[str, Any]:
     """Return *space* with the ``grid`` removed from every entry, so a draw covers the full ranges.
 
