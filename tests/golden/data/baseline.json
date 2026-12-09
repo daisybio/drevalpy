@@ -70,11 +70,11 @@
       "best_hyperparameter_values": [
         "'mean'",
         "0.0001",
-        "0.0001",
         "0.3",
         "10",
         "10",
         "1024",
+        "1e-05",
         "2",
         "256",
         "3",
@@ -90,7 +90,7 @@
         "predictor.dipk.fc_layer_dim": "[256, 128, 64, 32, 16, 1]",
         "predictor.dipk.fc_layer_num": "3",
         "predictor.dipk.heads": "2",
-        "predictor.dipk.lr": "0.0001",
+        "predictor.dipk.lr": "1e-05",
         "predictor.dipk.patience": "10",
         "sample_featurizer.bionic.aggregation": "'mean'",
         "sample_featurizer.bionic.gene_add_num": "256",
@@ -106,17 +106,17 @@
       },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.10129001433349259,
-        "MAE": 1.266375262695162,
-        "MSE": 2.3918813509617056,
-        "Pearson": 0.17046697088643503,
-        "RMSE": 1.5465708360633552,
-        "R^2": 0.013783175592658403,
-        "Spearman": 0.1259035494659618
+        "Kendall": 0.10176779741997133,
+        "MAE": 2.247141767617153,
+        "MSE": 6.67710170277782,
+        "Pearson": 0.17559598504355958,
+        "RMSE": 2.5840088434016284,
+        "R^2": -1.753092261416199,
+        "Spearman": 0.15125687776459165
       },
       "model": "DIPK",
       "round_trip_exact": true,
-      "seconds": 34.6
+      "seconds": 64.6
     },
     "DrugGNN": {
       "artifacts": [],
@@ -1017,8 +1017,8 @@
       "artifacts": [],
       "best_hyperparameter_values": [
         "0.0",
-        "0.01",
-        "0.01",
+        "0.25",
+        "0.25",
         "1",
         "2",
         "2048",
@@ -1033,9 +1033,9 @@
         "drug_featurizer.fingerprints.use_chirality": "False",
         "drug_featurizer.fingerprints.use_counts": "False",
         "predictor.srmf.K": "45",
-        "predictor.srmf.lambda_c": "0.01",
+        "predictor.srmf.lambda_c": "0.25",
         "predictor.srmf.lambda_d": "0.0",
-        "predictor.srmf.lambda_l": "0.01",
+        "predictor.srmf.lambda_l": "0.25",
         "predictor.srmf.max_iter": "50",
         "predictor.srmf.seed": "1"
       },
@@ -1043,17 +1043,17 @@
       "hyperparameter_overrides": {},
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": 0.429526994744386,
-        "MAE": 1.0565791239611177,
-        "MSE": 2.211629093152353,
-        "Pearson": 0.5407464745546122,
-        "RMSE": 1.487154697115385,
-        "R^2": 0.0881045081359797,
-        "Spearman": 0.5684231616910439
+        "Kendall": 0.21978021978021978,
+        "MAE": 1.6895808452906398,
+        "MSE": 4.468493478331346,
+        "Pearson": 0.31516371866192555,
+        "RMSE": 2.113881141013218,
+        "R^2": -0.8424423294713046,
+        "Spearman": 0.3275742490328746
       },
       "model": "SRMF",
       "round_trip_exact": true,
-      "seconds": 0.6
+      "seconds": 0.5
     },
     "SVR": {
       "artifacts": [],
@@ -1344,7 +1344,7 @@
         "256",
         "30",
         "32",
-        "55",
+        "4",
         "64"
       ],
       "best_hyperparameters_at_record": {
@@ -1352,7 +1352,7 @@
         "predictor.superfeltr.epochs": "30",
         "predictor.superfeltr.learning_rate": "0.01",
         "predictor.superfeltr.margin": "1.0",
-        "predictor.superfeltr.mini_batch": "55",
+        "predictor.superfeltr.mini_batch": "4",
         "predictor.superfeltr.out_dim_cnv_encoder": "64",
         "predictor.superfeltr.out_dim_expr_encoder": "256",
         "predictor.superfeltr.out_dim_mutation_encoder": "32",
@@ -1360,20 +1360,22 @@
         "sample_featurizer.superfeltrOmics.n_features_per_view": "1000"
       },
       "deterministic": true,
-      "hyperparameter_overrides": {},
+      "hyperparameter_overrides": {
+        "mini_batch": 4
+      },
       "hyperparameter_tuning": false,
       "metrics": {
-        "Kendall": -0.010511227902532248,
-        "MAE": 2.4523158231142745,
-        "MSE": 7.936046153044242,
-        "Pearson": -0.0721789190890879,
-        "RMSE": 2.8170988894684266,
-        "R^2": -2.2721782927311676,
-        "Spearman": -0.02264075335604087
+        "Kendall": 0.648829431438127,
+        "MAE": 1.255229886358037,
+        "MSE": 2.239015234084613,
+        "Pearson": 0.7800916360727307,
+        "RMSE": 1.4963339313417352,
+        "R^2": 0.07681269680423186,
+        "Spearman": 0.8208313425704731
       },
       "model": "SuperFELTR",
       "round_trip_exact": true,
-      "seconds": 0.2
+      "seconds": 31.5
     }
   },
   "network_only": {},
