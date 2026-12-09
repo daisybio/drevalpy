@@ -71,12 +71,12 @@ for samples and drugs and regularizes them with similarity matrices.
 
 - The solver follows the published algorithm: the same loss, the alternating
   updates, the stopping rule on relative loss, and selection of the best factors.
-- The published demonstration scales responses and loads precomputed similarity
-  matrices. Here the similarities are computed from the data, as Jaccard
-  similarity of drug fingerprints and Pearson correlation of sample gene
-  expression, and the model uses the response in whatever units the experiment
-  provides. Because the method is regularized, response scaling can change the
-  solution. The regularization defaults are the local ones.
+- As in the published demonstration, the training responses are divided by their
+  largest absolute value before the factorization and the predictions are
+  multiplied back, so the published regularization weights (0.25, 0, 0.25) apply
+  and are the defaults. The demonstration loads precomputed similarity matrices;
+  here the similarities are computed from the data, as Jaccard similarity of
+  drug fingerprints and Pearson correlation of sample gene expression.
 - Samples and drugs are factorized in sorted identifier order, as in drevalpy 1.6.1,
   so a seeded fit starts from the same initial factors for the same entities.
 - The model is transductive, like the published method, which factorizes every
@@ -323,8 +323,7 @@ not, the training knobs are tuned around the published value, which is each defa
   what 1.7.0 tuned), MOLIR (the grid of the benchmark repository: batch size, learning rate,
   dropout, weight decay and the three encoder widths, one value for all modules), SuperFELTR
   (the dropouts and weight decays of the eight published sets) and SRMF (the three
-  regularisation weights; the published values assume a response scaled to [-1, 1], which this
-  implementation does not do, so 0.01 is added and is the default).
+  regularisation weights, with the published demonstration values 0.25, 0 and 0.25 as defaults).
 - **Our addition:** DIPK (learning rate, batch size, dropout of the prediction network; the
   default learning rate is the published 1e-5, where 1.7.0 used 1e-4), PharmaFormer (learning
   rate, dropout, batch size), PaccMann (learning rate, batch size, dropout, weight decay) and

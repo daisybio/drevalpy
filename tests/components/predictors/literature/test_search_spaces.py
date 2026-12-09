@@ -40,7 +40,7 @@ TUNED = {
     ),
     "pharmaformer": (PharmaFormerPredictor, {"lr": 1e-5, "dropout": 0.1, "batch_size": 128}),
     "precily": (PrecilyPredictor, {"learning_rate": 1e-3, "dropout": 0.1}),
-    "srmf": (SRMFPredictor, {"lambda_l": 0.01, "lambda_d": 0.0, "lambda_c": 0.01}),
+    "srmf": (SRMFPredictor, {"lambda_l": 0.25, "lambda_d": 0.0, "lambda_c": 0.25}),
     "superfeltr": (SuperFELTRPredictor, {"dropout_rate": 0.5, "weight_decay": 0.01}),
 }
 
