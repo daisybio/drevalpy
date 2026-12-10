@@ -12,6 +12,7 @@ from drevalpy.components.predictors.naive._category_means import (
     effects_of,
     joint_codes,
     pair_codes,
+    shrunk_effects,
 )
 from drevalpy.types.data.feature_source import Side
 from tests.components.predictors.naive._helpers import naive_batch, one_hot
@@ -120,3 +121,27 @@ def test_effects_of_selects_each_category_effect_and_nothing_for_no_category() -
 def test_effects_of_rejects_codes_beyond_the_effects() -> None:
     with pytest.raises(ValueError, match="must match the number of categories"):
         effects_of(np.array([0, 2]), np.array([1.0, 2.0]))
+
+
+def test_shrunk_effects_keep_n_over_n_plus_k_of_each_mean_and_ignore_pairs_without_a_category() -> None:
+    codes = np.array([0, 0, 1, 1, 2, -1])
+    residual = np.array([1.0, 3.0, -2.0, -4.0, 10.0, 99.0])
+    # means 2, -3, 10 on 2, 2, 1 pairs; within-category variance (1 + 1 + 1 + 1) / 2 = 2
+    sigma2 = 2.0
+    tau2 = np.var([2.0, -3.0, 10.0]) - np.mean([sigma2 / 2, sigma2 / 2, sigma2 / 1])
+
+    shrunk = shrunk_effects(codes, 4, residual)
+
+    weight = [n * tau2 / (n * tau2 + sigma2) for n in (2, 2, 1)]
+    np.testing.assert_allclose(shrunk, [2.0 * weight[0], -3.0 * weight[1], 10.0 * weight[2], 0.0])
+
+
+@pytest.mark.parametrize(
+    ("codes", "residual"),
+    [([0, 0, 1, 1], [1.0, -1.0, 1.0, -1.0]), ([0, 1], [1.0, 5.0])],
+    ids=["means-differ-no-more-than-noise", "no-category-with-two-pairs"],
+)
+def test_shrunk_effects_are_zero_when_the_categories_cannot_be_told_from_noise(codes, residual) -> None:
+    shrunk = shrunk_effects(np.array(codes), 2, np.array(residual))
+
+    assert shrunk.tolist() == [0.0, 0.0]

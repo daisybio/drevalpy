@@ -725,6 +725,26 @@
       "round_trip_exact": true,
       "seconds": 0.0
     },
+    "NaiveTissueDrugEffectsPredictor": {
+      "artifacts": [],
+      "best_hyperparameter_values": [],
+      "best_hyperparameters_at_record": {},
+      "deterministic": true,
+      "hyperparameter_overrides": {},
+      "hyperparameter_tuning": false,
+      "metrics": {
+        "Kendall": 0.6426182513139035,
+        "MAE": 0.7150440380607472,
+        "MSE": 0.772280779641081,
+        "Pearson": 0.8269950824652154,
+        "RMSE": 0.8787950726085582,
+        "R^2": 0.6815743817132814,
+        "Spearman": 0.8353651958140036
+      },
+      "model": "NaiveTissueDrugEffectsPredictor",
+      "round_trip_exact": true,
+      "seconds": 0.2
+    },
     "NaiveTissueDrugMeanPredictor": {
       "artifacts": [],
       "best_hyperparameter_values": [],

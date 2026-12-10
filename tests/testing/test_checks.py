@@ -572,7 +572,14 @@ _DRUG_FEATURE_WIDTHS = {"pharmaFormer": 128}
 
 #: Predictors that group pairs by category and so read one-hot rows, not the drawn Gaussian features.
 _ONE_HOT_PREDICTORS = frozenset(
-    {"naiveDrugMean", "naiveMeanEffects", "naiveSampleMean", "naiveTissueDrugMean", "naiveTissueMean"}
+    {
+        "naiveDrugMean",
+        "naiveMeanEffects",
+        "naiveSampleMean",
+        "naiveTissueDrugEffects",
+        "naiveTissueDrugMean",
+        "naiveTissueMean",
+    }
 )
 
 _BUILTIN_PREDICTORS = [name for name in builtin_names(predictor_registry) if name not in _PREDICTORS_NOT_CHECKED]
