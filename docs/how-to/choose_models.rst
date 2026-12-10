@@ -35,12 +35,17 @@ to beat the baseline that knows the same entity it is evaluated on.
      - The mean response of the pair's tissue-drug combination
    * - ``NaiveMeanEffectsPredictor``
      - The training mean plus effects for the pair's sample and drug
+   * - ``NaiveTissueDrugEffectsPredictor``
+     - ``NaiveMeanEffectsPredictor`` plus the offset of the pair's tissue-drug combination, shrunk by
+       how few training pairs it rests on
 
 A baseline that looks up an entity falls back to the global mean when the entity is not in the
 training set. The split mode decides when that happens: in leave-drug-out (``LDO``), no test
 drug has been seen, so ``NaiveDrugMeanPredictor`` predicts the same as ``NaivePredictor``. The
 same holds for ``NaiveSampleMeanPredictor`` in ``LSO`` and ``NaiveTissueMeanPredictor`` in
-``LTO``. Run the baselines that suit your split mode, as in this example:
+``LTO``. ``NaiveTissueDrugEffectsPredictor`` falls back to the mean effects instead, and is the
+baseline to beat for a model that should predict more than how a drug's response differs between
+tissues. Run the baselines that suit your split mode, as in this example:
 
 .. tab-set::
    :sync-group: interface

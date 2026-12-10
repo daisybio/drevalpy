@@ -112,7 +112,7 @@ from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
 assert len(featurizer_registries["sample"].names()) == 24
 assert len(featurizer_registries["drug"].names()) == 12
-assert len(predictor_registry) == 31
+assert len(predictor_registry) == 32
 print("ok")
 """
     completed = run_trusted_python(script)

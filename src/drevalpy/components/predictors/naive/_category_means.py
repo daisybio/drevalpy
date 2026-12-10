@@ -72,6 +72,37 @@ def additive_effects(codes: np.ndarray, n_categories: int, y: np.ndarray, *, bas
     return np.where(counts > 0, means - float(baseline), 0.0)
 
 
+def shrunk_effects(codes: np.ndarray, n_categories: int, y: np.ndarray) -> np.ndarray:
+    """Return each category's mean of *y*, shrunk towards 0 by how many pairs it rests on.
+
+    *y* is a residual whose category means are taken as random offsets around 0 (an empirical Bayes
+    estimate of a random effect). A category with ``n`` pairs keeps the share ``n / (n + k)`` of its mean,
+    with ``k = sigma2 / tau2``: ``sigma2`` is the variance of *y* within the categories (pooled over them),
+    ``tau2`` the variance of the true category offsets, estimated by the method of moments as the variance
+    of the category means less the part their noise ``sigma2 / n`` explains. A category with ``k`` pairs
+    thus keeps half its mean, and the noisier the residual within the categories relative to how much the
+    categories differ, the more every mean shrinks. The weights are ``0`` (no effect at all) when the
+    categories differ no more than their noise explains, or when no category has two pairs to estimate the
+    noise from.
+
+    :param codes: Category code per pair; ``-1`` for none.
+    :param n_categories: Number of categories.
+    :param y: Residual of each pair, one value per code.
+    :returns: Shrunk mean per category; 0 for a category without pairs.
+    """
+    means, counts = _means_and_counts(codes, n_categories, y)
+    known, seen = codes >= 0, counts > 0
+    degrees = np.clip(counts - 1, 0, None).sum()
+    if degrees == 0:
+        return np.zeros(n_categories, dtype=np.float64)
+    within = np.bincount(codes[known], weights=(y[known] - means[codes[known]]) ** 2, minlength=n_categories)
+    sigma2 = within.sum() / degrees
+    tau2 = np.var(means[seen]) - np.mean(sigma2 / counts[seen])
+    if tau2 <= 0:
+        return np.zeros(n_categories, dtype=np.float64)
+    return np.where(seen, counts * tau2 / (counts * tau2 + sigma2) * means, 0.0)
+
+
 def effects_of(codes: np.ndarray, effects: np.ndarray) -> np.ndarray:
     """Look up the effect of each pair's category.
 

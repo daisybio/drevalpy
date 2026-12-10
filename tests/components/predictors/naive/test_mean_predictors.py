@@ -8,7 +8,11 @@ import pytest
 from drevalpy.components.predictors.naive.effects import NaiveMeanEffectsPredictor
 from drevalpy.components.predictors.naive.entity_mean import NaiveDrugMeanPredictor, NaiveSampleMeanPredictor
 from drevalpy.components.predictors.naive.mean import NaiveMeanPredictor
-from drevalpy.components.predictors.naive.tissue import NaiveTissueDrugMeanPredictor, NaiveTissueMeanPredictor
+from drevalpy.components.predictors.naive.tissue import (
+    NaiveTissueDrugEffectsPredictor,
+    NaiveTissueDrugMeanPredictor,
+    NaiveTissueMeanPredictor,
+)
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
 from tests._round_trip import pickle_round_trip
@@ -43,6 +47,7 @@ def test_predicts_the_dataset_mean_for_any_batch_and_round_trips_through_pickle(
         NaiveMeanPredictor,
         NaiveTissueMeanPredictor,
         NaiveTissueDrugMeanPredictor,
+        NaiveTissueDrugEffectsPredictor,
         NaiveMeanEffectsPredictor,
         NaiveSampleMeanPredictor,
     ],
@@ -135,11 +140,12 @@ def test_naive_tissue_drug_mean_interaction_table_and_guards() -> None:
         predictor.predict(naive_batch(n_pairs=2, sample_features=np.empty((2, 0), dtype=np.float64)))
 
 
-def test_naive_tissue_model_trains_predicts_and_reloads(tmp_path) -> None:
+@pytest.mark.parametrize("name", ["NaiveTissueMeanPredictor", "NaiveTissueDrugEffectsPredictor"])
+def test_naive_tissue_model_trains_predicts_and_reloads(tmp_path, name) -> None:
     dataset = synthetic_model_dataset_identity()
     dataset.mdata.obs["tissue"] = ["Lung", "Blood"]
     fold = lso_fold()
-    model = DRPModel(ModelSpec.from_name("NaiveTissueMeanPredictor"))
+    model = DRPModel(ModelSpec.from_name(name))
     model.train(dataset, fold.train)
     preds = model.predict(dataset, fold.test)
     assert np.isfinite(preds).all()
@@ -327,3 +333,88 @@ def test_group_means_match_a_dense_one_hot_reference_on_random_data() -> None:
 
     np.testing.assert_allclose(effects.predict(test_batch), expected, rtol=1e-12)
     np.testing.assert_allclose(tissue_drug.predict(tissue_drug_batch), expected_joint, rtol=1e-12)
+
+
+def _tissue_drug_batches(interaction: float, noise: float, seed: int = 0):
+    """Return a training batch of 30 samples and a batch of 10 unseen samples, each over 3 drugs and 2 tissues.
+
+    The response is a sample effect plus a drug effect plus *interaction* times +1 or -1 for each tissue-drug
+    combination, plus Gaussian *noise*.
+    """
+    rng = np.random.default_rng(seed)
+    n_samples, n_train, n_drugs = 40, 30, 3
+    tissue_of = np.arange(n_samples) % 2
+    tissue = np.eye(2)[tissue_of]
+    cell = np.vstack([np.eye(n_train), np.zeros((n_samples - n_train, n_train))])  # test samples unseen
+    drugs = np.eye(n_drugs)
+    sign = np.array([[1.0, -1.0, 1.0], [-1.0, 1.0, -1.0]])
+    sample_idx, drug_idx = (
+        grid.ravel() for grid in np.meshgrid(np.arange(n_samples), np.arange(n_drugs), indexing="ij")
+    )
+    response = (
+        rng.normal(size=n_samples)[sample_idx]
+        + np.array([0.0, 1.0, -1.0])[drug_idx]
+        + interaction * sign[tissue_of[sample_idx], drug_idx]
+        + noise * rng.normal(size=len(sample_idx))
+    )
+    blocks = {"oneHot": cell, "tissue": tissue}
+
+    def batch(rows, with_response):
+        return naive_batch(
+            response=response[rows] if with_response else None,
+            sample_features=cell,
+            drug_features=drugs,
+            sample_pair_idx=sample_idx[rows],
+            drug_pair_idx=drug_idx[rows],
+            sample_blocks=blocks,
+        )
+
+    train = sample_idx < n_train
+    return batch(train, True), batch(~train, False), response[~train]
+
+
+def test_tissue_drug_effects_predict_as_mean_effects_without_a_tissue_drug_effect() -> None:
+    train, test, _ = _tissue_drug_batches(interaction=0.0, noise=0.0)
+    effects, tissue_drug = NaiveMeanEffectsPredictor(), NaiveTissueDrugEffectsPredictor()
+    effects.fit(train)
+    tissue_drug.fit(train)
+
+    np.testing.assert_allclose(tissue_drug.predict(test), effects.predict(test), atol=1e-12)
+
+
+def test_tissue_drug_effects_recover_a_tissue_drug_effect_that_mean_effects_miss() -> None:
+    train, test, observed = _tissue_drug_batches(interaction=2.0, noise=0.1)
+    effects, tissue_drug = NaiveMeanEffectsPredictor(), NaiveTissueDrugEffectsPredictor()
+    for predictor in (effects, tissue_drug):
+        predictor.fit(train)
+
+    def error(predictor):
+        return np.mean((predictor.predict(test) - observed) ** 2)
+
+    # 15 pairs per combination and little noise: nearly the whole offset is kept
+    assert error(tissue_drug) < 0.25 * error(effects)
+
+
+def test_tissue_drug_effects_fall_back_to_mean_effects_for_an_unseen_combination_and_round_trip() -> None:
+    train, test, _ = _tissue_drug_batches(interaction=2.0, noise=0.1)
+    tissue_drug = NaiveTissueDrugEffectsPredictor()
+    tissue_drug.fit(train)
+    effects = NaiveMeanEffectsPredictor()
+    effects.fit(train)
+    unseen_drug = naive_batch(
+        sample_features=np.zeros((1, 30)),
+        drug_features=np.zeros((1, 3)),
+        sample_pair_idx=np.array([0]),
+        drug_pair_idx=np.array([0]),
+        sample_blocks={"oneHot": np.zeros((1, 30)), "tissue": np.array([[1.0, 0.0]])},
+    )
+
+    np.testing.assert_allclose(tissue_drug.predict(unseen_drug), effects.predict(unseen_drug))
+    np.testing.assert_allclose(pickle_round_trip(tissue_drug).predict(test), tissue_drug.predict(test))
+
+
+def test_tissue_drug_effects_require_tissue_features() -> None:
+    batch = _pair_batch({"oneHot": CELL}, np.array([1.0, 2.0]))
+
+    with pytest.raises(ValueError, match="requires tissue"):
+        NaiveTissueDrugEffectsPredictor().fit(batch)
