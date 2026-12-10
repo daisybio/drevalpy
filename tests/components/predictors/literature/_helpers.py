@@ -67,12 +67,13 @@ def assert_training_checkpoint_score(model: str, actual: Any) -> None:
     np.testing.assert_allclose(float(actual), float(expected), **TRAINING_TOLERANCE)
 
 
-def assert_corrected_training_result(correction: str, predictions: Any, checkpoint_score: Any) -> None:
+def assert_corrected_training_result(correction: str, predictions: Any, checkpoint_score: Any = None) -> None:
     from tests.components.predictors.literature._reference.loader import load_correction
 
     expected = load_correction(correction)
     np.testing.assert_allclose(np.asarray(predictions), np.asarray(expected["predictions"]), **TRAINING_TOLERANCE)
-    np.testing.assert_allclose(float(checkpoint_score), float(expected["checkpoint_score"]), **TRAINING_TOLERANCE)
+    if checkpoint_score is not None:
+        np.testing.assert_allclose(float(checkpoint_score), float(expected["checkpoint_score"]), **TRAINING_TOLERANCE)
 
 
 def train_validation_batch(
@@ -173,21 +174,30 @@ def assert_pickle_round_trip(
     return restored
 
 
-def single_drug_omics_batch(checkpoint_dir: Any) -> PredictorInput:
+def single_drug_omics_batch(checkpoint_dir: Any, n_training: int = 6) -> PredictorInput:
+    """Build one drug's omics batch with *n_training* training pairs and two early-stopping pairs.
+
+    :param checkpoint_dir: Checkpoint directory carried in the training context.
+    :param n_training: Training pairs; their responses repeat the six of the default batch, which stays as recorded.
+    :returns: The batch with its early-stopping response attached.
+    """
     rng = np.random.default_rng(2025)
-    sample_ids = np.array([*(f"train-{idx}" for idx in range(6)), "val-0", "val-1"])
+    sample_ids = np.array([*(f"train-{idx}" for idx in range(n_training)), "val-0", "val-1"])
     training = ResponseTable(
-        response=np.array([0.0, 0.02, 0.3, 0.7, 0.98, 1.0], dtype=np.float32),
-        sample_ids=sample_ids[:6],
-        drug_ids=np.repeat("d1", 6),
+        response=np.resize(np.array([0.0, 0.02, 0.3, 0.7, 0.98, 1.0], dtype=np.float32), n_training),
+        sample_ids=sample_ids[:n_training],
+        drug_ids=np.repeat("d1", n_training),
     )
     validation = ResponseTable(
         response=np.array([0.15, 0.85], dtype=np.float32),
-        sample_ids=sample_ids[6:],
+        sample_ids=sample_ids[n_training:],
         drug_ids=np.repeat("d1", 2),
     )
     widths = {"gene_expression": 6, "mutations": 5, "copy_number_variation_gistic": 4}
-    blocks = {name: FeatureBlock(rng.normal(size=(8, width)).astype(np.float32)) for name, width in widths.items()}
+    blocks = {
+        name: FeatureBlock(rng.normal(size=(n_training + 2, width)).astype(np.float32))
+        for name, width in widths.items()
+    }
     batch = PredictorInput(
         training,
         sample=FeaturizerOutput(sample_ids, blocks),
@@ -316,7 +326,10 @@ def _current_reference_sequence() -> dict[str, Any]:
             "negative": np.asarray(negative).tolist(),
         }
 
-        srmf = SRMFPredictor({"K": 2, "max_iter": 2, "seed": REFERENCE_SEED})
+        # The weights the reference was recorded with; the defaults are the published ones since.
+        srmf = SRMFPredictor(
+            {"K": 2, "max_iter": 2, "seed": REFERENCE_SEED, "lambda_l": 0.01, "lambda_d": 0.0, "lambda_c": 0.01}
+        )
         factors = srmf._cmf(
             np.ones((2, 3), dtype=np.float64),
             np.array([[1.0, 2.0, 3.0], [2.0, 3.0, 4.0]], dtype=np.float64),

@@ -63,8 +63,8 @@ NONDETERMINISTIC: Final = frozenset(
     {"MultiViewRandomForest", "RandomForest", "RandomForestAEMolGNet", "SingleDrugRandomForest"}
 )
 
-#: Shorter training (and, for SuperFELTR, a mini-batch below the pairs per drug of the small fold, since a drug with fewer
-#: pairs is predicted as NaN) for the models that take minutes at their defaults (PharmaFormer about 19 minutes,
+#: Shorter training (and, for SuperFELTR, a mini-batch below the pairs per drug of the small fold, since a drug with
+#: fewer pairs is predicted as NaN) for the models that take minutes at their defaults (PharmaFormer about 19 minutes,
 #: RandomForestAEMolGNet 13, PaccMann 8, DIPK 2.5), so the gate stays well under 15 minutes. The code
 #: path is the one the defaults take; only the number of epochs (or ensemble members) shrinks. Keys
 #: are the short public hyperparameter names, which stay valid user input after the refactor.

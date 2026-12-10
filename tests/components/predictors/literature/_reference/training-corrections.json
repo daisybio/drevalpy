@@ -12,5 +12,14 @@
       0.7449229955673218, 0.6042541861534119, 0.1781305968761444,
       0.3762202858924866, -0.17070414125919342, -0.2599055767059326
     ]
+    },
+  "srmf_response_scaling": {
+    "baseline_behavior": "The v2 port factorized the response in its own units, with every regularisation weight at 0.01.",
+    "classification": "verified defect correction",
+    "current_behavior": "The training responses are divided by their largest absolute value before the factorization and the predictions multiplied back, with the demonstration's weights 0.25 / 0 / 0.25 as defaults, as in the MATLAB reference.",
+    "evidence": ["https://github.com/linwang1982/SRMF predict.m"],
+    "predictions": [
+      0.7375055658371455, 1.4869868061632252, 2.3683359830281754, 3.1849457319968524
+    ]
   }
 }

@@ -13,9 +13,9 @@ from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from tests.components.predictors.literature._helpers import (
     REFERENCE_SEED,
+    assert_corrected_training_result,
     assert_frozen_reference,
     assert_pickle_round_trip,
-    assert_training_predictions,
     finite_predictions,
     seed_literature,
     tuned_extremes,
@@ -125,7 +125,8 @@ class TestTinySRMFFit:
         factors = np.concatenate([predictor._best_u.to_numpy().ravel(), predictor._best_v.to_numpy().ravel()])
         assert np.isfinite(factors).all()
         expected = finite_predictions(predictor, batch)
-        assert_training_predictions("srmf", expected)
+        # The max-abs response scaling and the published weights supersede the v2 baseline in training.json for SRMF.
+        assert_corrected_training_result("srmf_response_scaling", expected)
         assert_frozen_reference("srmf")
 
         assert_pickle_round_trip(predictor, batch, expected)
