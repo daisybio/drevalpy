@@ -116,3 +116,35 @@ def test_an_early_stopping_model_needs_two_validation_groups(monkeypatch):
 
     with pytest.raises(InvalidInputError, match="at least two drugs"):
         _fit(ModelSpec.from_name("NaivePredictor"), synthetic_model_dataset(), _one_drug_per_part_fold())
+
+
+def _without_smiles(dataset, drug_ids):
+    """Blank the SMILES of *drug_ids*, as curated datasets do for a drug without a public structure."""
+    var = dataset.response.var
+    var.loc[list(drug_ids), "canonical_smiles"] = ""
+
+
+def test_the_stopping_set_is_drawn_among_the_drugs_every_featurizer_can_use():
+    import drevalpy
+    from drevalpy.data.splitters._folds import early_stopping_split
+    from drevalpy.models.drp_model import usable_pair_mask
+    from drevalpy.registry.splitter._groups import pair_groups
+
+    dataset = drevalpy.synthetic()
+    fold = drevalpy.split(dataset, "LDO", n_splits=3, validation_ratio=0.5)[0]
+    spec = ModelSpec.from_name("PaccMann")
+    assert spec.early_stopping is not EarlyStopping.NONE
+    groups = pair_groups(dataset, "LDO")
+    plain = early_stopping_split(dataset, fold, "LDO")[0]
+    drawn = set(np.unique(groups[plain.mask]).tolist())
+    _without_smiles(dataset, dataset.drug_ids[sorted(drawn)])
+
+    usable = usable_pair_mask(spec, dataset)
+    assert not usable[:, sorted(drawn)].any()
+    assert usable[:, [d for d in range(len(dataset.drug_ids)) if d not in drawn]].any()
+
+    prepared = prepare_fold(spec, dataset, fold)
+
+    assert prepared.stopping is not None
+    assert drawn.isdisjoint(np.unique(groups[prepared.stopping.mask]).tolist())
+    assert (prepared.stopping | prepared.val) == fold.val

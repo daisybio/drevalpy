@@ -282,7 +282,8 @@ class TestHyperparameterTuning:
 
     @pytest.mark.slow
     def test_the_best_hyperparameters_of_a_tuned_run_refit_the_same_model(self, synthetic_dataset, folds) -> None:
-        spec = ModelSpec.from_name("ElasticNet")
+        # Trial 0 is the spec's own value; a strong alpha makes it lose, so the best values differ from the spec's.
+        spec = ModelSpec.from_name("ElasticNet").with_hyperparameters({"alpha": 1e6}, check_values=False)
         tuned = run(spec, synthetic_dataset, folds[0], tuning=Tuning(n_trials=3))
         assert tuned.best_hyperparameters != dict(spec.hyperparameters)
 

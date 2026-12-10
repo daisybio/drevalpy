@@ -39,12 +39,15 @@ class ChemBertaCheckpoint(StrEnum):
     ZINC_BASE_V1 = "seyonec/ChemBERTa-zinc-base-v1"
     #: RoBERTa trained on 10M SMILES from PubChem with a byte-pair tokenizer of 450k merges.
     PUBCHEM10M_BPE_450K = "seyonec/PubChem10M_SMILES_BPE_450k"
+    #: RoBERTa trained on 250k SMILES from ZINC, the checkpoint of DiSPA (read with ``pooling: cls``).
+    ZINC250K_V2_40K = "seyonec/ChemBERTa_zinc250k_v2_40k"
 
 
 #: The Hub commit each checkpoint is pinned to.
 _REVISIONS: Final[Mapping[ChemBertaCheckpoint, str]] = {
     ChemBertaCheckpoint.ZINC_BASE_V1: "761d6a1",
     ChemBertaCheckpoint.PUBCHEM10M_BPE_450K: "c18fccd",
+    ChemBertaCheckpoint.ZINC250K_V2_40K: "460f884",
 }
 
 # Weights are mirrored to the drevalpy artifacts bucket rather than pulled from the

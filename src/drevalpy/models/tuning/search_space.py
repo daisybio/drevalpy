@@ -73,6 +73,60 @@ def draw(trial: Any, space: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
+def default_params(space: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Return the parameters of the trial that draws every entry of *space* at its ``default``.
+
+    These are the values :func:`draw` reads from an Optuna trial, not the decoded ones, in the same encoding as
+    :func:`optuna_grid`: the index into a ``grid`` or into a categorical list of lists, the exponent of a ``pow2``
+    entry. Fixed entries are skipped.
+
+    :param space: A search space.
+    :returns: The parameters of the default trial, as ``optuna.Study.enqueue_trial`` takes them; ``None`` when a
+        default is not one a trial can draw (outside the range, absent from the grid or choices).
+    """
+    params: dict[str, Any] = {}
+    for name, spec in space.items():
+        kind = space_type(spec)
+        if kind is SpaceType.FIXED:
+            continue
+        value = _default_param(spec, kind)
+        if value is None:
+            return None
+        params[name] = value
+    return params
+
+
+def _default_param(spec: Mapping[str, Any], kind: SpaceType) -> Any:
+    """Return the parameter Optuna draws for the default of one non-fixed entry, or ``None`` when it cannot draw it."""
+    default = spec["default"]
+    if "grid" in spec or kind is SpaceType.CATEGORICAL:
+        options = list(spec["grid"] if "grid" in spec else spec.get("choices", []))
+        if default not in options:
+            return None
+        nested = "grid" in spec or any(isinstance(option, (list, tuple, dict)) for option in options)
+        return options.index(default) if nested else default
+    if kind is SpaceType.POW2:
+        exponent = math.log2(default) if default > 0 else math.nan
+        return int(exponent) if exponent.is_integer() and spec["low"] <= exponent <= spec["high"] else None
+    if not spec["low"] <= default <= spec["high"]:
+        return None
+    return int(default) if kind is SpaceType.INT else float(default)
+
+
+def at_values(space: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
+    """Return *space* with the ``default`` of each entry replaced by the value the spec being tuned holds for it.
+
+    A spec holds the defaults of its space unless the caller overrode some (``with_hyperparameters({"epochs": 3})``).
+    A ``fixed`` entry then stays at the override in every trial, and trial 0 of a tuned entry is the override, so
+    trial 0 is the configuration the spec would have been fitted with untuned.
+
+    :param space: A search space.
+    :param values: The spec's values under the qualified keys of *space*; an entry without one keeps its default.
+    :returns: The same entries with the spec's values as their defaults.
+    """
+    return {name: {**spec, "default": values.get(name, spec["default"])} for name, spec in space.items()}
+
+
 def without_grids(space: Mapping[str, Any]) -> dict[str, Any]:
     """Return *space* with the ``grid`` removed from every entry, so a draw covers the full ranges.
 

@@ -13,7 +13,7 @@ Declare what the predictor reads
 
 A predictor subclasses one of four bases from ``drevalpy.plugin`` and registers with
 ``register_predictor(name, *, description, tags=None, reference=None, accelerator=Accelerator.NONE,
-license=None, artifact_license=None, replace=False)``. What it reads from each
+license=None, artifact_license=None, transductive=False, replace=False)``. What it reads from each
 side is its ``sample_inputs`` and ``drug_inputs`` declaration, an ``Inputs``:
 
 ``Inputs.none()``
@@ -214,6 +214,44 @@ Three more decorator arguments describe a component. ``drevalpy list predictors 
 
        def _predict(self, data):
            return np.full(len(data), self._mean)
+
+Declare a transductive predictor
+--------------------------------
+
+A predictor that needs the features of the samples or drugs it will predict while it is
+fitted, such as one that builds a similarity graph over all of them, registers with
+``transductive=True``. Only then does ``fit`` get them: ``data.unlabelled`` is an
+``UnlabelledEntities`` whose ``sample_ids`` and ``drug_ids`` have rows in ``data.sample`` and
+``data.drug``, read through ``rows_for``. For every other predictor ``data.unlabelled`` is
+``None``. The fitted model then predicts only the samples and drugs its fit saw, and results
+mark it as transductive; :doc:`/explanation/transductive` says what it may and may not see.
+
+.. code-block:: python
+
+   import numpy as np
+
+   from drevalpy.plugin import Inputs, Predictor, Side, register_predictor
+
+
+   @register_predictor("nearestLabelled", description="The mean response of the nearest sample.", transductive=True)
+   class NearestLabelled(Predictor):
+       sample_inputs = Inputs.matrix()
+       drug_inputs = Inputs.none()
+
+       def _fit(self, data):
+           features, rows = data.entity_matrix(Side.SAMPLE)
+           labelled = np.unique(rows)
+           means = np.bincount(rows, weights=data.response, minlength=len(features)) / np.maximum(
+               np.bincount(rows, minlength=len(features)), 1
+           )
+           self._mean = dict(zip(data.sample.entity_ids[labelled].tolist(), means[labelled]))
+           if data.unlabelled is not None:
+               for sample, row in zip(data.unlabelled.sample_ids, data.sample.rows_for(data.unlabelled.sample_ids)):
+                   nearest = labelled[np.argmin(np.linalg.norm(features[labelled] - features[row], axis=1))]
+                   self._mean[sample] = self._mean[data.sample.entity_ids[nearest]]
+
+       def _predict(self, data):
+           return np.array([self._mean[sample] for sample in data.sample_ids])
 
 Train a torch network
 ---------------------

@@ -206,6 +206,20 @@ class ModelSpec:
         return classes
 
     @property
+    def transductive(self) -> bool:
+        """Whether the predictor or a featurizer leaf is transductive: the model sees the unlabelled entities."""
+        return bool(self.transductive_components)
+
+    @property
+    def transductive_components(self) -> tuple[str, ...]:
+        """Registry names of the transductive components, the predictor first, then the sample and drug leaves."""
+        predictor = self.config.predictor
+        names = [predictor.name] if predictor.predictor_class.transductive else []
+        for root in self.config.featurizers().values():
+            names.extend(leaf.name for leaf in root.leaves() if leaf.featurizer_class.transductive)
+        return tuple(dict.fromkeys(names))
+
+    @property
     def accelerator(self) -> Accelerator:
         """The strongest ``accelerator`` among the predictor and the featurizer leaves."""
         return Accelerator.strongest(cls.accelerator for cls in self._component_classes())

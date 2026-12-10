@@ -12,6 +12,7 @@ from drevalpy.evaluation import Metric, MetricKind
 from drevalpy.registry.visualization import register
 from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
+from drevalpy.visualization.plots._utils import model_labels, note_on_plotly
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -143,6 +144,8 @@ class HeatmapPlot(Plot):
         from plotly.subplots import make_subplots
 
         df = metrics_table(result.ordinary_runs)
+        labels = model_labels(result.models)
+        df = df.rename(index=labels, level="model")
         if not any(metric in df.columns for metric in Metric):
             logger.warning("heatmap: none of the expected metrics are present; the panels will be empty")
 
@@ -165,4 +168,5 @@ class HeatmapPlot(Plot):
             width=1300,
             title_text="Heatmap of the evaluation metrics",
         )
+        note_on_plotly(fig, labels.values())
         return fig

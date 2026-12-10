@@ -18,6 +18,7 @@ COLUMNS: dict[str, str] = {
     "drug_featurizer": "Drug featurizer",
     "accelerator": "Accelerator",
     "early_stopping": "Early stopping",
+    "transductive": "Transductive",
     "licenses": "Licenses",
 }
 
@@ -36,12 +37,13 @@ def _describe_row(spec: ModelSpec) -> list[str | None]:
         drug,
         spec.accelerator.value,
         spec.early_stopping.value,
+        ", ".join(spec.transductive_components),
         ", ".join(spec.licenses),
     ]
 
 
 def describe(models: Sequence[ModelSpec | str]) -> pd.DataFrame:
-    """Describe models: their components, whether they use an accelerator, early stopping and licenses.
+    """Describe models: their components, accelerator, early stopping, transductive components and licenses.
 
     A pipeline can route the models that use an accelerator to GPU nodes from the table.
 

@@ -71,12 +71,12 @@ for samples and drugs and regularizes them with similarity matrices.
 
 - The solver follows the published algorithm: the same loss, the alternating
   updates, the stopping rule on relative loss, and selection of the best factors.
-- The published demonstration scales responses and loads precomputed similarity
-  matrices. Here the similarities are computed from the data, as Jaccard
-  similarity of drug fingerprints and Pearson correlation of sample gene
-  expression, and the model uses the response in whatever units the experiment
-  provides. Because the method is regularized, response scaling can change the
-  solution. The regularization defaults are the local ones.
+- As in the published demonstration, the training responses are divided by their
+  largest absolute value before the factorization and the predictions are
+  multiplied back, so the published regularization weights (0.25, 0, 0.25) apply
+  and are the defaults. The demonstration loads precomputed similarity matrices;
+  here the similarities are computed from the data, as Jaccard similarity of
+  drug fingerprints and Pearson correlation of sample gene expression.
 - Samples and drugs are factorized in sorted identifier order, as in drevalpy 1.6.1,
   so a seeded fit starts from the same initial factors for the same entities.
 - The model is transductive, like the published method, which factorizes every
@@ -311,6 +311,23 @@ It is a port of the SingleDrugMorgoth of DrEvalPy 1.7.0, and the forest is the o
 - As in 1.x, the forest predicts in a pool of processes over all cores, and with
   ``fast_split`` off it also fits in one. In the worker processes of a parallel per-drug fit it
   runs in the worker itself. Windows starts each process anew, so the pool is slow there.
+
+Search spaces
+-------------
+
+Tuning draws only the entries below; architecture, epoch budgets and patience stay at the
+published values. Where the authors published a grid it is used as it is, and where they did
+not, the training knobs are tuned around the published value, which is each default.
+
+- **Published grids:** Precily (learning rate 1e-3, 1e-4, 1e-5 and dropout 0.1 to 0.5, restoring
+  what 1.7.0 tuned), MOLIR (the grid of the benchmark repository: batch size, learning rate,
+  dropout, weight decay and the three encoder widths, one value for all modules), SuperFELTR
+  (the dropouts and weight decays of the eight published sets) and SRMF (the three
+  regularisation weights, with the published demonstration values 0.25, 0 and 0.25 as defaults).
+- **Our addition:** DIPK (learning rate, batch size, dropout of the prediction network; the
+  default learning rate is the published 1e-5, where 1.7.0 used 1e-4), PharmaFormer (learning
+  rate, dropout, batch size), PaccMann (learning rate, batch size, dropout, weight decay) and
+  EnsembleMF (the same four, around the 1.7.0 values). The authors published no search for these.
 
 What was checked
 ----------------

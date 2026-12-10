@@ -161,18 +161,23 @@ def group_out_folds(
 
 
 def early_stopping_split(
-    dataset: Dataset, fold: Fold, mode: Validation, *, fraction: float = 0.25
+    dataset: Dataset, fold: Fold, mode: Validation, *, fraction: float = 0.25, usable: np.ndarray | None = None
 ) -> tuple[SelectionMask, SelectionMask]:
     """Cut a seeded *fraction* of the validation groups out of *fold* as its early-stopping set.
 
     ``max(1, int(n_groups * fraction))`` groups are drawn with a generator seeded from the
     validation mask's ``pair_seed``, or else the fold's ``random_state``, then all four
-    parts (train, stopping, remaining validation, test) are validated against *mode*.
+    parts (train, stopping, remaining validation, test) are validated against *mode*. With *usable*, the draw
+    takes the groups that hold an observed usable validation pair first, in the order of the same seeded
+    permutation, so a model that cannot use some entities does not get a stopping set it cannot train on. Without
+    unusable pairs the draw is the same as without *usable*.
 
     :param dataset: Dataset the fold indexes.
     :param fold: Fold whose validation set is cut.
     :param mode: Leakage constraint of the fold's split mode.
     :param fraction: Share of the validation groups held out for early stopping.
+    :param usable: Boolean matrix of the dataset's response shape marking the pairs the model can train on, or
+        ``None`` when every pair is usable.
     :returns: ``(stopping, rest)`` with the validation mask's ``pair_seed``.
     :raises InvalidInputError: If the validation set has fewer than two groups of *mode*, or if neither the
         validation mask's ``pair_seed`` nor the fold's ``random_state`` is set.
@@ -196,7 +201,12 @@ def early_stopping_split(
             f"Fold {fold.fold_index} records no seed to draw its early-stopping holdout with: set its random_state "
             "(drevalpy.split and every registered splitter do), or a pair_seed on its validation mask."
         )
-    chosen = np.random.default_rng(seed).permutation(present)[: max(1, int(len(present) * fraction))]
+    order = np.random.default_rng(seed).permutation(present)
+    if usable is not None:
+        trainable = validation.mask & usable & ~np.isnan(dataset.response_matrix)
+        has_usable = np.isin(order, np.unique(groups[trainable]))
+        order = np.concatenate([order[has_usable], order[~has_usable]])
+    chosen = order[: max(1, int(len(present) * fraction))]
     in_stopping = validation.mask & in_groups(groups, chosen)
     stopping = SelectionMask(in_stopping, validation.pair_seed)
     rest = SelectionMask(validation.mask & ~in_stopping, validation.pair_seed)

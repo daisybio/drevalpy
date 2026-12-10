@@ -42,6 +42,8 @@ _REFERENCE = LiteratureReference(
     citation_doi="10.1038/s41467-022-33291-z",
     citation_text="Precily pathway and SMILESVec drug response model.",
     deviations=(
+        "Learning rate (1e-3, 1e-4, 1e-5) and dropout (0.1 to 0.5) are tuned on the published grid, which "
+        "restores the dimensions DrEvalPy 1.7.0 tuned and 2.0 had dropped. "
         "Hidden widths match the published pathways Model1 checkpoint. Use one regressor instead of the "
         "five-model ensemble, fold-specific GSVA and configurable drug features; PyTorch "
         "initialization/optimizer defaults differ from Keras."
@@ -63,11 +65,26 @@ class PrecilyPredictor(DevicePicklingMixin, Predictor):
     drug_inputs: ClassVar[Inputs] = Inputs.blocks("smilesvec")
 
     fixed_hyperparameters = {
-        "learning_rate": 1.0e-3,
-        "dropout": 0.1,
         "epochs": 50,
         "batch_size": 128,
     }
+
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed budget and the published grid of the learning rate and dropout.
+
+        The published Keras Tuner script (``Fig1/Fig1c/Fig1c_Precily_pathways/Precily_pathways.py``) searches the
+        learning rate over 1e-3, 1e-4 and 1e-5 and the dropout from 0.1 to 0.5 in steps of 0.1, with default 0.1;
+        DrEvalPy 1.7.0 kept {1e-3, 1e-5} and {0.1, 0.3}. The published script also searches the number and the
+        width of the hidden layers, which are fixed here to the published Model1 widths. Batch size 128 and 50
+        epochs are the published final fit.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        return super().get_hyperparameter_space() | {
+            "learning_rate": {"type": "categorical", "choices": [1e-3, 1e-4, 1e-5], "default": 1e-3},
+            "dropout": {"type": "categorical", "choices": [0.1, 0.2, 0.3, 0.4, 0.5], "default": 0.1},
+        }
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
         """Initialize the Precily predictor.

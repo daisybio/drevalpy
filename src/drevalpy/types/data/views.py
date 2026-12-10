@@ -28,6 +28,12 @@ SMILES_COLUMN: Final = "canonical_smiles"
 #: Column of ``response.var`` listing every target gene of each drug, from Probes & Drugs; also its
 #: view name. :meth:`~drevalpy.types.data.feature_source.FeatureSource.target_genes` parses it.
 TARGET_GENES_COLUMN: Final = "target_gene_all"
+#: Column of ``response.var`` holding the IDs each drug has in its source dataset (GDSC ``DRUG_ID``),
+#: ``;``-separated when several source drugs were merged into one; also its view name.
+#: :meth:`~drevalpy.types.data.feature_source.FeatureSource.native_ids` parses it.
+NATIVE_IDS_COLUMN: Final = "native_ids"
+#: Separator of the IDs in :data:`NATIVE_IDS_COLUMN`.
+NATIVE_IDS_SEPARATOR: Final = ";"
 #: What a curated annotation column of ``obs`` or ``var`` holds where nothing is known.
 UNKNOWN_ANNOTATION: Final = "unknown"
 #: View name of the drug graphs, which are stored under :data:`DRUG_GRAPHS_KEY`.

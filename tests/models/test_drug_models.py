@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import numpy as np
 import pytest
 from sklearn.preprocessing import StandardScaler
 from upath import UPath
 
 from drevalpy._utils.seed import seed_everything
+from drevalpy.components.predictors.inputs import Inputs
 from drevalpy.components.predictors.sklearn_models import SingleDrugElasticNetPredictor
 from drevalpy.errors import NotFittedError
 from drevalpy.models import DRPModel, ModelSpec
@@ -107,6 +110,7 @@ def test_a_drug_model_validates_its_drug_id() -> None:
         DRPModel(_spec())._train(
             dataset,
             _all_pairs(),
+            None,
             None,
             model_checkpoint_dir=None,
             n_jobs=1,
@@ -230,3 +234,77 @@ class TestFoldWideFeaturizerFit:
 
         assert len(fit_lines(log)) == 1
         assert model.is_fitted()
+
+
+def _synthetic_without_smiles_of_the_first_drug():
+    import drevalpy
+
+    dataset = drevalpy.synthetic()
+    dataset.response.var.loc[dataset.drug_ids[0], "canonical_smiles"] = ""
+    return dataset
+
+
+@pytest.mark.parametrize("model_name", ["DrugGNN", "DIPK"])
+def test_a_drug_without_a_smiles_is_unusable_to_the_models_of_a_drug_graph_or_molgnet(model_name) -> None:
+    from drevalpy.models.drp_model import usable_pair_mask
+
+    dataset = _synthetic_without_smiles_of_the_first_drug()
+
+    usable = usable_pair_mask(ModelSpec.from_name(model_name), dataset)
+
+    assert not usable[:, 0].any()
+    assert usable[:, 1:].any(axis=0).all()
+
+
+def test_a_drug_without_a_smiles_is_predicted_as_nan_instead_of_raising() -> None:
+    import drevalpy
+
+    dataset = _synthetic_without_smiles_of_the_first_drug()
+    fold = drevalpy.split(dataset, "LSO", n_splits=3)[0]
+    spec = ModelSpec.from_name("DrugGNN").with_hyperparameters({"predictor.drugGNN.epochs": 1})
+    model = DRPModel(spec, response_transformation=StandardScaler())
+
+    model.train(dataset, fold.train)
+    predictions = model.predict(dataset, fold.test)
+
+    blank = fold.test.pairs[:, 1] == 0
+    assert blank.any()
+    assert np.isnan(predictions[blank]).all()
+    assert np.isfinite(predictions[~blank]).all()
+
+
+class _DrugFingerprintWidth(SingleDrugElasticNetPredictor):
+    """A single-drug predictor that reads the fingerprints of its drug, as CellHit reads its drug's gene set."""
+
+    drug_inputs = Inputs.matrix()
+    seen: ClassVar[list[tuple[int, ...]]] = []
+
+    def _fit_drug(self, drug_id, data):
+        self.seen.append(data.drug.concatenated.shape)
+        return SingleDrugElasticNetPredictor._fit_drug(self, drug_id, data)
+
+
+def test_a_single_drug_predictor_can_read_a_drug_featurizer() -> None:
+    from drevalpy.models.config import from_dict
+    from drevalpy.registry.predictor import register
+
+    register("drugFingerprintWidth", description="single-drug, reads the fingerprints", replace=True)(
+        _DrugFingerprintWidth
+    )
+    spec = ModelSpec(
+        "DrugAware",
+        from_dict(
+            {
+                "sample_featurizer": "scaledGeneExpression",
+                "drug_featurizer": "fingerprints",
+                "predictor": "drugFingerprintWidth",
+            }
+        ),
+    )
+    dataset = synthetic_model_dataset_gene_expression_fingerprints()
+    model = DRPModel(spec, response_transformation=StandardScaler())
+
+    model.train(dataset, _all_pairs())
+
+    assert sorted(_DrugFingerprintWidth.seen) == [(1, 2), (1, 2)]
+    assert np.isfinite(model.predict(dataset, _all_pairs())).all()

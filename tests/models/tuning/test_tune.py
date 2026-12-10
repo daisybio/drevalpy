@@ -533,3 +533,112 @@ class TestPerDrugFeaturizerFit:
             assert 1 <= len(fit_lines(log)) <= 2
 
         assert results[1] == results[2]
+
+
+class TestSpecOverridesUnderTuning:
+    """A spec's overrides of a space survive tuning: fixed entries in every trial, tuned entries as trial 0."""
+
+    SPACE = {
+        "alpha": {"type": "float", "low": 0.1, "high": 1.0, "default": 0.5},
+        "l1_ratio": {"type": "fixed", "default": 0.5},
+    }
+
+    @patch.object(DRPModel, "predict", return_value=np.zeros(4))
+    @patch.object(DRPModel, "train")
+    def test_a_fixed_override_is_kept_in_every_trial_and_a_tuned_override_is_trial_zero(self, train, predict) -> None:
+        spec = _elastic_net("oneHot", **self.SPACE).with_hyperparameters({"l1_ratio": 0.9, "alpha": 0.7})
+
+        with _scores(0.3, 0.2, 0.1):
+            best, trials = _tune(spec, tuning=Tuning(n_trials=3))
+
+        assert train.call_count == 3
+        assert [trial.hyperparameters["predictor.elasticNet.l1_ratio"] for trial in trials] == [0.9] * 3
+        assert trials[0].hyperparameters["predictor.elasticNet.alpha"] == 0.7
+        assert best.hyperparameters["predictor.elasticNet.l1_ratio"] == 0.9
+
+    @patch.object(DRPModel, "predict", return_value=np.zeros(4))
+    @patch.object(DRPModel, "train")
+    def test_without_overrides_trial_zero_is_the_space_defaults(self, train, predict) -> None:
+        with _scores(0.3, 0.2):
+            _, trials = _tune(_elastic_net("oneHot", **self.SPACE), tuning=Tuning(n_trials=2))
+
+        assert trials[0].hyperparameters == {"predictor.elasticNet.alpha": 0.5, "predictor.elasticNet.l1_ratio": 0.5}
+
+    def test_the_trials_fit_the_model_with_the_override(self) -> None:
+        spec = _elastic_net("oneHot", **self.SPACE).with_hyperparameters({"l1_ratio": 0.9})
+        fitted = []
+        real_train = DRPModel.train
+
+        def record(model, *args, **kwargs):
+            fitted.append(model._spec.hyperparameters["predictor.elasticNet.l1_ratio"])
+            return real_train(model, *args, **kwargs)
+
+        with patch.object(DRPModel, "train", record):
+            _tune(spec, tuning=Tuning(n_trials=2))
+
+        assert fitted == [0.9, 0.9]
+
+
+class TestDefaultsAsTrialZero:
+    """The first trial of a study that is not a grid study draws every entry at its default."""
+
+    SPACE = {
+        "fixed": {"type": "fixed", "default": 3},
+        "int": {"type": "int", "low": 10, "high": 20, "default": 15},
+        "float": {"type": "float", "low": 1e-4, "high": 1e-1, "log": True, "default": 1e-3},
+        "categorical": {"type": "categorical", "choices": ["linear", "rbf", "poly"], "default": "rbf"},
+        "pow2": {"type": "pow2", "low": 3, "high": 8, "default": 64},
+    }
+
+    @staticmethod
+    def _run(space, n_trials, **kwargs):
+        from drevalpy.models.tuning.search_space import draw
+
+        drawn = []
+
+        def objective(trial):
+            drawn.append(draw(trial, space))
+            return float(len(drawn))
+
+        study = tune._run_study(objective, Tuning(n_trials=n_trials, **kwargs), 7, None, space)
+        return study, drawn
+
+    def test_trial_zero_equals_the_defaults_of_every_kind(self) -> None:
+        _, drawn = self._run(self.SPACE, 5)
+
+        assert len(drawn) == 5
+        assert drawn[0] == {name: spec["default"] for name, spec in self.SPACE.items()}
+        assert any(trial != drawn[0] for trial in drawn[1:])
+
+    def test_a_space_with_grid_entries_starts_at_the_defaults_too(self) -> None:
+        space = {
+            "a": {"type": "int", "low": 1, "high": 100, "log": True, "grid": [2, 8, 32, 64], "default": 8},
+            "b": {"type": "float", "low": 0.0, "high": 1.0, "default": 0.25},
+        }
+
+        _, drawn = self._run(space, 3)
+
+        assert drawn[0] == {"a": 8, "b": 0.25}
+
+    def test_a_grid_study_still_tries_every_combination_once(self) -> None:
+        import optuna
+
+        space = {
+            "a": {"type": "categorical", "choices": [1, 2, 3], "default": 2},
+            "b": {"type": "categorical", "choices": ["x", "y"], "default": "y"},
+        }
+
+        study, drawn = self._run(space, 16)
+
+        assert isinstance(study.sampler, optuna.samplers.GridSampler)
+        assert len(drawn) == 6
+        assert {(d["a"], d["b"]) for d in drawn} == {(a, b) for a in (1, 2, 3) for b in ("x", "y")}
+
+    def test_a_default_outside_its_range_warns_and_leaves_the_sampler_free(self, caplog) -> None:
+        space = {"a": {"type": "int", "low": 1, "high": 5, "default": 9}}
+
+        with caplog.at_level("WARNING", logger="drevalpy"):
+            _, drawn = self._run(space, 3)
+
+        assert len(drawn) == 3
+        assert "not drawable" in caplog.text

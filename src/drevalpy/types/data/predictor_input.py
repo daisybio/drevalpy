@@ -15,6 +15,21 @@ from drevalpy.types.data.training_context import TrainingContext
 
 
 @dataclass(frozen=True)
+class UnlabelledEntities:
+    """The entities a transductive predictor sees when fitted but has no training pair of.
+
+    Each ID has a row in the entity table of its side (``PredictorInput.sample`` and ``.drug``), so a
+    predictor reads their features through ``rows_for``. They are entities, never pairs: which of their
+    pairs exist, and their responses, are not given.
+    """
+
+    #: Unlabelled sample IDs, unique.
+    sample_ids: np.ndarray
+    #: Unlabelled drug IDs, unique.
+    drug_ids: np.ndarray
+
+
+@dataclass(frozen=True)
 class PredictorInput:
     """Response pairs indexed into canonical per-side featurizer results.
 
@@ -24,6 +39,10 @@ class PredictorInput:
     as the training ones. ``pairs.layers`` holds the training-time response layers a predictor declares
     in ``Predictor.response_layers``, one value per pair; it is empty at prediction, where
     ``pairs.response`` is ``NaN``.
+
+    ``unlabelled`` holds the entities a transductive predictor may read when it is fitted: those the model
+    will be asked to predict that have no training pair. ``Predictor.fit`` sets it to ``None`` for a
+    predictor not registered as transductive, and it is ``None`` at prediction.
     """
 
     pairs: ResponseTable
@@ -31,6 +50,7 @@ class PredictorInput:
     drug: FeaturizerOutput | None = None
     stopping: PredictorInput | None = field(default=None, repr=False, compare=False)
     training_context: TrainingContext = field(default_factory=TrainingContext)
+    unlabelled: UnlabelledEntities | None = field(default=None, repr=False, compare=False)
 
     @cached_property
     def sample_pair_idx(self) -> np.ndarray:
@@ -122,8 +142,8 @@ class PredictorInput:
     def __getitem__(self, selector: np.ndarray | slice) -> PredictorInput:
         """Select pairs by boolean/integer mask or slice, sharing entity payloads and the early-stopping pairs.
 
-        The early-stopping pairs are not part of the selection: they pass through unchanged, since
-        they are held out from the training pairs and need not share a drug or a sample with them.
+        The early-stopping pairs and the unlabelled entities are not part of the selection: they pass
+        through unchanged, since they need not share a drug or a sample with the training pairs.
 
         :param selector: Boolean mask, integer index array, or slice over the pairs.
         :returns: Independent pair selection over the same canonical features.

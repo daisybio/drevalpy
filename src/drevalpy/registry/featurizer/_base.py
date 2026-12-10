@@ -70,12 +70,13 @@ def register(
     accelerator: Accelerator | str = Accelerator.NONE,
     license: str | None = None,
     artifact_license: str | None = None,
+    transductive: bool = False,
     replace: bool = False,
 ) -> Callable[[C], C]:
     """Return a class decorator that registers a featurizer under *name* on *side*.
 
-    The decorator sets ``name``, ``side``, ``accelerator``, ``license`` and
-    ``artifact_license`` on the class. To offer the same featurizer on both sides, register one
+    The decorator sets ``name``, ``side``, ``accelerator``, ``license``, ``artifact_license`` and
+    ``transductive`` on the class. To offer the same featurizer on both sides, register one
     subclass per side.
 
     :param name: Registry name used in model configs and listings, unique within *side*.
@@ -88,6 +89,10 @@ def register(
     :param license: SPDX license of the code the featurizer was ported from. Without one, the
         featurizer has the license of the package that ships it.
     :param artifact_license: SPDX license of the third-party files the featurizer downloads.
+    :param transductive: Whether the featurizer reads, when it is fitted, the features of the entities it
+        will be asked to predict, or gives an entity an output that depends on the other entities it is
+        given with. Only a transductive featurizer receives the unlabelled entities of a fit
+        (``FitEntities.unlabelled``), and results and plots mark the models that use one.
     :param replace: Replace a featurizer already registered under *name* on *side* instead of raising.
     :returns: Class decorator that registers and returns the decorated class.
     """
@@ -106,6 +111,7 @@ def register(
         accelerator=accelerator,
         license=license,
         artifact_license=artifact_license,
+        transductive=transductive,
         replace=replace,
         validate=validate,
     )

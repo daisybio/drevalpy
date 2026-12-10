@@ -21,7 +21,7 @@ from drevalpy.evaluation import Metric
 from drevalpy.registry.visualization import register
 from drevalpy.types.results.run import metrics_table
 from drevalpy.visualization.base import Plot
-from drevalpy.visualization.plots._utils import placeholder_figure
+from drevalpy.visualization.plots._utils import model_labels, note_on_matplotlib, placeholder_figure
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
@@ -180,6 +180,8 @@ class CriticalDifferencePlot(Plot):
             )
             return placeholder_figure("No data available", (10, 4))
 
+        eval_df["model"] = eval_df["model"].replace(model_labels(result.models))
+
         if metric.direction == "min":
             eval_df[metric] = -eval_df[metric]
 
@@ -217,5 +219,6 @@ class CriticalDifferencePlot(Plot):
         color_palette = dict(zip(input_conover.columns, generated_colors, strict=True))
 
         _critical_difference_diagram(ranks=average_ranks, sig_matrix=test_results, color_palette=color_palette, ax=ax)
+        note_on_matplotlib(fig, models_included)
 
         return fig

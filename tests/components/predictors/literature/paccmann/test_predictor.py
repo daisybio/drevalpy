@@ -21,7 +21,7 @@ from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from drevalpy.types.data.training_context import TrainingContext
 from tests._round_trip import pickle_round_trip
-from tests.components.predictors.literature._helpers import entity_pair_batch, seed_literature
+from tests.components.predictors.literature._helpers import entity_pair_batch, seed_literature, tuned_extremes
 
 TINY = {
     "epochs": 3,
@@ -247,3 +247,12 @@ def test_batch_norm_can_be_switched_off() -> None:
     network = PaccMannNetwork(PaccMannConfig.from_hyperparameters({**SMALL, "batch_norm": False}))
 
     assert isinstance(network.batch_norm, torch.nn.Identity)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(PaccMannPredictor))
+def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> None:
+    predictor = PaccMannPredictor({**TINY, "epochs": 2, name: value})
+    predictor.fit(_batch(tmp_path))
+
+    assert np.isfinite(predictor.predict(_query(["s0", "v0"], ["d0", "d1"]))).all()

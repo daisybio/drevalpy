@@ -110,7 +110,7 @@ def test_fresh_process_registers_all_builtins() -> None:
     script = """
 from drevalpy.registry.featurizer import featurizer_registries
 from drevalpy.registry.predictor import predictor_registry
-assert len(featurizer_registries["sample"].names()) == 17
+assert len(featurizer_registries["sample"].names()) == 24
 assert len(featurizer_registries["drug"].names()) == 12
 assert len(predictor_registry) == 31
 print("ok")

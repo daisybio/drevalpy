@@ -60,6 +60,7 @@ class RandomizedFeaturizer(Featurizer):
         self.side = featurizer.side  # ty: ignore[invalid-attribute-access]
         self.nan_threshold = featurizer.nan_threshold  # ty: ignore[invalid-attribute-access]
         self.requires_early_stopping = featurizer.requires_early_stopping  # ty: ignore[invalid-attribute-access]
+        self.transductive = featurizer.transductive  # ty: ignore[invalid-attribute-access]
 
     def valid_mask(self, source: FeatureSource, ids: np.ndarray) -> np.ndarray:
         """Return the usable entities of the wrapped featurizer; permutation keeps them usable.

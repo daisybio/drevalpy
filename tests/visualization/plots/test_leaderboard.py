@@ -170,6 +170,7 @@ COLUMNS = [
     "Pearson_per_drug",
     "Pearson_per_drug_std",
     "is_baseline",
+    "is_transductive",
 ]
 
 
@@ -358,3 +359,97 @@ class TestAxisBounds:
         left, right = axis_bounds(np.array([0.0]), np.array([0.0]))
 
         assert left < right
+
+
+def _experiment_with_transductive(*names: str) -> ExperimentResult:
+    """Four models over three folds; the best one by ``seed`` order is made transductive when named."""
+    return ExperimentResult(
+        [
+            make_run_result(
+                model_name=name,
+                fold_index=fold,
+                seed=index * 100 + fold,
+                execution={"transductive": name in names} if name != "Unknown" else None,
+            )
+            for index, name in enumerate(["ElasticNet", "RandomForest", "SVR", "GB"])
+            for fold in range(3)
+        ]
+    )
+
+
+def _medal_labels(ax) -> list[str]:
+    """The model names that carry a medal glyph in the panel, best first."""
+    medals = {"①", "②", "③"}
+    ys = {text.get_position()[1] for text in ax.texts if text.get_text() in medals}
+    return [label.get_text() for label in ax.get_yticklabels() if label.get_position()[1] in ys]
+
+
+class TestTransductive:
+    def test_the_table_flags_models_recorded_as_transductive_only(self):
+        result = _experiment_with_transductive("SVR")
+
+        flags = build_leaderboard_df(result).set_index("model")["is_transductive"]
+
+        assert flags.to_dict() == {"ElasticNet": False, "RandomForest": False, "SVR": True, "GB": False}
+        assert flags.dtype == bool
+
+    def test_a_model_that_records_nothing_counts_as_inductive(self):
+        result = ExperimentResult([make_run_result(model_name="A", fold_index=0, execution={})])
+
+        assert build_leaderboard_df(result)["is_transductive"].tolist() == [False]
+
+    def test_mark_hatches_the_transductive_bars_and_adds_a_legend_entry(self):
+        fig = LeaderboardPlot().figure(_experiment_with_transductive("SVR"))
+
+        hatched = [patch for patch in fig.axes[0].patches if patch.get_hatch()]
+        assert len(hatched) == 1
+        assert hatched[0].get_hatch() == "//"
+        assert "Transductive" in [text.get_text() for text in fig.legends[0].get_texts()]
+
+    def test_the_legend_has_no_transductive_entry_without_a_transductive_model(self):
+        fig = LeaderboardPlot().figure(_experiment_with_transductive())
+
+        assert "Transductive" not in [text.get_text() for text in fig.legends[0].get_texts()]
+        assert not any(patch.get_hatch() for patch in fig.axes[0].patches)
+
+    def test_medals_skip_transductive_models_and_go_to_the_best_inductive_ones(self):
+        df = build_leaderboard_df(_experiment_with_transductive("ElasticNet", "RandomForest"))
+        fig = LeaderboardPlot().figure(_experiment_with_transductive("ElasticNet", "RandomForest"))
+
+        medalled = _medal_labels(fig.axes[0])
+
+        assert len(medalled) == 2
+        assert set(medalled) == {"SVR", "GB"}
+        assert set(df["model"]) == {"ElasticNet", "RandomForest", "SVR", "GB"}
+
+    def test_exclude_drops_the_transductive_models(self):
+        fig = LeaderboardPlot("exclude").figure(_experiment_with_transductive("SVR"))
+
+        assert {label.get_text() for label in fig.axes[0].get_yticklabels()} == {"ElasticNet", "RandomForest", "GB"}
+        assert "Transductive" not in [text.get_text() for text in fig.legends[0].get_texts()]
+
+    def test_exclude_of_an_experiment_of_only_transductive_models_gives_the_placeholder(self):
+        fig = LeaderboardPlot("exclude").figure(
+            _experiment_with_transductive("ElasticNet", "RandomForest", "SVR", "GB")
+        )
+
+        assert fig.axes[0].texts[0].get_text() == "No data available for leaderboard"
+
+    def test_separate_ranks_the_two_kinds_in_blocks_of_their_own(self):
+        fig = LeaderboardPlot("separate").figure(_experiment_with_transductive("SVR", "GB"))
+
+        axes = _visible_axes(fig)
+        first, second = axes[0], axes[len(axes) // 2]
+        assert first.get_title().startswith("Inductive: ")
+        assert second.get_title().startswith("Transductive: ")
+        assert {label.get_text() for label in first.get_yticklabels()} == {"ElasticNet", "RandomForest"}
+        assert {label.get_text() for label in second.get_yticklabels()} == {"SVR", "GB"}
+
+    def test_separate_without_a_transductive_model_draws_one_block(self):
+        fig = LeaderboardPlot("separate").figure(_experiment_with_transductive())
+
+        assert all(ax.get_title().startswith("Inductive: ") for ax in _visible_axes(fig))
+
+    def test_an_unknown_mode_is_rejected(self):
+        with pytest.raises(ValueError, match="not a valid TransductiveMode"):
+            LeaderboardPlot("hide")

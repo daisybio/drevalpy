@@ -40,6 +40,8 @@ class ConcatFeaturizer(Featurizer):
         if unbuilt:
             raise TypeError(f"concat featurizer children must be built featurizers, got {unbuilt}")
         self._children = list(featurizers)
+        # Transductive when a child is, so the caller hands it the unlabelled entities; ``fit`` gates each child.
+        self.transductive = any(child.transductive for child in featurizers)  # ty: ignore[invalid-attribute-access]
 
     @classmethod
     def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:
@@ -71,7 +73,7 @@ class ConcatFeaturizer(Featurizer):
         return np.logical_and.reduce([child.valid_mask(source, ids) for child in self._children])
 
     def fit(self, source: FeatureSource, entities: FitEntities) -> Self:
-        """Fit every child on the same usable entities.
+        """Fit every child on the same usable entities; only a transductive child gets the unlabelled ones.
 
         :param source: Feature source of the featurizer's side.
         :param entities: Entity IDs usable for every child.
@@ -81,7 +83,7 @@ class ConcatFeaturizer(Featurizer):
         for child in self._children:
             if child.requires_early_stopping and (entities.es_pairs is None or len(entities.es_pairs) == 0):
                 raise ValueError(f"{type(child).__name__} requires a usable early-stopping holdout")
-            child.fit(source, entities)
+            child.fit(source, entities.for_featurizer(child))
         return self
 
     def transform(self, source: FeatureSource, ids: np.ndarray) -> FeaturizerOutput:

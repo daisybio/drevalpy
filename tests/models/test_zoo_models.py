@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import torch
 
 from drevalpy._utils.seed import seed_everything
 from drevalpy.data.splitters._folds import early_stopping_split
@@ -86,7 +87,10 @@ def _first_lto_fold(dataset: Dataset) -> Fold:
 
 
 def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:
-    """Train *model* on the fold's training scope, early-stopping on whole validation tissues when supported."""
+    """Train *model* on the fold's training scope, early-stopping on whole validation tissues when supported.
+
+    The test scope is the unlabelled scope, which a transductive model sees and an inductive one ignores.
+    """
     with tempfile.TemporaryDirectory() as checkpoint_dir:
         model.train(
             dataset,
@@ -94,6 +98,7 @@ def _train(model: DRPModel, dataset: Dataset, fold: Fold) -> None:
             early_stopping_scope=early_stopping_split(dataset, fold, "LTO")[0]
             if model.spec.early_stopping is not EarlyStopping.NONE
             else None,
+            unlabelled_scope=fold.test,
             model_checkpoint_dir=checkpoint_dir,
         )
 
@@ -215,24 +220,31 @@ def test_n_jobs_changes_the_speed_not_the_model(synthetic_dataset: Dataset, mode
     spec = _construct_single_drug_spec(model_name, name)
     hpam_combi = small_hyperparameters(name)
     if name in ("MOLIR", "SuperFELTR"):
-        hpam_combi["mini_batch"] = 6  # at most the 7 pairs of a drug, so every drug really trains
+        hpam_combi["mini_batch"] = 3  # at most the 3 or 4 training pairs of a drug, so every drug really trains
 
     predictions, restored = {}, {}
-    for n_jobs in (1, 2):
-        seed_everything(42)
-        model = DRPModel(spec, hpam_combi, check_values=False)
-        model.train(
-            synthetic_dataset,
-            fold.train,
-            early_stopping_scope=early_stopping_split(synthetic_dataset, fold, "LTO")[0]
-            if spec.early_stopping is not EarlyStopping.NONE
-            else None,
-            model_checkpoint_dir=tmp_path / f"checkpoints_{n_jobs}",
-            n_jobs=n_jobs,
-        )
-        predictions[n_jobs] = model.predict(synthetic_dataset, fold.test)
-        model.save(tmp_path / f"model_{n_jobs}")
-        restored[n_jobs] = DRPModel.load(tmp_path / f"model_{n_jobs}").predict(synthetic_dataset, fold.test)
+    # Workers run torch single-threaded; so does the calling process here, or the float sums differ.
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        for n_jobs in (1, 2):
+            seed_everything(42)
+            model = DRPModel(spec, hpam_combi, check_values=False)
+            model.train(
+                synthetic_dataset,
+                fold.train,
+                early_stopping_scope=early_stopping_split(synthetic_dataset, fold, "LTO")[0]
+                if spec.early_stopping is not EarlyStopping.NONE
+                else None,
+                unlabelled_scope=fold.test,
+                model_checkpoint_dir=tmp_path / f"checkpoints_{n_jobs}",
+                n_jobs=n_jobs,
+            )
+            predictions[n_jobs] = model.predict(synthetic_dataset, fold.test)
+            model.save(tmp_path / f"model_{n_jobs}")
+            restored[n_jobs] = DRPModel.load(tmp_path / f"model_{n_jobs}").predict(synthetic_dataset, fold.test)
+    finally:
+        torch.set_num_threads(threads)
 
     assert np.isfinite(predictions[1]).all()
     np.testing.assert_array_equal(predictions[1], predictions[2])

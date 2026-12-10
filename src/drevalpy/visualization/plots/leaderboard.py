@@ -6,6 +6,12 @@ would repeat the first panel, and per-drug Pearson when no model has a defined v
 table behind them is built in :mod:`drevalpy.visualization.plots._leaderboard_table`, the
 drawing in :mod:`drevalpy.visualization.plots._leaderboard_draw`.
 
+Transductive models see the features of the predicted entities when fitted, so they never win a medal.
+:class:`~drevalpy.visualization.plots._leaderboard_table.TransductiveMode` chooses what the plot does with them:
+hatch their bars (``mark``, the default), rank them in a block of panels of their own below the inductive
+models (``separate``) or drop them (``exclude``). The mode is the ``transductive`` argument of
+:class:`LeaderboardPlot`.
+
 ``matplotlib`` is imported inside the drawing helpers rather than at module scope:
 ``drevalpy.registry`` imports every builtin visualization on ``import drevalpy``, so a
 module-scope import would put the whole pyplot stack on the startup path of every CLI
@@ -14,6 +20,7 @@ invocation. See ``tests/test_import_cost_policy.py``.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import TYPE_CHECKING
 
@@ -30,12 +37,13 @@ from drevalpy.visualization.plots._leaderboard_draw import (
     get_test_mode_name,
     rc_theme,
 )
-from drevalpy.visualization.plots._leaderboard_table import build_leaderboard_df
+from drevalpy.visualization.plots._leaderboard_table import TransductiveMode, build_leaderboard_df, leaderboard_blocks
 from drevalpy.visualization.plots._utils import placeholder_figure
 from drevalpy.visualization.requirements import PlotRequirement
 
 if TYPE_CHECKING:
     import pandas as pd
+    from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
     from drevalpy.types.results import ExperimentResult
@@ -92,6 +100,24 @@ def _panels(df: pd.DataFrame, normalized: bool) -> list[Panel]:
     return panels
 
 
+def _block_axes(fig: Figure, blocks: list[tuple[str, pd.DataFrame]], n_rows: int) -> list[list[Axes]]:
+    """Lay out the axes of every block, one grid of ``n_rows`` rows of two panels per block, top to bottom.
+
+    Each block is as tall as a figure of its own models would be, so the rows of a long block keep their
+    legible tick labels beside the rows of a short one.
+
+    :param fig: The figure.
+    :param blocks: The blocks from :func:`~drevalpy.visualization.plots._leaderboard_table.leaderboard_blocks`.
+    :param n_rows: Rows of panels per block.
+    :returns: The axes of each block, in reading order.
+    """
+    heights = [_figure_geometry(len(block))[0] for _, block in blocks]
+    grid = {"height_ratios": np.repeat(heights, n_rows)}
+    axes = np.atleast_1d(fig.subplots(n_rows * len(blocks), 2, gridspec_kw=grid)).ravel().tolist()
+    fig.subplots_adjust(wspace=0.4, hspace=0.3)
+    return [axes[i * n_rows * 2 : (i + 1) * n_rows * 2] for i in range(len(blocks))]
+
+
 @register(
     "leaderboard", description="Leaderboard visualization of normalized PCC, RMSE, raw and per-drug Pearson rankings"
 )
@@ -99,6 +125,14 @@ class LeaderboardPlot(Plot):
     """Leaderboard of up to four ranked panels using Matplotlib."""
 
     requirements = frozenset({PlotRequirement.MULTIPLE_RANKED_MODELS})
+
+    def __init__(self, transductive: TransductiveMode = TransductiveMode.MARK) -> None:
+        """Choose how transductive models are shown.
+
+        :param transductive: ``"mark"`` hatches their bars, ``"separate"`` ranks them in a block of their own and
+            ``"exclude"`` drops them; none of them wins a medal.
+        """
+        self.transductive = TransductiveMode(transductive)
 
     def figure(self, result: ExperimentResult) -> Figure:
         """Rank the models and draw the leaderboard panels.
@@ -109,11 +143,13 @@ class LeaderboardPlot(Plot):
         :returns: The leaderboard, or a placeholder figure when no model has a finite Pearson or RMSE.
         """
         import matplotlib
+        import pandas as pd
         from matplotlib.figure import Figure
 
         colors = DARK_THEME
 
-        df = build_leaderboard_df(result)
+        blocks = leaderboard_blocks(build_leaderboard_df(result), self.transductive)
+        df = pd.concat([block for _, block in blocks])
         if not np.isfinite(df[["PCC", "RMSE"]].to_numpy(dtype=float)).any():
             logger.warning("leaderboard: no finite Pearson/RMSE values to rank; emitting a placeholder panel")
             return placeholder_figure("No data available for leaderboard", (10, 4))
@@ -124,19 +160,19 @@ class LeaderboardPlot(Plot):
         n_ranked = int(df[[panel.column for panel in panels]].notna().any(axis=1).sum())
         # One tick label per model, so a 96-model experiment needs ~4x the height a
         # 12-model one does or the names overlap into an unreadable smear.
-        row_height, font_adder = _figure_geometry(n_ranked)
-        fig_height = row_height * n_rows
+        font_adder = _figure_geometry(n_ranked)[1]
+        fig_height = sum(_figure_geometry(len(block))[0] * n_rows for _, block in blocks)
 
         # The theme applies while the artists are built; every size and color a later draw would read from
         # rcParams is set on the artist, so saving the figure outside the context renders the same.
         with matplotlib.rc_context(rc_theme(font_adder)):
             fig = Figure(figsize=(16, fig_height), facecolor=colors["background"])
-            axes = np.atleast_1d(fig.subplots(n_rows, 2)).ravel()
-            fig.subplots_adjust(wspace=0.4, hspace=0.3)
-            for ax in axes[len(panels) :]:
-                ax.axis("off")
-            for ax, panel in zip(axes, panels, strict=False):
-                draw_ranked_metric_axis(ax, df, panel, font_adder)
+            for (name, block), axes in zip(blocks, _block_axes(fig, blocks, n_rows), strict=True):
+                for ax in axes[len(panels) :]:
+                    ax.axis("off")
+                for ax, panel in zip(axes, panels, strict=False):
+                    titled = dataclasses.replace(panel, title=f"{name}: {panel.title}" if name else panel.title)
+                    draw_ranked_metric_axis(ax, block, titled, font_adder)
 
             # Header and footer are placed in figure fractions but should occupy a constant
             # number of inches, or a 96-model figure reserves a third of its canvas for them.
@@ -152,7 +188,7 @@ class LeaderboardPlot(Plot):
                 fontsize=12 + font_adder,
                 color=colors["text_secondary"],
             )
-            draw_legend(fig, font_adder, y=footer * 0.25)
+            draw_legend(fig, font_adder, y=footer * 0.25, transductive=bool(df["is_transductive"].any()))
 
             fig.tight_layout(rect=(0, footer, 1, 1 - header))
 

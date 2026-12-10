@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import gc
 import logging
 import re
@@ -22,6 +23,7 @@ from drevalpy.visualization.report import (
     Report,
     ReportModule,
     _applicable_plots,
+    _transductive_module,
     report,
     save_all_png,
 )
@@ -105,6 +107,13 @@ def _build_report(out: UPath, result, **kwargs) -> _BuiltReport:
         logger.setLevel(previous_level)
         logger.removeHandler(handler)
     return _BuiltReport(out, modules, records)
+
+
+@pytest.fixture(scope="module")
+def experiment() -> ExperimentResult:
+    """The default synthetic experiment with every model recorded as inductive, so the report adds no extra module."""
+    runs = [run for model in make_experiment_result().models for run in model.runs]
+    return ExperimentResult([dataclasses.replace(run, execution={"transductive": False}) for run in runs])
 
 
 @pytest.fixture(scope="module")
@@ -377,3 +386,42 @@ class TestSaveAllPng:
 
         assert list(tmp_path.iterdir()) == []
         assert "Skipped the Plotly plots plotly_stub" in caplog.text
+
+
+class TestTransductiveModule:
+    def test_lists_the_transductive_models_with_the_split_mode_and_the_unknown_ones(self):
+        experiment = ExperimentResult(
+            [
+                make_run_result(model_name=name, fold_index=fold, execution=execution)
+                for name, execution in (("A", {"transductive": True}), ("B", {"transductive": False}), ("C", None))
+                for fold in range(2)
+            ]
+        )
+
+        module = _transductive_module(experiment)
+
+        assert module is not None
+        content = module.sections[0].content
+        assert content is not None
+        assert f"Transductive models in the {experiment.split_mode} split: A." in content
+        assert "B" not in content.split("Not recorded")[0].split("split:")[1]
+        assert "Not recorded whether these models are transductive: C." in content
+
+    def test_is_absent_when_every_model_is_inductive(self):
+        experiment = ExperimentResult([make_run_result(execution={"transductive": False})])
+
+        assert _transductive_module(experiment) is None
+
+    def test_a_model_of_unknown_kind_alone_is_listed_as_unknown(self):
+        module = _transductive_module(ExperimentResult([make_run_result(model_name="C", execution={})]))
+
+        assert module is not None
+        content = module.sections[0].content
+        assert content is not None
+        assert "Transductive models in" not in content
+        assert "C." in content
+
+    def test_the_report_leads_with_the_module(self):
+        experiment = ExperimentResult([make_run_result(execution={"transductive": True})])
+
+        assert report(experiment).modules[0].anchor == "transductive_models"

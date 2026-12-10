@@ -74,7 +74,11 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     validate_folds([fold], validation, dataset)
     stopping, validation_scope = None, fold.val
     if model.early_stopping is not EarlyStopping.NONE:
-        stopping, validation_scope = early_stopping_split(dataset, fold, validation)
+        from drevalpy.models.drp_model import usable_pair_mask
+
+        stopping, validation_scope = early_stopping_split(
+            dataset, fold, validation, usable=usable_pair_mask(model, dataset)
+        )
     return replace(fold, val=validation_scope, stopping=stopping)
 
 
@@ -85,11 +89,14 @@ def execution_record(model: ModelSpec, fold: Fold, *, tuning: dict[str, Any] | N
     :param fold: Prepared fold whose mask checksums and pair order are recorded.
     :param tuning: Resolved tuning settings, or ``None`` when the model uses its defaults.
     :param seed: Root seed of the run.
-    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``tuning`` settings and the ``seed``.
+    :returns: The ``config`` of the model, the ``scopes`` of the fold, the ``tuning`` settings, the ``seed``, and
+        whether the model is ``transductive`` with the names of its ``transductive_components``.
     """
     return {
         "config": model.config.model_dump(mode="json"),
         "scopes": _fold_provenance(fold),
         "tuning": tuning,
         "seed": seed,
+        "transductive": model.transductive,
+        "transductive_components": list(model.transductive_components),
     }

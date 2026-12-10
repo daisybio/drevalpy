@@ -31,9 +31,11 @@ Implement ``fit`` and ``transform``
 
 Subclass ``Featurizer`` and register the class with ``register_featurizer(name, *, side,
 description, tags=None, reference=None, accelerator=Accelerator.NONE, license=None,
-artifact_license=None, replace=False)``. ``reference``, ``accelerator``, ``license`` and
+artifact_license=None, transductive=False, replace=False)``. ``reference``, ``accelerator``, ``license`` and
 ``artifact_license`` work as for a predictor; see
-:ref:`how-to/extend/write_predictor:Declare accelerator use and licenses`. Declare
+:ref:`how-to/extend/write_predictor:Declare accelerator use and licenses`. ``transductive=True``
+declares a featurizer that fits on the samples or drugs it will transform for prediction, or whose
+output for one entity depends on the others transformed with it; see :doc:`/explanation/transductive`. Declare
 ``artifact_license`` when the featurizer downloads files such as pretrained embeddings. ``side`` is ``Side.SAMPLE`` or ``Side.DRUG``: a
 featurizer works on exactly one side, and each side has a registry of its own, so the name
 only has to be unique within that side. The decorator sets ``name`` and ``side`` on the class.
@@ -52,7 +54,9 @@ training entities, ``fit``:
        The default learns nothing. ``entities`` is a ``FitEntities``: ``entities.train`` holds
        the unique training entity IDs; ``entities.train_pairs`` and ``entities.es_pairs`` repeat
        an entity once per training or early-stopping pair, for a featurizer that weights entities
-       by their pairs, and are ``None`` when there are none.
+       by their pairs, and are ``None`` when there are none. ``entities.unlabelled`` holds the
+       entities the model will predict that have no training pair, for a featurizer registered with
+       ``transductive=True``, and is ``None`` for every other one.
    * - ``transform(source, ids)``
      - Return a ``FeaturizerOutput(ids, blocks)``: the entity IDs and a mapping of block name to
        ``FeatureBlock``. Keep the order of ``ids``, which may be empty. A matrix predictor reads
@@ -62,8 +66,9 @@ training entities, ``fit``:
 
 ``source`` is a ``FeatureSource`` for the featurizer's side. ``source.view(view, ids)`` reads rows of a view, ``source.feature_names(view)`` its
 column names, and ``view in source`` tells whether the dataset holds it. ``smiles(ids)``,
-``target_genes(ids)``, ``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES strings,
-the target genes of each drug, drug graphs, tissue labels and dataset-level payloads.
+``target_genes(ids)``, ``native_ids(ids)``, ``graphs(ids)``, ``tissue(ids)`` and ``uns(key)`` read the SMILES
+strings, the target genes of each drug, the IDs of each drug in its source dataset (the GDSC ``DRUG_ID``, as a
+tuple per drug), drug graphs, tissue labels and dataset-level payloads.
 ``target_genes`` returns one ``frozenset`` of gene symbols per drug, parsed from the curated
 ``target_gene_all`` annotation (Probes & Drugs), with a complex such as ``MAP2K1,MAP2K2`` split
 into its genes and an empty set for a drug without an annotation.

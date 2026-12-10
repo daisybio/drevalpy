@@ -82,7 +82,8 @@ TEST_SIZE_HYPERPARAMETERS: Final[dict[str, dict[str, Any]]] = {
     "SingleDrugRandomForest": {"n_estimators": 2, "max_depth": 2},
     "SingleDrugMorgoth": {"n_estimators": 2, "mrmr_k": 3, "min_samples_leaf": 2, "max_depth": 3},
     "MOLIR": {"epochs": 1},
-    "SuperFELTR": {"epochs": 1},
+    # A mini-batch below the 54 to 60 pairs per drug of the synthetic data: a drug with fewer pairs is predicted NaN.
+    "SuperFELTR": {"epochs": 1, "mini_batch": 16},
 }
 
 

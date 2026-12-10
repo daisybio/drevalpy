@@ -11,6 +11,7 @@ Explanation
    model_assembly
    data_flow
    training_lifecycle
+   transductive
    results_flow
    registries_and_plugins
    package_layers

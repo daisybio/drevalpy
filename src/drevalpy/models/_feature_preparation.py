@@ -113,6 +113,7 @@ def fit_featurizer(
     train_pair_ids: np.ndarray,
     es_pair_ids: np.ndarray | None,
     *,
+    unlabelled_ids: np.ndarray | None = None,
     cache: FeaturizerFitCache | None = None,
     cache_key: str = "",
 ) -> Featurizer:
@@ -122,6 +123,8 @@ def fit_featurizer(
     :param source: Feature source of the featurizer's side.
     :param train_pair_ids: Usable training pair entity IDs to fit on, one per pair.
     :param es_pair_ids: Usable early-stopping pair entity IDs, or ``None``.
+    :param unlabelled_ids: Usable entities the model will predict that are in no training or early-stopping pair;
+        only a transductive featurizer gets them (:meth:`FitEntities.for_featurizer`).
     :param cache: Run-scoped fit cache, or ``None`` to fit in place.
     :param cache_key: :func:`~drevalpy.models._featurizer_cache.featurizer_config_key` of the featurizer's slot; only
         used with *cache*.
@@ -131,7 +134,8 @@ def fit_featurizer(
     _check_side(featurizer, source)
     if featurizer.requires_early_stopping and (es_pair_ids is None or len(es_pair_ids) == 0):
         raise ValueError(f"{type(featurizer).__name__} requires a usable early-stopping holdout")
-    entities = FitEntities(unique_entity_ids(train_pair_ids), train_pair_ids, es_pair_ids)
+    entities = FitEntities(unique_entity_ids(train_pair_ids), train_pair_ids, es_pair_ids, unlabelled_ids)
+    entities = entities.for_featurizer(featurizer)
     if cache is None:
         return featurizer.fit(source, entities)
     return cache.fit(featurizer, source, entities, cache_key)

@@ -13,11 +13,12 @@ from drevalpy.types.data.predictor_input import PredictorInput
 from drevalpy.types.data.response_table import ResponseTable
 from tests.components.predictors.literature._helpers import (
     REFERENCE_SEED,
+    assert_corrected_training_result,
     assert_frozen_reference,
     assert_pickle_round_trip,
-    assert_training_predictions,
     finite_predictions,
     seed_literature,
+    tuned_extremes,
     two_by_two_batch,
 )
 
@@ -59,7 +60,8 @@ def test_known_pairs_use_the_factors_of_the_fit() -> None:
     known = _batch([0, 3], [2], [(0, 2), (3, 2)])
 
     expected = [
-        predictor._best_u.loc[drug] @ predictor._best_v.loc[sample] for sample, drug in (("s0", "d2"), ("s3", "d2"))
+        predictor._scale * (predictor._best_u.loc[drug] @ predictor._best_v.loc[sample])
+        for sample, drug in (("s0", "d2"), ("s3", "d2"))
     ]
 
     np.testing.assert_allclose(predictor.predict(known), expected)
@@ -76,7 +78,7 @@ def test_unseen_entities_are_factorized_with_the_training_responses() -> None:
     np.testing.assert_allclose(
         transductive,
         [
-            reference._best_u.loc[d] @ reference._best_v.loc[s]
+            reference._scale * (reference._best_u.loc[d] @ reference._best_v.loc[s])
             for s, d in zip(_TEST.sample_ids, _TEST.drug_ids, strict=True)
         ],
     )
@@ -91,6 +93,18 @@ def test_responses_of_the_pairs_to_predict_never_enter_the_fit() -> None:
     np.testing.assert_array_equal(predictor.predict(_TEST), predictor.predict(unknown))
     # Predicting leaves the stored training responses as they were.
     np.testing.assert_array_equal(predictor._training.response, training_response)
+
+
+def test_the_response_is_scaled_to_unit_maximum_for_the_factorization_and_predictions_are_scaled_back() -> None:
+    """As ``predict.m``: divide by the largest absolute response, factorize, multiply the product back."""
+    predictor = _fitted(_TRAIN)
+    scaled = replace(_TRAIN, pairs=replace(_TRAIN.pairs, response=_TRAIN.response * 7.5))
+    other = _fitted(scaled)
+
+    assert predictor._scale == pytest.approx(np.abs(_TRAIN.response).max())
+    assert np.nanmax(np.abs(predictor._training.response)) == pytest.approx(1.0)
+    np.testing.assert_allclose(other._scale, 7.5 * predictor._scale)
+    np.testing.assert_allclose(other.predict(_TEST), 7.5 * predictor.predict(_TEST), rtol=1e-9)
 
 
 class TestTinySRMFFit:
@@ -111,7 +125,16 @@ class TestTinySRMFFit:
         factors = np.concatenate([predictor._best_u.to_numpy().ravel(), predictor._best_v.to_numpy().ravel()])
         assert np.isfinite(factors).all()
         expected = finite_predictions(predictor, batch)
-        assert_training_predictions("srmf", expected)
+        # The max-abs response scaling and the published weights supersede the v2 baseline in training.json for SRMF.
+        assert_corrected_training_result("srmf_response_scaling", expected)
         assert_frozen_reference("srmf")
 
         assert_pickle_round_trip(predictor, batch, expected)
+
+
+@pytest.mark.parametrize(("name", "value"), tuned_extremes(SRMFPredictor))
+def test_fits_at_both_ends_of_every_tuned_regularisation_weight(name, value) -> None:
+    predictor = SRMFPredictor({**_HYPERPARAMETERS, name: value})
+    predictor.fit(_TRAIN)
+
+    assert np.isfinite(predictor.predict(_TEST)).all()

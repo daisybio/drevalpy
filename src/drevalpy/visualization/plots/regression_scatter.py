@@ -18,7 +18,7 @@ from drevalpy.evaluation._pairs import Pairs
 from drevalpy.registry.visualization import register
 from drevalpy.types.results import ModelResult
 from drevalpy.visualization.base import Plot, Section, embedded_png_html
-from drevalpy.visualization.plots._utils import placeholder_figure
+from drevalpy.visualization.plots._utils import model_labels, note_on_matplotlib, placeholder_figure
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -93,7 +93,8 @@ class RegressionScatterPlot(Plot):
         ax.plot([low, high], [low, high], linestyle="--", linewidth=1, color="#d62728")
 
         scores = evaluate(predictions, ground_truth, [Metric.PEARSON, Metric.R2])
-        ax.set_title(f"{result.model_name}: predicted vs. observed response")
+        label = model_labels([result])[result.model_name]
+        ax.set_title(f"{label}: predicted vs. observed response")
         ax.set_xlabel("Observed")
         ax.set_ylabel("Predicted")
         ax.set_xlim(low, high)
@@ -114,6 +115,7 @@ class RegressionScatterPlot(Plot):
             fontsize=10,
             bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.8, "edgecolor": "none"},
         )
+        note_on_matplotlib(fig, [label])
         return fig
 
     def sections(self, result: ModelResult) -> list[Section]:

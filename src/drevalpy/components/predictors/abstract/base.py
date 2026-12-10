@@ -40,8 +40,9 @@ class Predictor(TunableComponent, ABC):
     so fitted state lives in ordinary attributes.
 
     ``fit`` and ``predict`` check what a subclass need not: ``predict`` before ``fit`` raises
-    :class:`~drevalpy.errors.NotFittedError`, and ``data.stopping`` is ``None`` unless an early-stopping
-    pair has features and a response.
+    :class:`~drevalpy.errors.NotFittedError`, ``data.stopping`` is ``None`` unless an early-stopping
+    pair has features and a response, and ``data.unlabelled`` is ``None`` unless the predictor is
+    registered with ``transductive=True``.
 
     Early stopping costs pairs: the run cuts whole groups out of the validation set as the stopping
     holdout, so tuning scores fewer pairs. A predictor that never stops early (any scikit-learn one)
@@ -70,6 +71,9 @@ class Predictor(TunableComponent, ABC):
     license: ClassVar[str | None] = None
     #: SPDX license of the downloaded third-party files, set by ``register(artifact_license=...)``.
     artifact_license: ClassVar[str | None] = None
+    #: Whether ``fit`` reads the unlabelled entities (``data.unlabelled``) or a prediction depends on the other
+    #: pairs predicted with it; set by ``register(transductive=...)``.
+    transductive: ClassVar[bool] = False
     _fitted: bool = False
 
     def __init__(self, hyperparameters: dict[str, Any] | None = None) -> None:
@@ -87,11 +91,14 @@ class Predictor(TunableComponent, ABC):
     def fit(self, data: PredictorInput) -> None:
         """Validate the input, filter NaN pairs, and delegate to ``_fit``.
 
-        :param data: Featurized sample/drug pairs with training responses.
+        :param data: Featurized sample/drug pairs with training responses, and the unlabelled entities of a
+            transductive fit, which only a transductive predictor gets.
         :raises ValueError: If *data* has pairs but none of them has a response.
         """
         if len(data) and np.isnan(data.response).all():
             raise ValueError("Predictors require response values during fit")
+        if data.unlabelled is not None and not self.transductive:
+            data = replace(data, unlabelled=None)
         valid_mask = self._valid_pair_mask(data)
         valid_mask &= ~np.isnan(data.response)
         warn_if_above_nan_threshold(self, valid_mask, "fit")

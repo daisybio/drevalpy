@@ -320,3 +320,16 @@ def test_pooled_unavailable_drug_raises_a_key_error(monkeypatch: pytest.MonkeyPa
     fitted = MolGNetPooledFeaturizer().fit(source, FitEntities(np.array(["d1"])))
     with pytest.raises(KeyError, match="d2"):
         fitted.transform(source, np.array(["d2"]))
+
+
+def test_molgnet_flags_the_drugs_without_a_smiles_as_unusable() -> None:
+    ids = np.array(["d1", "d2", "d3"], dtype=str)
+    source = MockFeatureSource({}, side=Side.DRUG, smiles={"d1": "CCO", "d2": "", "d3": float("nan")})
+
+    assert MolGNetDrugFeaturizer().valid_mask(source, ids).tolist() == [True, False, False]
+
+
+def test_molgnet_keeps_every_drug_of_a_source_without_smiles() -> None:
+    source = MockFeatureSource({"d1": {"other": [1.0]}}, side=Side.DRUG)
+
+    assert MolGNetDrugFeaturizer().valid_mask(source, _IDS).all()

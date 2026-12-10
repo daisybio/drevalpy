@@ -12,6 +12,11 @@ The caller (``models/_feature_preparation``) owns everything around
 the NaN-threshold warning and padding unusable rows back in. So ``fit`` and
 ``transform`` only ever see usable entity IDs. ``fit`` receives them as one :class:`FitEntities`,
 so a featurizer reads only the IDs it needs; one that learns nothing inherits the default ``fit``.
+
+``FitEntities.unlabelled`` holds the usable entities the model will be asked to predict that have no
+training pair. Only a featurizer registered with ``transductive=True`` gets them: every caller passes
+the entities through :meth:`FitEntities.for_featurizer`, which drops them for any other featurizer,
+and so does a featurizer that fits children (``concatFeaturizers``).
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ from __future__ import annotations
 import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -44,6 +49,19 @@ class FitEntities:
     train_pairs: np.ndarray | None = None
     #: Entity ID of every usable early-stopping pair, repeated per pair; ``None`` without a holdout.
     es_pairs: np.ndarray | None = None
+    #: Usable entity IDs the model will predict that are in no training or early-stopping pair, unique, in dataset
+    #: order. Set only for a transductive featurizer (:meth:`for_featurizer`); ``None`` for every other one.
+    unlabelled: np.ndarray | None = None
+
+    def for_featurizer(self, featurizer: Featurizer) -> FitEntities:
+        """Return the entities *featurizer* may fit on: these, without the unlabelled ones unless it is transductive.
+
+        :param featurizer: The featurizer about to be fitted.
+        :returns: These entities, or a copy with ``unlabelled`` set to ``None``.
+        """
+        if featurizer.transductive or self.unlabelled is None:
+            return self
+        return replace(self, unlabelled=None)
 
 
 class Featurizer(TunableComponent, ABC):
@@ -69,6 +87,9 @@ class Featurizer(TunableComponent, ABC):
     license: ClassVar[str | None] = None
     #: SPDX license of the downloaded third-party files, set by ``register(artifact_license=...)``.
     artifact_license: ClassVar[str | None] = None
+    #: Whether ``fit`` reads the unlabelled entities (``FitEntities.unlabelled``) or ``transform`` gives an entity
+    #: an output that depends on the other entities transformed with it; set by ``register(transductive=...)``.
+    transductive: ClassVar[bool] = False
 
     @classmethod
     def output_blocks(cls, config: Mapping[str, Any]) -> dict[str, FeatureFormat]:

@@ -5,20 +5,22 @@ using matrix factorization with similarity regularization. BMC Cancer 17, 513 (2
 https://doi.org/10.1186/s12885-017-3500-5.
 Matlab code adapted from https://github.com/linwang1982/SRMF.
 
-SRMF is transductive, as in DrEvalPy 1.7.0: the similarity matrices and the latent factors cover
-every entity whose features the model has seen, not only the entities with a training response.
-The fit factorizes the entities of the training batch. A prediction that asks for a sample or a
-drug outside them factorizes again, over the training entities and the new ones of that call, so
-a new entity gets its factors from the similarity term; the responses are always those of the
-training pairs, never those of the pairs to predict. The predictor therefore keeps the training
-features and the training response matrix, and the prediction of a new entity depends on which
-other new entities are predicted in the same call.
+SRMF is transductive, as in DrEvalPy 1.7.0, and registered with ``transductive=True``: the similarity
+matrices and the latent factors cover every entity whose features the model has seen, not only the
+entities with a training response. The fit factorizes every entity of its entity tables: the training
+entities and, in a transductive fit, the unlabelled entities the model will predict
+(``data.unlabelled``), whose rows have no response. A new entity gets its factors from the similarity
+term; the responses are always those of the training pairs, never those of the pairs to predict. A
+prediction that asks for a sample or a drug outside the fitted ones, which only a predictor used
+outside a model can, factorizes again over the fitted entities and the new ones of that call, so its
+prediction depends on which other new entities are predicted in the same call; the predictor therefore
+keeps the fitted features and the training response matrix.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
@@ -37,11 +39,15 @@ _REFERENCE = LiteratureReference(
     citation_doi="10.1186/s12885-017-3500-5",
     citation_text="Similarity-regularized matrix factorization for drug response prediction.",
     deviations=(
+        "The three regularisation weights are tuned over the published grids, with the demonstration's "
+        "0.25 / 0 / 0.25 and K = 45 as defaults; as in the MATLAB reference the training responses are divided by "
+        "their largest absolute value before factorization and the predictions multiplied back, so the published "
+        "values apply. "
         "Alternating updates and best-objective factor selection match the MATLAB reference with shared "
-        "initial factors. Retain the regression wrapper's response units and configured feature "
-        "similarities instead of the MATLAB demonstration's max-abs scaling and fixed matrices. "
+        "initial factors. Use the configured feature similarities instead of the MATLAB demonstration's "
+        "fixed matrices. "
         "NumPy/MATLAB RNG streams differ. A sample or drug without training response is factorized "
-        "transductively, from the similarities to the training entities, when it is predicted."
+        "transductively, from the similarities to the training entities, when the model is fitted."
     ),
 )
 
@@ -84,6 +90,7 @@ class _Entities:
     description="SRMF matrix factorization model.",
     reference=_REFERENCE,
     license="NOASSERTION",
+    transductive=True,
 )
 class SRMFPredictor(Predictor):
     """Registered SRMF predictor using similarity-regularized matrix factorization."""
@@ -93,15 +100,37 @@ class SRMFPredictor(Predictor):
 
     fixed_hyperparameters = {
         "K": 45,
-        "lambda_l": 0.01,
-        "lambda_d": 0.0,
-        "lambda_c": 0.01,
         "max_iter": 50,
         "seed": 1,
     }
 
-    #: The training entities, their features and responses; set by ``_fit``.
+    @classmethod
+    def get_hyperparameter_space(cls) -> dict[str, dict[str, Any]]:
+        """Return the fixed rank and iterations and the regularisation weights, tuned.
+
+        The paper (Wang et al., BMC Cancer 2017) fixes K = 45 for GDSC and selects the weights from
+        ``lambda_l`` in 2^-3 to 2^2, ``lambda_d`` and ``lambda_c`` in 2^-5 to 2^1 and 0, on a response matrix
+        scaled to [-1, 1] by its largest absolute value, as this predictor does; the demonstration script has 0.25,
+        0 and 0.25, which are the defaults.
+
+        :returns: Search-space specs with a declared default for each parameter.
+        """
+        small = [0.0, *(2.0**exponent for exponent in range(-5, 2))]
+        return super().get_hyperparameter_space() | {
+            "lambda_l": {
+                "type": "categorical",
+                "choices": [2.0**exponent for exponent in range(-3, 3)],
+                "default": 0.25,
+            },
+            "lambda_d": {"type": "categorical", "choices": small, "default": 0.0},
+            "lambda_c": {"type": "categorical", "choices": small, "default": 0.25},
+        }
+
+    #: The training entities, their features and responses divided by ``_scale``; set by ``_fit``.
     _training: _Entities
+
+    #: The largest absolute training response, by which the responses are divided for the factorization.
+    _scale: float
 
     #: The best drug and sample factors, indexed by entity id; set by ``_fit``.
     _best_u: pd.DataFrame
@@ -127,6 +156,9 @@ class SRMFPredictor(Predictor):
         np.add.at(counts, cells, 1.0)
         # Duplicate pairs are averaged, as the grouped mean of DrEvalPy 1.7.0; unobserved cells stay NaN.
         response = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
+        # predict.m divides the response by its largest absolute value, factorizes, and multiplies back.
+        self._scale = float(np.nanmax(np.abs(response))) or 1.0
+        response = response / self._scale
         self._training = _Entities(
             data.sample.entity_ids.astype(str),
             sample_features,
@@ -199,7 +231,7 @@ class SRMFPredictor(Predictor):
             )
         u = best_u.loc[data.drug_ids.astype(str)].to_numpy()
         v = best_v.loc[data.sample_ids.astype(str)].to_numpy()
-        return np.einsum("ij,ij->i", u, v)
+        return self._scale * np.einsum("ij,ij->i", u, v)
 
     @staticmethod
     def _new_rows(entity_ids: np.ndarray, pair_idx: np.ndarray, known: pd.Index) -> np.ndarray:

@@ -80,7 +80,8 @@ def final_model(
     single-drug model fits one estimator per drug through its own routing. Save the result with
     :meth:`~drevalpy.models.DRPModel.save` and apply it with :meth:`~drevalpy.models.DRPModel.load`
     and :meth:`~drevalpy.models.DRPModel.predict`. The fitted response transformation is part of
-    the saved model.
+    the saved model. A transductive model is refused: it must see the entities it will predict when it is fitted,
+    and a final model is fitted before they are known.
 
     :param model: Model spec, or the zoo name or recipe of one.
     :param dataset: Dataset, or the name or ``.h5mu`` path of one, or several to concatenate.
@@ -95,9 +96,16 @@ def final_model(
         validation slice holds out whole groups of it, so tuning scores on groups the model did not train on. The
         default LPO holds out random pairs. An unregistered name raises ``UnknownNameError``.
     :returns: The fitted model.
+    :raises InvalidInputError: If the model is transductive.
     """
     check_n_jobs(n_jobs)
     spec = resolve_model(model)
+    if spec.transductive:
+        raise InvalidInputError(
+            f"{spec.name} is transductive ({', '.join(spec.transductive_components)}): it sees the samples and drugs "
+            "it will predict when it is fitted, so it cannot be fitted as a final model for unknown new data. "
+            "Evaluate it with drevalpy.experiment, or fit a DRPModel with the unlabelled_scope it will predict."
+        )
     data = resolve_dataset(dataset)
     fitted, _ = fit(
         spec,

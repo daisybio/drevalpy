@@ -18,6 +18,8 @@ Set the number of trials
 ------------------------
 
 A **trial** is one configuration drawn from the search space and scored on the validation pairs.
+The first trial of a search is the model's default configuration, so tuning can only match or beat it on
+the validation pairs.
 Tuning is on by default, with 16 trials per fold. Every trial is a model fit, so the number of trials
 sets the cost of the experiment: 3 trials on 2 folds fit the model 2 × 3 times for tuning, plus
 one final fit per fold. Use a small number to try something out and the default or more for a
