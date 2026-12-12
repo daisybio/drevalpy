@@ -126,7 +126,9 @@ def number_series(
     ``culture`` and series key; ``biological_replicate`` numbers the sorted distinct cultures of a pair
     and ``technical_replicate`` the series within a culture. The hierarchy and condition columns are
     reduced to one value per series and the series' concentration range is recorded (see the module
-    docstring).
+    docstring). A label containing :data:`LABEL_SEPARATOR`, an invalid ``date``, ``assay``, ``duration_h``
+    or ``seeding_density`` value, or one of those columns or ``screen`` or ``plate`` taking several values
+    within one series raises :class:`~drevalpy.errors.InvalidInputError`.
 
     :param df: Well-level frame with the :data:`REQUIRED_COLUMNS`, any of the
         :data:`OPTIONAL_COLUMNS`, and the *metadata* columns.
@@ -135,9 +137,6 @@ def number_series(
     :returns: The viability table and the series table. The viability table has exactly
         :data:`VIABILITY_COLUMNS`, eligible series only, with ``replicate`` numbered per pair. The
         series table has one row per series: :data:`SERIES_COLUMNS`, then the lowercased metadata columns.
-    :raises InvalidInputError: If a label contains :data:`LABEL_SEPARATOR`, a ``date``, ``assay``,
-        ``duration_h`` or ``seeding_density`` value is invalid, or one of those columns or ``screen`` or
-        ``plate`` takes several values within one series.
     """
     frame = _wells(df, metadata)
     if "position" in df.columns:
@@ -300,6 +299,9 @@ def _iso_day(value: object) -> str | None:
 def _positive(values: pd.Series, column: str) -> np.ndarray:
     """Return a per-series numeric column as float64, NaN where missing.
 
+    :param values: The column's per-series values.
+    :param column: Column name, for the error message.
+    :returns: The values as float64, NaN where missing.
     :raises InvalidInputError: If a value is not numeric, or not a positive finite number.
     """
     try:
