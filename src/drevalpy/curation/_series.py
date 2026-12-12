@@ -62,6 +62,22 @@ SERIES_COLUMNS = [*SERIES_ID_COLUMNS, "n_doses", "eligible"]
 REQUIRED_COLUMNS = ("sample", "drug", "concentration", "intensity")
 OPTIONAL_COLUMNS = ("experiment", "replicate", "position")
 
+#: Optional input columns that place a series in the replicate hierarchy, coarsest first: the
+#: screening run or project, one seeding of the sample (series of one culture are technical
+#: replicates, different cultures biological ones), the assay plate, and the ISO day
+#: (``YYYY-MM-DD``) of the culture's seeding or treatment. Each holds one value per series.
+HIERARCHY_COLUMNS = ("screen", "culture", "plate", "date")
+
+#: Optional input columns with the assay conditions of a series, one value per series: the
+#: readout (one of :data:`ASSAYS`), the drug exposure in hours, and the cells seeded per well.
+CONDITION_COLUMNS = ("assay", "duration_h", "seeding_density")
+
+#: The readouts ``assay`` may name.
+ASSAYS = ("CellTiter-Glo", "Syto60", "resazurin", "MTS", "PRISM")
+
+#: Per-series concentration range columns of the series table, in µM, after averaging.
+RANGE_COLUMNS = ("min_concentration", "max_concentration")
+
 #: Fewest distinct concentrations a series needs to be fitted, unless the caller asks for another number.
 DEFAULT_MIN_CONCENTRATIONS = 4
 

@@ -41,6 +41,25 @@ _COLUMN_RENAME = {
     "Curve Back Error": "back_error",
 }
 
+#: The off-diagonal parameter covariances CurveCurator emits, by its column name. The diagonal
+#: is the square of the ``*_error`` metrics, so it is not stored twice.
+COVARIANCE_COLUMNS = {
+    "Curve Cov pEC50 Slope": "cov_pec50_slope",
+    "Curve Cov pEC50 Front": "cov_pec50_front",
+    "Curve Cov pEC50 Back": "cov_pec50_back",
+    "Curve Cov Slope Front": "cov_slope_front",
+    "Curve Cov Slope Back": "cov_slope_back",
+    "Curve Cov Front Back": "cov_front_back",
+}
+
+#: Metrics that need the tested concentration range of a curve: the range itself (µM), the
+#: censoring flag (:data:`drevalpy.data._logistic.IC50_RANGE_CODES`) and the delta-method errors.
+RANGE_METRICS = ("min_concentration", "max_concentration", "ic50_range", "ln_ic50_error", "auc_error")
+
+#: Layers counting what a pooled curve was fitted from: its eligible series and the distinct
+#: cultures, plates and screens among them (NaN where none of its series records that level).
+COMPOSITION_LAYERS = ("n_series", "n_cultures", "n_plates", "n_screens")
+
 _LABEL_COLUMNS = ["sample", "drug"]
 
 #: The curve metric a curated response holds as ``X``, which its ``uns`` names under ``x_column``.
