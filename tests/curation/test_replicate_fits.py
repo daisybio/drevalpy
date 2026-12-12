@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from drevalpy.curation._curvecurator import Status
+from drevalpy.curation._metrics import COVARIANCE_COLUMNS, RANGE_METRICS
 from drevalpy.curation._replicate_fits import (
     ID_COLUMNS,
     METRICS,
@@ -28,10 +29,18 @@ def _series(rows: list[tuple]) -> pd.DataFrame:
     """Series rows from ``(sample, drug, replicate, eligible)`` tuples, with one metadata column."""
     frame = pd.DataFrame(rows, columns=pd.Index(["native_sample", "native_drug", "replicate", "eligible"]))
     frame["series_key"] = "P" + frame["replicate"].astype(str)
-    frame["experiment"] = "e"
+    frame["screen"] = None
+    frame["culture"] = "e"
+    frame["plate"] = "pl" + frame["replicate"].astype(str)
+    frame["date"] = "2020-01-01"
     frame["biological_replicate"] = 0
     frame["technical_replicate"] = frame["replicate"]
+    frame["assay"] = "MTS"
+    frame["duration_h"] = 72.0
+    frame["seeding_density"] = 1000.0
     frame["n_doses"] = np.where(frame["eligible"], 8, 2)
+    frame["min_concentration"] = np.where(frame["eligible"], 0.001, 0.5)
+    frame["max_concentration"] = np.where(frame["eligible"], 10.0, 2.0)
     frame["barcode"] = "B" + frame["replicate"].astype(str)
     return frame[[*SERIES_COLUMNS, "barcode"]]
 
@@ -43,6 +52,11 @@ def _fit_row(sample: str, drug: str, pec50: float | None) -> dict:
     row["status"] = Status.FITTED.value if pec50 is not None else Status.FIT_FAILED.value
     row["pEC50"] = np.nan if pec50 is None else pec50
     row["AUC"] = np.nan if pec50 is None else pec50 * 10
+    if pec50 is not None:
+        row |= dict.fromkeys(("slope", "front", "back"), 1.0) | {"back": 0.1}
+        row |= {name: 0.05 for name in ("pec50_error", "slope_error", "front_error", "back_error")}
+        row |= {name: 0.0001 for name in COVARIANCE_COLUMNS.values()}
+        row |= {"min_concentration": 0.001, "max_concentration": 10.0}
     return row
 
 
@@ -73,6 +87,32 @@ class TestBuild:
         assert table.loc[0, "pEC50"] == 9.0
         assert table.loc[0, "AUC"] == 90.0
         assert np.isnan(table.loc[1, "pEC50"])
+        assert table["in_pooled_fit"].tolist() == [True, False]
+
+    def test_ranges_are_the_series_own_and_an_ineligible_series_keeps_only_its_range(self) -> None:
+        series = _series([("c", "d", 0, True), ("c", "d", 1, False)])
+        series["min_concentration"] = [0.01, 0.5]
+        series["max_concentration"] = [20.0, 2.0]
+        pooled = _pooled({("c", "d"): 9.0}).assign(min_concentration=0.01, max_concentration=20.0)
+
+        table = build(_own([]), pooled, series)
+
+        assert table["min_concentration"].tolist() == pytest.approx([0.01, 0.5])
+        assert table["max_concentration"].tolist() == pytest.approx([20.0, 2.0])
+        short = table.loc[1, [m for m in METRICS if m not in RANGE_METRICS[:2]]]
+        assert short.isna().all()
+
+    def test_a_series_fitted_on_its_own_gets_the_range_metrics_of_its_own_range(self) -> None:
+        series = _series([("c", "d", 0, True), ("c", "d", 1, True)])
+        series["max_concentration"] = [10.0, 0.01]
+
+        table = build(_own([("c", "d", 0, 6.0), ("c", "d", 1, 6.0)]), _pooled({}), series)
+
+        # The same curve over a range that stops far below its pEC50 is censored differently.
+        assert table["ic50_range"].tolist() == [0.0, 1.0]
+        assert table["max_concentration"].tolist() == pytest.approx([10.0, 0.01])
+        assert table["auc_error"].notna().all()
+        assert table.loc[0, "auc_error"] != table.loc[1, "auc_error"]
 
     def test_a_dropped_fit_is_failed(self) -> None:
         series = _series([("c", "d", 0, True), ("c", "d", 1, True)])
@@ -104,9 +144,11 @@ class TestBuild:
 
 
 def _table() -> pd.DataFrame:
+    pooled = _pooled({("c1", "d1"): 1.0, ("c2", "d2"): 2.0})
+    pooled["ic50_range"] = [0.0, 0.0]
     table = build(
         _own([]),
-        _pooled({("c1", "d1"): 1.0, ("c2", "d2"): 2.0}),
+        pooled,
         _series([("c1", "d1", 0, True), ("c2", "d2", 0, True), ("c1", "d2", 0, False)]),
     )
     table.insert(0, "pubchem_id", table["native_drug"])
@@ -117,6 +159,10 @@ def _table() -> pd.DataFrame:
 class TestSchema:
     def test_columns_are_ordered(self) -> None:
         assert list(_table().columns) == [*ID_COLUMNS, *METRICS, "barcode"]
+        start = ID_COLUMNS.index("screen")
+        assert ID_COLUMNS[start : start + 4] == ["screen", "culture", "plate", "date"]
+        assert "experiment" not in ID_COLUMNS
+        assert {"assay", "duration_h", "seeding_density", "in_pooled_fit"} <= set(ID_COLUMNS)
 
     def test_dtypes(self) -> None:
         table = _table()
@@ -124,8 +170,18 @@ class TestSchema:
         assert table["biological_replicate"].dtype == np.int32
         assert table["technical_replicate"].dtype == np.int32
         assert table["n_doses"].dtype == np.int16
-        assert (table[METRICS].dtypes == np.float32).all()
-        assert isinstance(table["status"].dtype, pd.CategoricalDtype)
+        metrics = [metric for metric in METRICS if metric != "ic50_range"]
+        assert (table[metrics].dtypes == np.float32).all()
+        assert (table[["duration_h", "seeding_density"]].dtypes == np.float32).all()
+        assert table["in_pooled_fit"].dtype == bool
+        for column in ("status", "screen", "culture", "plate", "date", "assay", "ic50_range"):
+            assert isinstance(table[column].dtype, pd.CategoricalDtype), column
+
+    def test_ic50_range_is_text_in_the_table_and_missing_where_not_fitted(self) -> None:
+        table = _table()
+
+        assert table["ic50_range"].astype(str).tolist() == ["within", "within", "nan"]
+        assert table["ic50_range"].isna().tolist() == [False, False, True]
 
     def test_the_table_round_trips_through_h5ad_uns(self, tmp_path) -> None:
         table = _table()

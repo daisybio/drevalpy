@@ -2,7 +2,8 @@
 
 :func:`plan` numbers the series of a well table and splits the pooled fit (and, with replicate
 fits, the per-series fit) into chunks; :func:`fit_chunk` fits one chunk; :func:`collect` turns the
-fitted chunks into the curve AnnData. :func:`drevalpy.curation.curate` runs the three steps in
+fitted chunks into the curve AnnData. The plan always carries the series table, whether or not
+the series are also fitted on their own. :func:`drevalpy.curation.curate` runs the three steps in
 local processes; ``drevalpy curation plan``, ``fit-chunk`` and ``collect``
 (:mod:`drevalpy.cli.curation`) run them as separate jobs, with Parquet files in between.
 
@@ -32,7 +33,7 @@ from upath import UPath
 
 from drevalpy.curation import _curvecurator
 from drevalpy.curation._curvecurator import DEFAULT_FIT_SPEED, STATUS_COLUMN, FitSpeed, Status
-from drevalpy.curation._metrics import build_anndata, postprocess
+from drevalpy.curation._metrics import COMPOSITION_LAYERS, build_anndata, postprocess, with_ranges
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE, replicate_table, tag_replicates, untag_replicates
 from drevalpy.curation._series import DEFAULT_MIN_CONCENTRATIONS, number_series, split_names, validate_columns
 from drevalpy.errors import InvalidInputError
@@ -47,6 +48,8 @@ logger = logging.getLogger(__name__)
 
 _CHUNKS_DIRECTORY = "chunks"
 _SERIES_FILE = "series.parquet"
+#: The ``attrs`` key of the series table that records the plan was made with replicate fits (Parquet keeps it).
+_REPLICATE_FITS_ATTR = "replicate_fits"
 
 #: Most curves in one chunk, unless the caller asks for another number.
 DEFAULT_MAX_CHUNK_SIZE = 2000
@@ -56,12 +59,13 @@ class Plan(NamedTuple):
     """The work of one curation, before any curve is fitted.
 
     :param chunks: Every chunk of both fits, by name, such as ``pooled-00003``.
-    :param series: The series table of :func:`drevalpy.curation._series.number_series` when every
-        series is also fitted on its own, else ``None``.
+    :param series: The series table of :func:`drevalpy.curation._series.number_series`, always: the pooled
+        curves' concentration ranges and compositions and the replicate-fits table come from it. Its ``attrs``
+        record whether every series is also fitted on its own.
     """
 
     chunks: dict[str, pd.DataFrame]
-    series: pd.DataFrame | None
+    series: pd.DataFrame
 
     def save(self, directory: str | Path) -> None:
         """Write each chunk to ``<directory>/chunks/<name>.parquet`` and the series table to ``series.parquet``.
@@ -71,20 +75,22 @@ class Plan(NamedTuple):
         root = UPath(directory)
         for name, chunk in self.chunks.items():
             write_frame(chunk, root / _CHUNKS_DIRECTORY / f"{name}.parquet")
-        if self.series is not None:
-            write_frame(self.series, root / _SERIES_FILE)
+        write_frame(self.series, root / _SERIES_FILE)
 
     @classmethod
     def load(cls, directory: str | Path) -> Plan:
         """Read a plan written by :meth:`save`.
 
         :param directory: Plan directory.
-        :returns: The plan, with the chunks in name order and no series table if none was written.
+        :returns: The plan, with the chunks in name order.
+        :raises InvalidInputError: If the directory has no series table.
         """
         root = UPath(directory)
         chunks = {path.stem: read_frame(path) for path in sorted((root / _CHUNKS_DIRECTORY).glob("*.parquet"))}
         series = root / _SERIES_FILE
-        return cls(chunks, read_frame(series) if series.exists() else None)
+        if not series.exists():
+            raise InvalidInputError(f"{series} not found: not a plan directory, or one written by an older drevalpy")
+        return cls(chunks, read_frame(series))
 
 
 def write_frame(frame: pd.DataFrame, path: str | Path) -> None:
@@ -141,8 +147,9 @@ def plan(
     chunks = split(viability, POOLED, fit_speed, normalize, max_chunk_size)
     if replicate_fits:
         chunks |= split(tag_replicates(viability), REPLICATE, fit_speed, normalize, max_chunk_size)
+    series.attrs[_REPLICATE_FITS_ATTR] = replicate_fits
     logger.info("Planned %d chunks for %d series", len(chunks), len(series))
-    return Plan(chunks, series if replicate_fits else None)
+    return Plan(chunks, series)
 
 
 def split(
@@ -226,14 +233,50 @@ def collect(plan: Plan, fitted: Mapping[str, pd.DataFrame]) -> anndata.AnnData:
     if missing:
         raise InvalidInputError(f"{len(missing)} chunk(s) have no fit: {missing[:5]}")
     pooled = combine(plan.chunks, fitted, POOLED)
+    pooled = _with_composition(pooled, plan.series)
     fitted_pooled = pooled[pooled[STATUS_COLUMN] == Status.FITTED.value].drop(columns=STATUS_COLUMN)
     adata = build_anndata(fitted_pooled) if not fitted_pooled.empty else anndata.AnnData()
-    if plan.series is not None:
+    if plan.series.attrs.get(_REPLICATE_FITS_ATTR):
         from drevalpy.data._replicate_fits import KEY
 
         own = untag_replicates(combine(plan.chunks, fitted, REPLICATE))
         adata.uns[KEY] = replicate_table(own, pooled, plan.series)
     return adata
+
+
+def _with_composition(pooled: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
+    """Add the pooled curves' concentration range, range metrics and composition, from their eligible series.
+
+    The range is the widest of the series' ranges. ``n_series`` counts the eligible series and
+    ``n_cultures``, ``n_plates`` and ``n_screens`` the distinct non-missing values among them, NaN where
+    none of the series records that level.
+
+    :param pooled: :func:`combine`'s pooled fit, with the ``sample`` and ``drug`` labels.
+    :param series: The series table.
+    :returns: *pooled* with :data:`~drevalpy.curation._metrics.RANGE_METRICS` and
+        :data:`~drevalpy.curation._metrics.COMPOSITION_LAYERS` added.
+    """
+    if "pEC50" not in pooled.columns:
+        return pooled
+    pair = ["sample", "drug"]
+    eligible = series[series["eligible"].to_numpy(dtype=bool)].rename(
+        columns={"native_sample": "sample", "native_drug": "drug"}
+    )
+    eligible = eligible.assign(sample=eligible["sample"].astype(str), drug=eligible["drug"].astype(str))
+    grouped = eligible.groupby(pair, observed=True)
+    composition = grouped.agg(
+        min_concentration=("min_concentration", "min"),
+        max_concentration=("max_concentration", "max"),
+        n_series=("series_key", "size"),
+    )
+    for layer, level in zip(COMPOSITION_LAYERS[1:], ("culture", "plate", "screen"), strict=True):
+        count = grouped[level].nunique()
+        composition[layer] = count.where(count > 0)
+    composition = composition.astype(float).reset_index()
+    pooled = pooled.copy()
+    pooled[pair] = pooled[pair].astype(str)
+    pooled = with_ranges(pooled, composition, pair)
+    return pooled.merge(composition[[*pair, *COMPOSITION_LAYERS]], on=pair, how="left")
 
 
 def combine(chunks: Mapping[str, pd.DataFrame], fitted: Mapping[str, pd.DataFrame], fit: str) -> pd.DataFrame:

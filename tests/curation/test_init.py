@@ -70,8 +70,11 @@ class TestCurate:
     ) -> None:
         from drevalpy.curation._series import number_series
 
-        viability = number_series(concentration_response_df, min_concentrations=4)[0]
+        viability, series = number_series(concentration_response_df, min_concentrations=4)
         fits = fit_table(viability)
+        from drevalpy.curation._plan import _with_composition
+
+        fits = _with_composition(fits, series)
         composed = build_anndata(fits.drop(columns="status"))
 
         np.testing.assert_array_equal(composed.X, curated_adata.X)
@@ -88,11 +91,11 @@ class TestColumnValidation:
         ("drop", "extra", "metadata", "match"),
         [
             ("intensity", {}, (), r"Missing column\(s\): \['intensity'\]"),
-            (None, {}, ("plate",), r"Missing column\(s\): \['plate'\]"),
-            (None, {"plate": 1}, (), "Unexpected column"),
+            (None, {}, ("colour",), r"Missing column\(s\): \['colour'\]"),
+            (None, {"colour": 1}, (), "Unexpected column"),
             (None, {"replicate": 1}, ("replicate",), "clash"),
             (None, {"Eligible": True}, ("Eligible",), "clash"),
-            (None, {"Plate": 1, "plate": 2}, ("Plate", "plate"), "not distinct"),
+            (None, {"Colour": 1, "colour": 2}, ("Colour", "colour"), "not distinct"),
         ],
         ids=["required", "metadata", "unexpected", "known-as-metadata", "output-name", "case-duplicate"],
     )
@@ -136,7 +139,7 @@ class TestReplicateFits:
             [2, 1, 0],
             [3, 1, 1],
         ]
-        assert pair["experiment"].astype(str).tolist() == ["day1", "day1", "day2", "day2"]
+        assert pair["culture"].astype(str).tolist() == ["day1", "day1", "day2", "day2"]
         assert set(pair["source"]) == {REPLICATE}
         assert set(pair["status"]) == {Status.FITTED}
         assert np.isfinite(pair["pEC50"]).all()

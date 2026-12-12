@@ -66,11 +66,13 @@ def curate(
 
     :param table: Well-level table. Required columns: ``sample``, ``drug``, ``concentration``
         (in µM) and ``intensity`` (viability relative to the untreated control). Optional:
-        ``experiment`` (one independently seeded culture: series of one experiment are
-        technical replicates, different experiments of a pair biological replicates),
-        ``replicate`` (one concentration series, such as a plate, within its experiment) and
-        ``position`` (well order, which splits a series whose every concentration was measured
-        several times into one series per block). The ``sample`` and ``drug`` values are
+        the replicate hierarchy ``screen``, ``culture`` (one independently seeded culture: series of
+        one culture are technical replicates, different cultures of a pair biological replicates),
+        ``plate`` and ``date`` (ISO day); the conditions ``assay``, ``duration_h`` and
+        ``seeding_density``; ``replicate`` (one concentration series, such as a plate, within its
+        culture) and ``position`` (well order, which splits a series whose every concentration was
+        measured several times into one series per block). See :mod:`drevalpy.curation._series`
+        for the values each holds. The ``sample`` and ``drug`` values are
         opaque labels, so native identifiers are fine - they become the
         ``obs_names``/``var_names`` of the result.
     :param replicate_fits: Whether to also fit every series on its own and store the
@@ -91,8 +93,15 @@ def curate(
         fitted. ``X`` holds pEC50; every other curve metric is a layer - the derived
         ``EC50``/``IC50``/``LN_IC50``, the goodness-of-fit columns, and the
         per-parameter standard errors ``pec50_error``/``slope_error``/
-        ``front_error``/``back_error``. No quality filtering is applied. With
-        *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series.
+        ``front_error``/``back_error``, the six parameter covariances ``cov_*``, and the range
+        metrics ``min_concentration``/``max_concentration`` (µM, over the pair's eligible series),
+        ``ic50_range`` (code -1/0/1 for an IC50 below/within/above the tested range), ``ln_ic50_error``
+        and ``auc_error`` (delta-method standard errors). The layers ``n_series``, ``n_cultures``,
+        ``n_plates`` and ``n_screens`` count what each pooled curve was fitted from (NaN where
+        the input records no such level). No quality filtering is applied. With
+        *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series, with its hierarchy,
+        conditions, ``in_pooled_fit``, ``min_concentration``/``max_concentration`` and the metrics
+        above (``ic50_range`` as the text ``below``/``within``/``above``).
     """
     work = plan(
         table,
