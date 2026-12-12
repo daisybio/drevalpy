@@ -1,8 +1,8 @@
 """Turn well-level measurements into numbered concentration series, the unit every replicate fit is made of.
 
 A **series** is one concentration series of one pair: the wells that share a value of the
-input's ``replicate`` column (typically one plate) within one ``experiment``. Without that
-column every pair has one series per experiment. Defining a series by a label rather than by
+input's ``replicate`` column (typically one plate) within one ``culture``. Without that
+column every pair has one series per culture. Defining a series by a label rather than by
 counting duplicate wells per concentration is what keeps a missing well from shifting part of one
 plate's series into another's.
 
@@ -20,19 +20,29 @@ plate's series into another's.
   replicate its empty columns would count as missing for the whole pair. It is left out of the
   viability table and kept in the series table with ``eligible = False``.
 * **Numbering.** Within a pair, ``biological_replicate`` is ``0..m-1`` over the distinct
-  ``experiment`` values (sorted), and ``technical_replicate`` is ``0..k-1`` over the series of
-  one experiment, ordered by series key. The flat ``replicate`` is ``0..n-1`` per pair in
+  ``culture`` values (sorted), and ``technical_replicate`` is ``0..k-1`` over the series of
+  one culture, ordered by series key. The flat ``replicate`` is ``0..n-1`` per pair in
   (biological, technical) order, eligible series first and then the short ones, so the
   viability table's replicates are contiguous.
-* **Experiment.** One experiment is one independently seeded culture: its series are
-  technical replicates of each other, and different experiments of a pair are biological
-  replicates. Without an ``experiment`` column every series of a pair shares one experiment.
+* **Hierarchy and conditions.** The optional :data:`HIERARCHY_COLUMNS` (``screen``, ``culture``,
+  ``plate``, ``date``) place a series in the replicate hierarchy: one culture is one independently
+  seeded culture, whose series are technical replicates of each other, while different cultures of a
+  pair are biological replicates. Without a ``culture`` column every series of a pair shares one
+  culture. The :data:`CONDITION_COLUMNS` (``assay``, ``duration_h``, ``seeding_density``) describe the
+  assay. Each of these holds one value per series: the non-missing values within a series (after
+  repeat-block splitting) must agree, missing wells are ignored, and a series without any value gets a
+  missing one (never ``""``). ``date`` is an ISO day (``YYYY-MM-DD`` string or a date value), ``assay`` is one
+  of :data:`ASSAYS`, and ``duration_h`` and ``seeding_density`` are positive numbers.
+* **Concentration range.** ``min_concentration`` and ``max_concentration`` are the extremes of the series'
+  averaged concentrations (µM), recorded for every series, eligible or not.
 * **Metadata.** The ``metadata`` columns are lowercased and kept per series; a series spanning
   several values keeps them ``;``-joined.
 """
 
 from __future__ import annotations
 
+import datetime
+import re
 from collections.abc import Sequence
 
 import numpy as np
@@ -49,18 +59,29 @@ SERIES_ID_COLUMNS = [
     "native_drug",
     "replicate",
     "series_key",
-    "experiment",
+    "screen",
+    "culture",
+    "plate",
+    "date",
     "biological_replicate",
     "technical_replicate",
 ]
 
 #: Columns of the series table before the metadata columns. ``n_doses`` counts the distinct
 #: concentrations of a series, under the name the published datasets carry.
-SERIES_COLUMNS = [*SERIES_ID_COLUMNS, "n_doses", "eligible"]
+SERIES_COLUMNS = [
+    *SERIES_ID_COLUMNS,
+    "assay",
+    "duration_h",
+    "seeding_density",
+    "n_doses",
+    "min_concentration",
+    "max_concentration",
+    "eligible",
+]
 
 #: Input columns: the required ones, then the optional ones.
 REQUIRED_COLUMNS = ("sample", "drug", "concentration", "intensity")
-OPTIONAL_COLUMNS = ("experiment", "replicate", "position")
 
 #: Optional input columns that place a series in the replicate hierarchy, coarsest first: the
 #: screening run or project, one seeding of the sample (series of one culture are technical
@@ -78,6 +99,9 @@ ASSAYS = ("CellTiter-Glo", "Syto60", "resazurin", "MTS", "PRISM")
 #: Per-series concentration range columns of the series table, in µM, after averaging.
 RANGE_COLUMNS = ("min_concentration", "max_concentration")
 
+#: Optional input columns: the hierarchy, the replicate label (series key), the well position and the conditions.
+OPTIONAL_COLUMNS = (*HIERARCHY_COLUMNS, "replicate", "position", *CONDITION_COLUMNS)
+
 #: Fewest distinct concentrations a series needs to be fitted, unless the caller asks for another number.
 DEFAULT_MIN_CONCENTRATIONS = 4
 
@@ -86,8 +110,11 @@ LABEL_SEPARATOR = "|"
 
 _VALUE_SEPARATOR = ";"
 _BLOCK_SEPARATOR = "#"
-_GROUP = ["sample", "drug", "experiment", "series_key"]
-_KEYS = ["experiment", "series_key"]
+_GROUP = ["sample", "drug", "culture", "series_key"]
+_KEYS = ["culture", "series_key"]
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_PER_SERIES_STRINGS = ("screen", "plate", "date", "assay")
+_PER_SERIES_NUMBERS = ("duration_h", "seeding_density")
 
 
 def number_series(
@@ -95,7 +122,11 @@ def number_series(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Group wells into numbered series and average repeated concentrations.
 
-    Rows missing a label, concentration or intensity are dropped.
+    Rows missing a label, concentration or intensity are dropped. Series are keyed by sample, drug,
+    ``culture`` and series key; ``biological_replicate`` numbers the sorted distinct cultures of a pair
+    and ``technical_replicate`` the series within a culture. The hierarchy and condition columns are
+    reduced to one value per series and the series' concentration range is recorded (see the module
+    docstring).
 
     :param df: Well-level frame with the :data:`REQUIRED_COLUMNS`, any of the
         :data:`OPTIONAL_COLUMNS`, and the *metadata* columns.
@@ -104,6 +135,9 @@ def number_series(
     :returns: The viability table and the series table. The viability table has exactly
         :data:`VIABILITY_COLUMNS`, eligible series only, with ``replicate`` numbered per pair. The
         series table has one row per series: :data:`SERIES_COLUMNS`, then the lowercased metadata columns.
+    :raises InvalidInputError: If a label contains :data:`LABEL_SEPARATOR`, a ``date``, ``assay``,
+        ``duration_h`` or ``seeding_density`` value is invalid, or one of those columns or ``screen`` or
+        ``plate`` takes several values within one series.
     """
     frame = _wells(df, metadata)
     if "position" in df.columns:
@@ -123,6 +157,7 @@ def number_series(
     viability["sample"] = viability["sample"].astype(str)
     viability["drug"] = viability["drug"].astype(str)
     viability["replicate"] = viability["replicate"].astype("int64")
+    series["culture"] = _as_missing(series["culture"])  # "" is only the internal key of an absent culture
     return viability, series
 
 
@@ -138,12 +173,12 @@ def split_names(names: pd.Series) -> pd.DataFrame:
 
 
 def _str_keys(frame: pd.DataFrame) -> pd.DataFrame:
-    """Cast the experiment and series keys of a grouped frame to plain strings, for merging."""
+    """Cast the culture and series keys of a grouped frame to plain strings, for merging."""
     return frame.astype({column: str for column in _KEYS})
 
 
 def _wells(df: pd.DataFrame, metadata: Sequence[str]) -> pd.DataFrame:
-    """Label the pair, drop incomplete rows, and build the string series and experiment keys."""
+    """Label the pair, drop incomplete rows, and build the series and culture keys and the per-series columns."""
     frame = pd.DataFrame(
         {
             "sample": _label_column(df["sample"]),
@@ -154,7 +189,13 @@ def _wells(df: pd.DataFrame, metadata: Sequence[str]) -> pd.DataFrame:
         index=df.index,
     )
     frame["series_key"] = _key(df, "replicate")
-    frame["experiment"] = _key(df, "experiment")
+    frame["culture"] = _key(df, "culture")
+    for column in _PER_SERIES_STRINGS:
+        if column in df.columns:
+            frame[column] = _strings(df[column], column)
+    for column in _PER_SERIES_NUMBERS:
+        if column in df.columns:
+            frame[column] = _positive(df[column], column)
     for column in metadata:
         frame[f"meta:{column}"] = _as_category(df[column])
     if "position" in df.columns:
@@ -201,8 +242,79 @@ def _as_category(values: pd.Series) -> pd.Categorical:
     return pd.Categorical.from_codes(mapped, categories=pd.Index(labels, dtype=object))
 
 
+def _strings(values: pd.Series, column: str) -> pd.Categorical:
+    """Render a per-series string column as categorical strings, validating ``date`` and ``assay``.
+
+    :param values: The column.
+    :param column: Its name.
+    :returns: The values as categorical strings, missing entries left missing.
+    :raises InvalidInputError: If a ``date`` is no ISO day or an ``assay`` is not in :data:`ASSAYS`.
+    """
+    if column == "date":
+        return _dates(values)
+    labels = _as_category(values)
+    if column == "assay":
+        unknown = [label for label in labels.categories if label not in ASSAYS]
+        if unknown:
+            raise InvalidInputError(f"Unknown assay value(s) {unknown[:5]}; valid assays are {list(ASSAYS)}.")
+    return labels
+
+
+def _dates(values: pd.Series) -> pd.Categorical:
+    """Render a ``date`` column as categorical ``YYYY-MM-DD`` strings.
+
+    :param values: Strings ``YYYY-MM-DD`` or date, datetime or Timestamp values.
+    :returns: The days as categorical ISO strings, missing entries left missing.
+    :raises InvalidInputError: If a value is neither.
+    """
+    codes, uniques = pd.factorize(values)
+    days = []
+    bad = []
+    for value in uniques:
+        day = _iso_day(value)
+        if day is None:
+            bad.append(value)
+        days.append(day)
+    if bad:
+        raise InvalidInputError(f"Invalid date value(s) {bad[:5]}; dates must be ISO days (YYYY-MM-DD).")
+    if not days:
+        return pd.Categorical.from_codes(codes, categories=pd.Index([], dtype=object))
+    labels, inverse = np.unique(np.asarray(days, dtype=object).astype(str), return_inverse=True)
+    mapped = np.where(codes >= 0, inverse[np.maximum(codes, 0)], -1)
+    return pd.Categorical.from_codes(mapped, categories=pd.Index(labels, dtype=object))
+
+
+def _iso_day(value: object) -> str | None:
+    """Return *value* as ``YYYY-MM-DD``, or ``None`` if it is not a valid ISO day."""
+    if isinstance(value, datetime.date):  # also datetime and Timestamp
+        return value.strftime("%Y-%m-%d") if value.year >= 1000 else None
+    if isinstance(value, str) and _ISO_DAY.fullmatch(value):
+        try:
+            datetime.date.fromisoformat(value)
+        except ValueError:
+            return None
+        return value
+    return None
+
+
+def _positive(values: pd.Series, column: str) -> np.ndarray:
+    """Return a per-series numeric column as float64, NaN where missing.
+
+    :raises InvalidInputError: If a value is not numeric, or not a positive finite number.
+    """
+    try:
+        numbers = pd.to_numeric(values, errors="raise").to_numpy(dtype=float, na_value=np.nan)
+    except (ValueError, TypeError) as error:
+        raise InvalidInputError(f"Column {column!r} must be numeric: {error}") from error
+    present = numbers[~np.isnan(numbers)]
+    bad = present[~((present > 0) & np.isfinite(present))]
+    if len(bad):
+        raise InvalidInputError(f"Column {column!r} must be positive where present; got {np.unique(bad)[:5].tolist()}.")
+    return numbers
+
+
 def _key(df: pd.DataFrame, column: str) -> pd.Categorical:
-    """Render *column* as a string key; missing values, and a missing column, render as ``""``."""
+    """Render *column* as an internal string key; missing values, and a missing column, render as ``""``."""
     if column not in df.columns:
         return pd.Categorical.from_codes(np.zeros(len(df), dtype=np.int64), categories=[""])
     part = _as_category(df[column])
@@ -233,17 +345,21 @@ def _split_repeat_blocks(frame: pd.DataFrame) -> pd.DataFrame:
 def _series_table(
     frame: pd.DataFrame, averaged: pd.DataFrame, metadata: Sequence[str], *, min_concentrations: int
 ) -> pd.DataFrame:
-    """One row per series: numbering, experiment, replicate indices, concentration count and metadata."""
+    """One row per series: numbering, hierarchy, conditions, concentration range and metadata."""
     series = _str_keys(frame.groupby(_GROUP, observed=True, sort=False).size().reset_index()[_GROUP])
-    counts = averaged.groupby(_GROUP, observed=True, sort=False).agg(n_doses=("concentration", "size")).reset_index()
-    series = series.merge(counts, on=_GROUP, how="left")
+    stats = (
+        averaged.groupby(_GROUP, observed=True, sort=False)["concentration"]
+        .agg(n_doses="size", min_concentration="min", max_concentration="max")
+        .reset_index()
+    )
+    series = series.merge(stats, on=_GROUP, how="left")
     series["eligible"] = series["n_doses"] >= min_concentrations
 
-    series = series.sort_values(["sample", "drug", "experiment", "series_key"], kind="stable")
-    within = series.groupby(["sample", "drug", "experiment"], observed=True, sort=False)
+    series = series.sort_values(["sample", "drug", "culture", "series_key"], kind="stable")
+    within = series.groupby(["sample", "drug", "culture"], observed=True, sort=False)
     series["technical_replicate"] = within.cumcount().astype("int32")
-    first_of_experiment = (series["technical_replicate"] == 0).astype("int32")
-    pair_starts = first_of_experiment.groupby([series["sample"], series["drug"]], observed=True, sort=False).cumsum()
+    first_of_culture = (series["technical_replicate"] == 0).astype("int32")
+    pair_starts = first_of_culture.groupby([series["sample"], series["drug"]], observed=True, sort=False).cumsum()
     series["biological_replicate"] = (pair_starts - 1).astype("int32")
 
     series = series.sort_values(
@@ -254,6 +370,15 @@ def _series_table(
     series["replicate"] = series.groupby(["sample", "drug"], observed=True).cumcount().astype("int32")
     series["n_doses"] = series["n_doses"].astype("int16")
 
+    for column in (*_PER_SERIES_STRINGS, *_PER_SERIES_NUMBERS):
+        if column in frame.columns:
+            series = series.merge(_single_values(frame, column), on=_GROUP, how="left")
+        else:
+            series[column] = np.nan if column in _PER_SERIES_NUMBERS else None
+    for column in _PER_SERIES_NUMBERS:
+        series[column] = series[column].astype("float64")
+    for column in ("screen", "plate", "date", "assay"):
+        series[column] = _as_missing(series[column])
     for column in metadata:
         series = series.merge(_metadata_values(frame, column), on=_GROUP, how="left")
 
@@ -262,6 +387,35 @@ def _series_table(
     series["native_drug"] = series["native_drug"].astype(str)
     columns = [*SERIES_COLUMNS, *(column.lower() for column in metadata)]
     return series[columns].reset_index(drop=True)
+
+
+def _as_missing(values: pd.Series) -> pd.Series:
+    """Return a string column as plain objects, with ``""`` and missing entries as ``None``."""
+    objects = values.astype(object)
+    return objects.where(objects.notna() & (objects != ""), None)
+
+
+def _single_values(frame: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Reduce *column* to its one value per series, ignoring missing wells.
+
+    :param frame: The wells, with the :data:`_GROUP` columns.
+    :param column: A per-series column.
+    :returns: Frame of the :data:`_GROUP` columns and *column*, one row per series that has a value.
+    :raises InvalidInputError: If a series has several distinct values, naming up to five of them.
+    """
+    distinct = frame[[*_GROUP, column]].dropna(subset=[column]).drop_duplicates()
+    several = distinct.duplicated(_GROUP, keep=False)
+    if several.any():
+        offenders = _str_keys(distinct.loc[several, _GROUP].drop_duplicates())
+        listed = [
+            f"(sample={row.sample!r}, drug={row.drug!r}, culture={row.culture!r}, series key={row.series_key!r})"
+            for row in offenders.head(5).itertuples(index=False)
+        ]
+        raise InvalidInputError(
+            f"Column {column!r} varies within {len(offenders)} series; it must hold one value per series. "
+            f"First: {', '.join(listed)}"
+        )
+    return _str_keys(distinct)
 
 
 def _metadata_values(frame: pd.DataFrame, column: str) -> pd.DataFrame:
@@ -306,7 +460,8 @@ def validate_columns(df: pd.DataFrame, metadata: Sequence[str]) -> None:
     if missing:
         raise InvalidInputError(f"Missing column(s): {missing}")
     known = {*REQUIRED_COLUMNS, *OPTIONAL_COLUMNS}
-    clashing = [column for column in metadata if column in known or column.lower() in SERIES_COLUMNS]
+    reserved = {*SERIES_COLUMNS, *HIERARCHY_COLUMNS, *CONDITION_COLUMNS, *RANGE_COLUMNS}
+    clashing = [column for column in metadata if column in known or column.lower() in reserved]
     if clashing:
         raise InvalidInputError(f"Metadata column(s) {clashing} clash with the columns curate reads or writes.")
     lowered = [column.lower() for column in metadata]
@@ -314,7 +469,8 @@ def validate_columns(df: pd.DataFrame, metadata: Sequence[str]) -> None:
         raise InvalidInputError(f"Metadata columns {list(metadata)} are not distinct once lowercased.")
     unexpected = [column for column in df.columns if column not in known and column not in metadata]
     if unexpected:
+        renamed = " The 'experiment' column was renamed to 'culture'." if "experiment" in unexpected else ""
         raise InvalidInputError(
             f"Unexpected column(s) {unexpected}; curate reads {sorted(known)}. Pass the ones to keep per series "
-            "as metadata=..., or drop them."
+            f"as metadata=..., or drop them.{renamed}"
         )
