@@ -127,7 +127,7 @@ torch = [
     { index = "pytorch-cu126", extra = "cu126" },
     { index = "pytorch-cu132", extra = "cu132" },
 ]
-curve-curator = { git = "https://github.com/nictru/curve_curator.git" }
+curve-curator = { git = "https://github.com/nictru/curve_curator.git", rev = "5d61942784d2da20d6a05d9fae052bea7b4a3d2c" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

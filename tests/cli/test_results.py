@@ -302,6 +302,12 @@ def test_plan_fit_chunk_and_collect_give_the_same_curves_as_curate(tmp_path: UPa
     run, steps = anndata.read_h5ad(tmp_path / "run.h5ad"), anndata.read_h5ad(tmp_path / "steps.h5ad")
     np.testing.assert_array_equal(run.X, steps.X)
     assert run.layers.keys() == steps.layers.keys()
+    assert {"n_series", "n_cultures", "n_plates", "n_screens", "ic50_range", "auc_error", "cov_pec50_slope"} <= set(
+        run.layers
+    )
+    for name in run.layers.keys():
+        np.testing.assert_array_equal(run.layers[name], steps.layers[name], err_msg=name)
+    assert {"culture", "in_pooled_fit", "ic50_range"} <= set(run.uns["replicate_fits"].columns)
     pd.testing.assert_frame_equal(run.uns["replicate_fits"], steps.uns["replicate_fits"])
 
 
@@ -321,22 +327,15 @@ def test_collect_names_the_chunks_without_a_fit(tmp_path: UPath) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    ("flags", "has_series"), [([], False), (["--replicate-fits"], True)], ids=["pooled", "replicates"]
-)
-def test_plan_writes_the_series_table_only_with_replicate_fits(
-    tmp_path: UPath, flags: list[str], has_series: bool
-) -> None:
+@pytest.mark.parametrize("flags", [[], ["--replicate-fits"]], ids=["pooled", "replicates"])
+def test_plan_always_writes_the_series_table(tmp_path: UPath, flags: list[str]) -> None:
     input_path = tmp_path / "input.parquet"
     build_replicated_wells().drop(columns="plate_date").to_parquet(input_path)
 
     result = runner.invoke(app, ["curation", "plan", str(input_path), "-o", str(tmp_path / "plan"), *flags])
 
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "plan" / "series.parquet").exists() is has_series
-    assert sorted(path.name for path in (tmp_path / "plan").iterdir()) == sorted(
-        ["chunks", *(["series.parquet"] if has_series else [])]
-    )
+    assert sorted(path.name for path in (tmp_path / "plan").iterdir()) == ["chunks", "series.parquet"]
 
 
 @pytest.mark.slow

@@ -149,7 +149,17 @@ Layers written by ``drevalpy curation curate``:
        ``f_value_sam``, ``R2``, ``RMSE``, ``signal_quality``, ``slope``, ``front``, ``back``,
        ``regulation``
    * - Parameter errors
-     - ``pec50_error``, ``slope_error``, ``front_error``, ``back_error``
+     - ``pec50_error``, ``slope_error``, ``front_error``, ``back_error``, and the covariances
+       ``cov_pec50_slope``, ``cov_pec50_front``, ``cov_pec50_back``, ``cov_slope_front``,
+       ``cov_slope_back``, ``cov_front_back``
+   * - Tested range
+     - ``min_concentration`` and ``max_concentration`` (µM, over the eligible series of the pair),
+       ``ic50_range`` (code -1, 0, 1: the IC50 lies below, within or above the range),
+       ``ln_ic50_error`` and ``auc_error`` (delta-method standard errors)
+   * - Composition
+     - ``n_series``, ``n_cultures``, ``n_plates``, ``n_screens``: how many eligible series, and distinct
+       cultures, plates and screens among them, the pooled curve was fitted from; ``NaN`` where the input
+       records no such level
 
 ``regulation`` holds the verdict of CurveCurator on each curve, coded -1 (down), 0 (not) and 1
 (up), and ``NaN`` where there is none. Besides the quality rule, ``SingleDrugMorgoth`` reads it
@@ -160,7 +170,7 @@ Replicate-fits table
 
 ``drevalpy curation curate --replicate-fits`` and ``curate(..., replicate_fits=True)`` write
 ``uns["replicate_fits"]``: a table with one row per concentration series of a pair, a series being the
-wells of one ``replicate`` label within one ``experiment`` of the input. ``drevalpy curation collect``
+wells of one ``replicate`` label within one ``culture`` of the input. ``drevalpy curation collect``
 writes the same table for a plan made with ``--replicate-fits``. Text columns are categoricals and the metrics are
 ``float32``. The columns, in order:
 
@@ -184,14 +194,20 @@ writes the same table for a plan made with ``--replicate-fits``. Text columns ar
    * - ``series_key``
      - The input's ``replicate`` label. A series split into repeat blocks by ``position`` gets
        the suffix ``#k``, ``k`` being the block
-   * - ``experiment``
-     - The input's ``experiment`` label; empty when the input had no ``experiment`` column
+   * - ``screen``, ``culture``, ``plate``, ``date``
+     - The input's labels of the same names (``date`` as an ISO day); empty where the input had no such
+       column or no value for the series
    * - ``biological_replicate``
-     - ``0..m-1`` per pair, one per experiment, in sorted order of ``experiment``
+     - ``0..m-1`` per pair, one per culture, in sorted order of ``culture``
    * - ``technical_replicate``
-     - ``0..k-1`` per experiment, one per series, in sorted order of ``series_key``
+     - ``0..k-1`` per culture, one per series, in sorted order of ``series_key``
+   * - ``assay``, ``duration_h``, ``seeding_density``
+     - The assay conditions of the series; empty where not recorded
    * - ``n_doses``
      - The number of distinct concentrations of the series
+   * - ``in_pooled_fit``
+     - Whether the series entered the pooled fit of its pair, that is, has at least
+       ``min_concentrations`` distinct concentrations
    * - ``source``
      - ``replicate``: the series' own fit. ``pooled``: the pair has a single series that could
        be fitted, and the row carries the pooled fit of the pair, which is fitted to that series
@@ -205,7 +221,12 @@ writes the same table for a plan made with ``--replicate-fits``. Text columns ar
        ``LN_IC50``, ``AUC``, ``fold_change``, ``slope``, ``front``, ``back``, ``R2``,
        ``RMSE``, ``p_value``, ``log_p_value``, ``f_value``, ``f_value_sam``,
        ``relevance_score``, ``signal_quality``, ``regulation``, ``pec50_error``,
-       ``slope_error``, ``front_error``, ``back_error``
+       ``slope_error``, ``front_error``, ``back_error``, the covariances ``cov_pec50_slope``,
+       ``cov_pec50_front``, ``cov_pec50_back``, ``cov_slope_front``, ``cov_slope_back``,
+       ``cov_front_back``, then ``min_concentration``, ``max_concentration`` (µM, of the series),
+       ``ic50_range``, ``ln_ic50_error``, ``auc_error``. ``ic50_range`` is the text ``below``, ``within``
+       or ``above`` (the IC50 relative to the tested range), missing where the series was not fitted;
+       the range columns are set for every series, the other range metrics only for fitted ones
    * - Further columns
      - The ``metadata`` columns of the input, lowercased, with the values of a series joined by
        ``;`` when they differ. The built-in datasets carry columns that differ by study

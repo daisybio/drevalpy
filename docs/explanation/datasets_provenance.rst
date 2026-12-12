@@ -98,10 +98,11 @@ Your own screen can enter in two ways. If you have raw viability measurements, a
 curation step fits curves with the same CurveCurator procedure and produces the
 same response measures and quality metrics. The input is one row per well: the
 drug, the sample, the concentration and the measured intensity. Optional columns
-place each well in the replicate hierarchy of its pair. An experiment is one
-independently seeded culture, so different experiments are biological replicates;
-a replicate is one concentration series within an experiment, such as a plate, so the
-series of one experiment are technical replicates. The response of a pair is one
+place each well in the replicate hierarchy of its pair. A culture is one
+independently seeded culture, so different cultures are biological replicates;
+a replicate is one concentration series within a culture, such as a plate, so the
+series of one culture are technical replicates. Screen, plate, date and the assay
+conditions can be recorded as well. The response of a pair is one
 curve fitted to all of its series together. Fitting every series on its own as
 well shows how far the replicates agree, and whether cultures differ more than
 plates do. A series with too few concentrations is fitted neither way, since a curve

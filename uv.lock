@@ -1060,7 +1060,7 @@ nvtx = [
 [[package]]
 name = "curve-curator"
 version = "0.6.0"
-source = { git = "https://github.com/nictru/curve_curator.git#e98d052edee051732c23377f2974eb3db6ee0339" }
+source = { git = "https://github.com/nictru/curve_curator.git?rev=5d61942784d2da20d6a05d9fae052bea7b4a3d2c#5d61942784d2da20d6a05d9fae052bea7b4a3d2c" }
 dependencies = [
     { name = "bokeh" },
     { name = "numpy" },
@@ -1236,7 +1236,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "anndata" },
-    { name = "curve-curator", git = "https://github.com/nictru/curve_curator.git" },
+    { name = "curve-curator", git = "https://github.com/nictru/curve_curator.git?rev=5d61942784d2da20d6a05d9fae052bea7b4a3d2c" },
     { name = "filelock", specifier = ">=3.15.2" },
     { name = "fsspec", extras = ["s3", "http"] },
     { name = "gseapy", specifier = ">=1.1.0" },

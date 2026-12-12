@@ -1,14 +1,20 @@
 """The replicate-fits table: every replicate's own curve fit, stored as ``uns["replicate_fits"]``.
 
 One row per concentration series (replicate, see :mod:`drevalpy.curation._series`) of a pair, placed in
-the pair's replicate hierarchy by ``biological_replicate`` (one per experiment) and
-``technical_replicate`` (one per series of that experiment):
+the pair's replicate hierarchy by ``screen``, ``culture``, ``plate`` and ``date`` (as far as the input
+records them) and numbered by ``biological_replicate`` (one per culture) and ``technical_replicate``
+(one per series of that culture). The assay conditions ``assay``, ``duration_h`` and ``seeding_density``
+are carried per series, and ``in_pooled_fit`` says whether the series entered the pooled fit:
 
 * pairs with two or more fittable series carry each series' own fit (``source = "replicate"``);
 * a pair with a single fittable series carries the pooled fit - fitted on exactly that series -
   so every fitted pair appears (``source = "pooled"``);
 * series too short to fit are kept with ``status = "too_few_doses"`` and NaN metrics, and fits
   CurveCurator dropped with ``status = "fit_failed"``.
+
+Every row has its series' ``min_concentration`` and ``max_concentration`` (µM). Fitted rows also have the
+range metrics of :func:`drevalpy.curation._metrics.with_ranges`, computed over the row's own range;
+``ic50_range`` is the text ``below``/``within``/``above`` here, where the AnnData layer holds its code.
 
 ``n_doses`` (the number of distinct concentrations of a series) and the status
 ``too_few_doses`` keep the names the published datasets carry, so they read the same.
@@ -31,8 +37,9 @@ import numpy as np
 import pandas as pd
 
 from drevalpy.curation._curvecurator import STATUS_COLUMN, Status
-from drevalpy.curation._metrics import LAYER_METRICS, REGULATION_ENCODING, X_MEASURE
-from drevalpy.curation._series import SERIES_COLUMNS, SERIES_ID_COLUMNS
+from drevalpy.curation._metrics import LAYER_METRICS, REGULATION_ENCODING, X_MEASURE, with_ranges
+from drevalpy.curation._series import RANGE_COLUMNS, SERIES_COLUMNS, SERIES_ID_COLUMNS
+from drevalpy.data._logistic import IC50_RANGE_CODES
 from drevalpy.errors import InvalidInputError
 
 logger = logging.getLogger(__name__)
@@ -40,7 +47,8 @@ logger = logging.getLogger(__name__)
 #: The two fits of a curation, and the values of the ``source`` column: one curve per pair, and one per series.
 POOLED, REPLICATE = "pooled", "replicate"
 
-#: pEC50 followed by the layer metrics of :func:`drevalpy.curation._metrics.build_anndata`.
+#: pEC50 followed by the layer metrics of :func:`drevalpy.curation._metrics.build_anndata`. ``ic50_range`` is the
+#: code of the layer here and becomes the text of :data:`IC50_RANGE_TEXT` in the stored table.
 METRICS = [X_MEASURE, *LAYER_METRICS]
 
 #: Leading columns, in order; the metadata columns follow the metrics.
@@ -51,10 +59,17 @@ ID_COLUMNS = [
     "native_drug",
     "replicate",
     "series_key",
-    "experiment",
+    "screen",
+    "culture",
+    "plate",
+    "date",
     "biological_replicate",
     "technical_replicate",
+    "assay",
+    "duration_h",
+    "seeding_density",
     "n_doses",
+    "in_pooled_fit",
     "source",
     "status",
 ]
@@ -62,6 +77,10 @@ ID_COLUMNS = [
 #: Separator tagging a sample label with its replicate during the replicate fits.
 REPLICATE_TAG = "__rep_"
 
+#: The text of each ``ic50_range`` code in the stored table, in the order of the codes -1, 0, 1.
+IC50_RANGE_TEXT = pd.CategoricalDtype(list(IC50_RANGE_CODES), ordered=True)
+
+_FLOAT_COLUMNS = ("duration_h", "seeding_density")
 _INTEGER_COLUMNS = {"replicate": "int32", "biological_replicate": "int32", "technical_replicate": "int32"}
 _NATIVE_PAIR = ["native_sample", "native_drug"]
 
@@ -140,6 +159,7 @@ def build(own: pd.DataFrame, pooled: pd.DataFrame, series: pd.DataFrame) -> pd.D
         ``pubchem_id``.
     """
     series = series.copy()
+    own = _with_series_ranges(own, series)
     n_eligible = series.groupby(_NATIVE_PAIR)["eligible"].transform("sum")
     has_own = series["eligible"] & (n_eligible >= 2)
     single = series["eligible"] & (n_eligible == 1)
@@ -157,13 +177,26 @@ def build(own: pd.DataFrame, pooled: pd.DataFrame, series: pd.DataFrame) -> pd.D
     status.loc[single] = np.where(np.isfinite(fitted_pooled[:, 0]), Status.FITTED.value, Status.FIT_FAILED.value)
 
     meta_columns = [column for column in series.columns if column not in SERIES_COLUMNS]
-    table = series[[*SERIES_ID_COLUMNS, "n_doses"]].copy()
+    table = series[[*SERIES_ID_COLUMNS, "assay", "duration_h", "seeding_density", "n_doses"]].copy()
+    table["in_pooled_fit"] = series["eligible"].to_numpy(dtype=bool)
     table["source"] = np.where(single, POOLED, REPLICATE)
     table["status"] = status.to_numpy()
     table[METRICS] = metrics.to_numpy()
+    table[list(RANGE_COLUMNS)] = series[list(RANGE_COLUMNS)].to_numpy(dtype=np.float32)
     for column in meta_columns:
         table[column] = series[column].to_numpy()
     return table.reset_index(drop=True)
+
+
+def _with_series_ranges(own: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
+    """Add the range metrics to the series' own fits, from each series' own concentration range."""
+    if "pEC50" not in own.columns:
+        return own
+    ranges = series.rename(columns={"native_sample": "sample", "native_drug": "drug"})
+    own = own.copy()
+    own["sample"], own["drug"] = own["sample"].astype(str), own["drug"].astype(str)
+    ranges = ranges.assign(sample=ranges["sample"].astype(str), drug=ranges["drug"].astype(str))
+    return with_ranges(own, ranges.astype({"replicate": "int64"}), ["sample", "drug", "replicate"])
 
 
 def _aligned(keys: pd.DataFrame, fits: pd.DataFrame) -> pd.DataFrame:
@@ -194,10 +227,19 @@ def to_schema(table: pd.DataFrame) -> pd.DataFrame:
     meta = [column for column in table.columns if column not in {*ID_COLUMNS, *METRICS}]
     table = table[[*ID_COLUMNS, *METRICS, *meta]].copy()
     for column in [*ID_COLUMNS, *meta]:
-        if column not in {*_INTEGER_COLUMNS, "n_doses"}:
+        if column not in {*_INTEGER_COLUMNS, *_FLOAT_COLUMNS, "n_doses", "in_pooled_fit"}:
             table[column] = table[column].astype(object).where(table[column].notna(), None)
             table[column] = table[column].astype("category")
     table = table.astype(_INTEGER_COLUMNS)
     table["n_doses"] = table["n_doses"].astype("int16")
+    table["in_pooled_fit"] = table["in_pooled_fit"].astype(bool)
+    table[list(_FLOAT_COLUMNS)] = table[list(_FLOAT_COLUMNS)].astype(np.float32)
     table[METRICS] = table[METRICS].astype(np.float32)
+    table["ic50_range"] = _range_text(table["ic50_range"])
     return table.reset_index(drop=True)
+
+
+def _range_text(codes: pd.Series) -> pd.Series:
+    """Turn the float ``ic50_range`` codes into the categorical of their text, missing where not fitted."""
+    names = {float(code): name for name, code in IC50_RANGE_CODES.items()}
+    return pd.Series(pd.Categorical(codes.map(names), dtype=IC50_RANGE_TEXT), index=codes.index)

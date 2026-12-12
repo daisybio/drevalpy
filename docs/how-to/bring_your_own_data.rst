@@ -32,23 +32,31 @@ Prepare the concentration-response table
 The identifiers are labels. They become the sample and drug IDs of the dataset, so each sample
 and each drug needs one unique label.
 
-If you measured replicates, three optional columns describe them:
+If you measured replicates, optional columns describe them:
 
-``experiment``
-   One independently seeded culture of the sample. Different experiments of a pair are
+``culture``
+   One independently seeded culture of the sample. Different cultures of a pair are
    biological replicates.
 
 ``replicate``
-   One concentration series within its experiment, such as one plate. The series of one experiment are
-   technical replicates of each other. The labels only need to differ within an experiment:
-   ``P1`` of experiment ``E1`` and ``P1`` of ``E2`` are two series.
+   One concentration series within its culture, such as one plate. The series of one culture are
+   technical replicates of each other. The labels only need to differ within a culture:
+   ``P1`` of culture ``E1`` and ``P1`` of ``E2`` are two series.
+
+``screen``, ``plate``, ``date``
+   Where the series was measured: the screening run, the assay plate and the ISO day (``YYYY-MM-DD``).
+   Each holds one value per series and is carried to the replicate-fits table.
+
+``assay``, ``duration_h``, ``seeding_density``
+   The assay conditions of a series: the readout (``CellTiter-Glo``, ``Syto60``, ``resazurin``, ``MTS`` or
+   ``PRISM``), the drug exposure in hours and the cells seeded per well.
 
 ``position``
    The order of the wells. If every concentration of a series was measured k ≥ 2 times, ``curate`` sorts
    the wells by position and splits the series into k series. Without ``position``, repeated
    concentrations are averaged.
 
-For example, these wells hold two experiments of the pair ``S0`` × ``drugA``, the first with
+For example, these wells hold two cultures of the pair ``S0`` × ``drugA``, the first with
 two plates (only the lowest concentrations are shown):
 
 .. list-table::
@@ -56,7 +64,7 @@ two plates (only the lowest concentrations are shown):
 
    * - ``sample``
      - ``drug``
-     - ``experiment``
+     - ``culture``
      - ``replicate``
      - ``concentration``
      - ``intensity``
@@ -88,7 +96,7 @@ two plates (only the lowest concentrations are shown):
 The plates ``P1`` and ``P2`` of ``E1`` are technical replicates, and plate ``P1`` of ``E2`` is a
 biological replicate of both. The
 pooled curve of a pair is fitted to every well of every series. Without ``replicate`` each pair
-is one series, and without ``experiment`` all series of a pair belong to one experiment.
+is one series, and without ``culture`` all series of a pair belong to one culture.
 
 A series needs at least ``min_concentrations`` distinct concentrations (default 4,
 ``--min-concentrations`` on the command line). A shorter series is left out of the fit, and a
@@ -212,7 +220,7 @@ Fit each replicate on its own
 The pooled curve hides how well the replicates of a pair agree. With ``replicate_fits=True``
 (``--replicate-fits``), ``curate`` also fits every series on its own and stores one row per
 series in ``uns["replicate_fits"]``. The example below simulates 2 samples and 2 drugs, each
-pair in two experiments of two plates.
+pair in two cultures of two plates.
 
 .. tab-set::
    :sync-group: interface
@@ -229,13 +237,13 @@ pair in two experiments of two plates.
          rows = []
          for sample, shift in [("S0", 1.0), ("S1", 8.0)]:
              for drug, base in [("drugA", 0.5), ("drugB", 5.0)]:
-                 for experiment in ["E1", "E2"]:
-                     culture = shift * 10 ** rng.normal(0, 0.15)
+                 for culture_id in ["E1", "E2"]:
+                     strength = shift * 10 ** rng.normal(0, 0.15)
                      for plate in ["P1", "P2"]:
                          for conc in concentrations:
-                             viability = 1 / (1 + (conc / (base * culture)) ** 1.5) + rng.normal(0, 0.03)
-                             rows.append((sample, drug, experiment, plate, seeded[experiment], conc, viability))
-         columns = ["sample", "drug", "experiment", "replicate", "Seeding_Date", "concentration", "intensity"]
+                             viability = 1 / (1 + (conc / (base * strength)) ** 1.5) + rng.normal(0, 0.03)
+                             rows.append((sample, drug, culture_id, plate, seeded[culture_id], conc, viability))
+         columns = ["sample", "drug", "culture", "replicate", "Seeding_Date", "concentration", "intensity"]
          pd.DataFrame(rows, columns=columns).to_csv("replicated.csv", index=False)
 
       Fit it, keeping the seeding date of each series:
@@ -252,7 +260,7 @@ pair in two experiments of two plates.
 
          fits = ad.read_h5ad("replicated.h5ad").uns["replicate_fits"]
          pair = fits[(fits["sample_id"] == "S0") & (fits["pubchem_id"] == "drugA")].sort_values("replicate")
-         print(pair[["experiment", "series_key", "biological_replicate", "technical_replicate",
+         print(pair[["culture", "series_key", "biological_replicate", "technical_replicate",
                      "source", "status", "pEC50", "seeding_date"]].to_string(index=False))
 
    .. tab-item:: Python
@@ -265,37 +273,37 @@ pair in two experiments of two plates.
          rows = []
          for sample, shift in [("S0", 1.0), ("S1", 8.0)]:
              for drug, base in [("drugA", 0.5), ("drugB", 5.0)]:
-                 for experiment in ["E1", "E2"]:
-                     culture = shift * 10 ** rng.normal(0, 0.15)
+                 for culture_id in ["E1", "E2"]:
+                     strength = shift * 10 ** rng.normal(0, 0.15)
                      for plate in ["P1", "P2"]:
                          for conc in concentrations:
-                             viability = 1 / (1 + (conc / (base * culture)) ** 1.5) + rng.normal(0, 0.03)
-                             rows.append((sample, drug, experiment, plate, seeded[experiment], conc, viability))
-         columns = ["sample", "drug", "experiment", "replicate", "Seeding_Date", "concentration", "intensity"]
+                             viability = 1 / (1 + (conc / (base * strength)) ** 1.5) + rng.normal(0, 0.03)
+                             rows.append((sample, drug, culture_id, plate, seeded[culture_id], conc, viability))
+         columns = ["sample", "drug", "culture", "replicate", "Seeding_Date", "concentration", "intensity"]
          replicated = pd.DataFrame(rows, columns=columns)
 
          curves = curate(replicated, replicate_fits=True, metadata=["Seeding_Date"])
          fits = curves.uns["replicate_fits"]
          pair = fits[(fits["sample_id"] == "S0") & (fits["pubchem_id"] == "drugA")].sort_values("replicate")
-         print(pair[["experiment", "series_key", "biological_replicate", "technical_replicate",
+         print(pair[["culture", "series_key", "biological_replicate", "technical_replicate",
                      "source", "status", "pEC50", "seeding_date"]].to_string(index=False))
 
 The rows of the pair ``S0`` × ``drugA``:
 
 .. code-block:: text
 
-   experiment series_key  biological_replicate  technical_replicate    source status    pEC50 seeding_date
-           E1         P1                     0                    0 replicate fitted 6.274473   2026-03-02
-           E1         P2                     0                    1 replicate fitted 6.235189   2026-03-02
-           E2         P1                     1                    0 replicate fitted 6.247917   2026-03-09
-           E2         P2                     1                    1 replicate fitted 6.261418   2026-03-09
+   culture series_key  biological_replicate  technical_replicate    source status    pEC50 seeding_date
+        E1         P1                     0                    0 replicate fitted 6.274473   2026-03-02
+        E1         P2                     0                    1 replicate fitted 6.235189   2026-03-02
+        E2         P1                     1                    0 replicate fitted 6.247917   2026-03-09
+        E2         P2                     1                    1 replicate fitted 6.261418   2026-03-09
 
 Keep the rows with ``status == "fitted"``: a series that was too short or that CurveCurator could
 not fit has no metrics. A pair with a single series that can be fitted carries its pooled curve,
 marked ``source == "pooled"``. Every column is listed under :ref:`reference/datasets:File layout`.
 
 To compare technical with biological variability, take the spread of pEC50 within each
-experiment and the spread of the experiment means within each pair:
+culture and the spread of the culture means within each pair:
 
 .. tab-set::
    :sync-group: interface
@@ -308,9 +316,9 @@ experiment and the spread of the experiment means within each pair:
       .. code-block:: python
 
          fitted = fits[fits["status"] == "fitted"]
-         per_experiment = fitted.groupby(["sample_id", "pubchem_id", "experiment"], observed=True)["pEC50"]
-         technical = per_experiment.std().mean()
-         biological = per_experiment.mean().groupby(level=["sample_id", "pubchem_id"], observed=True).std().mean()
+         per_culture = fitted.groupby(["sample_id", "pubchem_id", "culture"], observed=True)["pEC50"]
+         technical = per_culture.std().mean()
+         biological = per_culture.mean().groupby(level=["sample_id", "pubchem_id"], observed=True).std().mean()
          print(f"technical SD: {technical:.3f}, biological SD: {biological:.3f}")
 
    .. tab-item:: Python
@@ -319,17 +327,17 @@ experiment and the spread of the experiment means within each pair:
       .. code-block:: python
 
          fitted = fits[fits["status"] == "fitted"]
-         per_experiment = fitted.groupby(["sample_id", "pubchem_id", "experiment"], observed=True)["pEC50"]
-         technical = per_experiment.std().mean()
-         biological = per_experiment.mean().groupby(level=["sample_id", "pubchem_id"], observed=True).std().mean()
+         per_culture = fitted.groupby(["sample_id", "pubchem_id", "culture"], observed=True)["pEC50"]
+         technical = per_culture.std().mean()
+         biological = per_culture.mean().groupby(level=["sample_id", "pubchem_id"], observed=True).std().mean()
          print(f"technical SD: {technical:.3f}, biological SD: {biological:.3f}")
 
 .. code-block:: text
 
    technical SD: 0.025, biological SD: 0.084
 
-In this simulation each culture shifts the EC50, so the experiments of a pair differ more than
-the plates of one experiment.
+In this simulation each culture shifts the EC50, so the cultures of a pair differ more than
+the plates of one culture.
 
 Add the annotations and save the dataset
 ----------------------------------------

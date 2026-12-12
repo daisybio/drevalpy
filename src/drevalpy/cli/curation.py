@@ -9,8 +9,8 @@ curate on native identifiers and remap the indices in a later, cheap stage.
 
 ``plan``, ``fit-chunk`` and ``collect`` run the same curation as separate steps, so a workflow
 manager can fit the chunks as parallel jobs on a cluster. ``plan`` writes each chunk to
-``PLAN_DIR/chunks/<name>.parquet`` and, with replicate fits, the series table to
-``PLAN_DIR/series.parquet``; ``fit-chunk`` reads one chunk and writes its fit, and ``collect`` reads
+``PLAN_DIR/chunks/<name>.parquet`` and the series table to ``PLAN_DIR/series.parquet`` (always, with or
+without replicate fits); ``fit-chunk`` reads one chunk and writes its fit, and ``collect`` reads
 the plan back and the fit of every chunk under the fitted directory. A chunk file is the chunk's
 :meth:`~pandas.DataFrame.to_parquet`, which keeps its ``attrs`` (:mod:`drevalpy.curation._plan`).
 """

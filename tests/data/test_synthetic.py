@@ -386,3 +386,31 @@ class TestSimpsonPattern:
 
         assert naive <= pooled - 0.3
         assert per_drug.loc["ElasticNet", "Pearson"] > naive
+
+
+def test_curation_layers_are_present_and_consistent(dataset):
+    from drevalpy.curation._metrics import COMPOSITION_LAYERS, COVARIANCE_COLUMNS, RANGE_METRICS
+
+    response = dataset.response
+    new = [*COVARIANCE_COLUMNS.values(), *RANGE_METRICS, *COMPOSITION_LAYERS]
+    measured = ~np.isnan(np.asarray(response.X))
+
+    assert set(new) <= set(response.layers)
+    for name in new:
+        layer = np.asarray(response.layers[name])
+        assert layer.dtype == np.float32
+        np.testing.assert_array_equal(np.isfinite(layer), measured, err_msg=name)
+    low, high = (np.asarray(response.layers[name])[measured] for name in ("min_concentration", "max_concentration"))
+    assert (low > 0).all()
+    assert (low < high).all()
+    assert set(np.unique(np.asarray(response.layers["ic50_range"])[measured])) <= {-1.0, 0.0, 1.0}
+    assert (np.asarray(response.layers["n_series"])[measured] >= 1).all()
+
+
+def test_synthetic_datasets_concatenate_with_a_shared_auc():
+    result = drevalpy.concat([synthetic(name="A", seed=1), synthetic(name="B", seed=2)])
+
+    area = result.get_response_layer("AUC_shared")
+    assert np.isfinite(area[~np.isnan(result.response_matrix)]).all()
+    np.testing.assert_allclose(result.response.var["auc_shared_low"], 0.01, rtol=1e-6)
+    np.testing.assert_allclose(result.response.var["auc_shared_high"], 10.0)

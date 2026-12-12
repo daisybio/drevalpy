@@ -112,6 +112,20 @@ The drug views and embeddings in ``response.obsm`` and ``response.varm``, precom
 included, are not carried over; ``concat`` warns and the featurizers compute them again from the
 combined views.
 
+A study-comparable AUC
+----------------------
+
+Studies test a drug over different concentration ranges, so the ``AUC`` layers of two studies do not
+measure the same thing. When every input carries the curve layers ``pEC50`` (in ``X`` or as a layer),
+``slope``, ``front``, ``back``, ``min_concentration`` and ``max_concentration`` (µM), ``concat`` adds the layer
+``AUC_shared`` and the drug columns ``auc_shared_low`` and ``auc_shared_high`` (µM). For each drug, every
+study that has it contributes the median of its curves' lowest and of their highest tested concentration;
+the lower bound is the largest of the minima and the upper bound the smallest of the maxima. ``AUC_shared``
+is the area under each fitted curve over that range, normalised by its width in log10 units, so it is
+comparable across studies. It is NaN where the studies share no range (``auc_shared_low >= auc_shared_high``),
+where the drug has no finite range, or where a curve parameter is NaN. If an input lacks one of the
+layers, ``concat`` skips all three additions with one warning that names the missing layers.
+
 Keep only the shared features
 -----------------------------
 

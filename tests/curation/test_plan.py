@@ -9,8 +9,11 @@ import pytest
 
 from drevalpy.curation import collect, curate, fit_chunk, plan
 from drevalpy.curation._curvecurator import PRE_NORM_SIGNAL_QUALITY, STATUS_COLUMN, FitSpeed, Status
-from drevalpy.curation._plan import Plan, split
+from drevalpy.curation._metrics import COMPOSITION_LAYERS, COVARIANCE_COLUMNS, RANGE_METRICS
+from drevalpy.curation._plan import Plan, _with_composition, split
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE
+from drevalpy.data import _logistic
+from drevalpy.data._logistic import CurveParams
 from drevalpy.errors import InvalidInputError
 from tests.curation._helpers import (
     build_concentration_response_df,
@@ -59,11 +62,12 @@ class TestPlan:
         assert all(len(chunk) == 1 for chunk in work.chunks.values())
         assert work.series is not None
 
-    def test_without_replicate_fits_there_is_only_the_pooled_fit_and_no_series_table(self) -> None:
+    def test_without_replicate_fits_there_is_only_the_pooled_fit_but_still_the_series_table(self) -> None:
         work = plan(build_concentration_response_df(), fit_speed="fast")
 
         assert {chunk.attrs["fit"] for chunk in work.chunks.values()} == {POOLED}
-        assert work.series is None
+        assert len(work.series) == 6
+        assert work.series["eligible"].all()
 
     @pytest.mark.parametrize("replicate_fits", [False, True])
     def test_a_saved_plan_loads_with_its_chunks_attrs_and_series(self, tmp_path, replicate_fits: bool) -> None:
@@ -76,11 +80,83 @@ class TestPlan:
         for name, chunk in work.chunks.items():
             pd.testing.assert_frame_equal(loaded.chunks[name], chunk.rename(columns=str))
             assert loaded.chunks[name].attrs == chunk.attrs
-        assert (loaded.series is None) == (work.series is None)
+        pd.testing.assert_frame_equal(loaded.series, work.series)
+        assert loaded.series.attrs == work.series.attrs
+
+    def test_a_directory_without_a_series_table_is_not_a_plan(self, tmp_path) -> None:
+        plan(build_concentration_response_df(), fit_speed="fast").save(tmp_path / "plan")
+        (tmp_path / "plan" / "series.parquet").unlink()
+
+        with pytest.raises(InvalidInputError, match="series.parquet"):
+            Plan.load(tmp_path / "plan")
 
     def test_a_missing_fit_is_named(self) -> None:
         with pytest.raises(InvalidInputError, match="pooled-00000"):
             collect(_plan(), {})
+
+
+class TestComposition:
+    @staticmethod
+    def _series() -> pd.DataFrame:
+        """Pair (c, d): three eligible series of two cultures and one plate, no screen, plus a short one."""
+        return pd.DataFrame(
+            {
+                "native_sample": ["c"] * 4 + ["x"],
+                "native_drug": ["d"] * 4 + ["d"],
+                "series_key": ["a", "b", "a", "z", "a"],
+                "screen": [None] * 5,
+                "culture": ["u1", "u1", "u2", "u9", None],
+                "plate": ["p"] * 5,
+                "min_concentration": [0.01, 0.001, 0.1, 0.0001, 1.0],
+                "max_concentration": [10.0, 5.0, 100.0, 1000.0, 2.0],
+                "eligible": [True, True, True, False, True],
+            }
+        )
+
+    @staticmethod
+    def _pooled(*samples: str) -> pd.DataFrame:
+        frame = pd.DataFrame(
+            {
+                "sample": samples,
+                "drug": "d",
+                "pEC50": 6.0,
+                "slope": 1.5,
+                "front": 1.0,
+                "back": 0.1,
+                "pec50_error": 0.05,
+                "slope_error": 0.1,
+                "front_error": 0.01,
+                "back_error": 0.01,
+            }
+        )
+        for name in COVARIANCE_COLUMNS.values():
+            frame[name] = 0.0001
+        return frame
+
+    def test_counts_and_range_come_from_the_eligible_series_only(self) -> None:
+        result = _with_composition(self._pooled("c", "x"), self._series())
+
+        assert result["min_concentration"].tolist() == [0.001, 1.0]
+        assert result["max_concentration"].tolist() == [100.0, 2.0]
+        assert result["n_series"].tolist() == [3, 1]
+        assert result["n_plates"].tolist() == [1, 1]
+
+    def test_a_level_no_series_records_is_nan(self) -> None:
+        result = _with_composition(self._pooled("c", "x"), self._series())
+
+        assert result["n_cultures"].tolist()[0] == 2
+        assert np.isnan(result["n_cultures"].tolist()[1])
+        assert result["n_screens"].isna().all()
+
+    def test_the_range_metrics_use_the_pooled_range(self) -> None:
+        pooled = self._pooled("c")
+
+        result = _with_composition(pooled, self._series())
+
+        params = CurveParams(*(pooled[c].to_numpy() for c in ("pEC50", "slope", "front", "back")))
+        np.testing.assert_array_equal(
+            result["ic50_range"], _logistic.ic50_range(params, np.array([0.001]), np.array([100.0]))
+        )
 
 
 class TestSplit:
@@ -125,6 +201,27 @@ def test_fit_chunk_returns_one_row_per_curve() -> None:
 @pytest.mark.slow
 def test_the_result_does_not_depend_on_the_chunk_size() -> None:
     pd.testing.assert_frame_equal(fit_table(_viability()), fit_table(_viability(), max_chunk_size=2))
+
+
+@pytest.mark.slow
+def test_collect_adds_the_composition_and_range_layers_of_the_pooled_curves() -> None:
+    work = plan(build_replicated_wells(), metadata=("plate_date",), fit_speed="fast")
+    result = collect(work, {name: fit_chunk(chunk) for name, chunk in work.chunks.items()})
+
+    for layer in (*COMPOSITION_LAYERS, *RANGE_METRICS):
+        assert result.layers[layer].dtype == np.float32
+    drug_x, drug_y = result.var_names.get_loc("DrugX"), result.var_names.get_loc("DrugY")
+    cl_a, cl_b = result.obs_names.get_loc("CL_A"), result.obs_names.get_loc("CL_B")
+    assert result.layers["n_series"][cl_a, drug_x] == 4
+    assert result.layers["n_cultures"][cl_a, drug_x] == 2
+    assert result.layers["n_series"][cl_b, drug_x] == 1
+    assert result.layers["n_cultures"][cl_b, drug_x] == 1
+    assert np.isnan(result.layers["n_plates"]).all()
+    assert np.isnan(result.layers["n_screens"]).all()
+    assert result.layers["min_concentration"][cl_a, drug_x] == pytest.approx(0.001)
+    assert result.layers["max_concentration"][cl_a, drug_x] == pytest.approx(10.0)
+    assert np.isnan(result.layers["n_series"][cl_b, drug_y])
+    assert result.layers["ic50_range"][cl_a, drug_x] in {-1.0, 0.0, 1.0}
 
 
 @pytest.mark.slow

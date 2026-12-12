@@ -55,7 +55,7 @@ def fit_table(viability: pd.DataFrame, *, max_chunk_size: int = DEFAULT_MAX_CHUN
 def build_replicated_wells() -> pd.DataFrame:
     """Wells with a replicate hierarchy, for :func:`curate` with ``replicate_fits=True``.
 
-    * CL_A x DrugX: two experiments (``day1``, ``day2``) of two plates each.
+    * CL_A x DrugX: two cultures (``day1``, ``day2``) of two plates each.
     * CL_B x DrugX: one full plate and one plate with only two concentrations.
     * CL_A x DrugY: a single plate.
     """
@@ -64,7 +64,7 @@ def build_replicated_wells() -> pd.DataFrame:
     rng = np.random.default_rng(7)
     rows: list[dict] = []
 
-    def plate(sample: str, drug: str, experiment: str, replicate: str, concentrations: np.ndarray, ec50: float) -> None:
+    def plate(sample: str, drug: str, culture: str, replicate: str, concentrations: np.ndarray, ec50: float) -> None:
         intensity = np.clip(
             sigmoid(concentrations, 1.0, 0.1, ec50, 1.5) + rng.normal(0, 0.02, len(concentrations)), 0.01, 1.5
         )
@@ -75,15 +75,15 @@ def build_replicated_wells() -> pd.DataFrame:
                     "drug": drug,
                     "concentration": conc,
                     "intensity": value,
-                    "experiment": experiment,
+                    "culture": culture,
                     "replicate": replicate,
-                    "plate_date": dates[experiment],
+                    "plate_date": dates[culture],
                 }
             )
 
-    for experiment, plates in (("day1", ("P1", "P2")), ("day2", ("P3", "P4"))):
+    for culture, plates in (("day1", ("P1", "P2")), ("day2", ("P3", "P4"))):
         for replicate in plates:
-            plate("CL_A", "DrugX", experiment, replicate, concentrations, 0.5)
+            plate("CL_A", "DrugX", culture, replicate, concentrations, 0.5)
     plate("CL_B", "DrugX", "day1", "P1", concentrations, 2.0)
     plate("CL_B", "DrugX", "day1", "P5", concentrations[:2], 2.0)
     plate("CL_A", "DrugY", "day1", "P1", concentrations, 0.05)
