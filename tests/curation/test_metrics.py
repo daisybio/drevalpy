@@ -8,12 +8,17 @@ import pytest
 
 from drevalpy.curation._metrics import (
     _COLUMN_RENAME,
+    COMPOSITION_LAYERS,
+    COVARIANCE_COLUMNS,
     DERIVED_METRICS,
     LAYER_METRICS,
+    RANGE_METRICS,
     X_MEASURE,
     build_anndata,
     postprocess,
+    with_ranges,
 )
+from drevalpy.data import _logistic
 
 
 def _make_mock_fitted_df() -> pd.DataFrame:
@@ -39,8 +44,14 @@ def _make_mock_fitted_df() -> pd.DataFrame:
         "Curve Slope Error": [0.1, 0.2, 30.0],
         "Curve Front Error": [0.01, 0.02, 3.0],
         "Curve Back Error": [0.01, 0.03, 4.0],
+        "Curve Cov pEC50 Slope": [0.001, 0.002, -1.0],
+        "Curve Cov pEC50 Front": [0.0001, 0.0002, 0.5],
+        "Curve Cov pEC50 Back": [-0.0001, 0.0001, 0.2],
+        "Curve Cov Slope Front": [0.0002, -0.0003, 0.3],
+        "Curve Cov Slope Back": [0.0001, 0.0002, -0.4],
+        "Curve Cov Front Back": [0.00001, -0.00002, 0.1],
     }
-    unset = set(_COLUMN_RENAME) - set(values)
+    unset = {*_COLUMN_RENAME, *COVARIANCE_COLUMNS} - set(values)
     assert not unset, f"mock frame is missing renamed column(s): {sorted(unset)}"
     return pd.DataFrame(values)
 
@@ -57,7 +68,8 @@ def metrics(fitted_df: pd.DataFrame) -> pd.DataFrame:
 
 class TestColumns:
     def test_labels_derived_and_renamed_metrics_are_present_and_raw_names_are_gone(self, metrics: pd.DataFrame) -> None:
-        assert {"sample", "drug", *DERIVED_METRICS, *_COLUMN_RENAME.values()} <= set(metrics.columns)
+        expected = {"sample", "drug", *DERIVED_METRICS, *_COLUMN_RENAME.values(), *COVARIANCE_COLUMNS.values()}
+        assert expected <= set(metrics.columns)
         assert not [column for column in metrics.columns if column.startswith(("Curve ", "Signal "))]
         assert "Name" not in metrics.columns
 
@@ -75,6 +87,19 @@ class TestColumns:
     def test_a_missing_error_column_is_an_error_not_a_silent_drop(self, fitted_df: pd.DataFrame) -> None:
         with pytest.raises(KeyError, match="pEC50 Error"):
             postprocess([fitted_df.drop(columns=["pEC50 Error"])])
+
+    def test_each_covariance_survives_under_its_snake_case_name(
+        self, fitted_df: pd.DataFrame, metrics: pd.DataFrame
+    ) -> None:
+        for source, renamed in COVARIANCE_COLUMNS.items():
+            np.testing.assert_allclose(metrics[renamed].to_numpy(), fitted_df[source].to_numpy(), err_msg=renamed)
+
+    @pytest.mark.parametrize("column", list(COVARIANCE_COLUMNS))
+    def test_a_missing_covariance_column_is_an_error_so_an_old_curvecurator_fails(
+        self, fitted_df: pd.DataFrame, column: str
+    ) -> None:
+        with pytest.raises(KeyError, match=column):
+            postprocess([fitted_df.drop(columns=[column])])
 
 
 class TestDerivedMetrics:
@@ -143,6 +168,16 @@ def _make_metrics_df() -> pd.DataFrame:
         "slope_error": [0.1, 30.0, 0.2, 40.0],
         "front_error": [0.01, 3.0, 0.02, 4.0],
         "back_error": [0.01, 4.0, 0.03, 5.0],
+        **{name: [0.0001, 0.001, -0.0002, 0.002] for name in COVARIANCE_COLUMNS.values()},
+        "min_concentration": [0.001, 0.001, 0.01, 0.01],
+        "max_concentration": [10.0, 10.0, 100.0, 100.0],
+        "ic50_range": [0.0, 1.0, -1.0, 0.0],
+        "ln_ic50_error": [0.1, 0.2, 0.3, 0.4],
+        "auc_error": [0.01, 0.02, 0.03, 0.04],
+        "n_series": [2.0, 1.0, 3.0, 1.0],
+        "n_cultures": [1.0, 1.0, 2.0, np.nan],
+        "n_plates": [2.0, 1.0, 3.0, 1.0],
+        "n_screens": [np.nan, np.nan, np.nan, np.nan],
     }
     return pd.DataFrame(values)
 
@@ -176,8 +211,10 @@ class TestBuildAnndata:
     def test_every_layer_metric_is_a_float32_layer_and_absent_ones_are_skipped(
         self, adata, metrics_df: pd.DataFrame
     ) -> None:
-        assert set(LAYER_METRICS) <= set(adata.layers)
-        assert all(adata.layers[metric].dtype == np.float32 for metric in LAYER_METRICS)
+        layers = (*LAYER_METRICS, *COMPOSITION_LAYERS)
+        assert set(layers) <= set(adata.layers)
+        assert all(adata.layers[metric].dtype == np.float32 for metric in layers)
+        assert set(COVARIANCE_COLUMNS.values()) | set(RANGE_METRICS) <= set(LAYER_METRICS)
         assert "AUC" not in build_anndata(metrics_df.drop(columns=["AUC"])).layers
 
     def test_regulation_is_encoded_numerically_without_mutating_the_input(
@@ -192,3 +229,66 @@ class TestBuildAnndata:
 
             np.testing.assert_allclose(adata.layers[metric], expected.astype(np.float32), err_msg=metric)
             np.testing.assert_array_equal(np.isnan(adata.layers[metric]), np.isnan(adata.X))
+
+
+class TestWithRanges:
+    @staticmethod
+    def _metrics() -> pd.DataFrame:
+        frame = pd.DataFrame(
+            {
+                "sample": ["A", "B", "C"],
+                "drug": ["d", "d", "d"],
+                "pEC50": [6.0, 4.5, np.nan],
+                "slope": [1.5, 1.0, np.nan],
+                "front": [1.0, 0.95, np.nan],
+                "back": [0.1, 0.4, np.nan],
+                "pec50_error": [0.05, 0.1, np.nan],
+                "slope_error": [0.1, 0.2, np.nan],
+                "front_error": [0.01, 0.02, np.nan],
+                "back_error": [0.01, 0.03, np.nan],
+            }
+        )
+        for number, name in enumerate(COVARIANCE_COLUMNS.values()):
+            frame[name] = [0.001 * (number + 1), -0.0005 * (number + 1), np.nan]
+        return frame
+
+    def test_it_matches_the_logistic_module_directly(self) -> None:
+        metrics = self._metrics()
+        ranges = pd.DataFrame(
+            {
+                "sample": ["B", "A"],
+                "drug": ["d", "d"],
+                "min_concentration": [0.1, 0.001],
+                "max_concentration": [100.0, 10.0],
+            }
+        )
+
+        result = with_ranges(metrics, ranges, ["sample", "drug"])
+
+        params = _logistic.CurveParams(*(metrics[c].to_numpy() for c in ("pEC50", "slope", "front", "back")))
+        low = np.array([0.001, 0.1, np.nan])
+        high = np.array([10.0, 100.0, np.nan])
+        errors = _logistic.CurveParams(*(metrics[f"{c}_error"].to_numpy() for c in ("pec50", "slope", "front", "back")))
+        order = _logistic.PARAMETER_ORDER
+        pairs = {(a, b): metrics[f"cov_{a}_{b}"].to_numpy() for i, a in enumerate(order) for b in order[i + 1 :]}
+        ln_error, auc_error = _logistic.errors(params, _logistic.covariance(errors, pairs), low, high)
+        np.testing.assert_array_equal(result["min_concentration"], low)
+        np.testing.assert_array_equal(result["max_concentration"], high)
+        np.testing.assert_array_equal(result["ic50_range"], _logistic.ic50_range(params, low, high))
+        np.testing.assert_array_equal(result["ln_ic50_error"], ln_error)
+        np.testing.assert_array_equal(result["auc_error"], auc_error)
+        assert list(result["sample"]) == ["A", "B", "C"]
+
+    def test_a_curve_without_a_fit_or_a_range_is_nan(self) -> None:
+        ranges = pd.DataFrame(
+            {"sample": ["A"], "drug": ["d"], "min_concentration": [0.001], "max_concentration": [10.0]}
+        )
+
+        result = with_ranges(self._metrics(), ranges, ["sample", "drug"])
+
+        assert np.isfinite(result.loc[0, ["ic50_range", "ln_ic50_error", "auc_error"]].astype(float)).all()
+        assert result.loc[1:, ["ic50_range", "auc_error"]].isna().all().all()
+        # ln(IC50) and its error do not depend on the range, only on the fit.
+        assert np.isfinite(result.loc[1, "ln_ic50_error"])
+        assert np.isnan(result.loc[2, "ln_ic50_error"])
+        assert set(RANGE_METRICS) <= set(result.columns)
