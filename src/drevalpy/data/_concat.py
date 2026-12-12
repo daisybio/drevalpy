@@ -12,6 +12,7 @@ from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.views import STUDY_SEPARATOR, X_MEASURE_KEY, public_view_name
 from drevalpy.types.enums import Join
 
+from ._concat_auc import add_shared_auc
 from ._concat_stack import stack_response, stack_view
 from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
@@ -133,6 +134,19 @@ def concat(
     the union, with NaN where a study did not measure a pair. Drug views and the embeddings in
     ``response.obsm``/``varm`` are not carried over. The inputs are not modified.
 
+    The result also gets the response layer ``AUC_shared`` and the drug columns ``auc_shared_low`` and
+    ``auc_shared_high`` (µM), which make the curves of different studies comparable. Studies test a
+    drug over different concentration ranges, so their own ``AUC`` layers are not. For each drug, every
+    input that has it contributes the median of its curves' ``min_concentration`` and of their
+    ``max_concentration``; the lower bound is the largest of the minima and the upper bound the
+    smallest of the maxima, so the range is one every study tested. ``AUC_shared`` is the area under
+    each curve's fitted four-parameter logistic over that range, normalised by its width in log10
+    units (:func:`drevalpy.data._logistic.auc`), NaN where the studies share no range
+    (``low >= high``), where the drug has no finite range, or where a curve parameter is NaN. The
+    parameters are the layers ``pEC50`` (or ``X`` when it holds pEC50), ``slope``, ``front`` and ``back``.
+    If an input lacks one of these or of ``min_concentration`` and ``max_concentration``, the three
+    additions are skipped with one warning.
+
     Raises ``InvalidInputError`` if fewer than two datasets are given, names are not unique, an input
     is randomized, feature names or units differ between inputs, or one drug ID
     has two different SMILES strings, and ``ValueError`` for a *join* other than ``exact`` or ``inner``.
@@ -154,7 +168,10 @@ def concat(
     datasets = [resolve_dataset(item) for item in datasets]
     names = _check_inputs(datasets, name)
     _warn_not_carried(datasets)
-    modalities = {"response": stack_response([dataset.response for dataset in datasets], names)}
+    responses = [dataset.response for dataset in datasets]
+    response = stack_response(responses, names)
+    add_shared_auc(response, responses, names)
+    modalities = {"response": response}
     modalities.update(_stack_all_views(datasets, names, join))
     uns = merge_uns([dataset.mdata.uns for dataset in datasets], names=names, where="the dataset", skip=_OWN_UNS_KEYS)
 

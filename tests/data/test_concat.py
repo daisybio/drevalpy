@@ -421,3 +421,121 @@ def test_the_published_screens_concatenate_and_split() -> None:
     assert result.response.shape == (n_samples, n_drugs)
     assert result.response.n_obs == 1854
     assert len(drevalpy.split(result, "LPO")) == 5
+
+
+def _with_ranges(dataset: Dataset, low: list[float], high: list[float], *, as_ln_ic50: bool = False) -> Dataset:
+    """Give every curve of each drug the same tested range; optionally hold LN_IC50 in X and pEC50 as a layer."""
+    response = dataset.response
+    shape = response.shape
+    response.layers["min_concentration"] = np.tile(np.asarray(low, dtype=np.float32), (shape[0], 1))
+    response.layers["max_concentration"] = np.tile(np.asarray(high, dtype=np.float32), (shape[0], 1))
+    if as_ln_ic50:
+        response.layers["pEC50"] = np.asarray(response.X).copy()
+        response.X = np.asarray(response.layers["LN_IC50"]).copy()
+        response.uns["x_column"] = "LN_IC50"
+    return dataset
+
+
+def _expected_auc(dataset: Dataset, low: float, high: float, column: int) -> np.ndarray:
+    from drevalpy.data import _logistic
+
+    response = dataset.response
+    pec50 = np.asarray(dataset.get_response_layer("pEC50"))[:, column]
+    params = _logistic.CurveParams(
+        pec50.astype(float), *(np.asarray(response.layers[name])[:, column].astype(float) for name in _CURVE)
+    )
+    return _logistic.auc(params, np.full(len(pec50), low), np.full(len(pec50), high))
+
+
+_CURVE = ("slope", "front", "back")
+
+
+def test_shared_auc_integrates_every_curve_over_the_range_both_studies_tested() -> None:
+    first = _with_ranges(_first(), [0.01, 0.1, 1.0, 0.5], [10.0, 20.0, 30.0, 40.0])
+    second = _with_ranges(_second(), [0.1, 0.05, 1.0, 0.5, 2.0, 2.0], [100.0, 5.0, 300.0, 40.0, 9.0, 9.0])
+    expected_low = [0.1, 0.1, 1.0, 0.5, 2.0, 2.0]
+    expected_high = [10.0, 5.0, 30.0, 40.0, 9.0, 9.0]
+
+    result = concat([first, second])
+    var = result.response.var
+    area = result.get_response_layer("AUC_shared")
+
+    np.testing.assert_allclose(var["auc_shared_low"], expected_low)
+    np.testing.assert_allclose(var["auc_shared_high"], expected_high)
+    assert result.response.layers["AUC_shared"].dtype == np.float32
+    for column in range(4):
+        low, high = expected_low[column], expected_high[column]
+        np.testing.assert_allclose(area[:10, column], _expected_auc(first, low, high, column), rtol=1e-5)
+        np.testing.assert_allclose(area[10:, column], _expected_auc(second, low, high, column), rtol=1e-5)
+    # Drugs only the second study has take its own medians; the first study's rows are NaN there.
+    np.testing.assert_allclose(area[10:, 4], _expected_auc(second, 2.0, 9.0, 4), rtol=1e-5)
+    assert np.isnan(area[:10, 4:]).all()
+
+
+def test_shared_auc_uses_the_median_over_the_curves_of_a_drug() -> None:
+    first = _with_ranges(_first(), [0.01] * 4, [10.0] * 4)
+    second = _with_ranges(_second(), [0.01] * 6, [10.0] * 6)
+    first.response.layers["min_concentration"][:, 0] = np.array([1, 1, 1, 1, 1, 1, 1, 100, 100, np.nan])
+    first.response.layers["max_concentration"][:, 1] = np.array([10, 10, 10, 10, 10, 10, 10, 1000, 1000, np.nan])
+
+    var = concat([first, second]).response.var
+
+    assert var["auc_shared_low"].iloc[0] == pytest.approx(1.0)
+    assert var["auc_shared_high"].iloc[1] == pytest.approx(10.0)
+
+
+def test_shared_auc_is_nan_without_a_common_range_but_the_bounds_are_recorded() -> None:
+    first = _with_ranges(_first(), [0.01, 0.01, 1.0, 1.0], [1.0, 1.0, 10.0, 10.0])
+    second = _with_ranges(_second(), [10.0, 0.5, 1.0, 1.0, 1.0, 1.0], [100.0, 5.0, 10.0, 10.0, 10.0, 10.0])
+
+    result = concat([first, second])
+    area = result.get_response_layer("AUC_shared")
+
+    assert result.response.var["auc_shared_low"].iloc[0] == pytest.approx(10.0)
+    assert result.response.var["auc_shared_high"].iloc[0] == pytest.approx(1.0)
+    assert np.isnan(area[:, 0]).all()
+    assert np.isfinite(area[~np.isnan(result.response_matrix[:, 2]), 2]).all()
+
+
+def test_shared_auc_is_nan_where_a_curve_parameter_is_nan() -> None:
+    first = _with_ranges(_first(), [0.01] * 4, [10.0] * 4)
+    second = _with_ranges(_second(), [0.01] * 6, [10.0] * 6)
+    first.response.layers["slope"][3, 2] = np.nan
+
+    area = concat([first, second]).get_response_layer("AUC_shared")
+
+    assert np.isnan(area[3, 2])
+    assert np.isfinite(area[2, 2])
+
+
+def test_shared_auc_reads_pec50_from_a_layer_when_x_holds_ln_ic50() -> None:
+    plain_first, plain_second = _first(), _second()
+    first = _with_ranges(_first(), [0.01] * 4, [10.0] * 4, as_ln_ic50=True)
+    second = _with_ranges(_second(), [0.01] * 6, [10.0] * 6, as_ln_ic50=True)
+    for _dataset, plain in ((first, plain_first), (second, plain_second)):
+        _with_ranges(plain, [0.01] * len(plain.drug_ids), [10.0] * len(plain.drug_ids))
+
+    result = concat([first, second])
+    reference = concat([plain_first, plain_second])
+
+    assert result.response.uns["x_column"] == "LN_IC50"
+    np.testing.assert_allclose(
+        result.get_response_layer("AUC_shared"), reference.get_response_layer("AUC_shared"), rtol=1e-5, equal_nan=True
+    )
+
+
+def test_an_input_without_the_curve_layers_skips_shared_auc_with_one_warning(caplog: pytest.LogCaptureFixture) -> None:
+    first = _with_ranges(_first(), [0.01] * 4, [10.0] * 4)
+    second = _second()
+    del second.response.layers["slope"]
+    del second.response.layers["min_concentration"]
+
+    with caplog.at_level(logging.WARNING):
+        result = concat([first, second])
+
+    messages = [record.getMessage() for record in caplog.records if "AUC_shared" in record.getMessage()]
+    assert len(messages) == 1
+    assert "SECOND: slope, min_concentration" in messages[0]
+    assert "FIRST" not in messages[0]
+    assert "AUC_shared" not in result.response.layers
+    assert not {"auc_shared_low", "auc_shared_high"} & set(result.response.var.columns)

@@ -172,7 +172,7 @@ class TestCovariance:
 
 
 def test_auc_equals_curvecurators_curve_auc_over_the_tested_range() -> None:
-    """CurveCurator integrates over the finite x only (its zero-dose control sits at -inf and drops out)."""
+    """CurveCurator integrates over the finite x only (its zero-concentration control sits at -inf and drops out)."""
     rng = np.random.default_rng(0)
     conc = np.array([0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0])
     rows = []

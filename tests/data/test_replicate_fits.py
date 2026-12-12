@@ -12,19 +12,19 @@ from tests.data._replicate_fits_table import fits_table
 class TestStack:
     def test_prefixes_sample_ids_and_unions_columns(self) -> None:
         first = fits_table(["S1"], ["D1"], extra="cell_batch")
-        second = fits_table(["S1", "S2"], ["D1", "D2"], extra="plate")
+        second = fits_table(["S1", "S2"], ["D1", "D2"], extra="operator")
 
         stacked = stack([first, second], ["FIRST", "SECOND"])
 
         assert stacked is not None
         assert isinstance(stacked.index, pd.RangeIndex)
         assert len(stacked) == len(first) + len(second)
-        assert list(stacked.columns) == [*first.columns, "plate"]
+        assert list(stacked.columns) == [*first.columns, "operator"]
         assert list(stacked[SAMPLE_COLUMN][:2]) == ["FIRST::S1", "FIRST::S1"]
         assert stacked[SAMPLE_COLUMN].iloc[-1] == "SECOND::S2"
         assert list(stacked["pubchem_id"].unique()) == ["D1", "D2"]
         assert stacked["cell_batch"][len(first) :].isna().all()
-        assert stacked["plate"][: len(first)].isna().all()
+        assert stacked["operator"][: len(first)].isna().all()
         assert first[SAMPLE_COLUMN].iloc[0] == "S1"
 
     def test_keeps_dtypes_and_categoricals_over_the_union_of_categories(self) -> None:

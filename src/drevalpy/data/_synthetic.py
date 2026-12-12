@@ -20,7 +20,9 @@ The large drug effect reproduces the Simpson-like pattern of real screens: poole
 even when a model ranks samples poorly within each drug. The drug means are spread by quantile
 rather than drawn, because random draws over a handful of drugs made the pooled score swing between
 seeds. Every omics view mixes the same ``z``, so permuting a view visibly hurts. ``response.X`` is in
-pEC50 units; the ``LN_IC50``, ``AUC`` and ``IC50`` layers derive from it.
+pEC50 units; the ``LN_IC50``, ``AUC`` and ``IC50`` layers derive from it. Every curve was "tested" from 0.01 to
+10 µM (``min_concentration``, ``max_concentration``), and the layers curation adds beyond that
+(``ic50_range``, the errors, covariances and replicate counts) hold consistent small values.
 
 ``mudata``, ``anndata`` and ``pandas`` are imported inside the functions, because
 :mod:`drevalpy.data` re-exports this module on the ``import drevalpy`` path.
@@ -34,6 +36,7 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
+from drevalpy.data import _logistic
 from drevalpy.data._synthetic_drugs import (
     MAX_SYNTHETIC_DRUGS,
     SMILES,
@@ -88,6 +91,17 @@ _SAMPLE_EFFECT_SD: Final = 0.4
 _INTERACTION_SD: Final = 0.6
 _NOISE_SD: Final = 0.5
 _BASE_PEC50: Final = 2.0
+#: The range every synthetic curve was "tested" over, in µM, and the layers holding the parameter covariances.
+_MIN_CONCENTRATION_UM: Final = 0.01
+_MAX_CONCENTRATION_UM: Final = 10.0
+_COVARIANCE_LAYERS: Final = {
+    ("pec50", "slope"): "cov_pec50_slope",
+    ("pec50", "front"): "cov_pec50_front",
+    ("pec50", "back"): "cov_pec50_back",
+    ("slope", "front"): "cov_slope_front",
+    ("slope", "back"): "cov_slope_back",
+    ("front", "back"): "cov_front_back",
+}
 
 
 def _punch_holes(matrix: np.ndarray, rng: np.random.Generator, fraction: float) -> None:
@@ -191,7 +205,52 @@ def _response_anndata(
         response.layers[layer_name] = _EXTRA_LAYERS[layer_name](matrix)
     for name, layer in _quality_layers(rng, matrix, low_quality_fraction=low_quality_fraction).items():
         response.layers[name] = layer
+    for name, layer in _curve_layers(matrix, response.layers).items():
+        response.layers[name] = layer
     return response, factors
+
+
+def _curve_layers(pec50: np.ndarray, layers: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Build the layers curation adds for each curve's tested range, uncertainty and composition.
+
+    The synthetic data has no concentration grid, so every curve was "tested" over the same plausible range
+    (:data:`_MIN_CONCENTRATION_UM` to :data:`_MAX_CONCENTRATION_UM`). ``ic50_range`` is the censoring code of
+    :func:`drevalpy.data._logistic.ic50_range` for the curve in *layers*; the errors, covariances and counts are
+    small finite constants, wider for a curve the quality draw marked bad. Unmeasured pairs (NaN in *pec50*)
+    are NaN in every layer.
+
+    :param pec50: The pEC50 matrix, NaN where a pair is unmeasured.
+    :param layers: The quality layers, which hold ``slope``, ``front``, ``back`` and ``pec50_error``.
+    :returns: Layer name to float32 matrix.
+    """
+    measured = ~np.isnan(pec50)
+    good = layers["pec50_error"] < 1.0
+    low = np.where(measured, _MIN_CONCENTRATION_UM, np.nan)
+    high = np.where(measured, _MAX_CONCENTRATION_UM, np.nan)
+    params = _logistic.CurveParams(
+        pec50.ravel().astype(float), *(layers[name].ravel().astype(float) for name in ("slope", "front", "back"))
+    )
+    code = _logistic.ic50_range(params, low.ravel(), high.ravel()).reshape(pec50.shape)
+
+    def _pick(good_value: float, bad_value: float) -> np.ndarray:
+        return np.where(measured, np.where(good, good_value, bad_value), np.nan)
+
+    curve = {
+        "min_concentration": low,
+        "max_concentration": high,
+        "ic50_range": code,
+        "ln_ic50_error": _pick(0.1, 10.0),
+        "auc_error": _pick(0.01, 0.5),
+        "n_series": _pick(2.0, 1.0),
+        "n_cultures": _pick(2.0, 1.0),
+        "n_plates": _pick(2.0, 1.0),
+        "n_screens": _pick(1.0, 1.0),
+    }
+    # Correlation 0.1 between the parameters keeps every covariance matrix positive definite.
+    errors = {name: layers[f"{name}_error"] for name in ("pec50", "slope", "front", "back")}
+    for (first, second), name in _COVARIANCE_LAYERS.items():
+        curve[name] = np.where(measured, 0.1 * errors[first] * errors[second], np.nan)
+    return {name: values.astype(np.float32) for name, values in curve.items()}
 
 
 def _ln_ic50_from_pec50(pec50: np.ndarray) -> np.ndarray:
