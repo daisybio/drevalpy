@@ -134,8 +134,8 @@ To tighten the rule, change it before the call:
 
 ``CurveQuality(...).mask(dataset)`` computes the same mask from keyword options when you want a
 rule of your own instead of the user's. Called bare, ``CurveQuality()`` applies the default rule,
-``relevance_score >= -log10(0.05)`` and ``abs(fold_change) >= 0.45``. Every other quality metric
-is a ``CurveQuality`` field, and its default ``None`` means "not checked":
+``relevance_score >= -log10(0.05)`` and ``abs(fold_change) >= 0.45``, plus the range checks on the
+measure. Every other quality metric is a ``CurveQuality`` field, and its default ``None`` means "not checked":
 
 .. list-table::
    :header-rows: 1
@@ -144,7 +144,10 @@ is a ``CurveQuality`` field, and its default ``None`` means "not checked":
    * - Option
      - Effect
    * - ``min_relevance_score``, ``min_abs_fold_change``
-     - The default rule. Pass ``None`` to switch off one half of it.
+     - The significance half of the default rule. Pass ``None`` to switch off a threshold.
+   * - ``max_ic50_range_factor``, ``max_ec50_range_factor``
+     - The range half of the default rule (10 and 1): how far outside the tested range an IC50 or an
+       EC50 may lie. Each applies only while the dataset's measure is that concentration.
    * - ``max_p_value``, ``min_log_p_value``
      - Raw, uncorrected significance. ``min_relevance_score`` is the corrected equivalent, which is
        why these are off by default.

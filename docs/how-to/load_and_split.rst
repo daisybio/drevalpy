@@ -210,15 +210,13 @@ The default ``seed`` (``--seed`` on the command line) is 42, so repeating a spli
              Train: 338 pairs
              Test: 89 pairs
              Val: 29 pairs
-             Metadata:
-                 split_mode: LSO
-                 fold_index: 0
-                 n_splits: 5
-                 validation_ratio: 0.1
-                 random_state: 42
-                 dataset: SYNTHETIC
-                 quality: {'min_relevance_score': 1.3010299956639813, 'min_abs_fold_change': 0.45}
-                 measure: LN_IC50
+             split_mode: LSO
+             fold_index: 0
+             n_splits: 5
+             validation_ratio: 0.1
+             random_state: 42
+             measure: LN_IC50
+             quality: {'min_relevance_score': 1.3010299956639813, 'min_abs_fold_change': 0.45, 'max_ic50_range_factor': 10.0, 'max_ec50_range_factor': 1.0}
 
 Each mask is a boolean matrix of the same shape as the response matrix: samples by drugs. The
 three masks of a fold do not overlap. With the built-in split modes, only pairs that pass the curve-quality rule in

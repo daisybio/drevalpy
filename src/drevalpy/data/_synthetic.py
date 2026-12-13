@@ -91,9 +91,9 @@ _SAMPLE_EFFECT_SD: Final = 0.4
 _INTERACTION_SD: Final = 0.6
 _NOISE_SD: Final = 0.5
 _BASE_PEC50: Final = 2.0
-#: The range every synthetic curve was "tested" over, in µM, and the layers holding the parameter covariances.
-_MIN_CONCENTRATION_UM: Final = 0.01
-_MAX_CONCENTRATION_UM: Final = 10.0
+#: How far each drug's synthetic tested range reaches beyond its lowest and highest EC50, as a factor, and the
+#: layers holding the parameter covariances.
+_RANGE_MARGIN: Final = 2.0
 _COVARIANCE_LAYERS: Final = {
     ("pec50", "slope"): "cov_pec50_slope",
     ("pec50", "front"): "cov_pec50_front",
@@ -213,8 +213,10 @@ def _response_anndata(
 def _curve_layers(pec50: np.ndarray, layers: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Build the layers curation adds for each curve's tested range, uncertainty and composition.
 
-    The synthetic data has no concentration grid, so every curve was "tested" over the same plausible range
-    (:data:`_MIN_CONCENTRATION_UM` to :data:`_MAX_CONCENTRATION_UM`). ``ic50_range`` is the censoring code of
+    The synthetic data has no concentration grid, so each drug was "tested" over the range of its own EC50s,
+    widened by :data:`_RANGE_MARGIN` on both sides: the default range checks of
+    :class:`~drevalpy.data.quality.CurveQuality` then keep every pair, so only ``low_quality_fraction`` decides
+    which pairs fail the default rule. ``ic50_range`` is the censoring code of
     :func:`drevalpy.data._logistic.ic50_range` for the curve in *layers*; the errors, covariances and counts are
     small finite constants, wider for a curve the quality draw marked bad. Unmeasured pairs (NaN in *pec50*)
     are NaN in every layer.
@@ -225,8 +227,11 @@ def _curve_layers(pec50: np.ndarray, layers: Mapping[str, np.ndarray]) -> dict[s
     """
     measured = ~np.isnan(pec50)
     good = layers["pec50_error"] < 1.0
-    low = np.where(measured, _MIN_CONCENTRATION_UM, np.nan)
-    high = np.where(measured, _MAX_CONCENTRATION_UM, np.nan)
+    ec50 = np.power(10.0, 6.0 - pec50.astype(float))
+    lowest = np.min(np.where(measured, ec50, np.inf), axis=0) / _RANGE_MARGIN
+    highest = np.max(np.where(measured, ec50, -np.inf), axis=0) * _RANGE_MARGIN
+    low = np.where(measured, lowest[None, :], np.nan)
+    high = np.where(measured, highest[None, :], np.nan)
     params = _logistic.CurveParams(
         pec50.ravel().astype(float), *(layers[name].ravel().astype(float) for name in ("slope", "front", "back"))
     )

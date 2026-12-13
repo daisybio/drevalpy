@@ -198,7 +198,8 @@ Defaults and results that changed
   in ``X``. ``--measure`` on ``drevalpy experiment``, ``final-model`` and ``split`` picks ``pEC50``,
   ``AUC`` or any other response layer; in Python, pass ``Dataset.with_measure(name)`` to
   ``drevalpy.experiment``, ``final_model`` or ``split``. ``Dataset.measure`` and ``Dataset.measures()``
-  read it. The curve-quality rule does not change with the measure. Folds, results (``RunIdentity.measure``,
+  read it. Of the curve-quality rule, only the checks against the tested concentration range change
+  with the measure. Folds, results (``RunIdentity.measure``,
   ``ExperimentResult.measure``) and fitted models (``DRPModel.measure``) record it, and the
   leaderboard subtitle shows it. ``drevalpy predict`` scores against the model's measure. See
   :ref:`how-to/run_experiment:Choose the response measure`.
@@ -406,7 +407,9 @@ Cross-study evaluation, component grids and recorded failures
   1.x called it ``--n_trials_robustness``. Randomizing a graph view keeps the degree of every node.
   See :doc:`/how-to/run_stress_tests`.
 - **Curve-quality rule.** ``drevalpy.data.CurveQuality`` describes the rule that ``split`` hands
-  to the splitter, with the default unchanged. ``drevalpy experiment`` and ``drevalpy split`` take
+  to the splitter. 1.x kept every pair; the default now drops pairs whose curve CurveCurator does not
+  call regulated, and values outside the tested concentration range: an IC50 more than ten times
+  outside it when training on ``LN_IC50``, an EC50 outside it when training on ``pEC50``. ``drevalpy experiment`` and ``drevalpy split`` take
   ``--no-quality-filter``, ``--min-relevance-score`` and ``--min-abs-fold-change``, and
   ``CurveQuality.off()`` splits a dataset that has only a pEC50 matrix. Each fold records the rule
   under ``quality``. A splitter takes a required ``quality`` keyword and calls
