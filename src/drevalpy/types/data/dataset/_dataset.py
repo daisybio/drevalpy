@@ -158,7 +158,8 @@ class Dataset:
         """Return this dataset with *measure* as the response models are trained on.
 
         The result shares the MuData with this dataset; only :attr:`response_matrix` changes. The
-        curve-quality rule keeps reading its own layers (see :mod:`drevalpy.data.quality`). A name the
+        curve-quality rule keeps reading its own layers, except that its range checks follow the measure
+        (see :mod:`drevalpy.data.quality`). A name the
         dataset does not have raises ``UnknownNameError`` listing :meth:`measures`.
 
         :param measure: The measure ``X`` holds or the name of any response layer, such as ``LN_IC50`` or ``AUC``.

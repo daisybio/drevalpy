@@ -407,10 +407,16 @@ def test_curation_layers_are_present_and_consistent(dataset):
     assert (np.asarray(response.layers["n_series"])[measured] >= 1).all()
 
 
-def test_synthetic_datasets_concatenate_with_a_shared_auc():
-    result = drevalpy.concat([synthetic(name="A", seed=1), synthetic(name="B", seed=2)])
+def test_synthetic_datasets_concatenate_with_a_shared_auc_over_the_overlap_of_their_ranges():
+    inputs = [synthetic(name="A", seed=1), synthetic(name="B", seed=2)]
+    result = drevalpy.concat(inputs)
+
+    def per_drug(dataset: Dataset, layer: str) -> np.ndarray:
+        return np.nanmax(dataset.get_response_layer(layer), axis=0)
 
     area = result.get_response_layer("AUC_shared")
     assert np.isfinite(area[~np.isnan(result.response_matrix)]).all()
-    np.testing.assert_allclose(result.response.var["auc_shared_low"], 0.01, rtol=1e-6)
-    np.testing.assert_allclose(result.response.var["auc_shared_high"], 10.0)
+    low = np.max([per_drug(dataset, "min_concentration") for dataset in inputs], axis=0)
+    high = np.min([per_drug(dataset, "max_concentration") for dataset in inputs], axis=0)
+    np.testing.assert_allclose(result.response.var["auc_shared_low"], low, rtol=1e-6)
+    np.testing.assert_allclose(result.response.var["auc_shared_high"], high, rtol=1e-6)

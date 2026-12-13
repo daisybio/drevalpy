@@ -70,7 +70,8 @@ early stopping (see :doc:`training_lifecycle`).
 pairs whose fitted concentration-response curve fails it, so that models are trained and scored only on
 measurements that are distinguishable from noise. The default rule keeps pairs
 with a relevance score of at least ``-log10(0.05)`` and an absolute fold change
-of at least 0.45. It is a setting of the experiment, chosen once for all models,
+of at least 0.45, whose IC50 lies within ten times the tested concentration range (when the
+measure is an IC50) or whose EC50 lies inside it (when the measure is an EC50). It is a setting of the experiment, chosen once for all models,
 and it is recorded in the metadata of every fold; see :doc:`/reference/datasets`.
 
 Why not report one split mode

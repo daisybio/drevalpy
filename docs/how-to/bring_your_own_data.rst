@@ -202,8 +202,9 @@ pEC50 and the other curve summaries and quality measures, as one table of sample
 ``IC50``, ``AUC``) and the curve-quality measures. The models predict ``LN_IC50`` by default, or
 pEC50 for a dataset without an ``LN_IC50`` layer. The splitters read
 the quality layers ``relevance_score`` and ``fold_change``: they drop the pairs whose curve fits
-poorly or barely moves (see :doc:`/reference/datasets`). Splitting a dataset without these two
-layers raises ``KeyError``. If your dataset has only a pEC50 matrix, switch the rule off with
+poorly or barely moves. For an IC50 or EC50 measure they also read the tested range,
+``min_concentration`` and ``max_concentration``, and drop values far outside it (see
+:doc:`/reference/datasets`). Splitting a dataset without these layers raises ``KeyError``. If your dataset has only a pEC50 matrix, switch the rule off with
 ``quality=CurveQuality.off()`` in ``drevalpy.split`` and ``drevalpy.experiment``, or ``--no-quality-filter``
 on the command line; every pair with a finite response is then kept.
 

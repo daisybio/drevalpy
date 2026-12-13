@@ -436,14 +436,18 @@ Curve-quality filter
 --------------------
 
 ``split`` and ``experiment`` pass a curve-quality rule to the splitter, and the built-in split modes
-use only the pairs that pass it. The rule is a ``drevalpy.data.CurveQuality``. The default is the CurveCurator rule:
+use only the pairs that pass it. The rule is a ``drevalpy.data.CurveQuality``. The default is the CurveCurator rule
+plus the range checks of the DrEval publication:
 
 .. code-block:: text
 
    relevance_score >= -log10(0.05)   (1.3010299956639813)
    abs(fold_change) >= 0.45
+   min_concentration / 10 <= IC50 <= max_concentration * 10   (measure IC50 or LN_IC50)
+   min_concentration <= EC50 <= max_concentration             (measure EC50 or pEC50)
 
-A pair whose ``relevance_score`` or ``fold_change`` is NaN fails. Pass the rule as the
+A pair whose ``relevance_score`` or ``fold_change`` is NaN fails, and so does a pair without a tested
+range when a range check applies. Pass the rule as the
 ``quality`` argument of ``drevalpy.split`` and ``drevalpy.experiment``; it defaults to
 ``CurveQuality()``. The rule is recorded in the metadata of each fold under ``quality``.
 
@@ -463,16 +467,20 @@ A pair whose ``relevance_score`` or ``fold_change`` is NaN fails. Pass the rule 
      - ``CurveQuality.off()``; on the command line, ``--no-quality-filter``. Every pair with a
        value of the response measure is kept and no quality layer is read
 
-``CurveQuality`` is a frozen dataclass with 15 numeric thresholds, each ``None`` when it is not
-checked, and ``regulation``, the labels (``"up"``, ``"down"``, ``"not"``) to keep. The thresholds
-beyond the default two are ``max_p_value``, ``min_log_p_value``, ``min_f_value``,
+``CurveQuality`` is a frozen dataclass with 17 numeric thresholds, each ``None`` when it is not
+checked, and ``regulation``, the labels (``"up"``, ``"down"``, ``"not"``) to keep. The range checks are
+``max_ic50_range_factor`` (default 10) and ``max_ec50_range_factor`` (default 1): how many times below
+``min_concentration`` or above ``max_concentration`` the value may lie. The thresholds
+beyond the default four are ``max_p_value``, ``min_log_p_value``, ``min_f_value``,
 ``min_f_value_sam``, ``min_r2``, ``max_rmse``, ``min_signal_quality``, ``min_abs_slope``,
 ``max_abs_slope``, ``min_front``, ``max_back``, ``min_pec50`` and ``max_pec50``. ``mask(dataset)``
 returns the boolean pair mask.
 
-The rule does not follow the response measure (see
-:ref:`how-to/run_experiment:Choose the response measure`). Each threshold reads its own layer,
-and ``min_pec50`` and ``max_pec50`` read pEC50 whatever the measure is.
+Only the range checks follow the response measure (see
+:ref:`how-to/run_experiment:Choose the response measure`): they judge the value the models train on, so
+``max_ic50_range_factor`` applies while the measure is ``IC50`` or ``LN_IC50``, ``max_ec50_range_factor``
+while it is ``EC50`` or ``pEC50``, and neither to ``AUC`` or another layer. Every other threshold reads its
+own layer, and ``min_pec50`` and ``max_pec50`` read pEC50 whatever the measure is.
 
 A rule that needs a response layer the dataset lacks raises ``UnknownNameError`` (a ``KeyError``). A dataset without the
 quality layers, such as one with only a pEC50 matrix, therefore needs ``CurveQuality.off()``

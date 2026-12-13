@@ -17,7 +17,8 @@ class FakeResponseDataset:
 
     Sample ids are ``CL_{i}`` and drug ids ``D_{i}``. Unless a test says otherwise, the response matrix is
     random with ``1 - density`` of its entries missing, the tissues cycle over three labels, and the
-    ``relevance_score`` and ``fold_change`` layers pass the default quality rule.
+    ``relevance_score``, ``fold_change``, ``min_concentration`` and ``max_concentration`` layers pass the
+    default quality rule.
     """
 
     #: The measure ``get_response_layer`` reads from the response matrix itself.
@@ -45,7 +46,7 @@ class FakeResponseDataset:
             the samples.
         :param columns: Further per-sample columns, such as ``study`` or ``source_sample_id``.
         :param layers: The response layers; ``{}`` gives a dataset without quality layers. Defaults to
-            ``relevance_score`` and ``fold_change`` layers that pass the default rule.
+            the layers of :func:`_passing_layers`, which pass the default rule.
         :param failing_pairs: ``(sample row, drug column)`` pairs that fail the default layers; only valid
             together with the default *layers*.
         :raises ValueError: If *failing_pairs* is given together with explicit *layers*.
@@ -106,10 +107,19 @@ class FakeResponseDataset:
 
 
 def _passing_layers(shape: tuple[int, int], failing_pairs: Iterable[tuple[int, int]]) -> dict[str, np.ndarray]:
-    """The ``relevance_score`` and ``fold_change`` layers of the default rule, zeroed at *failing_pairs*."""
+    """The layers the default rule reads, failing only at *failing_pairs*.
+
+    ``relevance_score`` and ``fold_change`` are zeroed at *failing_pairs*; the tested range runs from 0 to
+    infinity µM, so the EC50 range check that applies to the ``pEC50`` measure keeps every pair.
+    """
     relevance = np.full(shape, 9.0, dtype=np.float32)
     fold_change = np.full(shape, -2.0, dtype=np.float32)
     for row, column in failing_pairs:
         relevance[row, column] = 0.0
         fold_change[row, column] = 0.0
-    return {"relevance_score": relevance, "fold_change": fold_change}
+    return {
+        "relevance_score": relevance,
+        "fold_change": fold_change,
+        "min_concentration": np.zeros(shape, dtype=np.float32),
+        "max_concentration": np.full(shape, np.inf, dtype=np.float32),
+    }

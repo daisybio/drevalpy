@@ -216,8 +216,10 @@ measure can be chosen instead: ``pEC50``, ``AUC``, ``IC50``, ``EC50``, or a laye
          ['pEC50', 'LN_IC50']
          LN_IC50
 
-The measure changes the target, not the pairs the quality rule keeps. The curve-quality rule
-still reads its own layers, and its pEC50 thresholds read the pEC50 in ``X``; see
+The measure changes the target and, through the range checks alone, the pairs the quality rule
+keeps: an IC50 more than ten times outside the tested range is dropped when the measure is ``LN_IC50``
+or ``IC50``, and an EC50 outside it when the measure is ``pEC50`` or ``EC50``. The other thresholds
+read their own layers, and its pEC50 thresholds read the pEC50 in ``X``; see
 :doc:`/reference/datasets`. Pairs without a value of the measure are left out.
 
 The folds depend on the measure, because only the pairs that have it are split. A fold records

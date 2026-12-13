@@ -84,6 +84,14 @@ verdict that a curve is regulated. Drugs that do nothing to a sample leave noise
 behind, and models are scored only where the curve shows an effect, whichever
 response measure they train on.
 
+The default rule also drops values a fit extrapolated far beyond the data. An IC50 more than ten
+times below the lowest or above the highest tested concentration, and an EC50 outside the tested
+range, are the exclusion criteria of the DrEval publication (Bernett et al., *Nature
+Communications*, 2026). Unlike the two tests above, these judge the value of the measure, so each
+applies only while the models train on that measure: the IC50 check to ``LN_IC50`` and ``IC50``, the
+EC50 check to ``pEC50`` and ``EC50``. The publication itself applied no significance filter in its
+benchmarks; ``CurveQuality(min_relevance_score=None, min_abs_fold_change=None)`` reproduces its pairs.
+
 The rule is one setting of an experiment, not of a model or a splitter. A comparison
 between models is only meaningful over the same pairs, so every model of a run is
 trained and scored on the pairs that pass the same rule, and the rule is recorded in

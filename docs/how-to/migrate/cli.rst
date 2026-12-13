@@ -145,7 +145,8 @@ Map the ``drevalpy`` flags
        ``drevalpy -e DIR``. See :doc:`/how-to/extend/write_splitter`.
    * - ``--clean_min_responders``, ``--clean_min_responder_frac``
      - Removed. ``split`` drops pairs that fail the curve-quality rule, by default two
-       thresholds; change it with ``--min-relevance-score`` and ``--min-abs-fold-change``,
+       significance thresholds and a check of the measure against the tested concentration range;
+       change the thresholds with ``--min-relevance-score`` and ``--min-abs-fold-change``,
        or switch it off with ``--no-quality-filter``. That is a filter on pairs, not on drugs.
    * - ``--version``
      - ``drevalpy --version`` prints ``drevalpy <version>``. ``-v`` is now ``--verbose``.
