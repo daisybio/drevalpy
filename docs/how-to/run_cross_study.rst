@@ -131,6 +131,15 @@ is the area under each fitted curve over that range, normalised by its width in 
 comparable across studies. It is NaN where the studies share no range (``auc_shared_low >= auc_shared_high``),
 where the drug has no finite range, or where a curve parameter is NaN. If an input lacks one of the
 layers, ``concat`` skips all three additions with one warning that names the missing layers.
+``AUC_shared_error`` is its delta-method standard error from the parameter errors (``*_error``) and
+covariances (``cov_*``), skipped with one warning if an input lacks them; it grows where a study's
+curves are extended past the range they were tested at.
+
+Each input's ``AUC_harmonized`` is the within-study counterpart: every curve of a drug over that study's
+median range (see :doc:`/reference/datasets`). Those ranges differ between studies, so ``concat`` drops
+the ``AUC_harmonized`` and ``AUC_harmonized_error`` layers, the ``auc_harmonized_low`` and
+``auc_harmonized_high`` drug columns and the same columns of ``uns["replicate_fits"]``, and logs that it
+did.
 
 Keep only the shared features
 -----------------------------

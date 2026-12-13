@@ -241,6 +241,10 @@ def collect(plan: Plan, fitted: Mapping[str, pd.DataFrame]) -> anndata.AnnData:
 
         own = untag_replicates(combine(plan.chunks, fitted, REPLICATE))
         adata.uns[KEY] = replicate_table(own, pooled, plan.series)
+    if adata.n_vars:
+        from drevalpy.data import add_harmonized_auc
+
+        add_harmonized_auc(adata)
     return adata
 
 

@@ -41,7 +41,7 @@ Subpackages
    * - Package
      - Contents
    * - ``drevalpy.data``
-     - Dataset loading, ``concat``, splitting, synthetic datasets and the ``CurveQuality`` rule
+     - Dataset loading, ``concat``, ``add_harmonized_auc``, splitting, synthetic datasets and the ``CurveQuality`` rule
    * - ``drevalpy.types``
      - ``Dataset``, ``Fold`` and ``SelectionMask``, and results; enums and other value types live in their defining modules
    * - ``drevalpy.execution``

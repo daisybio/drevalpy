@@ -98,10 +98,14 @@ def curate(
         ``ic50_range`` (code -1/0/1 for an IC50 below/within/above the tested range), ``ln_ic50_error``
         and ``auc_error`` (delta-method standard errors). The layers ``n_series``, ``n_cultures``,
         ``n_plates`` and ``n_screens`` count what each pooled curve was fitted from (NaN where
-        the input records no such level). No quality filtering is applied. With
+        the input records no such level). ``AUC_harmonized`` and ``AUC_harmonized_error`` integrate
+        every curve of a drug over one range, the drug's median ``min_concentration`` to its median
+        ``max_concentration``, recorded in the ``var`` columns ``auc_harmonized_low``/``auc_harmonized_high``
+        (see :func:`drevalpy.data.add_harmonized_auc`). No quality filtering is applied. With
         *replicate_fits*, ``uns["replicate_fits"]`` holds one row per series, with its hierarchy,
         conditions, ``in_pooled_fit``, ``min_concentration``/``max_concentration`` and the metrics
-        above (``ic50_range`` as the text ``below``/``within``/``above``).
+        above (``ic50_range`` as the text ``below``/``within``/``above``; ``AUC_harmonized`` over the
+        drug's range).
     """
     work = plan(
         table,

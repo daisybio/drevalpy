@@ -161,10 +161,33 @@ Layers written by ``drevalpy curation curate``:
      - ``n_series``, ``n_cultures``, ``n_plates``, ``n_screens``: how many eligible series, and distinct
        cultures, plates and screens among them, the pooled curve was fitted from; ``NaN`` where the input
        records no such level
+   * - Harmonized AUC
+     - ``AUC_harmonized`` and its delta-method standard error ``AUC_harmonized_error``; see
+       `Harmonized AUC`_
 
 ``regulation`` holds the verdict of CurveCurator on each curve, coded -1 (down), 0 (not) and 1
 (up), and ``NaN`` where there is none. Besides the quality rule, ``SingleDrugMorgoth`` reads it
 while training: a pair whose curve goes down is in its sensitive class.
+
+Harmonized AUC
+~~~~~~~~~~~~~~
+
+``AUC`` integrates each curve over its own tested range, and the screens of one study often test a drug
+over different ranges, so two ``AUC`` values of one drug can differ only because their ranges do.
+``AUC_harmonized`` integrates every curve of a drug over the same range: from the median of the drug's
+``min_concentration`` to the median of its ``max_concentration``, over the drug's curves. The bounds are the
+drug columns ``auc_harmonized_low`` and ``auc_harmonized_high`` (µM). The area is that of the fitted
+four-parameter logistic, divided by the width of the range in log10 units, as for ``AUC``; for a drug tested
+over one range, ``AUC_harmonized`` equals ``AUC``. A curve tested over a narrower range than its drug's is
+extended along its fit, and ``AUC_harmonized_error``, the delta-method standard error from the parameter
+errors and covariances, grows with that extension. Values are ``NaN`` where a drug has no finite range or a
+curve parameter is ``NaN``.
+
+``drevalpy curation curate`` adds these fields, and so does ``drevalpy.data.add_harmonized_auc(response)``
+for a response that has the parameter and range layers but not the fields, or whose drug axis changed. The
+built-in datasets compute them after merging drug IDs, so the range is per PubChem drug. The range is a
+study's own: ``concat`` drops these fields and adds ``AUC_shared`` over a range every study tested instead
+(:doc:`/how-to/run_cross_study`).
 
 Replicate-fits table
 ~~~~~~~~~~~~~~~~~~~~
@@ -225,9 +248,12 @@ writes the same table for a plan made with ``--replicate-fits``. Text columns ar
        ``slope_error``, ``front_error``, ``back_error``, the covariances ``cov_pec50_slope``,
        ``cov_pec50_front``, ``cov_pec50_back``, ``cov_slope_front``, ``cov_slope_back``,
        ``cov_front_back``, then ``min_concentration``, ``max_concentration`` (µM, of the series),
-       ``ic50_range``, ``ln_ic50_error``, ``auc_error``. ``ic50_range`` is the text ``below``, ``within``
-       or ``above`` (the IC50 relative to the tested range), missing where the series was not fitted;
-       the range columns are set for every series, the other range metrics only for fitted ones
+       ``ic50_range``, ``ln_ic50_error``, ``auc_error``, ``AUC_harmonized``, ``AUC_harmonized_error``.
+       ``ic50_range`` is the text ``below``, ``within`` or ``above`` (the IC50 relative to the tested
+       range), missing where the series was not fitted; the range columns are set for every series, the
+       other range metrics only for fitted ones. ``AUC_harmonized`` is the series' curve over its drug's
+       range in ``auc_harmonized_low`` and ``auc_harmonized_high``, so a series and its pooled curve share
+       one range
    * - Further columns
      - The ``metadata`` columns of the input, lowercased, with the values of a series joined by
        ``;`` when they differ. The built-in datasets carry columns that differ by study
@@ -416,7 +442,9 @@ given several datasets. How to use it is in :doc:`/how-to/run_cross_study`.
      - The union of the drug IDs. A drug ID with different ``canonical_smiles`` in two inputs
        raises ``ValueError``
    * - Response and layers
-     - The union of the layers, with ``NaN`` for a pair the study did not measure
+     - The union of the layers, with ``NaN`` for a pair the study did not measure, without the
+       within-study ``AUC_harmonized`` fields, plus ``AUC_shared`` and ``AUC_shared_error``
+       (:doc:`/how-to/run_cross_study`)
    * - ``response.uns["replicate_fits"]``
      - The rows of every input (see `Replicate-fits table`_), with ``<study>::`` before each
        ``sample_id``. A column that only some inputs have is ``NaN`` in the rows of the others.
