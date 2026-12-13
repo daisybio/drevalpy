@@ -407,19 +407,16 @@ def test_a_sample_measured_in_two_studies_is_in_one_part_of_every_fold(mode: str
 
 @pytest.mark.network
 def test_the_published_screens_concatenate_and_split() -> None:
-    gdsc2, ctrpv2 = drevalpy.load("GDSC2"), drevalpy.load("CTRPv2")
-    shared = ctrpv2.response.var.index.intersection(gdsc2.response.var.index)
-    smiles = ctrpv2.response.var["canonical_smiles"].astype(object)
-    smiles.loc[shared] = gdsc2.response.var.loc[shared, "canonical_smiles"].astype(object)
-    ctrpv2.response.var["canonical_smiles"] = smiles
-    n_samples = gdsc2.response.n_obs + ctrpv2.response.n_obs
-    n_drugs = len(set(gdsc2.drug_ids) | set(ctrpv2.drug_ids))
+    gdsc1, gdsc2 = drevalpy.load("GDSC1"), drevalpy.load("GDSC2")
+    n_samples = gdsc1.response.n_obs + gdsc2.response.n_obs
+    n_drugs = len(set(gdsc1.drug_ids) | set(gdsc2.drug_ids))
 
-    result = concat([gdsc2, ctrpv2])
-    del gdsc2, ctrpv2
+    result = concat([gdsc1, gdsc2])
+    del gdsc1, gdsc2
 
     assert result.response.shape == (n_samples, n_drugs)
-    assert result.response.n_obs == 1854
+    assert result.response.n_obs == 1938
+    assert np.isfinite(np.asarray(result.response.layers["AUC_shared"])).any()
     assert len(drevalpy.split(result, "LPO")) == 5
 
 

@@ -9,7 +9,7 @@ Built-in datasets
 
 ``drevalpy list datasets`` prints the registered datasets with the columns Name, Source, File
 and Origin. These rows are built in. They come from the source ``orakl``, the base URL
-``s3://orakl-open-source-data/drevalpy_h5mu/gen6``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
+``s3://orakl-open-source-data/drevalpy_h5mu/gen7``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
 
 .. list-table::
    :header-rows: 1
@@ -47,14 +47,14 @@ and Origin. These rows are built in. They come from the source ``orakl``, the ba
      - 503 cell lines
    * - ``PRISM_19Q4``
      - PRISM Repurposing secondary screen, 19Q4
-     - 649222
+     - 650596
      - 1446
-     - 478 cell lines
+     - 479 cell lines
    * - ``PRISM_20Q2``
      - PRISM Repurposing secondary screen, 20Q2
-     - 716807
+     - 718416
      - 1488
-     - 724 cell lines
+     - 726 cell lines
    * - ``BeatAML2``
      - Ex vivo AML patient screens
      - 57319
@@ -119,8 +119,9 @@ The file must have a modality named ``response``; without it loading raises ``Ke
        Further annotation columns, such as ``ncit_class`` or ``target_moa``, can be used as
        a grouping for per-group scores; see :doc:`/reference/metrics`
    * - ``X``
-     - The pEC50 of each sample and drug, in the curated datasets. Models train on the ``LN_IC50``
-       layer by default, and on ``X`` for a dataset without one
+     - The measure ``uns["x_column"]`` names: ``pEC50`` in the output of ``drevalpy curation curate``,
+       ``LN_IC50`` in the built-in datasets, which keep ``pEC50`` as a layer. Models train on ``LN_IC50``
+       by default, from its layer or from ``X``, and on the measure of ``X`` when a dataset has no ``LN_IC50``
    * - ``uns["x_column"]``
      - Required. The measure ``X`` holds, such as ``pEC50``; without it loading raises
        ``InvalidInputError``
