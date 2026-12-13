@@ -22,7 +22,7 @@ EAGER_ORIGINS: dict[str, str] = {
 class TestDataSurface(DeclaredSurface):
     barrel = data
     origins = EAGER_ORIGINS
-    unpinned_names = ("CurveQuality", "concat", "split")
+    unpinned_names = ("CurveQuality", "add_harmonized_auc", "concat", "split")
 
 
 def test_curve_quality_and_split_resolve_to_their_defining_modules() -> None:

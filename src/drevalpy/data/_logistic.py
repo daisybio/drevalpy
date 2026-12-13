@@ -194,6 +194,18 @@ def _delta_se(gradient: np.ndarray, cov: np.ndarray) -> np.ndarray:
         return np.sqrt(np.einsum("ni,nij,nj->n", gradient, cov, gradient))
 
 
+def auc_error(params: CurveParams, cov: np.ndarray, low_um: np.ndarray, high_um: np.ndarray) -> np.ndarray:
+    """Delta-method standard error of :func:`auc` over ``[low_um, high_um]``.
+
+    :param params: The curves.
+    :param cov: The parameter covariance per curve, shape ``(n_curves, 4, 4)``, see :func:`covariance`.
+    :param low_um: Lower bound per curve, in µM.
+    :param high_um: Upper bound per curve, in µM.
+    :returns: The standard error per curve; NaN where the AUC is NaN or the covariance is not positive semi-definite.
+    """
+    return _delta_se(_auc_and_gradient(params, low_um, high_um)[1], cov)
+
+
 def errors(
     params: CurveParams, cov: np.ndarray, min_um: np.ndarray, max_um: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:

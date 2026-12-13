@@ -12,10 +12,10 @@ from drevalpy.types.data.dataset._mudata import no_pull_on_update
 from drevalpy.types.data.views import STUDY_SEPARATOR, X_MEASURE_KEY, public_view_name
 from drevalpy.types.enums import Join
 
-from ._concat_auc import add_shared_auc
 from ._concat_stack import stack_response, stack_view
 from ._concat_tables import listed, prefixed, stack_obs
 from ._concat_uns import merge_uns
+from ._range_auc import add_shared_auc, drop_harmonized
 
 if TYPE_CHECKING:
     import anndata as ad
@@ -134,9 +134,9 @@ def concat(
     the union, with NaN where a study did not measure a pair. Drug views and the embeddings in
     ``response.obsm``/``varm`` are not carried over. The inputs are not modified.
 
-    The result also gets the response layer ``AUC_shared`` and the drug columns ``auc_shared_low`` and
-    ``auc_shared_high`` (µM), which make the curves of different studies comparable. Studies test a
-    drug over different concentration ranges, so their own ``AUC`` layers are not. For each drug, every
+    The result also gets the response layers ``AUC_shared`` and ``AUC_shared_error`` and the drug columns
+    ``auc_shared_low`` and ``auc_shared_high`` (µM), which make the curves of different studies comparable. Studies
+    test a drug over different concentration ranges, so their own ``AUC`` layers are not. For each drug, every
     input that has it contributes the median of its curves' ``min_concentration`` and of their
     ``max_concentration``; the lower bound is the largest of the minima and the upper bound the
     smallest of the maxima, so the range is one every study tested. ``AUC_shared`` is the area under
@@ -145,7 +145,14 @@ def concat(
     (``low >= high``), where the drug has no finite range, or where a curve parameter is NaN. The
     parameters are the layers ``pEC50`` (or ``X`` when it holds pEC50), ``slope``, ``front`` and ``back``.
     If an input lacks one of these or of ``min_concentration`` and ``max_concentration``, the three
-    additions are skipped with one warning.
+    additions are skipped with one warning. ``AUC_shared_error`` is the delta-method standard error of
+    ``AUC_shared`` from the parameter errors (``*_error``) and covariances (``cov_*``); if an input lacks
+    one of those layers, it alone is skipped with one warning.
+
+    The inputs' within-study ``AUC_harmonized`` and ``AUC_harmonized_error`` layers, their
+    ``auc_harmonized_low`` and ``auc_harmonized_high`` drug columns and the same columns of
+    ``uns["replicate_fits"]`` are not carried over, as each study's range is its own; one message
+    says so.
 
     Raises ``InvalidInputError`` if fewer than two datasets are given, names are not unique, an input
     is randomized, feature names or units differ between inputs, or one drug ID
@@ -170,6 +177,7 @@ def concat(
     _warn_not_carried(datasets)
     responses = [dataset.response for dataset in datasets]
     response = stack_response(responses, names)
+    drop_harmonized(response)
     add_shared_auc(response, responses, names)
     modalities = {"response": response}
     modalities.update(_stack_all_views(datasets, names, join))

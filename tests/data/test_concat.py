@@ -536,3 +536,68 @@ def test_an_input_without_the_curve_layers_skips_shared_auc_with_one_warning(cap
     assert "FIRST" not in messages[0]
     assert "AUC_shared" not in result.response.layers
     assert not {"auc_shared_low", "auc_shared_high"} & set(result.response.var.columns)
+
+
+def test_shared_auc_error_is_the_delta_method_error_over_the_shared_range() -> None:
+    from drevalpy.data import _logistic
+    from drevalpy.data._range_auc import COVARIANCES, ERRORS
+
+    first = _with_ranges(_first(), [0.01, 0.1, 1.0, 0.5], [10.0, 20.0, 30.0, 40.0])
+    second = _with_ranges(_second(), [0.1, 0.05, 1.0, 0.5, 2.0, 2.0], [100.0, 5.0, 300.0, 40.0, 9.0, 9.0])
+
+    result = concat([first, second])
+    response = result.response
+    error = np.asarray(response.layers["AUC_shared_error"])
+
+    assert error.dtype == np.float32
+    column = 1
+    values = {name: np.asarray(response.layers[name])[:, column].astype(float) for name in (*ERRORS, "slope")}
+    values.update({name: np.asarray(response.layers[name])[:, column].astype(float) for name in COVARIANCES.values()})
+    pec50 = np.asarray(result.get_response_layer("pEC50"))[:, column].astype(float)
+    params = _logistic.CurveParams(
+        pec50,
+        values["slope"],
+        *(np.asarray(response.layers[name])[:, column].astype(float) for name in ("front", "back")),
+    )
+    cov = _logistic.covariance(
+        _logistic.CurveParams(*(values[name] for name in ERRORS)),
+        {pair: values[name] for pair, name in COVARIANCES.items()},
+    )
+    n = len(pec50)
+    expected = _logistic.auc_error(params, cov, np.full(n, 0.1), np.full(n, 5.0))
+    np.testing.assert_allclose(error[:, column], expected, rtol=1e-5, equal_nan=True)
+    assert np.isfinite(error[~np.isnan(pec50), column]).all()
+
+
+def test_an_input_without_covariances_gets_shared_auc_but_no_error(caplog: pytest.LogCaptureFixture) -> None:
+    first = _with_ranges(_first(), [0.01] * 4, [10.0] * 4)
+    second = _with_ranges(_second(), [0.01] * 6, [10.0] * 6)
+    del second.response.layers["cov_pec50_slope"]
+
+    with caplog.at_level(logging.WARNING):
+        result = concat([first, second])
+
+    assert "AUC_shared" in result.response.layers
+    assert "AUC_shared_error" not in result.response.layers
+    messages = [record.getMessage() for record in caplog.records if "AUC_shared_error" in record.getMessage()]
+    assert messages == ["concat did not compute AUC_shared_error, parameter errors missing in SECOND: cov_pec50_slope"]
+
+
+def test_the_inputs_harmonized_auc_is_not_carried_over(caplog: pytest.LogCaptureFixture) -> None:
+    first, second = _first(), _second()
+    for dataset in (first, second):
+        response = dataset.response
+        response.uns[KEY] = fits_table(list(response.obs_names), list(response.var_names))
+        drevalpy.data.add_harmonized_auc(response)
+    assert "AUC_harmonized" in first.response.uns[KEY].columns
+
+    with caplog.at_level(logging.INFO, logger="drevalpy.data._range_auc"):
+        result = concat([first, second])
+
+    response = result.response
+    assert not {"AUC_harmonized", "AUC_harmonized_error"} & set(response.layers)
+    assert not {"auc_harmonized_low", "auc_harmonized_high"} & set(response.var.columns)
+    assert not {"AUC_harmonized", "AUC_harmonized_error"} & set(response.uns[KEY].columns)
+    messages = [record.getMessage() for record in caplog.records if "AUC_harmonized" in record.getMessage()]
+    assert len(messages) == 1
+    assert "AUC_shared" in messages[0]

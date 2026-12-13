@@ -496,6 +496,11 @@ Other changes since 1.6.0
   and series with fewer than 4 concentrations are not fitted. Their ``X`` holds ``LN_IC50`` and
   ``pEC50`` is a layer. Omics come from each screen's own release, so ``GDSC1`` and ``GDSC2`` hold
   microarray expression and ``concat`` joins them with each other but not with the RNA-seq screens.
+- Curated datasets carry ``AUC_harmonized`` and ``AUC_harmonized_error``: every curve of a drug integrated over
+  one range, the drug's median tested range, recorded in ``auc_harmonized_low`` and ``auc_harmonized_high``.
+  ``drevalpy.data.add_harmonized_auc`` adds them to a response that lacks them. ``concat`` drops them, as each
+  study's range is its own, and adds ``AUC_shared_error`` next to ``AUC_shared``; see
+  :ref:`reference/datasets:Harmonized AUC`.
 - Extension files, zoo files and plugins add components, split modes, datasets and
   visualizations without editing DrEvalPy. See :doc:`/how-to/extend/index`.
 

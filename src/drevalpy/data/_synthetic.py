@@ -20,9 +20,10 @@ The large drug effect reproduces the Simpson-like pattern of real screens: poole
 even when a model ranks samples poorly within each drug. The drug means are spread by quantile
 rather than drawn, because random draws over a handful of drugs made the pooled score swing between
 seeds. Every omics view mixes the same ``z``, so permuting a view visibly hurts. ``response.X`` is in
-pEC50 units; the ``LN_IC50``, ``AUC`` and ``IC50`` layers derive from it. Every curve was "tested" from 0.01 to
-10 µM (``min_concentration``, ``max_concentration``), and the layers curation adds beyond that
-(``ic50_range``, the errors, covariances and replicate counts) hold consistent small values.
+pEC50 units; the ``LN_IC50``, ``AUC`` and ``IC50`` layers derive from it. Every curve of a drug was "tested" over
+the range of that drug's EC50s, widened twofold (``min_concentration``, ``max_concentration``); the layers curation
+adds beyond that (``ic50_range``, the errors, covariances and replicate counts) hold consistent small values, and
+``AUC_harmonized`` and its error are computed from them as curation computes them.
 
 ``mudata``, ``anndata`` and ``pandas`` are imported inside the functions, because
 :mod:`drevalpy.data` re-exports this module on the ``import drevalpy`` path.
@@ -37,6 +38,7 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 
 from drevalpy.data import _logistic
+from drevalpy.data._range_auc import COVARIANCES, add_harmonized_auc
 from drevalpy.data._synthetic_drugs import (
     MAX_SYNTHETIC_DRUGS,
     SMILES,
@@ -91,17 +93,8 @@ _SAMPLE_EFFECT_SD: Final = 0.4
 _INTERACTION_SD: Final = 0.6
 _NOISE_SD: Final = 0.5
 _BASE_PEC50: Final = 2.0
-#: How far each drug's synthetic tested range reaches beyond its lowest and highest EC50, as a factor, and the
-#: layers holding the parameter covariances.
+#: How far each drug's synthetic tested range reaches beyond its lowest and highest EC50, as a factor.
 _RANGE_MARGIN: Final = 2.0
-_COVARIANCE_LAYERS: Final = {
-    ("pec50", "slope"): "cov_pec50_slope",
-    ("pec50", "front"): "cov_pec50_front",
-    ("pec50", "back"): "cov_pec50_back",
-    ("slope", "front"): "cov_slope_front",
-    ("slope", "back"): "cov_slope_back",
-    ("front", "back"): "cov_front_back",
-}
 
 
 def _punch_holes(matrix: np.ndarray, rng: np.random.Generator, fraction: float) -> None:
@@ -207,6 +200,7 @@ def _response_anndata(
         response.layers[name] = layer
     for name, layer in _curve_layers(matrix, response.layers).items():
         response.layers[name] = layer
+    add_harmonized_auc(response)
     return response, factors
 
 
@@ -253,7 +247,7 @@ def _curve_layers(pec50: np.ndarray, layers: Mapping[str, np.ndarray]) -> dict[s
     }
     # Correlation 0.1 between the parameters keeps every covariance matrix positive definite.
     errors = {name: layers[f"{name}_error"] for name in ("pec50", "slope", "front", "back")}
-    for (first, second), name in _COVARIANCE_LAYERS.items():
+    for (first, second), name in COVARIANCES.items():
         curve[name] = np.where(measured, 0.1 * errors[first] * errors[second], np.nan)
     return {name: values.astype(np.float32) for name, values in curve.items()}
 

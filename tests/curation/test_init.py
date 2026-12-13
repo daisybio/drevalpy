@@ -12,6 +12,7 @@ from drevalpy.curation import curate
 from drevalpy.curation._curvecurator import Status
 from drevalpy.curation._metrics import build_anndata
 from drevalpy.curation._replicate_fits import POOLED, REPLICATE
+from drevalpy.data import add_harmonized_auc
 from drevalpy.errors import InvalidInputError
 from tests._barrel_surface import DeclaredSurface
 from tests.curation._helpers import build_concentration_response_df, build_replicated_wells, fit_table
@@ -76,6 +77,7 @@ class TestCurate:
 
         fits = _with_composition(fits, series)
         composed = build_anndata(fits.drop(columns="status"))
+        add_harmonized_auc(composed)
 
         np.testing.assert_array_equal(composed.X, curated_adata.X)
         assert set(composed.layers) == set(curated_adata.layers)
@@ -84,6 +86,16 @@ class TestCurate:
 
     def test_no_replicate_fits_table_unless_asked_for(self, curated_adata: anndata.AnnData) -> None:
         assert "replicate_fits" not in curated_adata.uns
+
+    def test_curate_adds_the_harmonized_auc_over_each_drugs_median_range(self, curated_adata: anndata.AnnData) -> None:
+        low = np.nanmedian(np.asarray(curated_adata.layers["min_concentration"]), axis=0)
+        high = np.nanmedian(np.asarray(curated_adata.layers["max_concentration"]), axis=0)
+
+        np.testing.assert_allclose(curated_adata.var["auc_harmonized_low"], low, rtol=1e-6)
+        np.testing.assert_allclose(curated_adata.var["auc_harmonized_high"], high, rtol=1e-6)
+        measured = ~np.isnan(np.asarray(curated_adata.X))
+        for name in ("AUC_harmonized", "AUC_harmonized_error"):
+            assert np.isfinite(np.asarray(curated_adata.layers[name])[measured]).all(), name
 
 
 class TestColumnValidation:
@@ -154,6 +166,16 @@ class TestReplicateFits:
         short = pair[pair["status"] == Status.TOO_FEW_DOSES]
         assert short["n_doses"].tolist() == [2]
         assert short["pEC50"].isna().all()
+
+    def test_a_pooled_row_has_the_harmonized_auc_of_its_pooled_curve(self, curated: anndata.AnnData) -> None:
+        table = curated.uns["replicate_fits"]
+        row = table[(table["native_sample"] == "CL_B") & (table["source"] == POOLED)].iloc[0]
+        layer = np.asarray(curated[str(row["sample_id"]), str(row["pubchem_id"])].layers["AUC_harmonized"])[0, 0]
+
+        assert np.isfinite(layer)
+        assert row["AUC_harmonized"] == pytest.approx(float(layer), rel=1e-5)
+        replicate = table[table["source"] == REPLICATE]
+        assert np.isfinite(replicate.loc[replicate["status"] == Status.FITTED, "AUC_harmonized_error"]).all()
 
     def test_metadata_is_kept_per_series_lowercased(self, curated: anndata.AnnData) -> None:
         table = curated.uns["replicate_fits"]
