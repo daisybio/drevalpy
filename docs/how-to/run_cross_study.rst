@@ -108,11 +108,13 @@ that mean different things. It raises ``ValueError`` if
 - a view has different feature names in two studies (the default ``join="exact"``), or the
   units of a view differ.
 
-The registered datasets take their omics from each screen's own release, so not every pair shares
-units. ``GDSC1`` and ``GDSC2`` hold microarray expression (``log2_rma``), while ``CTRPv1``, ``CTRPv2``,
-``CCLE`` and the PRISM screens hold RNA-seq (``log2_tpm_plus_1``), and ``BeatAML2`` and ``PDX_Bruna``
-have units of their own. ``concat`` therefore joins ``GDSC1`` with ``GDSC2``, and ``CTRPv1``,
-``CTRPv2`` and ``CCLE`` with each other, but refuses ``GDSC2`` with ``CTRPv2``, naming the unit of each.
+Not every pair of registered datasets shares its expression features. ``GDSC1`` and ``GDSC2`` hold the
+Cell Model Passports RNA-seq, with RSEM expected counts, and the GDSC1000 microarray as a second view,
+``gene_expression_microarray``. ``CTRPv1``, ``CTRPv2`` and ``CCLE`` hold the Broad's CCLE RNA-seq, with
+RNA-SeQC read counts, under a different gene annotation, and ``BeatAML2`` and ``PDX_Bruna`` have units of
+their own. ``concat`` therefore joins ``GDSC1`` with ``GDSC2``, and ``CTRPv1``, ``CTRPv2`` and ``CCLE``
+with each other, but refuses ``GDSC2`` with ``CTRPv2``: the gene names differ, and with
+``join="inner"`` the units of the counts layer.
 
 The drug views and embeddings in ``response.obsm`` and ``response.varm``, precomputed drug views
 included, are not carried over; ``concat`` warns and the featurizers compute them again from the

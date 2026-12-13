@@ -1,59 +1,59 @@
 {
   "sources": {
     "orakl": {
-      "url": "s3://orakl-open-source-data/drevalpy_h5mu/gen7"
+      "url": "s3://orakl-open-source-data/drevalpy_h5mu/gen8"
     }
   },
   "datasets": {
     "CCLE": {
       "source": "orakl",
       "file": "CCLE.h5mu",
-      "sha256": "7a81812e78b7ec97d9b3758864202294ae97440f03b855e3d811ea0292fe2b65"
+      "sha256": "2ea1b8798a56d357bfdb16f6c871d8bc1c2d54a9d40fc5064cfb3ee948e4afa1"
     },
     "CTRPv1": {
       "source": "orakl",
       "file": "CTRPv1.h5mu",
-      "sha256": "c83f82f96f7d9ff873d8aa87b8968ffab945b801761c878ee536a5724464e6c6"
+      "sha256": "df133234aaeed580e048c19be9b5194ee56a390685d8d1f7013805c02e9437d0"
     },
     "CTRPv2": {
       "source": "orakl",
       "file": "CTRPv2.h5mu",
-      "sha256": "ca4ef028dfe69a20319c8fb4b8d70d7c5ae4a73e6bc54060648a50fad925d4ea"
+      "sha256": "5e2bc75b5e4d0c38889bdf59eef7ed0989c4b7a55d9db614931980a0836e36b7"
     },
     "GDSC1": {
       "source": "orakl",
       "file": "GDSC1.h5mu",
-      "sha256": "271b1e873d52fdd99b09c56894becc18387a5dd089ca9a41db4cfb0df474fffa"
+      "sha256": "7de5242011430b5511da2c7afe1a4c12c6f25898cb98cb03de427b473aa7ab97"
     },
     "GDSC2": {
       "source": "orakl",
       "file": "GDSC2.h5mu",
-      "sha256": "8e253d3102176caa401fa0bd4679a4259f6cf0273fbbdf56635325324d1789cb"
+      "sha256": "0b7a58187c17451b1446ab165aadedc79acecb716fe1f7f8bc41294c0c805551"
     },
     "PDX_Bruna": {
       "source": "orakl",
       "file": "PDX_Bruna.h5mu",
-      "sha256": "53ccb41c6030e0f5a4aa61feb4e8d377e107ef997a6ccadbaac33e9184d5aefc"
+      "sha256": "843fc42bd89502ef6b7e1153affc7e20bc87fc8a22268ce32351c8ab8bb0e22a"
     },
     "BeatAML2": {
       "source": "orakl",
       "file": "BeatAML2.h5mu",
-      "sha256": "b95d319413d324b3a1cb5c32ae8472606b64dcbb1fded823cd5b9e09404527dd"
+      "sha256": "a019ba6fe415f80479972b1c505407d023341c9e6946b5ad7ec30a46d1da5e65"
     },
     "PRISM_19Q4": {
       "source": "orakl",
       "file": "PRISM_19Q4.h5mu",
-      "sha256": "debb481d64ead803f5226d2f43dfade0140e8088773541806f488589e176dc8a"
+      "sha256": "a736ac73379e70d4d32a4f8d86a6cf87d804ec5328efdbdf51cd5f1c7f5b5385"
     },
     "PRISM_20Q2": {
       "source": "orakl",
       "file": "PRISM_20Q2.h5mu",
-      "sha256": "72212481d0f8bf1a70a296754385e56bfaea4adcb03dc0566cc799a4e31c366d"
+      "sha256": "606d4297fbb9175c010e6d6afa5697def7f1fe80596cf33cb86460fd68817508"
     },
     "TOYv1": {
       "source": "orakl",
       "file": "TOYv1.h5mu",
-      "sha256": "47592993d23d9f1a491e559bf3b596af598ae6c3dcb7ca3a95b2262638f96f7c"
+      "sha256": "3cca679350406bdc02ed541e35c35704ce427c816227a37ce10c61be8d31be52"
     }
   }
 }
