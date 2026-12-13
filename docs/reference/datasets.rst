@@ -9,7 +9,7 @@ Built-in datasets
 
 ``drevalpy list datasets`` prints the registered datasets with the columns Name, Source, File
 and Origin. These rows are built in. They come from the source ``orakl``, the base URL
-``s3://orakl-open-source-data/drevalpy_h5mu/gen7``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
+``s3://orakl-open-source-data/drevalpy_h5mu/gen8``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
 
 .. list-table::
    :header-rows: 1
@@ -280,6 +280,9 @@ samples. The public names are:
      - ``proteomics``
    * - ``copy_number_variation_gistic``
      - ``copy_number_variation``
+
+``GDSC1`` and ``GDSC2`` also hold ``gene_expression_microarray``, the GDSC1000 RMA microarray
+(``log2_rma``); their ``gene_expression`` is the Cell Model Passports RNA-seq.
 
 A file may store the modality under the public name or under the key in the second column;
 DrEvalPy uses whichever the file has, and the public name wins if it has both. Recipes and configs use the public names; see

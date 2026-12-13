@@ -54,8 +54,8 @@ class TestBuiltinRegistry:
         assert all(name in output for name in ("GDSC1", "BeatAML2", "orakl"))
         assert str(registry) == repr(registry)
 
-    def test_every_builtin_dataset_is_pinned_to_the_gen7_artifacts(self) -> None:
-        assert registry.sources["orakl"].url.endswith("/drevalpy_h5mu/gen7")
+    def test_every_builtin_dataset_is_pinned_to_the_gen8_artifacts(self) -> None:
+        assert registry.sources["orakl"].url.endswith("/drevalpy_h5mu/gen8")
         for name in _packaged_registry()["datasets"]:
             entry = registry.get(name)
             assert entry.source == "orakl"
