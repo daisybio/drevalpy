@@ -488,9 +488,11 @@ Other changes since 1.6.0
   ``response.uns["replicate_fits"]``, one row per series, instead of the ``response_rr1`` and
   ``response_rr2`` modalities. ``concat`` carries the table along; see
   :ref:`reference/datasets:File layout`.
-- The built-in datasets are the gen6 files, each pinned by its sha256, and ``CCLE``,
+- The built-in datasets are the gen7 files, each pinned by its sha256, and ``CCLE``,
   ``PRISM_19Q4`` and ``PRISM_20Q2`` are registered. A replicate is one concentration series on one plate,
-  and series with fewer than 4 concentrations are not fitted.
+  and series with fewer than 4 concentrations are not fitted. Their ``X`` holds ``LN_IC50`` and
+  ``pEC50`` is a layer. Omics come from each screen's own release, so ``GDSC1`` and ``GDSC2`` hold
+  microarray expression and ``concat`` joins them with each other but not with the RNA-seq screens.
 - Extension files, zoo files and plugins add components, split modes, datasets and
   visualizations without editing DrEvalPy. See :doc:`/how-to/extend/index`.
 

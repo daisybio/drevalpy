@@ -63,8 +63,9 @@ single `.h5mu` file (an HDF5-backed `MuData` archive) and wraps it in
 {py:class}`~drevalpy.types.data.dataset.Dataset`. Every modality in `mdata.mod` shares the
 `obs` axis of samples:
 
-- `mdata.mod["response"]` is a `(n_samples, n_drugs)` matrix whose `X` holds pEC50 and whose
-  `layers` hold the other response measures and curve-fit diagnostics (such as `LN_IC50`, `AUC`
+- `mdata.mod["response"]` is a `(n_samples, n_drugs)` matrix whose `X` holds the measure
+  `uns["x_column"]` names (`LN_IC50` in the built-in datasets, `pEC50` from curation) and whose
+  `layers` hold the other response measures and curve-fit diagnostics (such as `pEC50`, `AUC`
   or `regulation`). Drug metadata (`canonical_smiles`) lives in
   `response.var` and precomputed dense drug views (such as `morgan_fingerprint`) live in
   `response.varm`, because drugs are the `var` axis of `response`.

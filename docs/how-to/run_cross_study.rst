@@ -12,7 +12,7 @@ measured the response on different scales. For what ``LStO`` guarantees, see
 :doc:`/explanation/evaluation_design`.
 
 The runnable examples build two small studies with ``drevalpy.synthetic(name=...)``, so they work
-offline. The registered datasets (GDSC2 and CTRPv2) are marked as network snippets; they download
+offline. The registered datasets (GDSC1 and GDSC2) are marked as network snippets; they download
 data and need several gigabytes of memory (see `Plan the memory`_).
 
 Combine the datasets of several studies
@@ -51,7 +51,7 @@ a dataset takes it.
 
       .. code-block:: bash
 
-         drevalpy concat GDSC2 CTRPv2 --output gdsc2_ctrpv2.h5mu
+         drevalpy concat GDSC1 GDSC2 --output gdsc1_gdsc2.h5mu
 
    .. tab-item:: Python
       :sync: python
@@ -96,7 +96,7 @@ a dataset takes it.
 
       .. code-block:: python
 
-         gdsc2_ctrpv2 = concat([drevalpy.load("GDSC2"), drevalpy.load("CTRPv2")])
+         gdsc1_gdsc2 = concat([drevalpy.load("GDSC1"), drevalpy.load("GDSC2")])
 
 ``concat`` is strict about what the studies share, because a mismatch would silently mix columns
 that mean different things. It raises ``ValueError`` if
@@ -107,6 +107,12 @@ that mean different things. It raises ``ValueError`` if
   files that share the ID);
 - a view has different feature names in two studies (the default ``join="exact"``), or the
   units of a view differ.
+
+The registered datasets take their omics from each screen's own release, so not every pair shares
+units. ``GDSC1`` and ``GDSC2`` hold microarray expression (``log2_rma``), while ``CTRPv1``, ``CTRPv2``,
+``CCLE`` and the PRISM screens hold RNA-seq (``log2_tpm_plus_1``), and ``BeatAML2`` and ``PDX_Bruna``
+have units of their own. ``concat`` therefore joins ``GDSC1`` with ``GDSC2``, and ``CTRPv1``,
+``CTRPv2`` and ``CCLE`` with each other, but refuses ``GDSC2`` with ``CTRPv2``, naming the unit of each.
 
 The drug views and embeddings in ``response.obsm`` and ``response.varm``, precomputed drug views
 included, are not carried over; ``concat`` warns and the featurizers compute them again from the
@@ -143,7 +149,7 @@ some of the studies have is dropped with a warning. A unit mismatch still raises
 
       .. code-block:: bash
 
-         drevalpy concat GDSC2 CTRPv2 --output gdsc2_ctrpv2_shared.h5mu --join inner
+         drevalpy concat CTRPv2 CCLE --output ctrpv2_ccle_shared.h5mu --join inner
 
    .. tab-item:: Python
       :sync: python
@@ -217,7 +223,7 @@ also pass several datasets and let ``experiment`` concatenate them:
       ``drevalpy.experiment(models, [screen_a, screen_b], "LStO")`` gives the same result. A list of one
       dataset is used as it is, so a dataset that is already a concatenation can be passed in a list.
 
-The folds are ordered by study name, so with GDSC2 and CTRPv2 fold 0 tests on CTRPv2. With three
+The folds are ordered by study name, so with GDSC1 and GDSC2 fold 0 tests on GDSC1. With three
 studies, each fold trains on two and tests on one. ``LStO`` raises ``KeyError`` on a dataset
 without a ``study`` column (the message points to ``concat``) and ``ValueError`` with fewer than
 two studies. Any other split mode also works on a concatenated dataset; it then mixes the studies
@@ -301,17 +307,18 @@ see :doc:`/how-to/make_report`.
 Plan the memory
 ---------------
 
-Both steps hold every study in memory at once. For GDSC2 and CTRPv2, ``concat`` peaks at about
-2.4 GB and a ``experiment`` over the concatenated dataset at about 5.4 GB, before any model-specific
-cost. Concatenate once, save the file, and give it to ``experiment`` as the dataset when you run several
+Both steps hold every study in memory at once. For GDSC1 and GDSC2, ``concat`` peaks at about
+2.3 GB and an ``experiment`` of ``NaiveMeanEffectsPredictor`` over the saved result at about 2.1 GB,
+before any model-specific cost. Concatenate once, save the file, and give it to ``experiment`` as the dataset when you run several
 experiments, rather than concatenating in every process.
 
 Mind the response scale
 -----------------------
 
-Studies do not measure the response on the same scale. The registered GDSC2 ``LN_IC50`` values
-average about 0.97 and the CTRPv2 values about 1.98 (their pEC50 values about 6.31 and 5.55). A model trained on one study and tested on the other
-predicts on the training scale, so its errors (MSE, RMSE, MAE) and R² contain that offset, and a
+Studies do not measure the response on the same scale. The registered GDSC1 ``LN_IC50`` values
+average about 0.89 and the GDSC2 values about 0.97 (their pEC50 values about 6.14 and 6.31); between
+labs the gap is larger, with CTRPv2 at about 1.98 (pEC50 about 5.55). A model trained on one study and
+tested on the other predicts on the training scale, so its errors (MSE, RMSE, MAE) and R² contain that offset, and a
 low value does not mean the model ranks pairs badly. Compare models on the correlations (Pearson,
 Spearman, Kendall), which do not change when a constant is added to the predictions, and read
 the error metrics only relative to a baseline run on the same folds, such as
