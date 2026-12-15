@@ -289,35 +289,39 @@ def test_load_drug_ids_from_csv() -> None:
 
 
 def test_load_drugs_from_fingerprints() -> None:
-    """Test the loading of drugs from fingerprints."""
-    temp = tempfile.TemporaryDirectory()
-    os.mkdir(os.path.join(temp.name, "GDSC1_small"))
-    os.mkdir(os.path.join(temp.name, "GDSC1_small", "drug_fingerprints"))
-    temp_file = os.path.join(
-        temp.name,
-        "GDSC1_small",
-        "drug_fingerprints",
-        "pubchem_id_to_demorgan_128_map.csv",
+    """Test the loading of drugs from fingerprints (default 2048-bit and 128-bit fallback)."""
+    csv_body = (
+        "3827738,5311510,46883536,73707530,16720766\n"
+        "1,1,1,1,1\n"
+        "1,1,0,0,1\n"
+        "0,1,1,0,1\n"
+        "1,0,1,1,1\n"
+        "1,1,0,1,1\n"
     )
-    with open(temp_file, "w") as f:
-        f.write(
-            "3827738,5311510,46883536,73707530,16720766\n"
-            "1,1,1,1,1\n"
-            "1,1,0,0,1\n"
-            "0,1,1,0,1\n"
-            "1,0,1,1,1\n"
-            "1,1,0,1,1\n"
-        )
-    drug_features_gdsc1 = load_drug_fingerprint_features(temp.name, "GDSC1_small")
-    assert len(drug_features_gdsc1.features) == 5
-    assert drug_features_gdsc1.features.keys() == {
-        "3827738",
-        "5311510",
-        "46883536",
-        "73707530",
-        "16720766",
-    }
-    assert np.all(drug_features_gdsc1.features["3827738"]["fingerprints"] == [1, 1, 0, 1, 1])
+    # Fallback to 128-bit when 2048-bit file is absent
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fp_dir = os.path.join(tmpdir, "GDSC1_small", "drug_fingerprints")
+        os.makedirs(fp_dir)
+        with open(os.path.join(fp_dir, "pubchem_id_to_demorgan_128_map.csv"), "w") as f:
+            f.write(csv_body)
+        with pytest.warns(UserWarning, match="falling back to 128-bit"):
+            drug_features_fb = load_drug_fingerprint_features(tmpdir, "GDSC1_small")
+        assert len(drug_features_fb.features) == 5
+        assert np.all(drug_features_fb.features["3827738"]["fingerprints"] == [1, 1, 0, 1, 1])
+
+        # Default 2048-bit loading when 2048-bit file is present
+        with open(os.path.join(fp_dir, "pubchem_id_to_demorgan_2048_map.csv"), "w") as f:
+            f.write(csv_body)
+        drug_features_gdsc1 = load_drug_fingerprint_features(tmpdir, "GDSC1_small")
+        assert len(drug_features_gdsc1.features) == 5
+        assert drug_features_gdsc1.features.keys() == {
+            "3827738",
+            "5311510",
+            "46883536",
+            "73707530",
+            "16720766",
+        }
+        assert np.all(drug_features_gdsc1.features["3827738"]["fingerprints"] == [1, 1, 0, 1, 1])
 
 
 @pytest.mark.parametrize(

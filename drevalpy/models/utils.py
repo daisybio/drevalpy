@@ -1,6 +1,7 @@
 """Utility functions for loading and processing data."""
 
 import os.path
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -175,20 +176,27 @@ def load_drug_ids_from_csv(data_path: str, dataset_name: str) -> FeatureDataset:
     return FeatureDataset(features={drug: {DRUG_IDENTIFIER: np.array([drug])} for drug in drug_names.index})
 
 
-def load_drug_fingerprint_features(data_path: str, dataset_name: str, fill_na=True, n_bits=128) -> FeatureDataset:
+def load_drug_fingerprint_features(data_path: str, dataset_name: str, fill_na=True, n_bits=2048) -> FeatureDataset:
     """
     Load drug features from fingerprints.
 
     :param data_path: path to the data, e.g., data/
     :param dataset_name: name of the dataset, e.g., GDSC2
     :param fill_na: whether to use default pubchemid-hashed fingerprints if fingerprint is not available
-    :param n_bits: number of bits in the fingerprint
+    :param n_bits: number of bits in the fingerprint (defaults to 2048; falls back to 128 if unavailable)
     :returns: FeatureDataset with the drug fingerprints
     """
-    fingerprints = pd.read_csv(
-        os.path.join(data_path, dataset_name, "drug_fingerprints", f"pubchem_id_to_demorgan_{n_bits}_map.csv"),
-        index_col=None,
-    ).T
+    fp_path = os.path.join(data_path, dataset_name, "drug_fingerprints", f"pubchem_id_to_demorgan_{n_bits}_map.csv")
+    if not os.path.exists(fp_path) and n_bits == 2048:
+        fallback_path = os.path.join(data_path, dataset_name, "drug_fingerprints", "pubchem_id_to_demorgan_128_map.csv")
+        if os.path.exists(fallback_path):
+            warnings.warn(
+                f"2048-bit fingerprints not found for {dataset_name} ({fp_path}); falling back to 128-bit.",
+                UserWarning,
+                stacklevel=2,
+            )
+            fp_path = fallback_path
+    fingerprints = pd.read_csv(fp_path, index_col=None).T
     if fill_na:
         for drug in fingerprints.index:
             if (
