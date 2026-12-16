@@ -9,7 +9,7 @@ Built-in datasets
 
 ``drevalpy list datasets`` prints the registered datasets with the columns Name, Source, File
 and Origin. These rows are built in. They come from the source ``orakl``, the base URL
-``s3://orakl-open-source-data/drevalpy_h5mu/gen8``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
+``s3://orakl-open-source-data/drevalpy_h5mu/gen9``, and their file is ``<Name>.h5mu``. Arrays are internally gzip-compressed (level 4).
 
 .. list-table::
    :header-rows: 1
@@ -27,8 +27,8 @@ and Origin. These rows are built in. They come from the source ``orakl``, the ba
      - 969 cell lines
    * - ``GDSC2``
      - Genomics of Drug Sensitivity in Cancer v2
-     - 233002
-     - 285
+     - 232292
+     - 284
      - 969 cell lines
    * - ``CTRPv1``
      - Cancer Therapeutics Response Portal v1
@@ -47,13 +47,13 @@ and Origin. These rows are built in. They come from the source ``orakl``, the ba
      - 503 cell lines
    * - ``PRISM_19Q4``
      - PRISM Repurposing secondary screen, 19Q4
-     - 650596
-     - 1446
+     - 650863
+     - 1447
      - 479 cell lines
    * - ``PRISM_20Q2``
      - PRISM Repurposing secondary screen, 20Q2
-     - 718416
-     - 1488
+     - 718683
+     - 1489
      - 726 cell lines
    * - ``BeatAML2``
      - Ex vivo AML patient screens
@@ -115,7 +115,11 @@ The file must have a modality named ``response``; without it loading raises ``Ke
    * - ``var``
      - The drugs, indexed by PubChem ID, with the columns ``drug_name`` and ``canonical_smiles``.
        The curated datasets give each drug ID one canonical SMILES string and each InChIKey one
-       drug ID (the lowest PubChem ID), so datasets of different studies agree on a drug.
+       drug ID (the lowest PubChem ID), so datasets of different studies agree on a drug. A salt,
+       or a record the screens name like another one but draw without its stereo, takes the drug
+       ID of that record. ``annotation_status`` says how much is known about a drug: ``annotated``,
+       ``dataset_text_only``, ``undisclosed`` (known only by a screening code), ``unannotated`` or
+       ``combination``.
        Further annotation columns, such as ``ncit_class`` or ``target_moa``, can be used as
        a grouping for per-group scores; see :doc:`/reference/metrics`
    * - ``X``
