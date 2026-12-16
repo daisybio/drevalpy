@@ -491,14 +491,17 @@ Other changes since 1.6.0
   ``response.uns["replicate_fits"]``, one row per series, instead of the ``response_rr1`` and
   ``response_rr2`` modalities. ``concat`` carries the table along; see
   :ref:`reference/datasets:File layout`.
-- The built-in datasets are the gen8 files, each pinned by its sha256, and ``CCLE``,
+- The built-in datasets are the gen9 files, each pinned by its sha256, and ``CCLE``,
   ``PRISM_19Q4`` and ``PRISM_20Q2`` are registered. A replicate is one concentration series on one plate,
   and series with fewer than 4 concentrations are not fitted. Their ``X`` holds ``LN_IC50`` and
   ``pEC50`` is a layer. ``GDSC1`` and ``GDSC2`` hold the Cell Model Passports RNA-seq as
   ``gene_expression`` and the GDSC1000 microarray as ``gene_expression_microarray``; ``concat`` joins them
   with each other but not with the CCLE-release screens, whose RNA-seq has other genes. In
   ``replicate_fits``, ``biological_replicate`` numbers the cultures of the canonical pair, also where
-  several native drug IDs of a screen map onto one PubChem ID.
+  several native drug IDs of a screen map onto one PubChem ID. A salt takes the drug ID of its free base,
+  and a record the screens name like another one but draw with less stereo takes that record's ID, so
+  ``GDSC2`` has 284 drugs. More drugs carry a target and mechanism annotation, and
+  ``annotation_status`` tells annotated drugs from undisclosed screening compounds.
 - Curated datasets carry ``AUC_harmonized`` and ``AUC_harmonized_error``: every curve of a drug integrated over
   one range, the drug's median tested range, recorded in ``auc_harmonized_low`` and ``auc_harmonized_high``.
   ``drevalpy.data.add_harmonized_auc`` adds them to a response that lacks them. ``concat`` drops them, as each
