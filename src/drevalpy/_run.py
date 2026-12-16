@@ -52,8 +52,9 @@ def run(
     :param seed: Root seed; every tuning trial and final fit is seeded from it and the execution identity.
     :param wandb_project: Weights & Biases project to log the trials and the final fit to; ``None`` disables
         tracking.
-    :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
-        final fit; ``-1`` uses all CPUs. The result does not depend on it, and other models ignore it.
+    :param n_jobs: Number of CPUs the fit may use, during tuning and in the final fit; ``-1`` uses all CPUs. A
+        single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
+        with that many threads. The result does not depend on it beyond the last bits of a multithreaded sum.
     :param original: The original run of *model* on the original fold, which makes this a stress-test run: *dataset* is
         a randomized copy and *fold* may be a robustness copy. The run is fitted with the best hyperparameters of
         *original* and not tuned, as :func:`drevalpy.experiment` does it. Pass ``tuning=None`` with it.

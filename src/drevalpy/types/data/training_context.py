@@ -22,8 +22,10 @@ class TrainingContext:
     ``DRPModel.train`` always supplies a checkpoint directory (its own temporary one
     unless the caller passes one). The default only serves hand-built contexts.
 
-    ``n_jobs`` is the number of worker processes a single-drug predictor may fit its per-drug models
-    in. It changes how long a fit takes, never what it produces.
+    ``n_jobs`` is the number of CPUs the fit may use: a single-drug predictor fits its per-drug models in
+    that many worker processes, and every other predictor runs under
+    :func:`~drevalpy._utils.n_jobs.cpu_limits` with that many threads. It changes how long a fit takes,
+    not what it produces beyond the last bits of a multithreaded sum.
     """
 
     checkpoint_dir: Path = field(default_factory=_default_checkpoint_dir)

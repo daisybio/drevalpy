@@ -119,8 +119,8 @@ class TestMaxNanPredictionShare:
 class _NaNForBadModel(DRPModel):
     """A ``DRPModel`` that predicts NaN for every test pair when its spec is named ``Bad``."""
 
-    def predict(self, dataset, scope):
-        predictions = super().predict(dataset, scope)
+    def predict(self, dataset, scope, *, n_jobs=1):
+        predictions = super().predict(dataset, scope, n_jobs=n_jobs)
         return np.full_like(predictions, np.nan) if self.name == "Bad" else predictions
 
 

@@ -418,11 +418,13 @@ Cross-study evaluation, component grids and recorded failures
 - **Weights & Biases.** ``--wandb-project`` on ``drevalpy experiment`` and ``drevalpy run``, and
   ``wandb_project=`` in Python, log one W&B run per tuning trial and a final run per fold with the
   test metrics.
-- **Parallel single-drug models.** ``--n-jobs`` on ``drevalpy experiment``, ``run`` and ``final-model``, and
-  ``n_jobs=`` in Python, fit the per-drug models of ``SingleDrugElasticNet``,
-  ``SingleDrugRandomForest``, ``SingleDrugKNN``, ``MOLIR`` and ``SuperFELTR`` in parallel
-  worker processes. The results are identical for every value. ``MOLIR`` and ``SuperFELTR`` write
-  no default Lightning logs.
+- **The CPUs of a fit.** ``--n-jobs`` on ``drevalpy experiment``, ``run`` and ``final-model``, and
+  ``n_jobs=`` in Python, are the number of CPUs a fit may use. The per-drug models of
+  ``SingleDrugElasticNet``, ``SingleDrugRandomForest``, ``SingleDrugKNN``, ``MOLIR`` and ``SuperFELTR``
+  fit in that many single-threaded worker processes, with identical results for every value. Every
+  other model fits with that many threads: BLAS, OpenMP and the ``n_jobs=-1`` of a random forest,
+  LightGBM or XGBoost no longer start one thread per CPU of the machine. ``MOLIR`` and ``SuperFELTR``
+  write no default Lightning logs.
 
 Components and imports
 ~~~~~~~~~~~~~~~~~~~~~~

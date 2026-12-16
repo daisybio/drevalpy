@@ -15,6 +15,7 @@ dependencies = [
     "pyarrow",
     "anndata",
     "joblib",
+    "threadpoolctl>=3",
     "psutil",
     "networkx",
     "pyyaml",

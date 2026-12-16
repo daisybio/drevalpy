@@ -130,9 +130,9 @@ Map the ``drevalpy`` flags
      - Removed (it started Ray). Run folds in parallel with ``run``; see
        :doc:`/how-to/run_folds_in_parallel`.
    * - ``--n_jobs``
-     - ``--n-jobs`` on ``experiment``, ``run`` and ``final-model``. It fits the per-drug models of
-       single-drug models in parallel and does not change the results. See
-       :doc:`/how-to/run_experiment`.
+     - ``--n-jobs`` on ``experiment``, ``run`` and ``final-model``: the CPUs a fit may use.
+       Single-drug models fit their per-drug models in parallel, every other model with that many
+       threads. See :doc:`/how-to/run_experiment`.
    * - ``--model_checkpoint_dir``
      - Removed from the command line. Saved models are zip archives written
        with ``DRPModel.save``; see :doc:`/how-to/train_save_load`.

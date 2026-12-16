@@ -51,7 +51,7 @@ import numpy as np
 from upath import UPath
 
 from drevalpy._utils.accelerator import ensure_available
-from drevalpy._utils.n_jobs import check_n_jobs
+from drevalpy._utils.n_jobs import check_n_jobs, cpu_limits
 from drevalpy._utils.seed import keyed_seed, seed_everything
 from drevalpy.components.featurizers._randomized import RandomizedFeaturizer
 from drevalpy.components.featurizers.featurizer import CONCAT
@@ -332,8 +332,10 @@ class DRPModel:
             the features of their samples and drugs, never their responses; an inductive model ignores them.
         :param model_checkpoint_dir: Directory for component training checkpoints. When omitted, a temporary
             directory is used for this fit and removed afterwards.
-        :param n_jobs: Number of worker processes a single-drug predictor fits its per-drug models in; ``-1`` uses
-            all CPUs. It changes the time a fit takes, not its result, and is ignored by every other model.
+        :param n_jobs: Number of CPUs the fit may use; ``-1`` uses all CPUs. A single-drug predictor fits its
+            per-drug models in that many worker processes, and every other model fits with that many threads at
+            most (:func:`~drevalpy._utils.n_jobs.cpu_limits`). It changes the time a fit takes, not its result beyond
+            the last bits of a multithreaded sum.
         """
         self._train(
             dataset,
@@ -367,7 +369,8 @@ class DRPModel:
         :param early_stopping_scope: Disjoint positions used only for stopping.
         :param unlabelled_scope: Disjoint positions the model will predict, which a transductive model sees.
         :param model_checkpoint_dir: Directory for component training checkpoints, or ``None`` for a temporary one.
-        :param n_jobs: Worker processes of a single-drug predictor or of the drug models.
+        :param n_jobs: CPUs of the fit: worker processes of a single-drug predictor or of the drug models, threads
+            of any other.
         :param drug_id: The drug this model is the model of: its response transformation and predictor fit on the
             drug's pairs of *scope*, its featurizers on the whole of *scope*. ``None`` trains on *scope* alone.
         :param featurizer_cache: Run-scoped cache of featurizer fits, used with a *drug_id*.
@@ -393,7 +396,7 @@ class DRPModel:
             if model_checkpoint_dir is None
             else nullcontext(model_checkpoint_dir)
         )
-        with directory as checkpoint_dir:
+        with directory as checkpoint_dir, cpu_limits(n_jobs):
             context = TrainingContext(checkpoint_dir=UPath(checkpoint_dir), n_jobs=n_jobs)
             if self.spec.drug_hyperparameters:
                 self._fit_drug_models(dataset, scope, early_stopping_scope, unlabelled_scope, training_context=context)
@@ -617,13 +620,26 @@ class DRPModel:
             ),
         )
 
-    def predict(self, dataset: Dataset, scope: SelectionMask) -> np.ndarray:
+    def predict(self, dataset: Dataset, scope: SelectionMask, *, n_jobs: int = 1) -> np.ndarray:
         """Predict original-unit responses in scope order, preserving missing positions.
 
         Pairs with missing features get NaN predictions. A model that requires an accelerator raises
         ``DrEvalError`` when torch finds none, and one that has not been trained or loaded raises
         :class:`~drevalpy.errors.NotFittedError`. A transductive model raises
         :class:`~drevalpy.errors.TransductiveScopeError` for a pair whose sample or drug its fit did not see.
+        The predictions run under :func:`~drevalpy._utils.n_jobs.cpu_limits`, as :meth:`train` does.
+
+        :param dataset: Response matrix and raw features.
+        :param scope: Requested response positions, including unobserved responses.
+        :param n_jobs: Number of threads the prediction may use; ``-1`` uses all CPUs. It does not change the
+            predictions beyond the last bits of a multithreaded sum.
+        :returns: One prediction or NaN per position.
+        """
+        with cpu_limits(n_jobs):
+            return self._predict(dataset, scope)
+
+    def _predict(self, dataset: Dataset, scope: SelectionMask) -> np.ndarray:
+        """Run :meth:`predict` under the limit it set.
 
         :param dataset: Response matrix and raw features.
         :param scope: Requested response positions, including unobserved responses.

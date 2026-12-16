@@ -68,9 +68,9 @@ class StubModel(DRPModel):
 
         self._predictor._predict = fake_prediction
 
-    def predict(self, dataset, scope):
+    def predict(self, dataset, scope, *, n_jobs=1):
         self.predict_calls.append(scope)
-        return super().predict(dataset, scope)
+        return super().predict(dataset, scope, n_jobs=n_jobs)
 
 
 def fold_with_val_pairs(shape: tuple[int, int], n_val: int) -> Fold:
