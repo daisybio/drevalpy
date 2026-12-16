@@ -119,7 +119,8 @@ def tune_spec(
     :param seed: Root seed of the run, which :meth:`Tuning.sampler_seed` turns into the seed of the Optuna sampler.
     :param tracking: W&B tracking of the fit; each trial gets a run of it, and ``Tracking()`` switches it off.
     :param response_transformation: Optional unfitted response transformation, cloned for every trial.
-    :param n_jobs: Worker processes a single-drug model is tuned in, one drug at a time per process.
+    :param n_jobs: CPUs of the search: worker processes a single-drug model is tuned in, one drug at a time per
+        process, or the threads of any other model's trials.
     :returns: *spec* with the best values (*spec* itself when nothing is tuned or no trial scored), and one
         ``TrialResult`` per completed trial. For a single-drug model the best values are its drug hyperparameters.
     """
@@ -302,7 +303,7 @@ def _tune(
         for every trial).
     :param space: The search space the trials draw from.
     :param sampler_seed: Seed of the Optuna sampler.
-    :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in, for every trial.
+    :param n_jobs: CPUs of every trial: worker processes of a single-drug predictor, threads of any other.
     :param drug_id: The drug whose pairs *fold* holds, recorded in the trials; ``None`` for the whole fold.
     :returns: The values of the best trial (``None`` when no trial scored), and one ``TrialResult`` per completed trial.
     """
@@ -344,7 +345,7 @@ def _tune(
                         unlabelled_scope=search.unlabelled_scope,
                         n_jobs=n_jobs,
                     )
-                predictions = model.predict(dataset, fold.val)
+                predictions = model.predict(dataset, fold.val, n_jobs=n_jobs)
                 metrics = evaluate(predictions, ground_truth)
                 log_summary(
                     {

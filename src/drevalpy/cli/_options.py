@@ -71,8 +71,9 @@ NJobs = Annotated[
     int,
     typer.Option(
         "--n-jobs",
-        help="Worker processes a single-drug model fits its per-drug models in; -1 uses all CPUs. "
-        "Other models ignore it. The results do not depend on it.",
+        help="CPUs a fit may use; -1 uses all CPUs. A single-drug model fits its per-drug models in that many "
+        "worker processes, every other model with that many threads. The results do not depend on it "
+        "beyond the last bits of a multithreaded sum.",
     ),
 ]
 NSplits = Annotated[int, typer.Option("--n-splits", "-n", help="Number of CV folds.")]

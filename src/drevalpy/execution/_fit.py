@@ -90,7 +90,7 @@ def fit(
     :param response_transformation: Optional unfitted response transformation, cloned for every fit. The
         normalization reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param wandb_project: W&B project to log to; ``None`` disables tracking.
-    :param n_jobs: Worker processes a single-drug predictor fits its per-drug models in.
+    :param n_jobs: CPUs of the fit: worker processes of a single-drug predictor, threads of any other.
     :returns: The fitted model and the run result: the chosen hyperparameters, the trials and the test-scope
         predictions and metrics, which are empty when the fold has no test scope (``drevalpy.final_model``).
     """
@@ -143,7 +143,7 @@ def fit(
         if len(test.response) == 0:  # ``drevalpy.final_model`` has no test set
             predictions, metrics = np.empty(0), {}
         else:
-            predictions = model.predict(dataset, fold.test)
+            predictions = model.predict(dataset, fold.test, n_jobs=n_jobs)
             _check_non_finite_predictions(identity.model_name, predictions, test.response, max_nan_share)
             metrics = evaluate(predictions, test.response)
             log_summary({f"test_{key}": value for key, value in metrics.items()})

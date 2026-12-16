@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -93,6 +94,37 @@ def test_train_without_a_checkpoint_dir_uses_a_temporary_one_and_removes_it(tmp_
     assert not seen[0].exists()
     assert not (tmp_path / "checkpoints").exists()
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.slow
+def test_train_and_predict_run_under_the_cpu_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A predictor's ``n_jobs=-1`` and its BLAS see ``n_jobs`` CPUs, not every CPU of the machine."""
+    import joblib
+
+    from drevalpy.components.predictors.sklearn_models import ElasticNetPredictor
+
+    seen: list[tuple[str, int]] = []
+    original_fit, original_predict = ElasticNetPredictor._fit_matrix, ElasticNetPredictor._predict_matrix
+
+    def fit(self, x, y):
+        seen.append(("fit", joblib.cpu_count()))
+        original_fit(self, x, y)
+
+    def predict(self, x):
+        seen.append(("predict", joblib.cpu_count()))
+        return original_predict(self, x)
+
+    monkeypatch.setattr(ElasticNetPredictor, "_fit_matrix", fit)
+    monkeypatch.setattr(ElasticNetPredictor, "_predict_matrix", predict)
+    monkeypatch.delenv("LOKY_MAX_CPU_COUNT", raising=False)
+    dataset, fold = synthetic_model_dataset_gene_expression_fingerprints(), lso_fold()
+    model = DRPModel(small_data_spec("ElasticNet"))
+
+    model.train(dataset, fold.train, n_jobs=1)
+    model.predict(dataset, fold.test, n_jobs=1)
+
+    assert seen == [("fit", 1), ("predict", 1)]
+    assert "LOKY_MAX_CPU_COUNT" not in os.environ
 
 
 def test_train_rejects_an_unusable_n_jobs() -> None:

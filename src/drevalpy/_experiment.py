@@ -187,8 +187,9 @@ def experiment(  # complexipy: ignore
     :param on_error: ``OnError.RECORD`` keeps going when a run raises, logs a warning and stores a ``RunFailure`` on
         the result; ``OnError.RAISE`` re-raises the first error. A string is looked up as an ``OnError``.
         ``KeyboardInterrupt`` always propagates.
-    :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in
-        every final fit; ``-1`` uses all CPUs. Results are identical for every value, and other models ignore it.
+    :param n_jobs: Number of CPUs each fit may use, during tuning and in every final fit; ``-1`` uses all CPUs. A
+        single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
+        with that many threads. Results do not depend on it beyond the last bits of a multithreaded sum.
     :param n_splits: Number of CV folds the splitter makes; the k-fold splitters reject fewer than 2. LStO
         ignores it and makes one fold per study.
     :param validation_ratio: Fraction of each fold's training groups the splitter holds out for validation, which

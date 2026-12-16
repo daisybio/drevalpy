@@ -90,8 +90,9 @@ def final_model(
         reference ``NaiveMeanEffectsPredictor`` is always fitted on the untransformed response.
     :param quality: Curve-quality rule a pair must pass to be used, as for :func:`drevalpy.experiment`.
     :param seed: Root seed of the validation slice, the tuning and the final fit.
-    :param n_jobs: Number of worker processes a single-drug model fits its per-drug models in, during tuning and in the
-        final fit; ``-1`` uses all CPUs. The model does not depend on it, and other models ignore it.
+    :param n_jobs: Number of CPUs the fit may use, during tuning and in the final fit; ``-1`` uses all CPUs. A
+        single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
+        with that many threads. The model does not depend on it beyond the last bits of a multithreaded sum.
     :param split_mode: Registered split mode the model is meant for (LPO, LSO, LDO, LTO, LStO, or a plugin's): the
         validation slice holds out whole groups of it, so tuning scores on groups the model did not train on. The
         default LPO holds out random pairs. An unregistered name raises ``UnknownNameError``.

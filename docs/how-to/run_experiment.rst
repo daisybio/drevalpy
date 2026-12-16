@@ -277,23 +277,28 @@ different transformations stay on the same normalization scale.
              models[1:], dataset, "LPO", tuning=None, response_transformation=StandardScaler()
          )
 
-Train single-drug models in parallel
-------------------------------------
+Choose the CPUs a fit uses
+--------------------------
 
-A single-drug model, such as ``SingleDrugElasticNet``, ``SingleDrugRandomForest``, ``MOLIR`` or
-``SuperFELTR``, fits one separate model per drug and is tuned per drug. ``--n-jobs`` (default 1)
-fits these per-drug models, and runs their tuning searches, in parallel worker processes; ``-1``
-uses all CPUs. Every other model ignores it. The
-workers run single-threaded, so ``--n-jobs`` is the only knob for the number of CPUs in use, and
-a forest with its own ``n_jobs`` hyperparameter does not oversubscribe the machine. The built-in
-single-drug models run on the CPU even when torch finds a GPU, and ``drevalpy describe`` reports
-their accelerator as ``none``.
+``--n-jobs`` (default 1) is the number of CPUs each fit may use; ``-1`` uses all CPUs the process
+may run on. A single-drug model, such as ``SingleDrugElasticNet``, ``SingleDrugRandomForest``,
+``MOLIR`` or ``SuperFELTR``, fits one separate model per drug and is tuned per drug: it fits these
+per-drug models, and runs their tuning searches, in that many worker processes, each
+single-threaded. Every other model fits in one process with that many threads: the thread pools of
+BLAS and OpenMP and the ``n_jobs=-1`` of a random forest, LightGBM or XGBoost are kept to it. So
+``--n-jobs`` is the only knob for the number of CPUs in use. Give it the CPUs a job is allotted on a
+shared machine, such as a node of AWS Batch or Kubernetes, where every container sees all the CPUs
+of the node: without it, each library starts one thread per CPU of the node, and fits that share
+the node slow each other down many times over. The built-in single-drug models run on the CPU even
+when torch finds a GPU, and ``drevalpy describe`` reports their accelerator as ``none``.
 
-The option changes the speed, not the result: runs with the same seed give identical predictions
-for any value. Each drug is seeded from the root seed and its own identifier, not from the order
-in which the drugs are fitted. Starting workers has a cost, so ``--n-jobs`` pays off only when the
-fit of a drug takes longer than that, as it does on a full dataset. The examples are not run as
-tests because they need a dataset with several drugs and omics data.
+The option changes the speed, not the result. Runs of a single-drug model with the same seed give
+identical predictions for any value: each drug is seeded from the root seed and its own identifier,
+not from the order in which the drugs are fitted. Another model's predictions can differ in the
+last bits, where a library sums in parallel threads. Starting workers has a cost, so ``--n-jobs``
+pays off for a single-drug model only when the fit of a drug takes longer than that, as it does on
+a full dataset. The examples are not run as tests because they need a dataset with several drugs
+and omics data.
 
 .. tab-set::
    :sync-group: interface
