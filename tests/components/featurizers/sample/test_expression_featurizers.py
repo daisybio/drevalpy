@@ -7,11 +7,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
 from upath import UPath
 
 from drevalpy.components.featurizers.featurizer import FitEntities
-from drevalpy.components.featurizers.sample import gene_lists
+from drevalpy.components.featurizers.sample import gene_list, gene_lists
 from drevalpy.components.featurizers.sample.gene_list_featurizers import (
     LandmarkGenesFeaturizer,
     LandmarkGenesReducedFeaturizer,
@@ -301,3 +301,36 @@ def test_gene_list_fit_on_pairs_weights_by_pair_count_and_falls_back_without_pai
         assert scaler is not None
         np.testing.assert_allclose(scaler.mean_, mean)
     assert pickle_round_trip(_pair_fit(True, small_lists))._fit_on_pairs is True
+
+
+@pytest.mark.parametrize("arcsinh", [False, True])
+def test_gene_list_fit_on_pairs_matches_a_row_per_pair_without_building_it(
+    arcsinh: bool, small_lists: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rng = np.random.default_rng(0)
+    samples = ["cl1", "cl2", "cl3", "cl4"]
+    values = {cl: rng.normal(size=len(small_lists)).astype(np.float32).tolist() for cl in samples}
+    pair_ids = np.repeat(samples, [5, 1, 3, 2])
+    read_rows: list[int] = []
+    read = gene_list.view_matrix
+
+    def spy(source: MockFeatureSource, view: str, ids: np.ndarray, names: tuple[str, ...] | None) -> np.ndarray:
+        read_rows.append(len(ids))
+        return read(source, view, ids, names)
+
+    monkeypatch.setattr(gene_list, "view_matrix", spy)
+
+    featurizer = LandmarkGenesFeaturizer(arcsinh=arcsinh, minmax_scale=True, fit_on_pairs=True).fit(
+        _source(small_lists, values), FitEntities(np.array(samples), train_pairs=pair_ids)
+    )
+
+    assert read_rows == [len(samples)]  # one row per sample, not per pair
+    per_pair = np.array([values[cl] for cl in pair_ids], dtype=np.float32).astype(np.float64)
+    per_pair = np.arcsinh(per_pair) if arcsinh else per_pair
+    standard = StandardScaler().fit(per_pair)
+    minmax = MinMaxScaler().fit(standard.transform(per_pair))
+    assert featurizer._scaler is not None and featurizer._minmax is not None
+    np.testing.assert_allclose(featurizer._scaler.mean_, standard.mean_)
+    np.testing.assert_allclose(featurizer._scaler.scale_, standard.scale_)
+    np.testing.assert_allclose(featurizer._minmax.data_min_, minmax.data_min_)
+    np.testing.assert_allclose(featurizer._minmax.data_max_, minmax.data_max_)

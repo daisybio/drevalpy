@@ -91,19 +91,27 @@ class GeneListFeaturizer(Featurizer, ABC):
         """Bind the transform to the genes of the list and fit the optional scalers.
 
         :param source: Feature source of the sample side.
-        :param entities: The usable sample IDs to fit on: the scalers' rows are the unique training samples,
-            or, when ``fit_on_pairs`` is set and the pairs are given, the training pairs.
+        :param entities: The usable sample IDs to fit on: the scalers see each unique training sample once, or,
+            when ``fit_on_pairs`` is set and the pairs are given, as often as it has training pairs.
         :returns: This featurizer, fitted.
         """
         self._names = select_genes(source, self._view, self.gene_list)
-        ids = entities.train_pairs if self._fit_on_pairs and entities.train_pairs is not None else entities.train
-        self._fit_scalers(self._transform_genes(view_matrix(source, self._view, ids, self._names)))
+        if self._fit_on_pairs and entities.train_pairs is not None:
+            ids, pair_counts = np.unique(entities.train_pairs, return_counts=True)
+            weights = pair_counts.astype(np.float64)
+        else:
+            ids, weights = entities.train, None
+        self._fit_scalers(self._transform_genes(view_matrix(source, self._view, ids, self._names)), weights)
         return self
 
-    def _fit_scalers(self, matrix: np.ndarray) -> None:
+    def _fit_scalers(self, matrix: np.ndarray, weights: np.ndarray | None) -> None:
         """Fit the standard and optional min-max scalers on *matrix*.
 
-        :param matrix: Gene-subset matrix for the fit entities.
+        :param matrix: Gene-subset matrix, one row per fit sample.
+        :param weights: Weight of each row, or ``None`` for equal weights. The weights are the number of training
+            pairs of each sample under ``fit_on_pairs``: the mean and variance are those of a matrix with a row per
+            pair, without building it (a row spans every gene of the view before the list cuts it down). The
+            min-max scaler ignores them, since repeating a row changes no minimum or maximum.
         """
         if not self._standardize:
             self._scaler = None
@@ -112,7 +120,7 @@ class GeneListFeaturizer(Featurizer, ABC):
         from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
         self._scaler = StandardScaler()
-        self._scaler.fit(matrix)
+        self._scaler.fit(matrix, sample_weight=weights)
         if self._minmax_scale:
             self._minmax = MinMaxScaler()
             self._minmax.fit(self._scaler.transform(matrix))
