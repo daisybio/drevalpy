@@ -39,9 +39,9 @@ def _build_combined_model(
     """Construct the combined PharmaFormer network on *device*.
 
     :param gene_input_size: Width of the gene expression block.
-    :param smiles_input_size: Width of the BPE SMILES block, the ``bpePharmaformer`` featurizer's ``max_length``.
     :param hyperparameters: Hyperparameters holding the architecture keys.
     :param device: Device the network is moved to.
+    :param smiles_input_size: Width of the BPE SMILES block, the ``bpePharmaformer`` featurizer's ``max_length``.
     :returns: Initialized network.
     """
     from .model_utils import CombinedModel
