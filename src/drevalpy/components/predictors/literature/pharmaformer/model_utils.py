@@ -8,23 +8,26 @@ import torch.nn.functional as functional
 class FeatureExtractor(nn.Module):
     """Feature extractor for gene expression and drug SMILES."""
 
-    def __init__(self, gene_input_size: int, gene_hidden_size: int, drug_hidden_size: int) -> None:
+    def __init__(
+        self, gene_input_size: int, gene_hidden_size: int, drug_hidden_size: int, smiles_input_size: int = 128
+    ) -> None:
         """Initialize the feature extractor.
 
         :param gene_input_size: Input size for gene expression features
         :param gene_hidden_size: Hidden size for gene expression MLP
         :param drug_hidden_size: Hidden size for drug SMILES MLP
+        :param smiles_input_size: Length of the BPE-encoded SMILES, the featurizer's ``max_length``; upstream uses 128
         """
         super().__init__()
         self.gene_fc1 = nn.Linear(gene_input_size, gene_hidden_size)
         self.gene_fc2 = nn.Linear(gene_hidden_size, gene_hidden_size)
-        self.smiles_fc = nn.Linear(128, drug_hidden_size)
+        self.smiles_fc = nn.Linear(smiles_input_size, drug_hidden_size)
 
     def forward(self, gene_expr: torch.Tensor, smiles: torch.Tensor) -> torch.Tensor:
         """Forward pass of the feature extractor.
 
         :param gene_expr: Gene expression features [batch_size, gene_input_size]
-        :param smiles: BPE-encoded SMILES features [batch_size, 128]
+        :param smiles: BPE-encoded SMILES features [batch_size, smiles_input_size]
 
         :returns: Combined features [batch_size, gene_hidden_size + drug_hidden_size]
         """
@@ -97,6 +100,7 @@ class CombinedModel(nn.Module):
         num_layers: int = 3,
         dim_feedforward: int = 2048,
         dropout: float = 0.1,
+        smiles_input_size: int = 128,
     ) -> None:
         """Initialize the combined model.
 
@@ -108,9 +112,12 @@ class CombinedModel(nn.Module):
         :param num_layers: Number of transformer encoder layers
         :param dim_feedforward: Dimension of feedforward network
         :param dropout: Dropout rate
+        :param smiles_input_size: Length of the BPE-encoded SMILES, the featurizer's ``max_length``
         """
         super().__init__()
-        self.feature_extractor = FeatureExtractor(gene_input_size, gene_hidden_size, drug_hidden_size)
+        self.feature_extractor = FeatureExtractor(
+            gene_input_size, gene_hidden_size, drug_hidden_size, smiles_input_size=smiles_input_size
+        )
         self.feature_dim = feature_dim
         self.seq_len = (gene_hidden_size + drug_hidden_size) // feature_dim
         self.transformer = TransModel(
@@ -126,7 +133,7 @@ class CombinedModel(nn.Module):
         """Forward pass of the combined model.
 
         :param gene_expr: Gene expression features [batch_size, gene_input_size]
-        :param smiles: BPE-encoded SMILES features [batch_size, 128]
+        :param smiles: BPE-encoded SMILES features [batch_size, smiles_input_size]
 
         :returns: Output predictions [batch_size, 1]
         """

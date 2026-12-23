@@ -33,12 +33,15 @@ if TYPE_CHECKING:
     from .model_utils import CombinedModel
 
 
-def _build_combined_model(gene_input_size: int, hyperparameters: dict[str, Any], device: torch.device) -> CombinedModel:
+def _build_combined_model(
+    gene_input_size: int, hyperparameters: dict[str, Any], device: torch.device, smiles_input_size: int = 128
+) -> CombinedModel:
     """Construct the combined PharmaFormer network on *device*.
 
     :param gene_input_size: Width of the gene expression block.
     :param hyperparameters: Hyperparameters holding the architecture keys.
     :param device: Device the network is moved to.
+    :param smiles_input_size: Width of the BPE SMILES block, the ``bpePharmaformer`` featurizer's ``max_length``.
     :returns: Initialized network.
     """
     from .model_utils import CombinedModel
@@ -52,6 +55,7 @@ def _build_combined_model(gene_input_size: int, hyperparameters: dict[str, Any],
         num_layers=hyperparameters["num_layers"],
         dim_feedforward=hyperparameters["dim_feedforward"],
         dropout=hyperparameters["dropout"],
+        smiles_input_size=smiles_input_size,
     ).to(device)
 
 
@@ -141,8 +145,10 @@ class PharmaFormerPredictor(DevicePicklingMixin, Predictor):
 
         train_loader, val_loader = self._build_loaders(data)
 
-        gene_entity, _ = declared_blocks(self, data)
-        model = _build_combined_model(gene_entity.shape[1], self._hyperparameters, self._device)
+        gene_entity, drug_entity = declared_blocks(self, data)
+        model = _build_combined_model(
+            gene_entity.shape[1], self._hyperparameters, self._device, smiles_input_size=drug_entity.shape[1]
+        )
         self._model = model
 
         loss_func = nn.MSELoss()

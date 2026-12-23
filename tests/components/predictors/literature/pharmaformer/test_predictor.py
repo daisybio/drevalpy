@@ -7,6 +7,7 @@ import pytest
 import torch
 from torch import nn
 
+from drevalpy.components.featurizers.drug.bpe_pharmaformer import BpePharmaformerDrugFeaturizer
 from drevalpy.components.predictors.literature.pharmaformer.model_utils import (
     CombinedModel,
     FeatureExtractor,
@@ -31,11 +32,11 @@ from tests.components.predictors.literature._helpers import (
 )
 
 
-def _trainable_batch(tmp_path) -> PredictorInput:
+def _trainable_batch(tmp_path, smiles_length: int = 128) -> PredictorInput:
     rng = np.random.default_rng(987)
     return train_validation_batch(
         {"gene_expression": FeatureBlock(rng.normal(size=(4, 6)).astype(np.float32))},
-        {"bpe_smiles": FeatureBlock(rng.normal(size=(2, 128)).astype(np.float32))},
+        {"bpe_smiles": FeatureBlock(rng.normal(size=(2, smiles_length)).astype(np.float32))},
         tmp_path,
     )
 
@@ -152,3 +153,22 @@ def test_fits_at_both_ends_of_every_tuned_dimension(tmp_path, name, value) -> No
     predictor.fit(batch)
 
     finite_predictions(predictor, batch)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("max_length", BpePharmaformerDrugFeaturizer.get_hyperparameter_space()["max_length"]["grid"])
+def test_fits_at_every_smiles_length_the_featurizer_can_be_tuned_to(tmp_path, max_length) -> None:
+    """The first drug layer follows the BPE block's width instead of a fixed 128 (``max_length`` is tuned)."""
+    batch = _trainable_batch(tmp_path, smiles_length=max_length)
+    predictor = PharmaFormerPredictor({**TINY_NETWORK, "batch_size": 4, "lr": 0.001, "dropout": 0.0})
+    predictor.fit(batch)
+
+    assert predictor._model.feature_extractor.smiles_fc.in_features == max_length
+    finite_predictions(predictor, batch)
+
+
+def test_feature_extractor_takes_the_smiles_width_as_an_argument() -> None:
+    extractor = FeatureExtractor(gene_input_size=6, gene_hidden_size=8, drug_hidden_size=5, smiles_input_size=64)
+    extractor.eval()
+
+    assert extractor(torch.randn(3, 6), torch.randn(3, 64)).shape == (3, 13)
