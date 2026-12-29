@@ -100,7 +100,8 @@ def shrunk_effects(codes: np.ndarray, n_categories: int, y: np.ndarray) -> np.nd
     tau2 = np.var(means[seen]) - np.mean(sigma2 / counts[seen])
     if tau2 <= 0:
         return np.zeros(n_categories, dtype=np.float64)
-    return np.where(seen, counts * tau2 / (counts * tau2 + sigma2) * means, 0.0)
+    weights = np.divide(counts * tau2, counts * tau2 + sigma2, out=np.zeros_like(means), where=seen)
+    return weights * means
 
 
 def effects_of(codes: np.ndarray, effects: np.ndarray) -> np.ndarray:

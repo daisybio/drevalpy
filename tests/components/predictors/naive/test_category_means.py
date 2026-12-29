@@ -136,6 +136,13 @@ def test_shrunk_effects_keep_n_over_n_plus_k_of_each_mean_and_ignore_pairs_witho
     np.testing.assert_allclose(shrunk, [2.0 * weight[0], -3.0 * weight[1], 10.0 * weight[2], 0.0])
 
 
+def test_shrunk_effects_keep_noiseless_means_and_leave_an_empty_category_at_zero() -> None:
+    with np.errstate(invalid="raise"):
+        shrunk = shrunk_effects(np.array([0, 0, 1, 1]), 3, np.array([1.0, 1.0, -1.0, -1.0]))
+
+    np.testing.assert_array_equal(shrunk, [1.0, -1.0, 0.0])
+
+
 @pytest.mark.parametrize(
     ("codes", "residual"),
     [([0, 0, 1, 1], [1.0, -1.0, 1.0, -1.0]), ([0, 1], [1.0, 5.0])],
