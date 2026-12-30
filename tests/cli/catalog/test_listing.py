@@ -89,10 +89,10 @@ def test_an_unknown_entry_suggests_the_closest_registered_name(command: str, mis
 
 def test_the_splitter_table_lists_the_leakage_constraint_of_every_mode() -> None:
     printed = invoke("splitters")
-    row = next(line for line in printed.splitlines() if "LStO" in line)
+    rows = [line.split() for line in printed.splitlines() if "LStO" in line]
 
     assert "Validation" in printed
-    assert row.split()[-1] == "LStO"
+    assert {row[0]: row[-1] for row in rows} == {"LStO": "LStO", "LStOSeen": "LStO"}
     assert "LCO" not in printed
 
 

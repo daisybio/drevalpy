@@ -15,6 +15,7 @@ from ._options import (
     MinRelevanceScore,
     NoQualityFilter,
     NSplits,
+    SplitModeArgument,
     ValidationRatio,
     dataset_from_cli,
     quality_from_cli,
@@ -23,7 +24,7 @@ from ._options import (
 
 def split_cmd(
     dataset: Annotated[str, typer.Argument(help="Registered dataset name or path to a .h5mu file.")],
-    mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO or LStO.")],
+    mode: SplitModeArgument,
     output: Annotated[str, typer.Option("--output", "-o", help="Output directory for the fold .npz files.")],
     n_splits: NSplits = DEFAULT_N_SPLITS,
     validation_ratio: ValidationRatio = DEFAULT_VALIDATION_RATIO,

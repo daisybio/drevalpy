@@ -19,22 +19,23 @@ from .selection_mask import SelectionMask
 class Fold:
     """One cross-validation fold: the pairs to train on, to validate on and to test on.
 
-    Each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
-    This format is uniform across all split modes (LPO, LSO, LDO, LTO, LStO).
+    In every split mode, each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
 
     The other fields record where the fold comes from. ``drevalpy.split`` fills them in, and a fold built by
     hand leaves them unset; :attr:`digest` identifies the masks.
 
     :ivar split_mode: The registered split mode the fold was made under; empty when unset.
     :ivar fold_index: Position of the fold in the list of its split.
-    :ivar n_splits: The number of folds of the split: the number of studies for ``LStO``.
+    :ivar n_splits: The number of folds of the split, one per study for study holdouts.
     :ivar validation_ratio: The ``validation_ratio`` the split was made with.
     :ivar random_state: The ``seed`` of the split; every registered splitter records it. A model with early
         stopping draws its holdout from it, unless the validation mask carries a ``pair_seed``, so a
         hand-built fold for such a model sets one of the two.
     :ivar measure: The response measure the split was made on. A run on the fold trains and scores on it.
     :ivar quality: The curve-quality rule of the split, as ``CurveQuality.to_metadata()`` writes it.
-    :ivar test_study: The study the fold tests on; ``LStO`` only.
+    :ivar test_study: The held-out study for a study split.
+    :ivar study_digest: Checksum of the study, ordered IDs, usable pairs and masks for ``LStOSeen``.
+    :ivar target_pairs: Usable responses in the held-out study before ``LStOSeen`` restricts the test mask.
     :ivar robustness_repeat: The index of the robustness variant, or ``None`` for an ordinary fold.
     :ivar labels: What the splitter records about the fold beyond these fields, such as its position in a grid of
         training-set sizes: names mapped to strings, integers, floats or booleans. drevalpy keeps them through
@@ -55,6 +56,8 @@ class Fold:
     test_study: str | None = None
     robustness_repeat: int | None = None
     labels: dict[str, str | int | float | bool] = field(default_factory=dict, hash=False)
+    study_digest: str | None = None
+    target_pairs: int | None = None
 
     def __post_init__(self) -> None:
         """Check that every label is a string name with a value ``save`` can write as JSON.
@@ -113,7 +116,12 @@ class Fold:
             arrays["stopping"] = self.stopping.mask
             pair_seeds["stopping"] = self.stopping.pair_seed
         arrays["pair_seeds"] = np.array(json.dumps(pair_seeds))
-        arrays["_metadata"] = np.array(json.dumps({name: getattr(self, name) for name in _RECORD_FIELDS}))
+        record = {name: getattr(self, name) for name in _RECORD_FIELDS}
+        if self.study_digest is None:
+            del record["study_digest"]
+        if self.target_pairs is None:
+            del record["target_pairs"]
+        arrays["_metadata"] = np.array(json.dumps(record))
         resolved = Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         with resolved.open("wb") as file:

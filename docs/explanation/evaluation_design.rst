@@ -58,7 +58,9 @@ about what the model has already seen.
 
 **Leave-study-out (LStO).**
    One whole study is held out per fold, and the model trains on the others. It
-   needs a dataset built from several studies; see `Evaluating across studies`_.
+   needs a dataset built from several studies. The optional ``LStOSeen`` split mode
+   scores only pairs whose source sample and drug both occur in training.
+   See `Evaluating across studies`_.
 
 Each mode is a splitter registered in the splitter registry (see
 :doc:`registries_and_plugins`), and every splitter checks its own output after

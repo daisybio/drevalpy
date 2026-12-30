@@ -14,8 +14,8 @@ LPO     its (source sample, drug)
 
 The source sample is the ``source_sample_id`` column that :func:`drevalpy.data.concat` writes, so
 a sample measured in two studies is one group; without that column it is the row ID. The
-splitters, the validators and the early-stopping split all use these groups. A mode is one
-:class:`LeakageGroups` entry of :data:`MODES` plus its name in :data:`Validation`.
+splitters, the validators and the early-stopping split all use these groups. Split modes
+can share a leakage constraint, as LStO and LStOSeen share :attr:`Validation.LStO`.
 
 Group IDs are numbered by first appearance in row-major order for LSO, LDO and LPO and by sorted
 label for LTO and LStO, so a dataset that is not concatenated gets the folds of the earlier

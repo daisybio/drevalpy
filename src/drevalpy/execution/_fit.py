@@ -23,6 +23,7 @@ from drevalpy._utils.seed import fit_seed, seed_everything
 from drevalpy.errors import NaNPredictionError
 from drevalpy.evaluation import evaluate
 from drevalpy.execution._execution import execution_record, prepare_fold
+from drevalpy.execution._study import study_coverage
 from drevalpy.execution._tracking import Tracking, log_summary
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec
@@ -129,6 +130,9 @@ def fit(
         n_jobs=n_jobs,
     )
     model = DRPModel(best_spec, response_transformation=response_transformation)
+    positions: list[np.ndarray] | None = [] if fold.study_digest is not None else None
+    if positions is not None:
+        model._fit_positions = positions
     best = model.hyperparameters
     drug_best = model.drug_hyperparameters
     logger.info("Best hyperparameters: %s", best)
@@ -139,6 +143,9 @@ def fit(
         training = fold.train_val
         logger.info("Training %s on %d pairs", spec.name, len(training))
         model.train(dataset, training, early_stopping_scope=fold.stopping, unlabelled_scope=fold.test, n_jobs=n_jobs)
+        if positions is not None:
+            execution["study_coverage"] = study_coverage(dataset, fold, positions)
+            model._fit_positions = None
         test = ResponseTable.from_dataset(dataset, fold.test)
         if len(test.response) == 0:  # ``drevalpy.final_model`` has no test set
             predictions, metrics = np.empty(0), {}

@@ -1,6 +1,6 @@
 """Typer option definitions shared by several commands, and the values they resolve to.
 
-The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), hyperparameter
+The groups: the models (the MODELS argument and the ``-S/-D/-P`` grid), split mode, hyperparameter
 tuning (``--tuning``, ``--tuning-metric``, ``--tuning-trials``, ``--tuning-seed``, ``--wandb-project``),
 ``--response-transformation``, ``--n-jobs``, ``--group-by``, ``--measure``, the curve-quality rule
 (``--no-quality-filter``, ``--min-relevance-score``, ``--min-abs-fold-change``) and the FOLD argument.
@@ -77,6 +77,13 @@ NJobs = Annotated[
     ),
 ]
 NSplits = Annotated[int, typer.Option("--n-splits", "-n", help="Number of CV folds.")]
+SplitModeArgument = Annotated[
+    str,
+    typer.Argument(
+        help="Split mode: LPO, LSO, LDO, LTO, LStO, LStOSeen or a registered splitter. "
+        "LStOSeen keeps test pairs whose source sample and drug each have training responses."
+    ),
+]
 ValidationRatio = Annotated[
     float,
     typer.Option(

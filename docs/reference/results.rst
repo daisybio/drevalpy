@@ -76,7 +76,7 @@ JSON list; each entry has the keys ``identity``, ``error_type`` and ``message``.
    * - ``robustness_repeat``
      - The index of the robustness variant, or ``null`` for an ordinary run
    * - ``measure``, ``test_study``
-     - The response measure, and the study of the test set (``LStO`` only, else ``null``)
+     - The response measure, and the study of the test set for study holdouts (else ``null``)
 
 .. list-table::
    :header-rows: 1
@@ -188,8 +188,8 @@ A run file is a compressed ``.npz`` archive.
 The ``identity`` entries ``randomization`` is ``null`` for an unrandomized dataset and otherwise an object with
 the ``mode`` and the ``view`` of the test, its ``type``, the ``views`` that were replaced, and the ``root_seed`` and
 ``effective_seed``. ``robustness_repeat`` is the index of the robustness variant, ``measure`` the response measure
-the run was trained and scored on, such as ``LN_IC50``, and ``test_study`` the study of the test set, for ``LStO``
-only. The curve-quality rule and the split arguments are in the fold file, not repeated in the run file.
+the run was trained and scored on, such as ``LN_IC50``, and ``test_study`` the study of the test set for study
+holdouts. The curve-quality rule and the split arguments are in the fold file, not repeated in the run file.
 
 ``execution`` records how the run was made: ``config`` (the model configuration), ``scopes``, ``tuning`` and ``seed``.
 
@@ -197,6 +197,15 @@ In ``execution``, ``scopes`` maps each of ``training``, ``stopping``, ``validati
 ``final_training`` and ``test`` to ``null`` or to an object with ``shape``, ``count``,
 ``pair_seed`` and ``sha256``. ``tuning`` is ``null`` when tuning is off, or an object with
 ``metric``, ``n_trials`` and ``seed`` when tuning is on.
+
+For ``LStOSeen``, ``run.execution["study_coverage"]`` gives the usable target count
+(``target_pairs``) and the number of labelled pairs passed to the final predictor
+(``fitted_pairs``). Compare the target count with the retained count
+(``run.execution["scopes"]["test"]["count"]``) and the finite pairs scored (``run.n_scored``).
+Of the retained measurements, ``repeated_pairs`` counts source sample and drug combinations
+also measured in any usable source pair, including validation and stopping. Subtract it
+from the retained count to get the number of new combinations. ``repeated_in_fit`` counts
+repeats among the final predictor's labelled inputs only.
 
 .. _predictions-file:
 

@@ -31,6 +31,9 @@ registered dataset name or the path of a ``.h5mu`` file.
      - Studies
      - One study per fold; the study never occurs in training, but its cell lines and drugs may
        occur under another study
+   * - ``LStOSeen``
+     - Studies
+     - Only pairs of the held-out study whose source sample and drug both occur in training
 
 .. image:: /_static/img/LPO.png
    :width: 24%
@@ -52,6 +55,13 @@ registered dataset name or the path of a ``.h5mu`` file.
 see :doc:`/how-to/run_cross_study`. It raises ``KeyError`` without the column and ``ValueError``
 with fewer than two studies.
 
+``LStOSeen`` also requires ``source_sample_id``. It keeps the same training and validation
+masks. The test mask can omit usable pairs. ``fold.target_pairs`` gives the
+usable count before restriction. When fitting a saved fold, the study checksum checks
+the ordered IDs, study assignments, measure, quality rule, usable pairs and split masks.
+Split again if they change. A registered splitter that delegates to ``LStOSeen`` must
+use ``validation="LStO"`` and preserve the masks, study, quality rule, checksum and count.
+
 ``LCO`` was renamed ``LSO``; the name ``LCO`` is no longer accepted.
 
 Folds
@@ -67,11 +77,11 @@ Folds
      - ``split(dataset, mode, *, n_splits=5, validation_ratio=0.1, seed=42, quality=CurveQuality())``
    * - Fold assignment
      - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
-       or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
+       or drugs. Both study split modes make one fold per study and ignore ``n_splits``
    * - Validation set
-     - ``max(1, int(n * validation_ratio))`` of the ``n`` groups left after the test groups
-       are removed. For ``LStO`` the groups are the pairs of the training studies: a random
-       share of them, so a validation pair may come from any training study
+     - With a positive ratio, ``max(1, int(n * validation_ratio))`` of the ``n`` remaining groups.
+       A zero ratio reserves none. Both study split modes draw validation pairs from the
+       training studies
    * - Pairs considered
      - Pairs with a finite value of the response measure that pass the curve-quality rule in
        :doc:`datasets`
@@ -111,17 +121,19 @@ Each fold records where it comes from, in these fields:
      - The response measure of the split, such as ``LN_IC50``. A run on the fold trains and scores on
        this measure, whichever measure the dataset is set to
    * - ``test_study``
-     - ``LStO`` only: the name of the study the fold tests on
+     - The name of the held-out study for ``LStO`` and ``LStOSeen``
+   * - ``study_digest``
+     - The checksum for ``LStOSeen`` described above
+   * - ``target_pairs``
+     - Usable responses in the held-out study before ``LStOSeen`` restricts the test mask
    * - ``labels``
-     - What a custom splitter records about the fold beyond these fields, such as its position in a grid; empty
-       for the built-in modes
+     - Extra information from the splitter
 
 ``Fold.digest`` is the first 12 characters of the SHA-256 of the train, test and validation masks; a run's
-``fold_id`` is that digest. In ``LStO`` folds ``n_splits`` is the number of studies. A fold of a robustness test also has
-``robustness_repeat``. Folds are ordered by study name. The
-sample IDs of a concatenated dataset are ``<study>::<sample_id>``, so a cell line measured in
-two studies is two samples, one per study, and the test study's cell lines may appear in training
-under the other studies' prefixes.
+``fold_id`` is that digest. A fold of a robustness test also has ``robustness_repeat``.
+Study holdouts are ordered by study name and ``n_splits`` is the number of studies.
+In a concatenated dataset, a sample measured in two studies has two rows with IDs
+``<study>::<sample_id>`` and one shared ``source_sample_id``.
 
 ``drevalpy split DATASET MODE -o OUTPUT_DIR`` writes one ``fold_<i>.npz`` per fold with the
 boolean arrays ``train``, ``test`` and ``val``, and two JSON entries: ``pair_seeds``, the pair-order seed of each mask, and

@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from drevalpy.data.splitters._folds import early_stopping_split
+from drevalpy.data.splitters._lsto_seen import prepare_study_fold
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.spec import ModelSpec
 from drevalpy.registry.splitter import Validation, splitter_registry
@@ -69,7 +70,11 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     :param fold: Original training, validation, and test partition.
     :returns: Fold with the validation and stopping masks used during fitting.
     """
+    fold = prepare_study_fold(dataset, fold)
     validation = _validation_of(fold.split_mode)
+    if fold.split_mode == "LStOSeen" and fold.test_study is None and not len(fold.test):
+        # A final model holds out no study. Validate only the inner pair holdout.
+        validation = MODES[validation].cut
     check_mode_supported(model, fold.split_mode)
     validate_folds([fold], validation, dataset)
     stopping, validation_scope = None, fold.val

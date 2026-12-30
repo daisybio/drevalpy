@@ -7,7 +7,7 @@ Splitters are plain callables with the signature::
 
 A splitter calls :func:`observed_mask` with the ``quality`` it receives to get the usable pairs.
 
-Built-in modes (LPO, LSO, LDO, LTO, LStO) are registered via decorator on import of their
+Built-in split modes are registered via decorator on import of their
 modules. Register custom splitters with :func:`drevalpy.registry.splitter.register`; the
 ``splitter_registry.get(mode)`` of :mod:`drevalpy.registry.splitter` returns one::
 

@@ -70,7 +70,7 @@ def test_a_module_registers_when_it_imports_the_register_decorator_of_a_registry
 
 
 def test_builtin_names_follow_registration_order() -> None:
-    assert builtin_names(splitter_registry) == ("LDO", "LSO", "LPO", "LStO", "LTO")
+    assert builtin_names(splitter_registry) == ("LDO", "LSO", "LPO", "LStO", "LTO", "LStOSeen")
     for registry in [*featurizer_registries.values(), predictor_registry]:
         assert builtin_names(registry) == tuple(name for name in registry.names() if name in builtin_names(registry))
 

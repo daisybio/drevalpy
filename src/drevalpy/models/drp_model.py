@@ -243,6 +243,8 @@ class DRPModel:
         self._drug_featurizer: Featurizer | None = None
         self._predictor: Predictor | None = None
         self._drug_models: dict[str, DRPModel] = {}
+        # Optional record of labelled predictor inputs, local to a fit and never archived.
+        self._fit_positions: list[np.ndarray] | None = None
         self._measure: str | None = None
         #: The entities a transductive fit saw, per side whose component is transductive; ``None`` for an inductive one.
         self._transductive_entities: dict[Side, np.ndarray] | None = None
@@ -287,6 +289,8 @@ class DRPModel:
         self._fitted_response_transformation = None
         self._sample_featurizer = self._drug_featurizer = self._predictor = None
         self._drug_models = {}
+        if self._fit_positions is not None:
+            self._fit_positions.clear()
         self._transductive_entities = None
 
     def _check_fitted(self) -> None:
@@ -454,9 +458,13 @@ class DRPModel:
                 self._response_transformation,
                 cache,
                 training_context.checkpoint_dir,
+                self._fit_positions is not None,
             )
             self._drug_models = run_per_drug(fit_one, tasks, training_context.n_jobs)
             for model in self._drug_models.values():
+                if self._fit_positions is not None and model._fit_positions is not None:
+                    self._fit_positions.extend(model._fit_positions)
+                    model._fit_positions = None
                 if model.is_fitted():
                     for slot in _featurizer_slots(model.spec):
                         setattr(model, f"_{slot}", cache.load(featurizer_config_key(slot, model.spec.hyperparameters)))
@@ -524,9 +532,12 @@ class DRPModel:
             featurizer_cache=featurizer_cache,
             unlabelled=unlabelled,
         )
-        if not predictor._valid_pair_mask(data).any():
+        valid = predictor._valid_pair_mask(data)
+        if not valid.any():
             self.state = ModelState.EMPTY
             return
+        if self._fit_positions is not None:
+            self._fit_positions.append(_pair_positions(dataset, data, valid & ~np.isnan(data.response)))
         if predictor_seed is not None:
             seed_everything(predictor_seed)
         predictor.fit(data)
@@ -582,12 +593,10 @@ class DRPModel:
             ("sample_featurizer", "sample_ids", self._sample_featurizer, sample_input),
             ("drug_featurizer", "drug_ids", self._drug_featurizer, drug_input),
         ):
-            ids = getattr(response, attr)
-            es_ids = getattr(early_stopping, attr) if early_stopping is not None else None
-            all_ids = np.concatenate([ids, es_ids]) if es_ids is not None else ids
+            all_ids = _labelled_ids(attr, response, early_stopping)
             if to_predictor and unlabelled is not None:
-                fitted_on = [getattr(table, attr) for table in (fit_train, fit_stopping) if table is not None]
-                seen = unique_entity_ids(np.concatenate([*fitted_on, unlabelled[attr]]))
+                fitted_on = _labelled_ids(attr, fit_train, fit_stopping)
+                seen = unique_entity_ids(np.concatenate([fitted_on, unlabelled[attr]]))
                 predictor_unlabelled[attr] = seen[~entity_isin(seen, all_ids)]
                 all_ids = np.concatenate([all_ids, predictor_unlabelled[attr]])
             if featurizer is None or source is None:
@@ -837,11 +846,17 @@ def _keep_usable_entities(
     for attr, featurizer, source in sides:
         if featurizer is None or source is None:
             continue
-        usable = np.concatenate([getattr(table, attr) for table in fit_pairs if table is not None])
+        usable = _labelled_ids(attr, *fit_pairs)
         keep &= entity_isin(getattr(output, attr), usable)
         if keep_stopping is not None and stopping is not None:
             keep_stopping &= entity_isin(getattr(stopping, attr), usable)
     return output[keep], None if stopping is None else stopping[keep_stopping]
+
+
+def _labelled_ids(attr: str, train: ResponseTable, stopping: ResponseTable | None) -> np.ndarray:
+    """Return one side of the training and stopping pairs in input order."""
+    ids = getattr(train, attr)
+    return ids if stopping is None else np.concatenate([ids, getattr(stopping, attr)])
 
 
 def _unlabelled_entities(
@@ -868,14 +883,13 @@ def _unlabelled_entities(
     """
 
     def select() -> dict[str, np.ndarray]:
+        if unlabelled_scope is None:
+            return {"sample_ids": dataset.sample_ids[:0], "drug_ids": dataset.drug_ids[:0]}
         entities = {}
         for attr, featurizer, source in sides:
             ids = dataset.sample_ids if attr == "sample_ids" else dataset.drug_ids
-            if unlabelled_scope is None:
-                entities[attr] = ids[:0]
-                continue
             candidates = ids[unlabelled_scope.mask.any(axis=1 if attr == "sample_ids" else 0)]
-            labelled = np.concatenate([getattr(table, attr) for table in fit_pairs if table is not None])
+            labelled = _labelled_ids(attr, *fit_pairs)
             candidates = candidates[~entity_isin(candidates, labelled)]
             if featurizer is not None and source is not None and len(candidates):
                 candidates = candidates[featurizer.valid_mask(source, candidates)]
@@ -949,6 +963,15 @@ def _check_seen_entities(name: str, dataset: Dataset, scope: SelectionMask, seen
             )
 
 
+def _pair_positions(dataset: Dataset, data: PredictorInput, valid: np.ndarray) -> np.ndarray:
+    """Map the filtered predictor input back to response positions, even after pair shuffling."""
+    import pandas as pd
+
+    rows = pd.Index(dataset.sample_ids).get_indexer(data.sample_ids[valid])
+    cols = pd.Index(dataset.drug_ids).get_indexer(data.drug_ids[valid])
+    return np.ravel_multi_index((rows, cols), dataset.response_matrix.shape)
+
+
 def fit_drug_model(
     spec: ModelSpec,
     dataset: Dataset,
@@ -962,6 +985,7 @@ def fit_drug_model(
     unlabelled_scope: SelectionMask | None = None,
     model_checkpoint_dir: str | UPath | None = None,
     n_jobs: int = 1,
+    record_positions: bool = False,
 ) -> DRPModel:
     """Fit the model of one drug, with featurizers fitted on the whole of *scope* and the rest on the drug's pairs.
 
@@ -984,9 +1008,12 @@ def fit_drug_model(
     :param model_checkpoint_dir: Directory the drug models share; the single-drug predictor gives each drug its own
         below it. ``None`` uses a temporary directory.
     :param n_jobs: Worker processes the predictor fits in.
+    :param record_positions: Return the labelled predictor input positions to the parent model.
     :returns: The drug's fitted model.
     """
     model = DRPModel(spec.for_drug(drug_id), response_transformation=response_transformation)
+    if record_positions:
+        model._fit_positions = []
     model._train(
         dataset,
         scope,
@@ -1010,6 +1037,7 @@ def _fit_listed_drug_model(
     response_transformation: ResponseTransformer | None,
     featurizer_cache: FeaturizerFitCache,
     checkpoint_dir: UPath,
+    record_positions: bool,
     drug_id: str,
     seed: int,
 ) -> DRPModel:
@@ -1030,6 +1058,7 @@ def _fit_listed_drug_model(
         seed=seed,
         unlabelled_scope=unlabelled_scope,
         model_checkpoint_dir=checkpoint_dir,
+        record_positions=record_positions,
     )
     if model.is_fitted():
         for slot in _featurizer_slots(spec):
