@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -11,16 +12,19 @@ from drevalpy.data import CurveQuality
 from drevalpy.data._resolve import DatasetLike, resolve_dataset
 from drevalpy.data.splitters import observed_mask
 from drevalpy.data.splitters._folds import validation_split
+from drevalpy.data.splitters._lpo_seen import seen_folds, uses_training_support
 from drevalpy.data.splitters._split import DEFAULT_SEED
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._fit import fit
 from drevalpy.models.drp_model import DRPModel
 from drevalpy.models.spec import ModelSpec, resolve_model
 from drevalpy.models.tuning import Tuning
+from drevalpy.models.tuning.tune import tunable_parameters
 from drevalpy.registry.splitter import Validation, splitter_registry
 from drevalpy.registry.splitter._groups import MODES, in_groups, pair_groups
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.data.dataset import Dataset
+from drevalpy.types.enums import EarlyStopping
 
 if TYPE_CHECKING:
     from drevalpy.models.response_transformation import ResponseTransformer
@@ -29,22 +33,29 @@ if TYPE_CHECKING:
 VALIDATION_RATIO = 0.1
 
 
-def _holdout_fold(dataset: Dataset, quality: CurveQuality, seed: int, split_mode: str) -> Fold:
+def _holdout_fold(
+    dataset: Dataset, quality: CurveQuality, seed: int, split_mode: str, *, needs_validation: bool = True
+) -> Fold:
     """Split all usable pairs into a training set and the validation slice a run would set aside.
 
     The slice is drawn as the inner validation set of a cross-validation fold of *split_mode* is: whole groups
     of the mode's cut (:attr:`~drevalpy.registry.splitter._groups.LeakageGroups.cut`), chosen by
     :func:`~drevalpy.data.splitters._folds.validation_split` over the groups that have a usable pair, as
-    :func:`~drevalpy.data.splitters._folds.grouped_folds` does. Under LPO the groups are the pairs.
+    :func:`~drevalpy.data.splitters._folds.grouped_folds` does. LPOSeen also enforces training coverage.
 
     :param dataset: Dataset whose usable pairs are the final training set.
     :param quality: Curve-quality rule a pair must pass.
     :param seed: Root seed of the holdout draw.
     :param split_mode: Registered split mode whose groups the slice holds out whole.
+    :param needs_validation: Whether LPOSeen must reserve pairs for tuning or early stopping.
     :returns: One fold with an empty test set, recording *split_mode*.
-    :raises InvalidInputError: If fewer than two groups of the mode's cut have a usable pair.
+    :raises InvalidInputError: If there are too few usable groups for the requested split.
     """
     cut = MODES[Validation(splitter_registry.metadata(split_mode)["validation"])].cut
+    if uses_training_support(split_mode):
+        ratio = VALIDATION_RATIO if needs_validation else 0.0
+        (fold,) = seen_folds(dataset, quality, n_splits=None, validation_ratio=ratio, random_state=seed)
+        return replace(fold, split_mode=split_mode, random_state=seed)
     observed = observed_mask(dataset, quality)
     groups = pair_groups(dataset, cut)
     present = np.unique(groups[observed])
@@ -93,9 +104,11 @@ def final_model(
     :param n_jobs: Number of CPUs the fit may use, during tuning and in the final fit; ``-1`` uses all CPUs. A
         single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
         with that many threads. The model does not depend on it beyond the last bits of a multithreaded sum.
-    :param split_mode: Registered split mode the model is meant for (LPO, LSO, LDO, LTO, LStO, or a plugin's): the
+    :param split_mode: Registered split mode the model is meant for. The
         validation slice holds out whole groups of it, so tuning scores on groups the model did not train on. The
-        default LPO holds out random pairs. An unregistered name raises ``UnknownNameError``.
+        default LPO holds out random pairs. LPOSeen keeps each observed source sample and drug in training.
+        It reserves validation pairs only for a hyperparameter search or early stopping.
+        An unregistered name raises ``UnknownNameError``.
     :returns: The fitted model.
     :raises InvalidInputError: If the model is transductive.
     """
@@ -108,10 +121,13 @@ def final_model(
             "Evaluate it with drevalpy.experiment, or fit a DRPModel with the unlabelled_scope it will predict."
         )
     data = resolve_dataset(dataset)
+    needs_validation = spec.early_stopping is not EarlyStopping.NONE or (
+        tuning is not None and bool(tunable_parameters(spec))
+    )
     fitted, _ = fit(
         spec,
         data,
-        _holdout_fold(data, quality, seed, split_mode),
+        _holdout_fold(data, quality, seed, split_mode, needs_validation=needs_validation),
         tuning=tuning,
         seed=seed,
         response_transformation=response_transformation,

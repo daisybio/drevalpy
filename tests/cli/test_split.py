@@ -96,15 +96,17 @@ def test_writes_one_reloadable_file_per_fold_and_echoes_the_count(splitter: Mock
     assert f"Wrote {N_FOLDS} folds to {out_dir}" in plain(result.output)
 
 
-def test_the_quality_rule_reaches_the_written_folds(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, synthetic_dataset: Dataset
+@pytest.mark.parametrize("mode", ["LPO", "LPOSeen"])
+def test_the_split_mode_and_quality_rule_reach_the_written_folds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: UPath, synthetic_dataset: Dataset, mode: str
 ) -> None:
     patch_loader(monkeypatch, Mock(return_value=synthetic_dataset))
 
-    quality = _invoke(tmp_path, "--n-splits", "2", "--min-relevance-score", "4")
+    quality = _invoke(tmp_path, "--n-splits", "2", "--min-relevance-score", "4", mode=mode)
 
     assert quality.exit_code == 0, quality.output
     fold = Fold.load(str(tmp_path / "folds" / "fold_0.npz"))
+    assert fold.split_mode == mode
     assert fold.quality == CurveQuality(min_relevance_score=4.0).to_metadata()
 
 

@@ -119,7 +119,8 @@ def test_the_wrapper_passes_quality_records_the_seed_and_leaves_the_other_record
 
 
 def test_the_builtin_modes_are_registered_and_the_old_lco_name_is_not() -> None:
-    assert {"LSO", "LDO", "LPO", "LTO", "LStO"} <= set(splitter_registry.names())
+    assert {"LSO", "LDO", "LPO", "LTO", "LStO", "LPOSeen"} <= set(splitter_registry.names())
+    assert splitter_registry.metadata("LPOSeen")["validation"] == "LPO"
     assert "LCO" not in splitter_registry
     with pytest.raises(UnknownNameError, match="Unknown split mode 'LCO'"):
         splitter_registry.get("LCO")

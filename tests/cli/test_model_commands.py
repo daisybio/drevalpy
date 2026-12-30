@@ -113,7 +113,7 @@ class TestFinalModelErrors:
 
         assert result.exit_code == 2
         assert "XYZ" in result.output
-        assert all(mode in plain(result.output) for mode in ("LPO", "LSO", "LDO", "LTO", "LStO"))
+        assert all(mode in plain(result.output) for mode in ("LPO", "LPOSeen", "LSO", "LDO", "LTO", "LStO"))
         assert final_model_worker.call_count == 0
 
     def test_an_unknown_model_fails_before_the_dataset_is_read(self, tmp_path: UPath) -> None:

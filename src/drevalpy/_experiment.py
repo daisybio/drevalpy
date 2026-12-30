@@ -171,7 +171,7 @@ def experiment(  # complexipy: ignore
     :param models: The models to evaluate: model specs, or zoo names or recipes of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
-    :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
+    :param split_mode: Registered split mode, for example ``LPO`` or ``LPOSeen``.
     :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
         ``RandomizationMode``.
     :param randomization_type: How to randomize the view.

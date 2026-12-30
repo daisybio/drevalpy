@@ -390,11 +390,11 @@ def test_save_load_round_trip_preserves_the_result_and_the_loaded_result_splits(
     assert len(drevalpy.split(result, "LPO", n_splits=2)) == 2
 
 
-@pytest.mark.parametrize("mode", ["LSO", "LPO"])
+@pytest.mark.parametrize("mode", ["LSO", "LPO", "LPOSeen"])
 def test_a_sample_measured_in_two_studies_is_in_one_part_of_every_fold(mode: str) -> None:
     result = concat([drevalpy.synthetic(name="GDSC2"), drevalpy.synthetic(name="CTRPv2", seed=1)])
     source = result.mdata.obs["source_sample_id"].reindex(result.sample_ids).to_numpy()
-    keys = np.array([[(sample, drug if mode == "LPO" else "") for drug in result.drug_ids] for sample in source])
+    keys = np.array([[(sample, "" if mode == "LSO" else drug) for drug in result.drug_ids] for sample in source])
     keys = np.char.add(np.char.add(keys[..., 0], "|"), keys[..., 1])
 
     folds = drevalpy.split(result, mode, n_splits=5)

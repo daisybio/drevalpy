@@ -96,6 +96,15 @@ class TrialsFailedError(DrEvalError, RuntimeError):
     """
 
 
+def tunable_parameters(spec: ModelSpec) -> dict[str, Any]:
+    """Return the search entries that can require validation scores.
+
+    :param spec: Model spec before tuning.
+    :returns: The hyperparameter space without fixed entries.
+    """
+    return {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}
+
+
 def tune_spec(
     spec: ModelSpec,
     dataset: Dataset,
@@ -127,7 +136,7 @@ def tune_spec(
     if tuning is None or not spec.hyperparameter_space:
         return spec, []
     single_drug = spec.config.scope is ModelScope.SINGLE_DRUG
-    if not single_drug and all(is_fixed(entry) for entry in spec.hyperparameter_space.values()):
+    if not single_drug and not tunable_parameters(spec):
         logger.info("Every hyperparameter of %s is fixed, so no trial is run", spec.name)
         return spec, []
 
@@ -179,9 +188,7 @@ def _tune_per_drug(
     :param n_jobs: Worker processes the studies run in.
     :returns: *spec* with the best values of every tuned drug as its drug hyperparameters, and the trials of all drugs.
     """
-    non_fixed_space = at_values(
-        {key: entry for key, entry in spec.hyperparameter_space.items() if not is_fixed(entry)}, spec.hyperparameters
-    )
+    non_fixed_space = at_values(tunable_parameters(spec), spec.hyperparameters)
     if not non_fixed_space:
         return spec, []
     per_drug = per_drug_space(non_fixed_space)

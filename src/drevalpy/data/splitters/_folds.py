@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from drevalpy.errors import InvalidInputError, UnknownNameError
-from drevalpy.registry.splitter._groups import MODES, in_groups, pair_groups
+from drevalpy.registry.splitter._groups import MODES, in_groups, pair_groups, source_samples
 from drevalpy.registry.splitter._validation import validate_parts
 from drevalpy.types import Fold, SelectionMask
 
@@ -52,10 +52,37 @@ def observed_mask(dataset: Dataset, quality: CurveQuality) -> np.ndarray:
     return np.isfinite(dataset.response_matrix) & passed
 
 
+def pairs_without_training_support(
+    dataset: Dataset, train: SelectionMask, evaluation: SelectionMask
+) -> tuple[SelectionMask, SelectionMask]:
+    """Find evaluation pairs whose source sample or drug is absent from training.
+
+    The masks can overlap. Their union counts each affected measurement once, including on a
+    concatenated dataset where several studies can measure the same pair. This checks only
+    the supplied masks, before any further filtering by a model.
+
+    :param dataset: Dataset indexed by both masks. Rows sharing a ``source_sample_id`` count as one sample.
+    :param train: Pairs used for fitting, for example ``fold.train`` during tuning or ``fold.train_val`` on refit.
+    :param evaluation: Pairs to check, for example ``fold.val`` or ``fold.test``.
+    :returns: Two subsets of ``evaluation``, first the pairs with an unseen sample, then those with an unseen drug.
+    :raises InvalidInputError: If either mask has a different shape from the response matrix.
+    """
+    shape = (len(dataset.sample_ids), len(dataset.drug_ids))
+    if train.shape != shape or evaluation.shape != shape:
+        raise InvalidInputError(f"Expected masks of response shape {shape}, got {train.shape} and {evaluation.shape}.")
+    samples = source_samples(dataset)
+    seen_samples = np.isin(samples, samples[train.mask.any(axis=1)])
+    seen_drugs = train.mask.any(axis=0)
+    return (
+        SelectionMask(evaluation.mask & ~seen_samples[:, None], evaluation.pair_seed),
+        SelectionMask(evaluation.mask & ~seen_drugs, evaluation.pair_seed),
+    )
+
+
 def validation_split(indices: np.ndarray, validation_ratio: float, random_state: int) -> tuple[np.ndarray, np.ndarray]:
     """Shuffle *indices* with a generator seeded from *random_state* and hold out the validation share.
 
-    This is the one validation rule of the built-in splitters: ``max(1, int(n * validation_ratio))``
+    The built-in splitters hold out ``max(1, int(n * validation_ratio))``
     indices, or none for a ratio of 0.
 
     :param indices: The non-test indices of one fold.

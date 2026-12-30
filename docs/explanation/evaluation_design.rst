@@ -32,11 +32,22 @@ about what the model has already seen.
     :alt: Leave-drug-out split mode
 
 **Leave-pair-out (LPO).**
-   Random pairs are held out. The test sample and the test drug have both
-   appeared in training, paired with other partners. The question is whether a
-   model can fill in missing entries of a matrix it has mostly seen. This is the
-   easiest mode, and it is the one where sample and drug averages alone already
-   explain a great deal.
+   Random pairs are held out. When the sample and drug both appear in training
+   with other partners, the model fills in a missing entry between known entities.
+   A fold can also hold out every response of a sample or drug. For example, if
+   only one pair of a drug passes the quality filter, training contains no
+   response to that drug when the pair is held out.
+
+   **LPOSeen** asks how well the model predicts new combinations of known
+   samples and drugs. The drug with only one usable pair stays in training in
+   every fold. Its response is never scored, so the scores can represent a
+   different set of pairs than LPO.
+
+   Samples with few responses can also be underrepresented in validation.
+   Suppose a sample has just two usable pairs, both eligible for testing.
+   In two-fold LPOSeen, each fold tests one and needs the other in training.
+   Neither pair appears in the validation scores used to choose hyperparameters.
+   See :ref:`how-to/load_and_split:Check a fold`.
 
 **Leave-sample-out (LSO).**
    Whole samples are held out; the drugs still appear in training. The question

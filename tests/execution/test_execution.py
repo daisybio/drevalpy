@@ -7,12 +7,16 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from drevalpy.data import CurveQuality, split
+from drevalpy.data.splitters._folds import early_stopping_split
 from drevalpy.errors import InvalidInputError
 from drevalpy.execution._execution import check_mode_supported, prepare_fold
 from drevalpy.execution._fit import fit
 from drevalpy.models import ModelSpec
+from drevalpy.registry.splitter import SplitValidationError, Validation, register, splitter_registry
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.enums import EarlyStopping
+from tests._fake_dataset import FakeResponseDataset
 from tests.models.synthetic_fixtures import synthetic_model_dataset
 
 
@@ -77,6 +81,99 @@ def test_original_overlap_is_rejected_before_execution(monkeypatch):
     spec, dataset, original = _inputs(monkeypatch)
     with pytest.raises(ValueError):
         _fit(spec, dataset, replace(original, test=original.train))
+
+
+def test_an_lpo_fold_with_an_unseen_drug_cannot_be_relabelled_as_lpo_seen(monkeypatch):
+    spec, dataset, original = _inputs(monkeypatch, stopping=False)
+    prepare_fold(spec, dataset, original)
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, dataset, replace(original, split_mode="LPOSeen"))
+
+
+def _saved_lpo_seen(tmp_path, dataset, **kwargs):
+    fold = split(dataset, "LPOSeen", n_splits=3, seed=1, **kwargs)[0]
+    path = tmp_path / fold.filename
+    fold.save(path)
+    return Fold.load(path)
+
+
+@pytest.mark.parametrize("part", ["train", "val", "test"])
+def test_saved_lpo_seen_requires_each_assigned_response_to_still_be_observed(tmp_path, part):
+    dataset = FakeResponseDataset(response=np.ones((6, 6)))
+    fold = _saved_lpo_seen(tmp_path, dataset)
+    spec = ModelSpec.from_name("NaivePredictor")
+    assert fold.support_digest is not None
+    assert prepare_fold(spec, dataset, fold) == fold
+
+    row, col = getattr(fold, part).pairs[0]
+    dataset.response_matrix[row, col] = np.nan
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, dataset, fold)
+
+
+def test_a_saved_stopping_slice_is_part_of_the_original_lpo_seen_validation_set(tmp_path):
+    dataset = FakeResponseDataset(response=np.ones((10, 10)))
+    fold = _saved_lpo_seen(tmp_path, dataset)
+    stopping, rest = early_stopping_split(dataset, fold, Validation.LPO)
+    path = tmp_path / fold.filename
+    replace(fold, stopping=stopping, val=rest).save(path)
+    spec = ModelSpec.from_name("NaivePredictor")
+    assert prepare_fold(spec, dataset, Fold.load(path)) == fold
+
+
+def test_saved_lpo_seen_rechecks_the_recorded_quality_rule(tmp_path):
+    scores = np.full((6, 6), 9.0)
+    dataset = FakeResponseDataset(response=np.ones(scores.shape), layers={"relevance_score": scores})
+    quality = replace(CurveQuality.off(), min_relevance_score=8.0)
+    fold = _saved_lpo_seen(tmp_path, dataset, quality=quality)
+    spec = ModelSpec.from_name("NaivePredictor")
+    assert prepare_fold(spec, dataset, fold) == fold
+
+    row, col = fold.train.pairs[0]
+    scores[row, col] = 7.0  # Passes the default threshold but fails the recorded one.
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, dataset, fold)
+
+
+def test_saved_lpo_seen_needs_quality_layers_only_when_the_filter_is_on(tmp_path):
+    dataset = FakeResponseDataset(response=np.ones((6, 6)))
+    fold = _saved_lpo_seen(tmp_path, dataset)
+    spec = ModelSpec.from_name("NaivePredictor")
+    no_layers = FakeResponseDataset(response=dataset.response_matrix, layers={})
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, no_layers, fold)
+
+    no_layers.response_matrix[0, 0] = np.nan
+    unfiltered = _saved_lpo_seen(tmp_path, no_layers, quality=CurveQuality.off())
+    assert prepare_fold(spec, no_layers, unfiltered) == unfiltered
+    no_layers.response_matrix[0, 0] = 1.0
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, no_layers, unfiltered)
+
+
+@pytest.mark.parametrize("changed", ["sample_ids", "source_sample_id", "drug_ids"])
+def test_saved_lpo_seen_rejects_reordered_ids_even_with_a_full_matrix(tmp_path, changed):
+    sources = list("ABCDEF")
+    dataset = FakeResponseDataset(response=np.ones((6, 6)), columns={"source_sample_id": sources})
+    fold = _saved_lpo_seen(tmp_path, dataset)
+    if changed == "source_sample_id":
+        dataset = FakeResponseDataset(response=dataset.response_matrix, columns={"source_sample_id": sources[::-1]})
+    else:
+        ids = getattr(dataset, changed)
+        ids[:] = ids[::-1]
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(ModelSpec.from_name("NaivePredictor"), dataset, fold)
+
+
+def test_replacing_lpo_seen_with_lso_accepts_only_the_new_folds(tmp_path):
+    dataset = FakeResponseDataset(response=np.ones((6, 6)))
+    original = _saved_lpo_seen(tmp_path, dataset)
+    register("LPOSeen", description="Hold out samples", validation="LSO", replace=True)(splitter_registry.get("LSO"))
+    replacement = split(dataset, "LPOSeen", n_splits=3)[0]
+    spec = ModelSpec.from_name("NaivePredictor")
+    assert prepare_fold(spec, dataset, replacement) == replacement
+    with pytest.raises(SplitValidationError, match="LPOSeen"):
+        prepare_fold(spec, dataset, original)
 
 
 def test_lsto_folds_are_validated_as_lsto_not_as_lpo(monkeypatch):

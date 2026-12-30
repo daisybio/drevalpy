@@ -1,4 +1,4 @@
-"""Tests for the built-in splitter modes: LDO, LTO, LPO, LSO and LStO."""
+"""Tests for the built-in split modes."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def test_no_drug_in_both_train_and_test(mock_dataset: FakeResponseDataset) -> No
         assert train_cols & test_cols == set()
 
 
-@pytest.mark.parametrize("mode", ["LDO", "LTO", "LPO", "LSO"])
+@pytest.mark.parametrize("mode", ["LDO", "LTO", "LPO", "LPOSeen", "LSO"])
 def test_low_quality_pairs_appear_in_no_fold(mock_dataset: FakeResponseDataset, mode: str) -> None:
     failing = first_measured_pairs(mock_dataset, 3)
     splitter = splitter_registry.get(mode)

@@ -13,18 +13,22 @@ The examples train ``ElasticNet`` on the simulated dataset.
 Train a final model on all pairs
 --------------------------------
 
-A final model is trained on every usable pair of a dataset, with no test set, for use on data you
-have not seen yet. Like a run, it sets aside about 10% of the pairs as a validation slice, and
-it applies the curve-quality rule to choose the usable pairs. A model that stops early keeps a
-quarter of the slice as its early-stopping set and trains on every other pair; the other models
-train on all of them. A single-drug model fits one estimator per drug, as it does in a run.
+A final model trains on the usable pairs of a dataset, with no test set, for use on new data.
+The curve-quality rule determines which pairs are usable. The validation slice normally
+holds about 10% of the pairs. A model that stops early keeps a quarter of the slice as its
+early-stopping set and trains on every other pair. Other models train on all usable pairs.
+A single-drug model fits one estimator per drug, as it does in a run.
 
-Without ``--no-tuning`` (``tuning=None`` in Python) the model first tunes its hyperparameters on
-the validation slice. The slice is drawn as the inner validation set of a fold of the split mode the
-model is meant for: ``--split-mode`` (``split_mode`` in Python) is ``LPO`` by default, which holds out
-random pairs. For a model that will predict new samples, pass ``LSO``: the slice then holds out whole
-samples, and so does the early-stopping set, so tuning scores on samples the model did not train on.
-``LDO`` holds out whole drugs and ``LTO`` whole tissues; a single-drug model cannot be made for ``LDO``.
+Tuning scores hyperparameters on the validation slice. To skip tuning, use ``--no-tuning``
+(``tuning=None`` in Python). The validation slice follows the split mode you choose with
+``--split-mode`` (``split_mode`` in Python). The default ``LPO`` holds out random pairs.
+Use ``LPOSeen`` to keep each validation pair's source sample and drug in training.
+When the model needs neither tuning nor early stopping, ``LPOSeen`` skips the validation
+split and trains on all usable pairs.
+
+For a model that will predict new samples, pass ``LSO`` to hold out whole samples for
+validation and early stopping. ``LDO`` holds out whole drugs and ``LTO`` whole tissues.
+A single-drug model cannot be made for ``LDO``.
 The mode is not stored in the saved model. The fitted response transformation is part of the saved model, so the
 predictions are in the units of the response.
 
