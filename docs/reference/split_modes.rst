@@ -18,6 +18,9 @@ registered dataset name or the path of a ``.h5mu`` file.
    * - ``LPO``
      - Observed sample-drug pairs
      - Pairs; the sample and the drug may occur in training
+   * - ``LPOSeen``
+     - Observed sample-drug pairs
+     - Pairs whose source sample and drug both occur in training
    * - ``LSO``
      - Samples
      - Samples that never occur in training; drugs may overlap
@@ -48,6 +51,16 @@ registered dataset name or the path of a ``.h5mu`` file.
    :width: 24%
    :alt: Leave-Drug-Out split mode
 
+Both ``LPO`` and ``LPOSeen`` group measurements by source sample and drug. Rows with the
+same ``source_sample_id`` count as one sample across studies. Without that column each
+row is a separate sample.
+
+``LPOSeen`` keeps every source sample and drug with a usable response in every training
+set, even after setting aside validation pairs. If a sample or drug has only one pair
+after filtering, that pair stays in training and a warning reports how many such groups
+and measurements are excluded from evaluation. Each other group is tested exactly once.
+The guarantee applies to the fold masks, before any model-specific filtering.
+
 ``LStO`` needs a dataset with a ``study`` sample column, which ``drevalpy.data.concat`` builds;
 see :doc:`/how-to/run_cross_study`. It raises ``KeyError`` without the column and ``ValueError``
 with fewer than two studies.
@@ -66,11 +79,14 @@ Folds
    * - Signature
      - ``split(dataset, mode, *, n_splits=5, validation_ratio=0.1, seed=42, quality=CurveQuality())``
    * - Fold assignment
-     - ``KFold(shuffle=True)`` over the groups of the mode: observed pairs, samples, tissues
-       or drugs. ``LStO`` makes one fold per study and ignores ``n_splits``
+     - ``KFold(shuffle=True)`` over pairs, samples, tissues or drugs. ``LPOSeen`` starts with
+       the eligible pairs and reassigns groups as needed, preserving group counts in each
+       part of a fold. The number of measurements can vary across folds.
+       ``LStO`` makes one fold per study and ignores ``n_splits``
    * - Validation set
-     - ``max(1, int(n * validation_ratio))`` of the ``n`` groups left after the test groups
-       are removed. For ``LStO`` the groups are the pairs of the training studies: a random
+     - Empty for a ratio of zero. Otherwise ``max(1, int(n * validation_ratio))`` of the
+       ``n`` non-test groups. ``LPOSeen`` excludes groups reserved for training from ``n``.
+       For ``LStO`` the groups are the pairs of the training studies: a random
        share of them, so a validation pair may come from any training study
    * - Pairs considered
      - Pairs with a finite value of the response measure that pass the curve-quality rule in
@@ -86,7 +102,16 @@ Folds
    * - Returned value
      - A list of ``Fold``, each holding ``train``, ``test`` and ``val`` masks
    * - ``drevalpy experiment`` and ``drevalpy.experiment``
-     - Always ``n_splits=5``, ``seed=seed``
+     - Use the same defaults as ``split``
+
+``LPOSeen`` raises ``InvalidInputError`` if it cannot meet the requested sizes. For example,
+with all four pairs of two samples and two drugs, two folds and a positive validation
+ratio leave only one training pair per fold. One pair cannot cover both samples and drugs.
+
+When a draw lacks training coverage, ``LPOSeen`` uses integer programming to find a
+feasible assignment. This can take longer on sparse data. Feasible assignments are
+not sampled uniformly and the solver can choose a different one across versions.
+The saved masks preserve the exact split (see :ref:`how-to/load_and_split:Save and reload folds`).
 
 Each fold records where it comes from, in these fields:
 
@@ -112,6 +137,8 @@ Each fold records where it comes from, in these fields:
        this measure, whichever measure the dataset is set to
    * - ``test_study``
      - ``LStO`` only: the name of the study the fold tests on
+   * - ``support_digest``
+     - ``LPOSeen`` checks the ordered sample, source sample and drug IDs against this checksum before fitting
    * - ``labels``
      - What a custom splitter records about the fold beyond these fields, such as its position in a grid; empty
        for the built-in modes

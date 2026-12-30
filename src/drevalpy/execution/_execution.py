@@ -7,9 +7,10 @@ from dataclasses import replace
 from typing import Any
 
 from drevalpy.data.splitters._folds import early_stopping_split
+from drevalpy.data.splitters._lpo_seen import uses_training_support, validate_training_support
 from drevalpy.errors import InvalidInputError
 from drevalpy.models.spec import ModelSpec
-from drevalpy.registry.splitter import Validation, splitter_registry
+from drevalpy.registry.splitter import SplitValidationError, Validation, splitter_registry
 from drevalpy.registry.splitter._groups import MODES
 from drevalpy.registry.splitter._validation import validate_folds
 from drevalpy.types import Dataset, Fold, SelectionMask
@@ -68,10 +69,19 @@ def prepare_fold(model: ModelSpec, dataset: Dataset, fold: Fold) -> Fold:
     :param dataset: Dataset the fold indexes.
     :param fold: Original training, validation, and test partition.
     :returns: Fold with the validation and stopping masks used during fitting.
+    :raises SplitValidationError: If an LPOSeen fold is stale or holds out a source sample or drug entirely.
     """
+    requires_support = uses_training_support(fold.split_mode) if fold.split_mode else fold.support_digest is not None
+    if fold.support_digest is not None and not requires_support:
+        raise SplitValidationError("The registered splitter has changed since this LPOSeen fold was made. Split again.")
+    if requires_support and fold.stopping is not None:
+        # A saved, prepared fold already has part of its validation mask set aside.
+        fold = replace(fold, val=fold.val | fold.stopping, stopping=None)
     validation = _validation_of(fold.split_mode)
     check_mode_supported(model, fold.split_mode)
     validate_folds([fold], validation, dataset)
+    if requires_support:
+        validate_training_support(dataset, fold)
     stopping, validation_scope = None, fold.val
     if model.early_stopping is not EarlyStopping.NONE:
         from drevalpy.models.drp_model import usable_pair_mask

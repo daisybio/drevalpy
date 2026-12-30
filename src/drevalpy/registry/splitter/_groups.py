@@ -14,8 +14,8 @@ LPO     its (source sample, drug)
 
 The source sample is the ``source_sample_id`` column that :func:`drevalpy.data.concat` writes, so
 a sample measured in two studies is one group; without that column it is the row ID. The
-splitters, the validators and the early-stopping split all use these groups. A mode is one
-:class:`LeakageGroups` entry of :data:`MODES` plus its name in :data:`Validation`.
+splitters, the validators and the early-stopping split all use these groups. Splitters can
+share a leakage constraint. Both LPO and LPOSeen use the LPO groups.
 
 Group IDs are numbered by first appearance in row-major order for LSO, LDO and LPO and by sorted
 label for LTO and LStO, so a dataset that is not concatenated gets the folds of the earlier
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 
 class Validation(StrEnum):
-    """The leakage constraints a split can enforce, one per split mode."""
+    """The leakage constraints a registered splitter can enforce."""
 
     LSO = "LSO"
     LDO = "LDO"
@@ -94,7 +94,7 @@ def in_groups(groups: np.ndarray, ids: np.ndarray) -> np.ndarray:
     return selected[groups]
 
 
-def _source_samples(dataset: Dataset) -> np.ndarray:
+def source_samples(dataset: Dataset) -> np.ndarray:
     """Return the source sample of every row, or the row ID without a ``source_sample_id`` column.
 
     :param dataset: Dataset whose rows are resolved.
@@ -132,7 +132,7 @@ def _by_sorted_label(rows_of: Callable[[Dataset], np.ndarray]) -> Callable[[Data
 
 
 def _sample_groups(dataset: Dataset) -> np.ndarray:
-    return _per_row(dataset, _first_appearance(_source_samples(dataset)))
+    return _per_row(dataset, _first_appearance(source_samples(dataset)))
 
 
 def _drug_groups(dataset: Dataset) -> np.ndarray:
@@ -142,7 +142,7 @@ def _drug_groups(dataset: Dataset) -> np.ndarray:
 
 def _sample_drug_groups(dataset: Dataset) -> np.ndarray:
     n_samples, n_drugs = dataset.response_matrix.shape
-    samples = _first_appearance(_source_samples(dataset))
+    samples = _first_appearance(source_samples(dataset))
     return _first_appearance((samples[:, None] * n_drugs + np.arange(n_drugs)).ravel()).reshape(n_samples, n_drugs)
 
 
@@ -156,14 +156,12 @@ def _drug_labels(dataset: Dataset, _rows: np.ndarray, columns: np.ndarray) -> li
 
 
 def _sample_drug_labels(dataset: Dataset, rows: np.ndarray, columns: np.ndarray) -> list[str]:
-    samples, drugs = _source_samples(dataset)[rows], dataset.drug_ids[columns]
+    samples, drugs = source_samples(dataset)[rows], dataset.drug_ids[columns]
     return [f"({sample}, {drug})" for sample, drug in zip(samples, drugs, strict=True)]
 
 
 MODES: dict[Validation, LeakageGroups] = {
-    Validation.LSO: LeakageGroups(
-        "samples", "Sample", _sample_groups, _row_labels(_source_samples), cut=Validation.LSO
-    ),
+    Validation.LSO: LeakageGroups("samples", "Sample", _sample_groups, _row_labels(source_samples), cut=Validation.LSO),
     Validation.LDO: LeakageGroups("drugs", "Drug", _drug_groups, _drug_labels, cut=Validation.LDO),
     Validation.LTO: LeakageGroups(
         "tissues", "Tissue", _by_sorted_label(_tissues), _row_labels(_tissues), cut=Validation.LTO

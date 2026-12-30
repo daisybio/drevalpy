@@ -80,11 +80,11 @@ These affect only code, configurations and datasets written for an unreleased 2.
   no ``reference``. The predictor ``drugGNN`` and the preset ``DrugGNN`` keep their names.
 - Registries are imported from ``drevalpy.registry``: ``drevalpy.data.dataset_registry``,
   ``drevalpy.data.splitter_registry``, the registry names in ``drevalpy.data.datasets`` (only
-  ``load`` stays) and in ``drevalpy.data.splitters`` (only ``observed_mask`` stays) are removed, as
+  ``load`` stays) and in ``drevalpy.data.splitters`` are removed, as
   are ``DatasetRegistry.builtin_sources``, ``builtin_datasets``, ``custom_sources``,
   ``source_names``, ``unregister_dataset`` and ``unregister_source``. The built-in splitters
-  live in ``drevalpy.data.splitters.builtins``, and the built-in split modes are listed as LDO, LSO,
-  LPO, LStO, LTO. ``register_splitter(validation=...)`` takes the names of ``Validation``, not ``"LCO"``.
+  live in ``drevalpy.data.splitters.builtins``. ``register_splitter(validation=...)`` takes the
+  names of ``Validation``, not ``"LCO"``.
   ``curve_quality_mask`` is removed in favour of ``CurveQuality(...).mask(dataset)``.
 - ``ModelInputBatch`` is now ``PredictorInput``, ``ResponseBatch`` is ``ResponseTable``,
   ``FeaturizerResult`` is ``FeaturizerOutput``, and ``build_synthetic_batch`` in
@@ -131,13 +131,13 @@ These affect only code, configurations and datasets written for an unreleased 2.
 - **A saved model records its response measure.** The model archive is format version 4, so
   models saved by an earlier 2.0 build must be retrained. The fold key of a run's identity includes the
   measure.
-- **Splits of concatenated datasets group by source sample.** Under LSO a fold keeps all rows
-  with one ``source_sample_id`` together, and under LPO all pairs of one (source sample, drug), so
-  a sample measured in two studies is never in both training and test. The split validators check
-  the same groups. Folds of a dataset that is not concatenated do not change.
+- **Splits of concatenated datasets group by source sample.** LSO keeps all rows with one
+  ``source_sample_id`` together. LPO and LPOSeen keep all measurements of one (source sample, drug) pair
+  together across studies. The split validators check the same groups. Folds of a dataset
+  that is not concatenated do not change.
 - **The early-stopping set is cut along the split mode.** A model that stops early watches a
   seeded 25 % of the validation groups of the split mode (samples under LSO, drugs under LDO,
-  tissues under LTO, (sample, drug) pairs under LPO and LStO) instead of the first 25 % of the
+  tissues under LTO, (sample, drug) pairs under LPO, LPOSeen and LStO) instead of the first 25 % of the
   validation pairs. These groups are left out of the rest of the validation set and of the final
   training set, and the split validators check all four parts. A validation set with fewer than
   two groups raises ``InvalidInputError`` when a model stops early, since it needs at least two
@@ -303,6 +303,9 @@ model has a preset of the same name, except ``NaiveCellLineMeanPredictor``, whic
 New commands and functions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+- ``LPOSeen`` keeps the source sample and drug of every validation and test pair in training.
+  ``LPO`` is unchanged. Check existing folds with ``drevalpy.data.splitters.pairs_without_training_support``
+  (see :ref:`how-to/load_and_split:Check a fold`).
 - ``drevalpy final-model MODEL DATASET --output MODEL_DIR`` trains a final model on all pairs of a
   dataset, and ``drevalpy predict MODEL_DIR DATASET --output FILE`` applies it. In Python they are
   ``drevalpy.final_model`` and the saved ``DRPModel``. ``--split-mode`` (``split_mode``) tunes on a validation slice

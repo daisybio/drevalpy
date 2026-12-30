@@ -298,6 +298,6 @@ What you learned
   with ``NaiveMeanEffectsPredictor``, not with nothing.
 
 Next, :doc:`own_predictor` builds a predictor of your own and benchmarks it against these baselines,
-and :doc:`tune_and_stress_test` reads tuning and stress-test results. Why LPO is only one of four
-questions you can ask is explained in :doc:`/explanation/evaluation_design`, and the split modes are
+and :doc:`tune_and_stress_test` reads tuning and stress-test results. The questions each split
+mode answers are explained in :doc:`/explanation/evaluation_design`, and the split modes are
 listed in :doc:`/reference/split_modes`.

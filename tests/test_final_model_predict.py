@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -17,9 +18,11 @@ from drevalpy.data.splitters._folds import validation_split
 from drevalpy.errors import InvalidInputError, UnknownNameError
 from drevalpy.evaluation import Metric, evaluate
 from drevalpy.models import DRPModel, ModelSpec
+from drevalpy.registry.splitter import register, splitter_registry
 from drevalpy.types import Fold, SelectionMask
 from drevalpy.types.enums import EarlyStopping
 from drevalpy.types.results.run import RunResult
+from tests._fake_dataset import FakeResponseDataset
 
 FINAL_MODEL_MODULE = importlib.import_module("drevalpy._final_model")
 FIT_MODULE = importlib.import_module("drevalpy.execution._fit")
@@ -176,7 +179,63 @@ def _pairs_slice_of_v2_final_model(dataset, seed: int) -> Fold:
     )
 
 
+@pytest.fixture(scope="module")
+def diagonal_dataset():
+    dataset = synthetic(n_samples=3, n_drugs=3, missing_fraction=0.0, seed=1)
+    dataset.response.layers["LN_IC50"] = np.where(np.eye(3, dtype=bool), dataset.response_matrix, np.nan)
+    return dataset
+
+
 class TestSplitMode:
+    def test_lpo_seen_repairs_a_final_validation_slice_that_would_take_a_whole_sample(self):
+        data = FakeResponseDataset(response=np.ones((10, 2)))
+        plain = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 16, "LPO")
+        seen = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 16, "LPOSeen")
+        assert plain.val.mask[8].all()
+        assert not len(seen.test) and len(seen.val) == len(plain.val) == 2
+        assert seen.train.mask.any(axis=0).all() and seen.train.mask.any(axis=1).all()
+
+    def test_lpo_seen_keeps_the_only_pair_of_a_drug_out_of_the_validation_slice(self):
+        data = FakeResponseDataset(response=np.array([[1, 2, 3], [4, 5, np.nan]]))
+        with pytest.warns(UserWarning, match="1 of 5 pair groups"):
+            fold = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 0, "LPOSeen")
+        assert fold.split_mode == "LPOSeen" and fold.random_state == 0
+        assert not len(fold.test) and len(fold.val) == 1
+        assert fold.train.mask[0, 2]
+        assert fold.train.mask.any(axis=0).all() and fold.train.mask.any(axis=1).all()
+
+    @pytest.mark.parametrize(("model", "options"), [("ElasticNet", {"tuning": None}), ("NaiveDrugMeanPredictor", {})])
+    def test_lpo_seen_can_fit_when_every_pair_is_required_in_training(self, diagonal_dataset, model, options):
+        fitted = drevalpy.final_model(model, diagonal_dataset, split_mode="LPOSeen", **options)
+        scope = SelectionMask(np.eye(3, dtype=bool))
+        assert np.isfinite(fitted.predict(diagonal_dataset, scope)).all()
+
+    def test_lpo_seen_still_needs_a_holdout_for_tuning_or_early_stopping(self, diagonal_dataset, monkeypatch):
+        with pytest.raises(InvalidInputError, match="no eligible pair groups"):
+            drevalpy.final_model("ElasticNet", diagonal_dataset, split_mode="LPOSeen")
+
+        monkeypatch.setattr(ModelSpec, "early_stopping", property(lambda spec: EarlyStopping.OPTIONAL))
+        with pytest.raises(InvalidInputError, match="no eligible pair groups"):
+            drevalpy.final_model("ElasticNet", diagonal_dataset, tuning=None, split_mode="LPOSeen")
+
+    def test_lpo_seen_skips_an_unused_validation_slice_even_when_a_holdout_is_possible(self):
+        data = FakeResponseDataset(response=np.ones((3, 3)), failing_pairs=[(0, 0)])
+        fold = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 0, "LPOSeen", needs_validation=False)
+        assert not len(fold.val) and not len(fold.test)
+        assert len(fold.train) == 8 and not fold.train.mask[0, 0]
+
+    def test_lpo_seen_without_validation_still_requires_usable_training_pairs(self):
+        data = FakeResponseDataset(response=np.array([[1.0, np.nan]]), failing_pairs=[(0, 0)])
+        with pytest.raises(InvalidInputError, match="no usable pairs"):
+            FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 0, "LPOSeen", needs_validation=False)
+
+    def test_replacing_lpo_seen_respects_the_registered_validation_groups(self):
+        data = FakeResponseDataset(response=np.ones((10, 2)))
+        register("LPOSeen", description="Sample holdout", validation="LSO", replace=True)(splitter_registry.get("LSO"))
+        expected = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 16, "LSO")
+        actual = FINAL_MODEL_MODULE._holdout_fold(data, CurveQuality(), 16, "LPOSeen")
+        assert actual == replace(expected, split_mode="LPOSeen")
+
     @pytest.mark.parametrize("seed", [42, 7])
     def test_the_default_slice_is_the_random_pairs_slice_of_before(self, synthetic_dataset, seed) -> None:
         # unobserved pairs make the pair index differ from the group id, as in real data

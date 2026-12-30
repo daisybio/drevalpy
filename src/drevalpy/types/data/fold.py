@@ -19,8 +19,7 @@ from .selection_mask import SelectionMask
 class Fold:
     """One cross-validation fold: the pairs to train on, to validate on and to test on.
 
-    Each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
-    This format is uniform across all split modes (LPO, LSO, LDO, LTO, LStO).
+    In every split mode, each mask is a ``SelectionMask`` with shape (n_samples, n_drugs).
 
     The other fields record where the fold comes from. ``drevalpy.split`` fills them in, and a fold built by
     hand leaves them unset; :attr:`digest` identifies the masks.
@@ -39,6 +38,7 @@ class Fold:
     :ivar labels: What the splitter records about the fold beyond these fields, such as its position in a grid of
         training-set sizes: names mapped to strings, integers, floats or booleans. drevalpy keeps them through
         ``split``, robustness variants and ``save``/``load``, and reads none of them.
+    :ivar support_digest: Ordered sample, source sample and drug ID checksum recorded by LPOSeen.
     """
 
     train: SelectionMask
@@ -55,6 +55,7 @@ class Fold:
     test_study: str | None = None
     robustness_repeat: int | None = None
     labels: dict[str, str | int | float | bool] = field(default_factory=dict, hash=False)
+    support_digest: str | None = None
 
     def __post_init__(self) -> None:
         """Check that every label is a string name with a value ``save`` can write as JSON.
@@ -113,7 +114,10 @@ class Fold:
             arrays["stopping"] = self.stopping.mask
             pair_seeds["stopping"] = self.stopping.pair_seed
         arrays["pair_seeds"] = np.array(json.dumps(pair_seeds))
-        arrays["_metadata"] = np.array(json.dumps({name: getattr(self, name) for name in _RECORD_FIELDS}))
+        record = {name: getattr(self, name) for name in _RECORD_FIELDS}
+        if self.support_digest is None:
+            del record["support_digest"]  # Keep the existing file format for all other modes.
+        arrays["_metadata"] = np.array(json.dumps(record))
         resolved = Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         with resolved.open("wb") as file:

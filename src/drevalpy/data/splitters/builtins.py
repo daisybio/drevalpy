@@ -1,7 +1,7 @@
-"""Built-in cross-validation splitters: LDO, LSO, LPO, LStO, and LTO.
+"""Built-in cross-validation splitters: LDO, LSO, LPO, LStO, LTO and LPOSeen.
 
 LDO, LSO, LPO and LTO are one splitter each over :func:`~drevalpy.data.splitters._folds.grouped_folds`, made from the
-same function by :func:`_grouped_splitter`; ``LStO`` builds its folds from the studies and has its own function.
+same function by :func:`_grouped_splitter`. LStO holds out studies. LPOSeen also checks training coverage.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from drevalpy.data.splitters._folds import group_out_folds, grouped_folds
+from drevalpy.data.splitters._lpo_seen import seen_folds
+from drevalpy.errors import InvalidInputError
 from drevalpy.registry.splitter import Splitter, Validation, register
 from drevalpy.types import Dataset, Fold
 
@@ -86,3 +88,31 @@ for _mode, _description in _DESCRIPTIONS.items():
     register(_mode.value, description=_description, validation=_mode)(
         leave_study_out if _mode is Validation.LStO else _grouped_splitter(_mode)
     )
+
+
+@register(
+    "LPOSeen",
+    description="Leave-Pair-Out: keep each observed source sample and drug in training",
+    validation=Validation.LPO,
+)
+def leave_seen_pairs_out(
+    dataset: Dataset,
+    n_splits: int = 5,
+    validation_ratio: float = 0.1,
+    random_state: int = 42,
+    *,
+    quality: CurveQuality,
+) -> list[Fold]:
+    """Test each eligible pair once while keeping every observed source sample and drug in training.
+
+    :param dataset: Dataset to split.
+    :param n_splits: Number of test folds.
+    :param validation_ratio: Fraction of eligible non-test groups held out for validation.
+    :param random_state: Seed of the split.
+    :param quality: Curve-quality rule a pair must pass to be used.
+    :returns: The requested folds. A source sample or drug with just one pair keeps it in training throughout.
+    :raises InvalidInputError: If n_splits is not an integer of at least two.
+    """
+    if not isinstance(n_splits, int | np.integer) or n_splits < 2:
+        raise InvalidInputError("LPOSeen needs at least two folds. Pass an integer for n_splits.")
+    return seen_folds(dataset, quality, n_splits=n_splits, validation_ratio=validation_ratio, random_state=random_state)

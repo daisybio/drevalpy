@@ -86,9 +86,10 @@ recorded settings.
 _Avoid_: stored variant, stored output, cached features
 
 **Split mode**:
-The rule that decides which pairs are held out for testing: leave-pair-out
-(LPO), leave-sample-out (LSO), leave-tissue-out (LTO), leave-drug-out (LDO) or
-leave-study-out (LStO).
+The rule that decides which pairs are held out for testing. Leave-pair-out
+(LPO) holds out random pairs. LPOSeen requires both the sample and the drug of
+each held-out pair to occur in training. The other built-in split modes are
+leave-sample-out (LSO), leave-tissue-out (LTO), leave-drug-out (LDO) and leave-study-out (LStO).
 _Avoid_: setting, test mode, leave-out mode, mode (alone), LCO, leave-cell-line-out
 
 **Fold**:

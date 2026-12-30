@@ -162,11 +162,10 @@ the response measure of every pair, ``LN_IC50`` by default. Unmeasured pairs are
 Split a dataset into folds
 --------------------------
 
-A split mode decides what is held out together; see :doc:`/reference/split_modes`. This example
-holds out whole samples (``LSO``) in 5 folds. The mode argument takes ``LPO``, ``LSO``, ``LDO`` or
-``LTO``; ``--n-splits`` and ``--validation-ratio`` change the number of folds and the share of
-validation data; ``drevalpy experiment`` takes the same ``--n-splits`` and ``--validation-ratio`` (see
-:doc:`/how-to/run_experiment`).
+A split mode decides what is held out together. See :doc:`/reference/split_modes` for the
+choices. This example holds out whole samples (``LSO``) in 5 folds. Use ``--n-splits`` and
+``--validation-ratio`` to change the number of folds and the share of validation data.
+``drevalpy experiment`` takes the same options (see :doc:`/how-to/run_experiment`).
 The default ``seed`` (``--seed`` on the command line) is 42, so repeating a split gives the same folds.
 
 .. tab-set::
@@ -264,11 +263,54 @@ uses the sample index of each pair in a mask:
 DrEvalPy also validates every fold when it creates it and raises ``SplitValidationError`` if a
 fold leaks.
 
+Under ``LPO``, the same source sample and drug cannot occur as a pair in two parts
+of a fold. Either entity can still be absent from training. Use ``LPOSeen`` to
+require both in training for every validation and test pair. The splitter warns
+if some pairs can only be used for training (see :doc:`/reference/split_modes`).
+
+.. tab-set::
+   :sync-group: interface
+
+   .. tab-item:: CLI
+      :sync: cli
+
+      .. code-block:: bash
+
+         drevalpy split toy.h5mu LPOSeen --output seen
+
+      Use Python to check existing folds.
+
+   .. tab-item:: Python
+      :sync: python
+
+      .. code-block:: python
+
+         from drevalpy.data.splitters import pairs_without_training_support
+
+         for mode in ("LPO", "LPOSeen"):
+             for lpo in drevalpy.split(dataset, mode):
+                 held_out = lpo.val | lpo.test
+                 samples, drugs = pairs_without_training_support(dataset, lpo.train, held_out)
+                 print(mode, lpo.fold_index, len(samples | drugs), "of", len(held_out), "held-out pairs")
+                 samples, drugs = pairs_without_training_support(dataset, lpo.train_val, lpo.test)
+                 print(len(samples | drugs), "of", len(lpo.test), "test pairs after refitting")
+
+      The union counts each measurement once even if both the sample and
+      the drug are absent from training. On concatenated data, samples match
+      by ``source_sample_id`` and each study's measurements count separately.
+      The second check assumes the fit uses all training and validation pairs.
+      For early stopping or model-specific filtering, pass the actual fitting mask.
+
 Save and reload folds
 ---------------------
 
-A fold is a small ``.npz`` file. Save the folds you want to share, and load them where you need
-them:
+A saved fold indexes pairs by position. Reuse it only with the same sample and drug
+IDs in the same order and the same ``source_sample_id`` grouping. Split again if
+the set of usable pairs changes, for example when a response becomes missing or
+fails the curve-quality rule. Before fitting, ``LPOSeen`` checks these IDs and usable
+pairs against the saved fold. The diagnostic above checks only the masks you supply.
+
+Each fold fits in a small ``.npz`` file.
 
 .. tab-set::
    :sync-group: interface

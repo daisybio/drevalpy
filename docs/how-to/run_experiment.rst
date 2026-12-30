@@ -18,8 +18,8 @@ then the dataset and the split mode: ``drevalpy experiment MODEL... DATASET SPLI
 :doc:`/how-to/choose_models`), or a grid of components (see
 :doc:`/how-to/evaluate_component_grids`). The dataset is a registered name or the path to an
 ``.h5mu`` file (see :doc:`/how-to/load_and_split`); the datasets of several studies are combined for a
-cross-study evaluation (see :doc:`/how-to/run_cross_study`). The split mode is ``LPO``, ``LSO``,
-``LDO``, ``LTO`` or ``LStO``. ``experiment`` splits into 5
+cross-study evaluation (see :doc:`/how-to/run_cross_study`). Choose a registered
+:doc:`split mode </reference/split_modes>`, such as ``LPO`` or ``LPOSeen``. ``experiment`` makes 5
 folds by default, except ``LStO`` which makes one fold per study, and trains every model on every
 fold. ``--n-splits`` (``-n``, ``n_splits=`` in Python) sets the number of folds, and
 ``--validation-ratio`` (``validation_ratio=``, 0.1 by default) the share of each fold's training
