@@ -237,14 +237,59 @@ also pass several datasets and let ``experiment`` concatenate them:
 The folds are ordered by study name, so with GDSC1 and GDSC2 fold 0 tests on GDSC1. With three
 studies, each fold trains on two and tests on one. ``LStO`` raises ``KeyError`` on a dataset
 without a ``study`` column (the message points to ``concat``) and ``ValueError`` with fewer than
-two studies. Any other split mode also works on a concatenated dataset; it then mixes the studies
-in every fold. The built-in split modes, ``LStO`` included, apply the curve-quality rule; see
+two studies. The built-in split modes apply the curve-quality rule; see
 :doc:`/reference/datasets`.
+
+Test only source samples and drugs seen in training
+---------------------------------------------------
+
+Use ``LStOSeen`` to ask how well a model transfers to another study when both the sample and
+the drug have training measurements. It keeps the ``LStO`` training and validation sets for the
+same seed. A test pair qualifies when its ``source_sample_id`` and its drug ID each occur in at
+least one training pair after quality filtering and the validation draw. They can occur in
+different studies. A validation measurement alone cannot provide support.
+
+For example, training on A with drug X and B with drug Y allows both A with Y (a new pair)
+and A with X (a repeat measurement) in the held-out study. The study stays separate in both
+cases. Check that the input studies use the same identifiers for the same samples and drugs.
+The model still receives study-prefixed sample IDs. Before prediction, the run checks
+support again on the labelled pairs passed to the final predictor after feature filtering.
+This includes validation pairs used for refitting and excludes early stopping. For a
+single-drug model, the check pools all drugs. If any test pair loses support, that run
+fails and reports how many test pairs lost support on each side. The test set stays
+common to all models. A predictor can still discard data internally or return a
+non-finite prediction. If feature coverage differs, define one common set of usable
+measurements before splitting and report how many you excluded.
+
+.. tab-set::
+   :sync-group: interface
+
+   .. tab-item:: CLI
+      :sync: cli
+
+      .. code-block:: bash
+
+         drevalpy split studies.h5mu LStOSeen --output seen_folds
+
+   .. tab-item:: Python
+      :sync: python
+
+      .. code-block:: python
+
+         for fold in drevalpy.split(combined, "LStOSeen"):
+             print(fold.test_study, len(fold.test), "of", fold.target_pairs)
+
+The splitter warns when it removes pairs and raises an error if any study has no eligible
+test pairs. Report the retained fraction for each study. A small subset can favor frequently
+measured samples or drugs and can change with the validation draw. Compare models on the
+same folds. See :doc:`/reference/results` for saved coverage counts. Use ``LStO`` to
+score the full study. A final model holds out no study and independent predictions
+still cover the requested grid.
 
 Read the score of each study
 ----------------------------
 
-Under ``LStO`` every fold has exactly one test study, so the fold is the study. The name of the
+Under ``LStO`` and ``LStOSeen`` every fold has exactly one test study. The name of the
 test study is in the identity of the run, and the metrics of the fold are the scores on that
 study:
 
@@ -276,7 +321,7 @@ study:
 
 ``--group-by study`` on the command line and ``summary_table(group_by="study")`` in Python compute
 each metric within every study of a fold, then average. The study of a pair is the ``<study>::``
-prefix of its sample ID. Under ``LStO`` a fold has one test study, so this equals the pooled
+prefix of its sample ID. Under either study split mode a fold has one test study, so this equals the pooled
 summary. The grouping pays off when a split mode mixes studies in the test set, such as ``LPO`` on
 the concatenated dataset:
 

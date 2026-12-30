@@ -93,7 +93,7 @@ def final_model(
     :param n_jobs: Number of CPUs the fit may use, during tuning and in the final fit; ``-1`` uses all CPUs. A
         single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
         with that many threads. The model does not depend on it beyond the last bits of a multithreaded sum.
-    :param split_mode: Registered split mode the model is meant for (LPO, LSO, LDO, LTO, LStO, or a plugin's): the
+    :param split_mode: Registered split mode the model is meant for. The
         validation slice holds out whole groups of it, so tuning scores on groups the model did not train on. The
         default LPO holds out random pairs. An unregistered name raises ``UnknownNameError``.
     :returns: The fitted model.

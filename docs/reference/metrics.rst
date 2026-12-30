@@ -155,9 +155,8 @@ samples within one drug.
 The study of a pair is the part of its sample ID before ``::``, as written by
 ``drevalpy.data.concat``. A pair whose sample ID has no such prefix belongs to no study, so
 ``group_by="study"`` on a run of a single dataset has no groups and its score is ``NaN``.
-Under the ``LStO`` split mode every fold has one test study, so the per-study score equals the
-pooled score; the grouping is informative with the other split modes on a concatenated dataset,
-whose test folds mix the studies. The score of each ``LStO`` fold is in
+Under ``LStO`` and ``LStOSeen`` every fold has one test study, so the per-study score equals the
+pooled score. Grouping is informative when the test folds mix studies. Each fold's score is in
 ``run.metrics`` and the study in ``run.identity.test_study``; see
 :doc:`/how-to/run_cross_study`.
 

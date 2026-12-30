@@ -9,8 +9,8 @@ Its body calls, in order, the public function of each ``drevalpy`` command: ``sp
   ``output_dir``, the :class:`~drevalpy.types.results._store.RunStore` saves every run as soon as it finishes and
   loads a saved run instead of fitting it, so a killed experiment resumes where it stopped. A loaded original run
   hands its best hyperparameters to its stress tests as a fitted one does. The store compares the :func:`_settings`
-  of the experiment with those the directory was started with; the dataset is identified by its name and measure
-  only, not by its content.
+  of the experiment with those the directory was started with. Datasets are identified by name and measure.
+  Restricted study holdouts also check the fold digests and model inputs.
 - **Error strategy** (``errorStrategy``): :func:`_recorded` logs a failure under ``OnError.RECORD``, records it as a
   :class:`~drevalpy.types.results.failure.RunFailure` and goes on; under ``OnError.RAISE`` the first error is
   re-raised. Failures are saved only at the end, so a resumed experiment retries them. When ``randomization`` fails,
@@ -171,7 +171,7 @@ def experiment(  # complexipy: ignore
     :param models: The models to evaluate: model specs, or zoo names or recipes of them.
     :param dataset: Dataset object or name to load, or a sequence of them to concatenate into one
         cross-study dataset (see ``drevalpy.data.concat``). A sequence of one is used as it is.
-    :param split_mode: Split mode (LPO, LSO, LDO, LTO, LStO).
+    :param split_mode: Registered split mode, including LStO and LStOSeen for cross-study evaluation.
     :param randomization_modes: Randomization modes (SVRC, SVCC, SVRD, SVCD); a string is looked up as a
         ``RandomizationMode``.
     :param randomization_type: How to randomize the view.
@@ -190,13 +190,13 @@ def experiment(  # complexipy: ignore
     :param n_jobs: Number of CPUs each fit may use, during tuning and in every final fit; ``-1`` uses all CPUs. A
         single-drug model fits its per-drug models in that many single-threaded worker processes, every other model
         with that many threads. Results do not depend on it beyond the last bits of a multithreaded sum.
-    :param n_splits: Number of CV folds the splitter makes; the k-fold splitters reject fewer than 2. LStO
-        ignores it and makes one fold per study.
+    :param n_splits: Number of CV folds the splitter makes. The k-fold splitters reject fewer than 2.
+        Study holdouts ignore it and make one fold per study.
     :param validation_ratio: Fraction of each fold's training groups the splitter holds out for validation, which
         tuning scores on and models that stop early watch; such a model needs at least two validation groups.
     :param output_dir: Directory to save the results in, laid out as :doc:`/reference/results` describes. Each run
         is saved as soon as it finishes, and a run that an experiment with the same settings (every argument that can
-        change a result; the dataset by its name and measure) already saved there is loaded instead of fitted, so a
+        change a result, including study digests and model inputs for LStOSeen) already saved there is loaded, so a
         killed experiment resumes. Failures are saved only at the end, and a resumed experiment retries them. ``None``
         saves nothing. A directory that holds files but no drevalpy experiment raises ``OutputDirectoryConflictError``.
     :param overwrite: Delete the experiment in *output_dir* first (its ``metadata.json``, ``failures.json`` and model
@@ -225,8 +225,6 @@ def experiment(  # complexipy: ignore
         robustness_repeats=robustness_repeats,
         seed=seed,
     )
-    # Saves each run; a rerun loads the saved ones.
-    store = RunStore.open(output_dir, settings, overwrite=overwrite)
     shared = {
         "seed": seed,
         "response_transformation": response_transformation,
@@ -238,6 +236,12 @@ def experiment(  # complexipy: ignore
 
     # 1. Split into folds (`drevalpy split`).
     folds = split(ds, split_mode, n_splits=n_splits, validation_ratio=validation_ratio, seed=seed, quality=quality)
+    if output_dir is not None and any(fold.study_digest is not None for fold in folds):
+        from drevalpy.execution._study import study_input_digest
+
+        settings["study_digests"] = [fold.study_digest for fold in folds]
+        settings["study_inputs"] = study_input_digest(ds)
+    store = RunStore.open(output_dir, settings, overwrite=overwrite)
     # 2. Add reordered copies of each fold (`drevalpy robustness`).
     groups = [[fold, *robustness(fold, robustness_repeats)] for fold in folds]
     for model in model_specs:

@@ -19,8 +19,8 @@ then the dataset and the split mode: ``drevalpy experiment MODEL... DATASET SPLI
 :doc:`/how-to/evaluate_component_grids`). The dataset is a registered name or the path to an
 ``.h5mu`` file (see :doc:`/how-to/load_and_split`); the datasets of several studies are combined for a
 cross-study evaluation (see :doc:`/how-to/run_cross_study`). The split mode is ``LPO``, ``LSO``,
-``LDO``, ``LTO`` or ``LStO``. ``experiment`` splits into 5
-folds by default, except ``LStO`` which makes one fold per study, and trains every model on every
+``LDO``, ``LTO``, ``LStO`` or ``LStOSeen``. ``experiment`` splits into 5 folds by default,
+except for study holdouts which make one fold per study, and trains every model on every
 fold. ``--n-splits`` (``-n``, ``n_splits=`` in Python) sets the number of folds, and
 ``--validation-ratio`` (``validation_ratio=``, 0.1 by default) the share of each fold's training
 groups held out for validation, which tuning scores on and models that stop early watch. A model
@@ -408,9 +408,10 @@ the missing ones are fitted. The runs that failed are retried. In Python, pass `
 
 A run resumes only a directory written with the same settings: the same models, dataset name,
 measure, split mode, number of folds, validation ratio, quality rule, response transformation,
-tuning, stress tests and seeds. ``--n-jobs``, ``--wandb-project`` and ``on_error`` may differ. The
-dataset is identified by its name and measure only: if you change its content under the same name,
-pass ``--overwrite``. A directory with runs of other settings is refused with an error; use another
+tuning, stress tests and seeds. ``--n-jobs``, ``--wandb-project`` and ``on_error`` may differ.
+``LStOSeen`` also checks study fold digests, responses and feature data before reusing a run.
+If you change data under the same name, start in a fresh directory or pass
+``--overwrite``. A directory with runs of other settings is refused with an error; use another
 directory, or add ``--overwrite`` (``overwrite=True``) to delete the experiment in it and start
 again. ``--overwrite`` deletes only
 ``metadata.json``, ``failures.json`` and the model directories, and a directory that holds other

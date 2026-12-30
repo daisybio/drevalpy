@@ -35,7 +35,7 @@ class RunIdentity(BaseModel):
     robustness_repeat: int | None = None
     #: The response measure the run was trained and scored on.
     measure: str = DEFAULT_MEASURE
-    #: The study the fold tests on; ``LStO`` only.
+    #: The study the fold tests on for a study holdout.
     test_study: str | None = None
 
     @property

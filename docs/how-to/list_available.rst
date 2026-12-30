@@ -138,18 +138,19 @@ List split modes and plots
          drevalpy list splitters
          drevalpy list visualizations
 
-      The splitters table has five rows:
+      The splitters table has six rows:
 
       .. code-block:: text
 
          Splitters
-          Name   Description                                                Validation
-          ───────────────────────────────────────────────────────────────────────────────
-          LDO    Leave-Drug-Out: test folds contain unseen drugs            LDO
-          LSO    Leave-Sample-Out: test folds contain unseen samples        LSO
-          LPO    Leave-Pair-Out: groups by (sample, drug) pairs             LPO
-          LStO   Leave-Study-Out: test folds contain one unseen study       LStO
-          LTO    Leave-Tissue-Out: test folds contain unseen tissue types   LTO
+          Name      Description                                                                   Validation
+          ──────────────────────────────────────────────────────────────────────────────────────────────────
+          LDO       Leave-Drug-Out: test folds contain unseen drugs                               LDO
+          LSO       Leave-Sample-Out: test folds contain unseen samples                           LSO
+          LPO       Leave-Pair-Out: groups by (sample, drug) pairs                                LPO
+          LStO      Leave-Study-Out: test folds contain one unseen study                          LStO
+          LTO       Leave-Tissue-Out: test folds contain unseen tissue types                      LTO
+          LStOSeen  Leave-Study-Out: test only source samples and drugs with training responses   LStO
 
       The visualizations table has six rows. Its last two columns show which result a plot
       draws from and what it needs. A plot that needs several folds or several models is left
@@ -167,7 +168,7 @@ List split modes and plots
 
       .. code-block:: text
 
-         ('LDO', 'LSO', 'LPO', 'LStO', 'LTO')
+         ('LDO', 'LSO', 'LPO', 'LStO', 'LTO', 'LStOSeen')
          ('comparison_scatter', 'critical_difference', 'heatmap', 'leaderboard', 'regression_scatter', 'violin')
 
 List datasets and plugins

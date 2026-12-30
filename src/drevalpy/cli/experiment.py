@@ -24,6 +24,7 @@ from ._options import (
     PredictorOption,
     ResponseTransformationOption,
     SampleFeaturizerOption,
+    SplitModeArgument,
     TuningMetric,
     TuningOption,
     TuningSeed,
@@ -44,7 +45,7 @@ def experiment_cmd(
     dataset: Annotated[
         str, typer.Argument(help="Dataset name or .h5mu path; `drevalpy concat` joins several studies.")
     ],
-    split_mode: Annotated[str, typer.Argument(help="Split mode: LPO, LSO, LDO, LTO, LStO.")],
+    split_mode: SplitModeArgument,
     n_splits: NSplits = DEFAULT_N_SPLITS,
     validation_ratio: ValidationRatio = DEFAULT_VALIDATION_RATIO,
     output: Annotated[
